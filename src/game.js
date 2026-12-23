@@ -7,6 +7,7 @@ import { BUILDER, CLOTHES, newBody, stepBody, hindrance, coreF, wetness, waterSh
 import { newFire, stepFire, fireWatts, isLit, flames } from './fire.js';
 import { clamp, lerp } from './rng.js';
 import { findPath } from './path.js';
+import { isRoof, under, quality, footprint, headroom, bedSpot, across, local } from './shelter.js';
 
 export const MINUTES_PER_SECOND = 16 / 60;      // one real minute is sixteen in the game
 export const START_TIME = 13 * 60;              // early afternoon, August 15
@@ -26,6 +27,11 @@ export class Game {
       Object.assign(this, save.state);
       this.world = new World(save.state.seed, save.changes, save.land || 1);
       this.weather = new Weather(save.state.seed, save.weather);
+      // The first version's tarps stood on their own two sticks.
+      for (const t of this.things) if (t.type === 'tarp' && !t.a) {
+        const x = Math.sin(t.rot) * 1.6, z = Math.cos(t.rot) * 1.6;
+        Object.assign(t, { span: 3.2, side: 0, a: { kind: 'stick', x: t.x - x, z: t.z - z }, b: { kind: 'stick', x: t.x + x, z: t.z + z } });
+      }
     } else {
       this.seed = seed;
       this.world = new World(seed);
@@ -129,12 +135,30 @@ export class Game {
   }
 
   // ---- surroundings ----
+  // The best roof over a spot, and what it stops. Its name is empty in the open.
   roofAt(x, z) {
-    let rain = 0, wind = 0;
-    for (const t of this.things) {
-      if (t.type === 'tarp' && Math.hypot(t.x - x, t.z - z) < 1.7) { rain = Math.max(rain, 0.95); wind = Math.max(wind, 0.45); }
+    let best = { rain: 0, wind: 0, warm: 0, back: 0, head: 9, name: '', thing: null };
+    const from = this.weather.at(this.t).from;
+    for (const t of this.things) if (isRoof(t) && (t.type === 'tarp' || t.ribs) && Math.hypot(t.x - x, t.z - z) < 4 && under(t, x, z)) {
+      const q = quality(t, this.body.skills.shelter, Math.sin(from), Math.cos(from));
+      if (!best.thing || q.rain > best.rain) best = { ...q, head: headroom(t, x, z), name: t.type === 'tarp' ? 'Under the tarp' : 'Under the bough lean-to', thing: t };
     }
-    return { rain, wind };
+    return best;
+  }
+  // When a tree or post goes, whatever was tied to it comes down.
+  untie(id) {
+    for (const t of [...this.things]) if (isRoof(t) && (t.a.id === id || t.b.id === id)) {
+      this.strike(t);
+      if (t.type === 'leanto') { this.drop('pole', 1, 0.2, undefined, t.x, t.z); if (t.thatch) this.drop('boughs', t.thatch, t.thatchWet, undefined, t.x, t.z); }
+      else this.drop('tarp', 1, 0, undefined, t.x, t.z);
+      this.say('What I had tied to it comes down too.', 'bad');
+    }
+  }
+  // Take a roof away, leaving the bed that was under it.
+  strike(t) {
+    const at = bedSpot(t);
+    this.removeThing(t);
+    if (t.bed) this.addThing({ type: 'bed', ...at, rot: t.rot, bed: t.bed, bedWet: t.bedWet });
   }
   updateEnv(dt) {
     const w = this.weather.at(this.t), sun = this.weather.sun(this.t), p = this.p, b = this.body;
@@ -144,7 +168,7 @@ export class Game {
     }
     const c = this._cover, roof = this.roofAt(p.x, p.z), inn = this.inside;
     let wind = w.wind * (1 - c.wind) * (1 - roof.wind), rain = w.rain * (1 - c.rain) * (1 - roof.rain);
-    let temp = w.temp - (c.bank < 12 && !sun.up ? 2 : 0) + c.wind * (sun.up ? 0 : 1.5);
+    let temp = w.temp - (c.bank < 12 && !sun.up ? 2 : 0) + c.wind * (sun.up ? 0 : 1.5) + roof.warm * (sun.up ? 0.35 : 1);
     let bed = 0, cover = 0, fire = 0, fireThing = null;
     for (const t of this.things) if (t.type === 'fire') {
       const d = Math.hypot(t.x - p.x, t.z - p.z), f = fireWatts(t.fire, Math.max(0.9, d));
@@ -155,7 +179,9 @@ export class Game {
       const q = this.hutQuality(inn);
       wind *= 1 - q.wind; rain *= 1 - q.rain; temp += q.warm; cover += q.cover; bed = q.bed;
       fire *= 0.75;
-    } else if (inn) bed = (inn.bed || 0) * 0.55 * (1 - 0.5 * (inn.bedWet || 0));
+      Object.assign(roof, { rain: q.rain, wind: q.wind, warm: q.warm, back: 0, head: 9, name: 'Inside the debris hut', thing: inn });
+    } else if (roof.back && fireThing && local(roof.thing, fireThing.x, fireThing.z).v < 0) fire *= 1 + roof.back;      // the wall throws the heat back
+    if (inn && inn.type !== 'hut') bed = (inn.bed || 0) * 0.55 * (1 - 0.5 * (inn.bedWet || 0));
     if (lying || this.sitting) {
       if (this.has('bag')) { const s = this.stack('bag').wet; cover += lying ? 3.6 * (1 - 0.7 * s) : 0.8; bed += lying ? 0.5 : 0; }
       if (this.has('blanket')) cover += 1.2 * (1 - 0.35 * this.stack('blanket').wet);
@@ -165,8 +191,8 @@ export class Game {
     const lit = !dark || (fireThing && flames(fireThing.fire) && fire > 9) || this.lampOn || moonlit > 0.55;
     this.env = {
       temp, wind, rain, fire, bed, cover, lying, load: this.load(), dark, lit,
-      sun: sun.light > 0.6 && !inn ? (1 - w.cloud) * (sun.light) * clamp(Math.sin(Math.max(0, sun.alt)) * 1.8, 0, 1) * (0.35 + 0.65 * c.open) : 0,
-      sheltered: !!inn, weather: w, light: sun.light, shelter: c, fireThing,
+      sun: sun.light > 0.6 && roof.rain < 0.5 ? (1 - w.cloud) * (sun.light) * clamp(Math.sin(Math.max(0, sun.alt)) * 1.8, 0, 1) * (0.35 + 0.65 * c.open) : 0,
+      sheltered: roof.rain > 0.55, roof, weather: w, light: sun.light, shelter: c, fireThing,
     };
     return this.env;
   }
@@ -200,10 +226,12 @@ export class Game {
       if (!t.canopy) t.canopy = this.world.canopy(t.x, t.z) + 0.001;
       const rain = w.rain * (1 - roof.rain) * (1 - t.canopy);
       for (const s of t.items) this.wetItem(s, rain, heat, dt);
-    } else if (t.type === 'hut' || t.type === 'bed') {
-      const r = w.rain * (1 - (t.type === 'bed' ? this.world.canopy(t.x, t.z) : 0)) * (1 - this.roofAt(t.x, t.z).rain);
-      t.debrisWet = clamp((t.debrisWet || 0) + (r * 0.1 - (r < 0.05 ? 0.015 : 0)) * dt / 60, 0, 1);
-      t.bedWet = clamp((t.bedWet || 0) + (r * (t.type === 'hut' ? 1 - this.hutQuality(t).rain : 1) * 0.35 - (r < 0.05 ? 0.03 : 0)) * dt / 60, 0, 1);
+    } else if (t.type === 'hut' || t.type === 'bed' || isRoof(t)) {
+      const r = w.rain * (1 - (t.type === 'hut' ? 0 : t.canopy ??= this.world.canopy(t.x, t.z)));
+      const soak = (key, rain, dry) => { t[key] = clamp((t[key] || 0) + (rain - (r < 0.05 ? dry : 0)) * dt / 60, 0, 1); }, at = bedSpot(t);
+      if (t.type === 'hut') soak('debrisWet', r * 0.1, 0.015);
+      if (t.type === 'leanto') soak('thatchWet', r * 0.14, 0.03);
+      soak('bedWet', r * (1 - (t.type === 'hut' ? this.hutQuality(t) : this.roofAt(at.x, at.z)).rain) * 0.35, 0.03);
     }
     for (const s of this.pack) this.wetItem(s, this.env.rain * 0.3, this.env.fire, dt);
   }
@@ -269,7 +297,7 @@ export class Game {
   lieDown(place) {
     this.inside = place && place.type !== 'ground' ? place : null;
     this.lying = true;
-    if (place) { this.back = { x: this.p.x, z: this.p.z }; this.p.x = place.x; this.p.z = place.z; if (place.rot !== undefined) this.p.dir = place.rot; }
+    if (place) { const at = place.type === 'ground' ? place : bedSpot(place); this.back = { x: this.p.x, z: this.p.z }; this.p.x = at.x; this.p.z = at.z; if (place.rot !== undefined) this.p.dir = place.rot; }
     this.emit('pose');
   }
   sleep(mode = {}) {
@@ -307,7 +335,12 @@ export class Game {
     const out = [];
     for (const o of this.world.near(x, z, r)) if (KINDS[o.kind].solid) out.push({ x: o.x, z: o.z, r: KINDS[o.kind].solid * o.scale + 0.24 });
     for (const t of this.things) {
-      const size = t.type === 'fire' ? 0.62 : t.type === 'hut' && t.ribs ? 1.05 : 0;
+      if (isRoof(t) && t.side && (t.type === 'tarp' || t.ribs)) {      // the edge that meets the ground
+        const v = across(t), f = footprint(t);
+        for (let u = -f.half + 0.2; u <= f.half; u += 0.5) { const o = { x: t.x + Math.sin(t.rot) * u + v.x * t.side * f.to, z: t.z + Math.cos(t.rot) * u + v.z * t.side * f.to, r: 0.42 }; if (Math.hypot(o.x - x, o.z - z) < r + 0.42) out.push(o); }
+        continue;
+      }
+      const size = t.type === 'post' ? 0.3 : t.type === 'fire' ? 0.62 : t.type === 'hut' && t.ribs ? 1.05 : 0;
       if (size && Math.hypot(t.x - x, t.z - z) < r + size) out.push({ x: t.x, z: t.z, r: size });
     }
     return out;

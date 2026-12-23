@@ -68,15 +68,19 @@ export class Sound {
   update(g, zoom, person, dt) {
     if (!this.on || !g.env) return;
     const w = g.env.weather, now = this.ctx.currentTime, near = 1.15 - Math.min(0.6, (zoom - 15) / 65), N = this.next;
-    const bank = Math.max(0, g._cover.bank), hut = g.inside && g.inside.type === 'hut' ? 0.45 : 1;
-    this.set(this.wind, (0.02 + w.wind * 0.011) * hut); this.wind.f.frequency.setTargetAtTime(230 + w.wind * 26, now, 0.6);
-    this.set(this.trees, w.wind * 0.0022 * hut);
+    const bank = Math.max(0, g._cover.bank), roof = g.env.roof || { rain: 0, wind: 0 }, cloth = roof.thing && roof.thing.type === 'tarp';
+    // A roof is heard as well as felt: the more it stops, the quieter it is under it.
+    const calm = 1 - roof.wind * 0.6, dry = 1 - roof.rain * (cloth ? 0.35 : 0.6);
+    this.set(this.wind, (0.02 + w.wind * 0.011) * calm); this.wind.f.frequency.setTargetAtTime(230 + w.wind * 26, now, 0.6);
+    this.set(this.trees, w.wind * 0.0022 * calm);
     const wet = Math.max(0, 1 - bank / 34); this.set(this.water, wet * wet * 0.11); this.set(this.water2, wet * wet * wet * 0.035);
-    this.set(this.rain, Math.min(0.13, w.rain * 0.075) * hut);
+    this.set(this.rain, Math.min(0.13, w.rain * 0.075) * dry);
     const f = g.env.fireThing, heat = f ? f.fire.heat : 0, d = f ? Math.hypot(f.x - g.p.x, f.z - g.p.z) : 99, close = Math.max(0, 1 - d / 11) * near;
     this.set(this.fire, Math.min(0.3, heat * 0.022) * close);
     if (heat > 1 && Math.random() < dt * (2 + heat * 0.5)) this.burst({ freq: 1200 + Math.random() * 3200, q: 3, len: 0.02 + Math.random() * 0.03, vol: 0.16 * close * Math.random() });
     const every = (k, lo, hi, fn) => { if (N[k] === undefined) N[k] = now + lo * Math.random(); if (now > N[k]) { N[k] = now + lo + Math.random() * (hi - lo); fn(); } };
+    // Rain on stretched cloth: many small, dull taps.
+    if (cloth && w.rain > 0.05) every('patter', 0.03, 0.03 + 0.12 / (0.4 + w.rain), () => this.burst({ freq: 420 + Math.random() * 520, q: 2.2, len: 0.035 + Math.random() * 0.03, vol: Math.min(0.055, 0.022 + w.rain * 0.02) * (0.5 + Math.random() * 0.5) }));
     if (g.asleep) return;
     // Birds sing by day, most at dawn, and stop when the weather is about to turn.
     if (g.env.light > 0.3 && w.rain < 0.1 && w.coming < 0.45) every('bird', g.hour < 9 ? 2 : 5, g.hour < 9 ? 8 : 19, () => this.bird());

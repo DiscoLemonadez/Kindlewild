@@ -1,5 +1,6 @@
 // Weather, copied from the pattern in 30 years of Fairbanks records (NOAA, 1991-2020).
 import { rng, hash2, noise, clamp, lerp, smooth } from './rng.js';
+import { compass } from './shelter.js';
 
 // Averages per month, January to December.
 const HIGH = [0, 11, 25, 45, 62, 72, 73, 66, 55, 34, 12, 4];
@@ -16,6 +17,9 @@ function seasonal(table, doy) {
   const m = ((doy % 365) / 365) * 12 - 0.5, i = Math.floor(m);
   return lerp(table[(i + 12) % 12], table[(i + 13) % 12], m - i);
 }
+
+// When the sun stands due south at Fairbanks, in summer clock hours. It drifts a little through the year (the equation of time).
+const noon = doy => { const b = (doy - 81) / 365 * Math.PI * 2; return 13.85 - (9.87 * Math.sin(2 * b) - 7.53 * Math.cos(b) - 1.5 * Math.sin(b)) / 60; };
 
 export class Weather {
   constructor(seed, saved) {
@@ -103,11 +107,32 @@ export class Weather {
     return 'Grey from edge to edge, but it looks dry for now.';
   }
 
+  // Telling the time without a clock: where the sun, moon or stars stand, and how much light is left.
+  clock(t, skill) {
+    const { cloud } = this.at(t), s = this.sun(t), hour = (t % 1440) / 60, way = az => compass(-Math.sin(az), Math.cos(az));
+    if (s.up) {
+      const part = hour < 8.5 ? 'Early morning' : hour < 11 ? 'Middle of the morning' : hour < 13 ? 'Getting on for midday' : hour < 15 ? 'About midday' : hour < 17.5 ? 'Middle of the afternoon' : hour < 20 ? 'Late in the afternoon' : 'Evening';
+      if (cloud > 0.9) return `No sun to go by, only grey. ${hour < 11 ? 'It feels like morning' : hour < 17.5 ? 'It feels like the middle of the day' : 'It feels like evening'}.`;
+      const hands = s.alt * 180 / Math.PI / 10, high = hands < 0.6 ? 'right down on the horizon' : hands < 1.5 ? 'one fist above the horizon' : `${['two', 'three', 'four', 'five'][Math.min(3, Math.round(hands) - 2)]} fists above the horizon`;
+      let left = 0; while (left < 1440 && this.sun(t + left).up) left += 10;
+      // Practised eyes can tell half hours, once the sun is getting low.
+      const words = ['', 'an', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'], step = skill >= 4 && left < 240 ? 2 : 1;
+      const h = Math.max(1 / step, Math.round(left / 60 * step) / step), n = Math.floor(h), half = h > n;
+      const about = h < 1 ? 'half an hour' : n === 1 ? (half ? 'an hour and a half' : 'an hour') : `${words[Math.min(12, n)]}${half ? ' and a half' : ''} hours`;
+      return `${cloud > 0.65 ? 'A bright patch in the cloud shows the sun in the' : 'The sun is in the'} ${way(s.az)}, ${high}. ${part}${hour > 11 ? `, with about ${about} until it sets` : ''}.`;
+    }
+    if (s.light > 0.15) return `A glow low in the ${way(s.az)}. ${hour > 12 ? 'The sun is not long gone.' : 'The sun will be up soon.'}`;
+    if (cloud > 0.75) return 'No moon, no stars. It could be any hour of the night.';
+    const m = this.moon(t), when = hour > 12 || hour < 0.7 ? 'early in the night' : hour < 3 ? 'the middle of the night' : 'getting towards dawn';
+    const shape = m.full > 0.93 ? 'full moon' : m.full > 0.6 ? 'nearly full moon' : m.full > 0.35 ? 'half moon' : 'thin moon';
+    return `${m.alt > 0.02 && m.full > 0.03 ? `A ${shape} in the ${way(m.az)}. ` : 'No moon up. '}By how far the Dipper has swung, it is ${when}.`;
+  }
+
   // The moon keeps its own month. Each run starts at a different point in it.
   moon(t) {
     const days = t / 1440, phase = (days / 29.53 + hash2(5, 5, this.seed)) % 1;          // 0 new, 0.5 full
     const full = (1 - Math.cos(phase * Math.PI * 2)) / 2, hour = (t % 1440) / 60;
-    const ha = (hour - 14) * Math.PI / 12 - phase * Math.PI * 2, lat = 64.8 * Math.PI / 180;
+    const ha = (hour - noon(START_DAY_OF_YEAR + days)) * Math.PI / 12 - phase * Math.PI * 2, lat = 64.8 * Math.PI / 180;
     const sunLon = (START_DAY_OF_YEAR + days - 80) / 365 * Math.PI * 2, decl = 23.4 * Math.sin(sunLon + phase * Math.PI * 2) * Math.PI / 180;
     const alt = Math.asin(Math.sin(lat) * Math.sin(decl) + Math.cos(lat) * Math.cos(decl) * Math.cos(ha));
     const az = Math.atan2(Math.sin(ha), Math.cos(ha) * Math.sin(lat) - Math.tan(decl) * Math.cos(lat));
@@ -118,7 +143,7 @@ export class Weather {
   sun(t) {
     const n = Math.floor(t / 1440), hour = (t % 1440) / 60;
     const decl = -23.44 * Math.cos(((START_DAY_OF_YEAR + n + 10) / 365) * Math.PI * 2) * Math.PI / 180;
-    const lat = 64.8 * Math.PI / 180, ha = (hour - 14) * Math.PI / 12;    // Alaska's clocks put noon near 2 PM
+    const lat = 64.8 * Math.PI / 180, ha = (hour - noon(START_DAY_OF_YEAR + n)) * Math.PI / 12;    // Alaska's clocks put noon near 2 PM
     const sinAlt = Math.sin(lat) * Math.sin(decl) + Math.cos(lat) * Math.cos(decl) * Math.cos(ha);
     const alt = Math.asin(sinAlt);
     const az = Math.atan2(Math.sin(ha), Math.cos(ha) * Math.sin(lat) - Math.tan(decl) * Math.cos(lat));

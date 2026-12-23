@@ -1,4 +1,4 @@
-// Draws the world live. The camera angle is locked; only the zoom changes.
+// Draws the world live. The camera always looks down at the same tilt; the player can zoom, and turn it in eighths of a circle.
 import * as THREE from 'three';
 import { CHUNK, KINDS, tall, wide } from './world.js';
 import { makeModels, shared } from './models.js';
@@ -6,10 +6,13 @@ import { makeProps } from './props.js';
 import { Person } from './person.js';
 import { look, blend } from './looks.js';
 import * as T from './textures.js';
+import { isRoof, under, bedSpot } from './shelter.js';
 import './shadows.js';
 import { rng, hash2, noise, clamp, lerp, smooth } from './rng.js';
 
-const TILT = Math.PI / 4, YAW = Math.PI / 4;          // 45 degrees down, looking across the land
+const TILT = Math.PI / 4, YAW = Math.PI / 4;          // 45 degrees down, looking northwest to begin with
+// A light near the horizon would throw endless shadows, so its height eases towards a floor instead of stopping at one.
+const above = (alt, floor) => floor + Math.log(1 + Math.exp((alt - floor) * 14)) / 14;
 export const ZOOM = { near: 15, start: 25, far: 54 };  // metres across the screen
 const CELLS = 56;
 
@@ -22,14 +25,13 @@ export class View {
     this.quality = 1;
     this.scene = new THREE.Scene(); this.scene.fog = new THREE.Fog(0xffffff, 90, 400);
     this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 260);
-    this.back = new THREE.Vector3(Math.sin(YAW) * Math.cos(TILT), Math.sin(TILT), Math.cos(YAW) * Math.cos(TILT));
-    this.right = new THREE.Vector3(Math.cos(YAW), 0, -Math.sin(YAW));
-    this.up = new THREE.Vector3().crossVectors(this.back, this.right);
+    this.back = new THREE.Vector3(); this.right = new THREE.Vector3(); this.up = new THREE.Vector3();
+    this.face(YAW);
     this.zoom = this.zoomTo = ZOOM.start;
     this.farness = 0; this.reach = 0;                       // which tree models are shown, and how wide the shadow picture is
     this.sunDir = new THREE.Vector3(0.4, 0.8, 0.4);
     this.focus = new THREE.Vector3();
-    this.cursor = null;
+    this.cursor = null; this.hover = null;                 // where the mouse points, and the thing it is on: { x, z, size }
 
     this.sun = new THREE.DirectionalLight(0xffffff, 3);
     this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048);
@@ -61,7 +63,30 @@ export class View {
     this.aspect = w / h;
   }
 
+  // Point the camera. Everything that depends on the direction reads back, right and up.
+  face(yaw) {
+    this.yaw = this.yawTo = yaw; this.yawSpeed = 0; this.aimCamera();
+  }
+  aimCamera() {
+    const c = Math.cos(this.yaw), s = Math.sin(this.yaw);
+    this.back.set(s * Math.cos(TILT), Math.sin(TILT), c * Math.cos(TILT));
+    this.right.set(c, 0, -s);
+    this.up.crossVectors(this.back, this.right);
+  }
+  // Turn an eighth of a circle, 1 or -1. Presses add up.
+  turn(dir) { this.yawTo += dir * Math.PI / 4; }
+  glide(dt) {
+    if (this.yaw === this.yawTo) return;
+    const n = Math.max(1, Math.ceil(dt / 0.01)), h = dt / n, w = 8.5;
+    for (let i = 0; i < n; i++) { this.yawSpeed += (w * w * (this.yawTo - this.yaw) - 2 * w * this.yawSpeed) * h; this.yaw += this.yawSpeed * h; }
+    if (Math.abs(this.yawTo - this.yaw) < 2e-4 && Math.abs(this.yawSpeed) < 2e-3) {
+      this.yawTo = this.yaw = Math.atan2(Math.sin(this.yawTo), Math.cos(this.yawTo)); this.yawSpeed = 0;
+    }
+    this.aimCamera();
+  }
+
   setGame(g) {
+    this.face(YAW); this.sunAim = null; this.cursor = this.hover = null;
     for (const t of this.tiles.values()) this.dropTile(t);
     this.tiles.clear();
     for (const m of this.thingMeshes.values()) this.scene.remove(m.group);
@@ -210,18 +235,19 @@ export class View {
     const f = this.focus, hw = this.zoom / 2, hh = hw / this.aspect, lists = {};
     this.shownTrees = [];
     // A low sun throws long shadows, so trees outside the picture still count if their shadow falls into it.
-    const q = this.sunDir, flat = Math.hypot(q.x, q.z) || 1, reach = Math.min(4.5, flat / q.y), sx = -q.x / flat * reach, sz = -q.z / flat * reach;
-    const cleared = this.g.things.filter(t => t.type !== 'stump').map(t => [t.x, t.z, { fire: 0.95, hut: 1.45, tarp: 1.6, bed: 1.1, pile: 0.6, trunk: 0.4 }[t.type]]);
+    const q = this.sunDir, flat = Math.hypot(q.x, q.z) || 1, reach = Math.min(6, flat / q.y), sx = -q.x / flat * reach, sz = -q.z / flat * reach;
+    const cleared = this.g.things.filter(t => t.type !== 'stump').map(t => { const at = bedSpot(t); return [at.x, at.z, { fire: 0.95, hut: 1.45, tarp: 1.3, leanto: 1.3, bed: 1.1, pile: 0.6, trunk: 0.4, post: 0.35 }[t.type] || 0.5]; });
+    const slack = hw * 0.06;                                // enough for the camera to turn a little before the next fill
     const see = (x, y, z, tall, wide, margin) => {
       const dx = x - f.x, dy = y - f.y, dz = z - f.z;
       const u = dx * this.right.x + dz * this.right.z, v = dx * this.up.x + dy * this.up.y + dz * this.up.z;
-      return Math.abs(u) < hw + wide + margin && v < hh + margin + 1 && v + tall * Math.cos(TILT) > -hh - margin;
+      return Math.abs(u) < hw + wide + margin + slack && v < hh + margin + slack + 1 && v + tall * Math.cos(TILT) > -hh - margin - slack;
     };
     for (const t of this.tiles.values()) {
       for (const o of this.g.world.chunk(t.cx, t.cz).objects) {
         if (o.gone) continue;
         const K = KINDS[o.kind];
-        if (!see(o.x, o.y, o.z, tall(o), wide(o), K.tree ? 5 : 2) && !(K.tree && [0.33, 0.66, 1].some(k => see(o.x + sx * tall(o) * k, o.y, o.z + sz * tall(o) * k, 0, wide(o), 5)))) continue;
+        if (!see(o.x, o.y, o.z, tall(o), wide(o), K.tree ? 5 : 2) && !(K.tree && [0.2, 0.4, 0.6, 0.8, 1].some(k => see(o.x + sx * tall(o) * k, o.y, o.z + sz * tall(o) * k, 0, wide(o), 5)))) continue;
         const name = o.kind + o.variant, paired = this.pools[name + 'F'];
         if (!paired || this.farness < 1) (lists[name] = lists[name] || []).push(o);
         if (paired) (lists[name + 'F'] = lists[name + 'F'] || []).push(o);        // casts the shadow at every zoom, so shadows never change shape
@@ -255,7 +281,7 @@ export class View {
       const bi = p.parts.findIndex(q => q.berries);
       if (bi >= 0) { list.sort((a, b) => (a.left && a.left.berries >= 2) - (b.left && b.left.berries >= 2)); list.forEach((o, i) => p.matrix.array.set(View.place(o, o.y), i * 16)); p.meshes[bi].count = list.filter(o => !(o.left && o.left.berries >= 2)).length; }
     }
-    this.lastFill = { x: f.x, z: f.z, zoom: this.zoom, sun: this.sunDir.clone() };
+    this.lastFill = { x: f.x, z: f.z, zoom: this.zoom, yaw: this.yaw, sun: this.sunDir.clone() };
   }
 
   // Trees standing in front of the character, or in front of the cursor, turn mostly see-through.
@@ -401,6 +427,25 @@ export class View {
   makeHighlight() {
     this.ring = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.5, 36).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xf4ead0, transparent: true, opacity: 0.55, depthWrite: false, depthTest: false }));
     this.ring.renderOrder = 7; this.ring.visible = false; this.scene.add(this.ring);
+    // The mouse's own ring has soft edges, inside and out.
+    const g = new THREE.RingGeometry(0.34, 0.56, 44, 2).rotateX(-Math.PI / 2), p = g.attributes.position, c = new Float32Array(p.count * 4);
+    for (let i = 0; i < p.count; i++) c.set([1, 0.95, 0.83, Math.abs(Math.hypot(p.getX(i), p.getZ(i)) - 0.45) < 0.05 ? 1 : 0], i * 4);
+    g.setAttribute('color', new THREE.BufferAttribute(c, 4));
+    this.spot = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0, depthWrite: false, depthTest: false, toneMapped: false }));
+    this.spot.renderOrder = 7; this.spot.visible = false; this.spot.frustumCulled = false; this.scene.add(this.spot);
+  }
+  // A quiet ring on the ground under the mouse. It settles onto whatever the mouse is over.
+  moveSpot(dt) {
+    const m = this.spot, to = this.cursor && (this.hover || this.cursor), k = 1 - Math.exp(-dt * 22), soft = 1 - Math.exp(-dt * 12);
+    const want = !to || this.ring.visible ? 0 : this.hover ? 0.5 : 0.32;
+    if (to) {
+      const size = this.hover ? this.hover.size || 1 : 0.55;
+      if (m.material.opacity < 0.01 || Math.hypot(m.position.x - to.x, m.position.z - to.z) > 12) { m.position.x = to.x; m.position.z = to.z; m.scale.setScalar(size); }
+      m.position.x += (to.x - m.position.x) * k; m.position.z += (to.z - m.position.z) * k; m.scale.setScalar(m.scale.x + (size - m.scale.x) * soft);
+      m.position.y = this.g.world.height(m.position.x, m.position.z) + 0.05;
+    }
+    m.material.opacity += (want - m.material.opacity) * soft;
+    m.visible = m.material.opacity > 0.005;
   }
   mark(at, size = 1) {
     this.ring.visible = !!at;
@@ -425,9 +470,12 @@ export class View {
   pick(px, py) {
     const at = this.ground(px, py), g = this.g, w = g.world, objects = [], things = [];
     const dist = o => Math.hypot(o.x - at.x, o.z - at.z);
-    const reach = { hut: 1.5, tarp: 1.5, trunk: 1.4, fire: 0.85, pile: 0.75, bed: 1.1, stump: 0.6 };
+    const reach = { hut: 1.5, trunk: 1.4, post: 0.6, fire: 0.85, pile: 0.75, bed: 1.1, stump: 0.6 };
+    // A roof hangs above the ground, so pointing at the cloth counts as well as pointing at what is under it.
+    const lift = 1.6 / this.back.y, roof = { x: at.x + this.back.x * lift, z: at.z + this.back.z * lift };
     for (const t of g.things) {
       let d = dist(t);
+      if (isRoof(t)) { if (under(t, at.x, at.z, 0.15) || under(t, roof.x, roof.z, 0.1)) things.push([Math.min(1, d), t]); continue; }
       if (t.type === 'trunk') { const L = 6 * t.scale, k = clamp((at.x - t.x) * Math.sin(t.rot) + (at.z - t.z) * Math.cos(t.rot), 0, L); d = Math.hypot(t.x + Math.sin(t.rot) * k - at.x, t.z + Math.cos(t.rot) * k - at.z); }
       if (d < (reach[t.type] || 1)) things.push([d, t]);
     }
@@ -474,7 +522,11 @@ export class View {
     this.lookAt = g.t; this.look = skip ? q : blend(last, q, 1 - Math.exp(-dt * 1.2));
     const aim = (alt, az) => new THREE.Vector3(-Math.sin(az) * Math.cos(alt), Math.sin(alt), Math.cos(az) * Math.cos(alt)).normalize();
     const bySun = s.alt > -0.06;
-    this.sunDir = bySun ? aim(Math.max(0.2, s.alt), s.az + 0.5) : aim(Math.max(0.42, m.alt), m.az + 0.5);      // turned a little so shadows cross the view
+    // The true direction, so shadows tell the time and which way is north. Small jumps of the clock are eased over.
+    const aimed = bySun ? aim(above(s.alt, 0.18), s.az) : aim(above(m.alt, 0.2), m.az);
+    if (skip || !this.sunAim || this.sunAim.bySun !== bySun) this.sunAim = { bySun, d: aimed };
+    else this.sunAim.d.lerp(aimed, 1 - Math.exp(-dt * 5)).normalize();
+    this.sunDir = this.sunAim.d.clone();
     const now = this.look;
     this.sun.color.copy(bySun ? q.sun : night.sun); this.sun.intensity = now.direct;
     this.sky.color.copy(now.sky); this.sky.groundColor.copy(now.bounce); this.sky.intensity = now.ambient;
@@ -496,6 +548,7 @@ export class View {
     const g = this.g, p = g.p, w = g.world;
     shared.uTime.value += dt;
     this.zoom += (this.zoomTo - this.zoom) * Math.min(1, dt * 8);
+    this.glide(dt);
     const y = w.height(p.x, p.z);
     this.focus.lerp(new THREE.Vector3(p.x, y + 0.6, p.z), Math.min(1, dt * 7));
     if (this.focus.distanceTo(new THREE.Vector3(p.x, y, p.z)) > 12) this.focus.set(p.x, y + 0.6, p.z);
@@ -505,7 +558,7 @@ export class View {
     const was = this.farness, want = this.farWanted || 0;
     if (was !== want) { this.farness = clamp(was + Math.sign(want - was) * dt / 0.7, 0, 1); if (was === 0 || was === 1 || this.farness === want) this.lastFill = null; }
     const L = this.lastFill;
-    if (!L || Math.hypot(L.x - this.focus.x, L.z - this.focus.z) > 0.9 || Math.abs(L.zoom - this.zoom) > 0.4 || L.sun.dot(this.sunDir) < 0.9995) this.fill();
+    if (!L || Math.hypot(L.x - this.focus.x, L.z - this.focus.z) > 0.9 || Math.abs(L.zoom - this.zoom) > 0.4 || Math.abs(Math.sin((L.yaw - this.yaw) / 2)) > 0.02 || L.sun.dot(this.sunDir) < 0.9995) this.fill();
 
     const hw = this.zoom / 2, hh = hw / this.aspect;
     Object.assign(this.cam, { left: -hw, right: hw, top: hh, bottom: -hh });
@@ -526,6 +579,8 @@ export class View {
     this.lamp.intensity += ((g.lampOn ? 22 * smooth(0.85, 0.6, g.env.light) : 0) - this.lamp.intensity) * ease;
     if (this.lamp.position.distanceTo(beam) > 6) this.lamp.position.copy(beam); else this.lamp.position.lerp(beam, ease);
     if (!menuOpen) this.fadeTrees(dt);
+    this.props.fadeRoofs && this.props.fadeRoofs(dt);
+    this.moveSpot(dt);
     this.updateFires(dt);
     for (const f of this.falling) {
       f.v += Math.sin(f.a) * 3.4 * dt; f.a += f.v * dt;

@@ -1,7 +1,8 @@
 // Models for what the player makes or moves: fires, huts, beds, wood and piles.
 import * as THREE from 'three';
 import { logGeo, endGeo, rockGeo, shared } from './models.js';
-import { rng, clamp } from './rng.js';
+import { rng, clamp, lerp } from './rng.js';
+import { across, bedSpot, footprint, headroom, ridgeHeight, under } from './shelter.js';
 
 const FLAME = {
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
@@ -27,7 +28,9 @@ export function makeProps(view) {
   const map = view.art.tex, mat = o => new THREE.MeshLambertMaterial({ vertexColors: true, ...o });
   const bark = mat({ map: map.wood_dead }), green = mat({ map: map.bark_spruce }), birch = mat({ map: map.bark_birch }), end = mat({ map: map.wood_cut });
   const wood = new THREE.MeshLambertMaterial({ map: map.wood_cut }), char = new THREE.MeshLambertMaterial({ color: 0x1d1917 }), stone = mat({ map: map.rock });
-  const cloth = new THREE.MeshLambertMaterial({ color: 0x59664a, side: THREE.DoubleSide });
+  const rope = mat({ color: 0x8d7a56 }), layered = mat({ map: map.foliage, color: 0xe6d6bc, alphaTest: 0.4, side: THREE.DoubleSide }), bedding = layered.clone(), unit = new THREE.CylinderGeometry(1, 1, 1, 5);
+  bedding.depthWrite = false;
+  const cloth = new THREE.MeshLambertMaterial({ color: 0x9a8c69, side: THREE.DoubleSide, vertexColors: true });
   const bough = new THREE.MeshLambertMaterial({ map: map.foliage, alphaTest: 0.4, side: THREE.DoubleSide }), leafy = bough.clone();
   leafy.color.setRGB(1.5, 1.0, 0.75);                      // moss and old leaves, browner than what still grows
   const thatch = mat({ map: map.foliage, alphaTest: 0.4 });
@@ -47,6 +50,88 @@ export function makeProps(view) {
   // A stick from a to b.
   const pole = (a, b, geo, mat, k = 1) => { const o = mesh(geo, mat), A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), d = B.clone().sub(A); o.position.copy(A).addScaledVector(d, 0.5); o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().normalize()); o.scale.set(k, d.length(), k); return o; };
   const disc = (r, y = 0.03) => { const o = mesh(card, soil, false); o.rotation.x = -Math.PI / 2; o.scale.set(r * 2.6, r * 2.6, 1); o.position.y = y; o.renderOrder = 1; return o; };
+
+  // Many small shapes joined into one, so a thick roof still costs one draw. Each piece: { geo, matrix, shade }.
+  const gather = pieces => {
+    const P = [], N = [], U = [], C = [], I = [], p = new THREE.Vector3(), nm = new THREE.Matrix3();
+    for (const { geo, matrix, shade = 1 } of pieces) {
+      const a = geo.attributes, base = P.length / 3; nm.getNormalMatrix(matrix);
+      for (let i = 0; i < a.position.count; i++) {
+        p.fromBufferAttribute(a.position, i).applyMatrix4(matrix); P.push(p.x, p.y, p.z);
+        p.fromBufferAttribute(a.normal, i).applyMatrix3(nm).normalize(); N.push(p.x, p.y, p.z);
+        U.push(a.uv.getX(i), a.uv.getY(i)); C.push(shade, shade, shade);
+      }
+      for (let i = 0; i < geo.index.count; i++) I.push(base + geo.index.getX(i));
+    }
+    const g = new THREE.BufferGeometry();
+    for (const [k, v, n] of [['position', P, 3], ['normal', N, 3], ['uv', U, 2], ['color', C, 3]]) g.setAttribute(k, new THREE.Float32BufferAttribute(v, n));
+    g.setIndex(I); return g;
+  };
+  // A straight piece from a to b, ready to be gathered.
+  const rod = (a, b, geo, k = 1, shade = 1) => { const A = new THREE.Vector3(...a), d = new THREE.Vector3(...b).sub(A), L = d.length(); return { geo, shade, matrix: new THREE.Matrix4().compose(A.addScaledVector(d, 0.5), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()), new THREE.Vector3(k, L, k)) }; };
+  const ring = new THREE.TorusGeometry(1, 0.1, 5, 14).rotateX(Math.PI / 2);
+
+  // ---------- roofs that can be looked through ----------
+  const roofs = new Map();                                  // thing id -> { mats, seen }, kept while the thing is rebuilt
+  const roofMats = (t, ...base) => {
+    const kept = roofs.get(t.id); if (kept) kept.mats.forEach(m => m.dispose());
+    const mats = base.map(m => { const c = m.clone(); c.userData = { cut: m.alphaTest }; return c; }), roof = { mats, seen: kept ? kept.seen : 1 };
+    roofs.set(t.id, roof); showRoof(roof);
+    return mats;
+  };
+  const showRoof = ({ mats, seen }) => {
+    const clear = seen < 0.995;
+    for (const m of mats) { m.transparent = clear; m.depthWrite = !clear; m.opacity = seen; m.alphaTest = m.userData.cut * seen; }
+  };
+  // Does the roof cover the character, or stand between them and the camera?
+  const hides = (t, p, y) => {
+    if (t.type === 'hut') return view.g.inside === t;
+    if (t.type === 'leanto' && !t.ribs) return false;
+    if (under(t, p.x, p.z, 0.1)) return true;
+    const b = view.back;
+    for (const h of [0.5, 1.1, 1.7]) {
+      let below = null;
+      for (let k = 0; k < 3.4; k += 0.2) {
+        const x = p.x + b.x * k, z = p.z + b.z * k;
+        if (!under(t, x, z, 0.1)) { below = null; continue; }
+        const now = y + h + b.y * k - t.y < headroom(t, x, z);
+        if (below !== null && now !== below) return true;
+        below = now;
+      }
+    }
+    return false;
+  };
+  const fadeRoofs = dt => {
+    const g = view.g, y = g.world.height(g.p.x, g.p.z);
+    for (const [id, roof] of roofs) {
+      const shown = view.thingMeshes.get(id);
+      if (!shown) { roof.mats.forEach(m => m.dispose()); roofs.delete(id); continue; }
+      const t = shown.t, want = Math.hypot(t.x - g.p.x, t.z - g.p.z) < 7 && hides(t, g.p, y) ? (t.type === 'tarp' ? 0.5 : t.type === 'leanto' ? 0.3 : 0.12) : 1;
+      if (roof.seen === want) continue;
+      roof.seen += (want - roof.seen) * (1 - Math.exp(-dt * 6));
+      if (Math.abs(roof.seen - want) < 0.004) roof.seen = want;
+      showRoof(roof);
+    }
+  };
+
+  // Where a hung line meets its two anchors, in the thing's own space (z along the line, y up from its middle).
+  const ends = (t, g) => {
+    const world = view.g.world, top = ridgeHeight(t);
+    return [[t.a, -1], [t.b, 1]].map(([a, s]) => {
+      const tree = a.id && world.find && !a.id.startsWith('t') ? world.find(a.id) : null, floor = world.height(a.x, a.z) - t.y;
+      const thick = tree ? { spruce: 0.15, birch: 0.13, snag: 0.12 }[tree.kind] * tree.scale : 0.05;
+      if (a.kind === 'stick') g.add(pole([0, floor - 0.1, s * t.span / 2], [0, floor + top + 0.1, s * t.span / 2], stick, bark, 1.4));
+      return { s, z: s * t.span / 2, floor, y: floor + top, thick };
+    });
+  };
+  const inside = (t, g) => { const i = new THREE.Group(); i.rotation.y = t.rot; g.add(i); return i; };
+  // Height of the land under a point of the thing's own space.
+  const land = t => { const v = across(t); return (x, z) => view.g.world.height(t.x + v.x * x + Math.sin(t.rot) * z, t.z + v.z * x + Math.cos(t.rot) * z) - t.y; };
+  const bedUnder = (t, g, r) => {
+    if (!t.bed) return;
+    const at = bedSpot(t), h = new THREE.Group(); h.position.set(at.x - t.x, view.g.world.height(at.x, at.z) - t.y, at.z - t.z); g.add(h); B.bed(t, h, r);
+  };
+  const knot = (e, wraps) => Array.from({ length: wraps }, (_, i) => ({ geo: ring, shade: 0.8 + (i % 2) * 0.2, matrix: new THREE.Matrix4().compose(new THREE.Vector3(0, e.y + (i - (wraps - 1) / 2) * 0.026, e.z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0.05 * (i % 2 ? 1 : -1), i, 0)), new THREE.Vector3(e.thick + 0.005, 0.15, e.thick + 0.005)) }));
 
   const B = {
     fire(t, g, r) {
@@ -71,10 +156,11 @@ export function makeProps(view) {
     hut(t, g, r) {
       const inner = new THREE.Group(); inner.rotation.y = t.rot; g.add(inner);
       const hut = new THREE.Group(); hut.rotation.y = Math.PI; hut.position.z = -1.15; inner.add(hut);
+      const [leaves] = roofMats(t, thatch);
       const stage = (name, share, shadow = true) => {
         for (const p of view.art.stages[name]) {
           const geo = p.geo.clone(), n = p.geo.index.count; geo.setDrawRange(0, Math.floor(n / 6 * share) * 6);
-          hut.add(mesh(geo, p.mat === 'foliage' ? thatch : bark, shadow));
+          hut.add(mesh(geo, p.mat === 'foliage' ? leaves : bark, shadow));
         }
       };
       stage('ridge', 1);
@@ -85,17 +171,81 @@ export function makeProps(view) {
       for (let i = 0; i < t.bed * 4; i++) { const o = sprig(1 + i % 2); o.rotation.set(-Math.PI / 2 + 0.1, 0, r() * 6.28); o.position.set((r() - 0.5) * 0.4, 0.06 + i * 0.008, -1.1 + r() * 1.6); o.scale.setScalar(0.8); inner.add(o); }
       if (t.door) { const o = mesh(new THREE.SphereGeometry(0.36, 9, 6), mound); o.position.set(0.55, 0.2, -1.62); o.scale.set(1, 0.7, 0.6); inner.add(o); }
     },
+    // Drawn after the ground and without depth, so feet and a sleeper always show on top of it.
     bed(t, g, r) {
-      const inner = new THREE.Group(); inner.rotation.y = t.rot; g.add(inner);
-      for (let i = 0; i < t.bed * 9; i++) { const o = sprig(i); o.rotation.set(-Math.PI / 2 + 0.16, 0, r() * 6.28); o.position.set((r() - 0.5) * 0.55, 0.06 + i * 0.009, (r() - 0.5) * 1.7); o.scale.setScalar(0.95); inner.add(o); }
+      const cards = [], q = new THREE.Quaternion(), e = new THREE.Euler();
+      for (let i = 0; i < t.bed * 9; i++) cards.push({ geo: boughs[i % 3], shade: 0.9 + r() * 0.5, matrix: new THREE.Matrix4().compose(new THREE.Vector3((r() - 0.5) * 0.55, 0.06 + i * 0.004, (r() - 0.5) * 1.7), q.setFromEuler(e.set(-Math.PI / 2 + 0.12, 0, r() * 6.28)), new THREE.Vector3(0.95, 0.95, 0.95)) });
+      if (!cards.length) return;
+      const o = mesh(gather(cards), bedding, false); o.rotation.y = t.rot; o.renderOrder = 1; g.add(o);
     },
+    // The ridge rope runs tree to tree; the cloth hangs over it and is pulled tight by its corners.
     tarp(t, g, r) {
-      B.bed(t, g, r);
-      const inner = new THREE.Group(); inner.rotation.y = t.rot + Math.PI / 2; g.add(inner);
-      const geo = new THREE.PlaneGeometry(2.8, 2.5, 8, 8), p = geo.attributes.position;
-      for (let i = 0; i < p.count; i++) { const x = p.getX(i), v = p.getY(i) / 2.5 + 0.5; p.setXYZ(i, x, 0.12 + v * 1.5 - Math.sin(v * Math.PI) * 0.12 - Math.cos(x / 1.4 * 1.57) * 0.09 * v, (0.5 - v) * 2.1); }
-      geo.computeVertexNormals(); inner.add(mesh(geo, cloth));
-      for (const s of [-1, 1]) { inner.add(pole([s * 1.4, 0, -1.05], [s * 1.4, 1.66, -1.05], stick, bark, 1.2)); inner.add(pole([s * 1.4, 1.6, -1.05], [s * 1.9, 0, -1.9], thin, bark, 0.8)); }
+      bedUnder(t, g, r);
+      const inner = inside(t, g), [A, Z] = ends(t, inner), low = land(t), f = footprint(t), s = t.side || 1, [skin, line] = roofMats(t, cloth, rope);
+      const ridge = z => lerp(A.y, Z.y, z / t.span + 0.5) - 0.05 * (1 - Math.min(1, (2 * z / t.span) ** 2));
+      const nu = 20, nv = 16, geo = new THREE.PlaneGeometry(1, 1, nu, nv), p = geo.attributes.position, seed = r() * 9, tints = [];
+      const spot = (u, k) => {                                  // u from -1 to 1 along the ridge, k from 0 to 1 across the cloth
+        const v = lerp(f.from, f.to, k), z = u * f.half * (1 - 0.035 * Math.sin(k * Math.PI)), out = Math.max(0, v) / f.to;
+        let y = t.side ? lerp(ridge(z) - (v < 0 ? -v * 0.5 : 0), low(f.to * s, z) + 0.05, out) : ridge(z) - Math.abs(v) * 0.6;
+        const slack = t.side ? Math.sin(out * Math.PI) : Math.sin(Math.min(1, Math.abs(v) / f.to) * Math.PI), edge = t.side ? out : Math.abs(v) / f.to;
+        y -= slack * (0.035 + 0.05 * (1 - u * u));               // belly between the corners
+        y += (t.side ? 0 : edge * edge * 0.09 * (1 - u * u) * -1) + slack * 0.016 * Math.sin(u * 11 + v * 5 + seed) + 0.008 * Math.sin(u * 23 - v * 9 + seed);
+        return [v * s, y, z];
+      };
+      for (let i = 0; i < p.count; i++) { const u = (i % (nu + 1)) / nu * 2 - 1, k = Math.floor(i / (nu + 1)) / nv; p.setXYZ(i, ...spot(u, k)); const hem = Math.abs(u) > 0.97 || k < 0.01 || k > 0.99; tints.push(...Array(3).fill(hem ? 0.72 : 0.94 + 0.06 * Math.sin(u * 5 + k * 7 + seed))); }
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(tints, 3)); geo.computeVertexNormals(); inner.add(mesh(geo, skin));
+      const cords = [...knot(A, 4), ...knot(Z, 4)], pegs = [], R = 0.0075;
+      for (const e of [A, Z]) cords.push(rod([0, e.y, e.z - e.s * e.thick], [0, ridge(e.s * f.half), e.s * f.half], unit, R));
+      cords.push(rod([0, ridge(-f.half) + 0.008, -f.half], [0, ridge(0) + 0.012, 0], unit, R), rod([0, ridge(0) + 0.012, 0], [0, ridge(f.half) + 0.008, f.half], unit, R));
+      for (const u of [-1, 1]) for (const k of [0, 1]) {
+        if (t.side && !k) continue;
+        const c = spot(u, k), x = c[0] + (t.side ? 0.07 * s : Math.sign(c[0]) * 0.85), z = c[2] + u * (t.side ? 0.05 : 0.3), y = low(x, z), lean = Math.sign(x) * 0.07;
+        cords.push(rod(c, [x, y + 0.09, z], unit, R * 0.85)); pegs.push(rod([x - lean, y - 0.06, z], [x + lean, y + 0.15, z], stick, 0.75));
+      }
+      if (t.side) { const c = spot(0, 1); pegs.push(rod([c[0] - 0.05 * s, c[1] - 0.12, 0], [c[0] + 0.05 * s, c[1] + 0.13, 0], stick, 0.75)); }
+      inner.add(mesh(gather(cords), line), mesh(gather(pegs), bark));
+    },
+    // A pole lashed between two trees, ribs down one side, and boughs laid like shingles from the ground up.
+    leanto(t, g, r) {
+      bedUnder(t, g, r);
+      const inner = inside(t, g), [A, Z] = ends(t, inner), low = land(t), s = t.side || 1, foot = 1.62, H = t.span / 2, [frame, boughMat, line] = roofMats(t, bark, layered, rope);
+      const front = (A.thick + Z.thick) / 2 + 0.03, ridge = z => lerp(A.y, Z.y, z / t.span + 0.5);      // the pole rests against the open side of the trunks
+      const px = t.side ? -front * s * 0.6 : front * 0.6, on = (z, k, lift = 0) => { const y0 = ridge(z), y1 = low(foot * s, z); return [lerp(px, foot * s, k) + s * lift * 0.74, lerp(y0, y1, k) + lift * 0.67, z]; };
+      const wood = [rod([px, ridge(-H - 0.3), -H - 0.3], [px, ridge(H + 0.35) + 0.01, H + 0.35], stick, 1.9)];
+      inner.add(mesh(gather([...knot(A, 6), ...knot(Z, 6)]), line));
+      if (t.ribs) {
+        const n = Math.max(6, Math.round(t.span / 0.3));
+        for (let i = 0; i < n; i++) {
+          if (t.ribs < 2 && i % 2) continue;
+          const z = lerp(-H + 0.12, H - 0.12, i / (n - 1)) + (r() - 0.5) * 0.08, up = on(z, -0.08 - r() * 0.07, 0.03), down = on(z + (r() - 0.5) * 0.16, 1.02, 0.03);
+          wood.push(rod([down[0], down[1] - 0.05, down[2]], up, stick, 0.85 + r() * 0.35, 0.8 + r() * 0.3));
+        }
+        if (t.ribs > 1) for (const k of [0.25, 0.5, 0.76]) wood.push(rod(on(-H + 0.02, k + (r() - 0.5) * 0.05, 0.065), on(H - 0.02, k + (r() - 0.5) * 0.05, 0.065), stick, 0.7, 0.85));
+      }
+      inner.add(mesh(gather(wood), frame));
+      if (t.thatch) {
+        const cards = [], down = new THREE.Vector3(foot * s - px, low(foot * s, 0) - ridge(0), 0).normalize(), out = new THREE.Vector3(-down.y * s, down.x * s, 0).normalize();
+        const x = new THREE.Vector3(), y = new THREE.Vector3(), n = new THREE.Vector3();
+        for (let row = 0; row < t.thatch; row++) {
+          const across = Math.ceil(t.span / 0.17);
+          for (let layer = 0; layer < 2; layer++) for (let i = 0; i <= across; i++) {
+            const k = 1 - (row + 0.62 + layer * 0.35 + (r() - 0.5) * 0.35) / 8.2, z = lerp(-H + 0.04, H - 0.04, clamp((i + (r() - 0.5) * 0.9) / across, 0, 1)), long = 0.55 + r() * 0.42, lift = 0.07 + layer * 0.05 + r() * 0.11;
+            x.copy(down); x.z = (r() - 0.5) * 1.1; x.addScaledVector(out, 0.02 + r() * 0.26).normalize();          // tips hang down and stand off a little
+            n.copy(out); n.z += (r() - 0.5) * 0.5; y.crossVectors(n, x).normalize(); n.crossVectors(x, y);
+            const at = on(z, k, lift), size = long;
+            cards.push({ geo: boughs[Math.floor(r() * 3)], shade: 0.72 + r() * 0.6 + layer * 0.15, matrix: new THREE.Matrix4().makeBasis(x.clone().multiplyScalar(size), y.clone().multiplyScalar(size * 0.95), n).setPosition(at[0], Math.max(at[1], low(at[0], z) + 0.05), at[2]) });
+          }
+        }
+        // Lit mostly from above, like the living branches, so the wall never turns into a black hole on its shaded side.
+        const wall = gather(cards), q = wall.attributes.normal;
+        for (let i = 0; i < q.count; i++) { n.fromBufferAttribute(q, i).multiplyScalar(0.55); n.y += 0.75; n.normalize(); q.setXYZ(i, n.x, n.y, n.z); }
+        inner.add(mesh(wall, boughMat));
+      }
+    },
+    post(t, g, r) {
+      const lean = (r() - 0.5) * 0.06;
+      g.add(disc(0.34)); g.add(pole([0, -0.1, 0], [lean, 2.3, lean * 0.5], stick, green, 2.3));
+      for (let i = 0; i < 4; i++) { const a = i * 1.6 + r(), q = mesh(pebble[i % 3], stone); q.scale.setScalar(0.07 + r() * 0.03); q.position.set(Math.cos(a) * 0.13, 0.015, Math.sin(a) * 0.13); g.add(q); }
     },
     trunk(t, g, r) {
       const total = t.kind === 'snag' ? 4 : t.kind === 'birch' ? 4 : 5, L = Math.max(0.5, (t.rounds / total) * 6.4 * t.scale), R = 0.14 * t.scale, m = t.kind === 'snag' ? bark : t.kind === 'birch' ? birch : green;
@@ -123,6 +273,7 @@ export function makeProps(view) {
     },
   };
   return {
+    fadeRoofs,
     build(t) {
       const g = new THREE.Group(), r = rng(parseInt(t.id.slice(1), 10) * 7919);
       B[t.type](t, g, r);

@@ -66,6 +66,12 @@ export class Person {
     else if (what === 'lie') q = { ...q, lie: 1, y: -0.8, lL: 0.7, lR: 0.5, kL: 1.0, kR: 0.85, aL: 0.9, aR: 0.7, eL: 1.3, eR: 1.4, lean: 0.25 };
     else { const br = Math.sin(t * 1.5) * 0.015; q.lean += br; if (g.body.shiver > 40) q.twist = Math.sin(t * 38) * 0.025, q.aL = 0.7, q.aR = 0.7, q.eL = 1.7, q.eR = 1.7, q.sL = -0.35, q.sR = 0.35; }
 
+    // Under a low roof, bend enough that the head stays below it.
+    if (!g.lying && !g.sitting && what !== 'kneel') {
+      const k = Math.min(1.15, Math.max(0, (2 - (g.env.roof ? g.env.roof.head : 9)) / 0.85));
+      q.lean += 0.74 * k; q.head -= 0.4 * k; q.y -= 0.1 * k; q.lL += 0.62 * k; q.lR += 0.5 * k; q.kL += 1.15 * k; q.kR += 1.05 * k;
+    }
+
     const k = Math.min(1, dt * (what === 'chop' || what === 'walk' ? 18 : 9)), P = this.pose;
     for (const n in q) P[n] = P[n] === undefined ? q[n] : ease(P[n], q[n], k);
     this.group.position.set(p.x, y - (g._cover && g._cover.bank < -0.2 ? 0.12 : 0), p.z);

@@ -6,8 +6,11 @@ import { Sound } from './audio.js';
 import { menuFor, itemMenu, selfMenu, price } from './actions.js';
 import { ITEMS, BUDGET, DEFAULT_KIT, wetWord } from './items.js';
 import { BUILDER, CLOTHES, coreF, feelings, weightKg, waterShare } from './body.js';
-import { KINDS } from './world.js';
+import { KINDS, wide } from './world.js';
 import { seedFromText } from './rng.js';
+import { sheltered } from './shelter.js';
+import { Tying } from './tying.js';
+import { setCursor } from './cursor.js';
 
 const $ = id => document.getElementById(id), SAVE = 'boreal-run-v1', PREFS = 'boreal-prefs-v1';
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -19,11 +22,12 @@ const store = {
 const canSave = store.set('boreal-check', 1);
 const prefs = { sound: 0.8, quality: 'auto', ...store.get(PREFS) };
 
-let view, game, playing = false, panel = null, lastPick = null;
+let view, game, playing = false, panel = null, lastPick = null, tying = null;
 const sound = new Sound(); sound.level = prefs.sound;
 
 // ---------- run ----------
 function begin(opts) {
+  untie();
   game = new Game(opts);
   view.setGame(game);
   if (window.__test) window.game = game;
@@ -31,6 +35,8 @@ function begin(opts) {
     if (type === 'say') showSay(d);
     if (type === 'sleep') { $('night').hidden = !d; $('night').firstElementChild.textContent = 'Sleeping…'; }
     if (type === 'pack' || type === 'queue') { if (panel === 'pack') drawPanel(); }
+    if (type === 'tie') { untie(); closePanel(); tying = new Tying(view, game, d, $('tie')); if (lastPick) tying.pointer = { x: lastPick.x, y: lastPick.y }; }
+    if (type === 'sleep' && d && tying) tying.close();
     if (type === 'noise') sound.snap();
     if (type === 'dawn') dawn(d);
     if (type === 'save') save();
@@ -40,8 +46,9 @@ function begin(opts) {
   playing = true; $('front').hidden = true; $('hud').hidden = false; closePanel(); closeMenu();
   sound.start();
 }
+function untie() { if (tying) { tying.remove(); tying = null; } }
 function save() { if (game && !game.over && playing) store.set(SAVE, game.serialize()); }
-function leave() { save(); playing = false; game = null; $('hud').hidden = true; $('night').hidden = true; closeMenu(); closePanel(); backdrop(); title(); }
+function leave() { save(); untie(); playing = false; game = null; $('hud').hidden = true; $('night').hidden = true; closeMenu(); closePanel(); backdrop(); title(); }
 
 function showSay({ text, tone }) {
   const p = el('p', { textContent: text, className: tone });
@@ -92,10 +99,12 @@ function gear() {
 function help(back) {
   front(true, el('h2', { textContent: 'How to play' }), html(`
     <ol class="steps">
-      <li><b>Moving.</b> <kbd>W A S D</kbd> or left-click the ground. Pick a pace with <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd>. Faster burns more and soaks you in sweat. The mouse wheel zooms.</li>
+      <li><b>Moving.</b> <kbd>W A S D</kbd> or left-click the ground. Pick a pace with <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd>. Faster burns more and soaks you in sweat. The mouse wheel zooms, and <kbd>Q</kbd> <kbd>E</kbd> turn the view.</li>
       <li><b>Doing things.</b> Right-click a tree, a bush, the ground, the stream, or anything you made. Rest the pointer on a choice to see its time, effort and risk. Hold <kbd>Shift</kbd> while choosing to line up several jobs.</li>
       <li><b>Your things.</b> <kbd>I</kbd> opens your pack. Click an item to use, inspect or put it down. <kbd>B</kbd> shows how your body is doing, and has your clothes. <kbd>Esc</kbd> stops what you are doing.</li>
       <li><b>Lighting a fire.</b> Clear a place. Lay tinder, then twigs, then light it. Feed it sticks, and only then split wood. Damp wood smokes and sulks. Rain ruins everything left on the ground.</li>
+      <li><b>Shelter.</b> Right-click a tree and tie one end of the tarp there, then click the tree or post for the other end. With a long pole and cord you can build a bough lean-to the same way, or prop up a debris hut. Rest the pointer on <b>Sheltered</b>, top right, to see how much rain, wind and cold your roof keeps off.</li>
+      <li><b>Telling time.</b> There is no clock. Watch which way the shadows fall and how long they are, or right-click the ground and choose <b>Check the sky</b>.</li>
       <li><b>The night.</b> Stay dry, keep wind off, and put something thick between you and the ground. Dark comes about half an hour after you arrive. Only sleep makes time pass quickly.</li>
     </ol>`), go('Back', back, true));
 }
@@ -123,7 +132,7 @@ function dawn(day) {
     go('Keep going', () => { playing = true; $('front').hidden = true; save(); }, true), go('Save and leave', () => { playing = true; leave(); }));
 }
 function over({ cause, day }) {
-  store.drop(SAVE); playing = false; closeMenu(); closePanel(); $('hud').hidden = true; $('night').hidden = true;
+  untie(); store.drop(SAVE); playing = false; closeMenu(); closePanel(); $('hud').hidden = true; $('night').hidden = true;
   const why = { cold: 'The cold took you. Near the end it did not even feel cold.', thirst: 'Your body ran out of water.', hunger: 'There was nothing left to burn.' }[cause];
   front(false, el('h1', { textContent: day === 1 ? 'Day 1' : `Day ${day}` }), el('p', { textContent: why }), facts(game), go('New run', gear, true), go('Main menu', () => { backdrop(); title(); }));
 }
@@ -165,7 +174,7 @@ function drawPanel() {
     p.replaceChildren(el('h2', { textContent: 'Pack' }), el('p', { textContent: `${lb.toFixed(0)} lb. ${lb <= w.workLb ? `Comfortable up to ${w.workLb}.` : lb <= w.heavyLb ? 'Heavy. Walking only.' : 'Staggering under it.'}` }), meter(lb / w.maxLb, lb > w.workLb),
       ...g.pack.map(s => row(ITEMS[s.id].name + (s.n > 1 ? ` × ${s.n}` : ''), ITEMS[s.id].holds ? (s.water > 0.02 ? `${s.water.toFixed(1)} L, ${s.clean ? 'boiled' : 'raw'}` : 'empty') : ITEMS[s.id].fuel || s.wet > 0.18 ? wetWord(s.wet) : '', ev => { if (game) openMenu([itemMenu(g, s)], ev.clientX, ev.clientY); })));
   } else if (panel === 'body') {
-    const lost = (g.who.weightLb / 2.2046 + 1.5 - weightKg(b)) * 2.2046, S = { fire: 'Fire', axe: 'Axe work', shelter: 'Shelter', carving: 'Carving', plants: 'Plants', weather: 'Weather', knots: 'Cord' };
+    const roof = sheltered(g.env), lost = (g.who.weightLb / 2.2046 + 1.5 - weightKg(b)) * 2.2046, S = { fire: 'Fire', axe: 'Axe work', shelter: 'Shelter', carving: 'Carving', plants: 'Plants', weather: 'Weather', knots: 'Cord' };
     p.replaceChildren(el('h2', { textContent: 'Body' }), el('p', { textContent: feelings(b).filter(f => f.level > 0).map(f => f.note).slice(0, 2).join(' ') || 'All in working order.' }),
       row('Core temperature', `${coreF(b).toFixed(1)}°F`), meter((coreF(b) - 86) / 13, coreF(b) < 95.5),
       row('Quick energy', `${Math.round(b.quick)} kcal`), meter(b.quick / 1700, b.quick < 400),
@@ -174,6 +183,7 @@ function drawPanel() {
       row('Breath', ''), meter(b.breath / 100, b.breath < 25),
       row('Burned and eaten', `${Math.round(b.burned)} and ${Math.round(b.eaten)} kcal`), row('Weight', `${lost > 0.1 ? `${lost.toFixed(1)} lb lost` : 'as you arrived'}`), row('Spirits', b.mood > 70 ? 'good' : b.mood > 45 ? 'steady' : b.mood > 25 ? 'low' : 'very low'),
       el('h3', { textContent: 'Clothes' }), ...Object.keys(CLOTHES).map(k => row(CLOTHES[k].name, (b.off[k] ? 'off, ' : '') + wetWord(b.worn[k] / CLOTHES[k].hold))),
+      row('Shelter', roof ? roof.word.toLowerCase() : 'in the open'), ...(roof ? [el('p', { className: 'soft', textContent: roof.note })] : []),
       go('Clothes and care', ev => openMenu([selfMenu(g)], ev.clientX, ev.clientY)),
       el('h3', { textContent: 'Skills, out of 10' }), ...Object.keys(S).map(k => row(S[k], b.skills[k].toFixed(1))));
   } else if (panel === 'log') {
@@ -190,17 +200,24 @@ function steer() {
   const r = view.right, k = Math.hypot(view.back.x, view.back.z), x = r.x * u - view.back.x / k * v, z = r.z * u - view.back.z / k * v, l = Math.hypot(x, z);
   return { x: x / l, z: z / l };
 }
+// E turns the view clockwise, Q the other way. Holding the key keeps it turning, one step ahead at most.
+function turn(way, held) {
+  const left = Math.abs(view.yawTo - view.yaw);
+  if (left > (held ? 0.25 : Math.PI / 2 + 0.1)) return;
+  closeMenu(); view.turn(way);
+}
 function setPace(p) { if (game) game.p.pace = p; }
 addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT') return;
   const k = e.key.toLowerCase();
   if (k === 'escape') {
-    if (menu) closeMenu(); else if (panel) closePanel(); else if (!playing && game && !game.over && $('front').querySelector('h2')?.textContent === 'Paused') { playing = true; $('front').hidden = true; } else if (playing && (game.current || game.sitting || game.lying)) { if (game.asleep) game.wake('I sit up in the dark.'); else game.stop(); } else if (playing) pause();
+    if (menu) closeMenu(); else if (tying && tying.open) tying.close(); else if (panel) closePanel(); else if (!playing && game && !game.over && $('front').querySelector('h2')?.textContent === 'Paused') { playing = true; $('front').hidden = true; } else if (playing && (game.current || game.sitting || game.lying)) { if (game.asleep) game.wake('I sit up in the dark.'); else game.stop(); } else if (playing) pause();
     return;
   }
   if (!playing) return;
   if (['tab', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k) && !menu) e.preventDefault();
   if (/^[wasd]$|^arrow/.test(k) && !e.ctrlKey && !e.metaKey && !(menu && k.startsWith('arrow'))) { keys.add(k); closeMenu(); }
+  if ((k === 'q' || k === 'e') && !e.ctrlKey && !e.metaKey && !e.altKey) turn(k === 'e' ? 1 : -1, e.repeat);
   if (k === '1') setPace('walk'); if (k === '2') setPace('hike'); if (k === '3') setPace('run');
   if (k === 'i' || k === 'tab') toggle('pack'); if (k === 'b') toggle('body'); if (k === 'j') toggle('log');
 });
@@ -220,6 +237,7 @@ function bindView(c) {
   c.addEventListener('pointerdown', e => {
     if (!playing || !game) return;
     sound.start();
+    if (tying && tying.open) { if (e.button === 0) tying.click(e.clientX, e.clientY); else if (e.button === 2) tying.close(); return; }
     if (e.button === 2) { if (game.asleep) game.wake('I sit up and listen.'); return menuAt(e.clientX, e.clientY); }
     if (menu) return closeMenu();
     if (e.button !== 0 || game.asleep) return;
@@ -227,8 +245,8 @@ function bindView(c) {
     const at = view.ground(e.clientX, e.clientY);
     game.order({ label: 'Walking', time: 0, at, reach: 0.25, done() {} }, !e.shiftKey);
   });
-  c.addEventListener('pointermove', e => { lastPick = { x: e.clientX, y: e.clientY, fresh: true }; });
-  c.addEventListener('pointerleave', () => { lastPick = null; view.cursor = null; $('tag').hidden = true; });
+  c.addEventListener('pointermove', e => { lastPick = { x: e.clientX, y: e.clientY, fresh: true }; if (tying) tying.pointer = { x: e.clientX, y: e.clientY }; });
+  c.addEventListener('pointerleave', () => { lastPick = null; view.cursor = view.hover = null; if (tying) tying.pointer = null; $('tag').hidden = true; });
   c.addEventListener('wheel', e => { e.preventDefault(); view.zoomTo = Math.max(ZOOM.near, Math.min(ZOOM.far, view.zoomTo * Math.exp(Math.sign(e.deltaY) * Math.min(0.14, Math.abs(e.deltaY) * 0.0014)))); }, { passive: false });
 }
 $('day').onclick = () => toggle('log'); $('bPack').onclick = () => toggle('pack'); $('bBody').onclick = () => toggle('body'); $('bMenu').onclick = pause;
@@ -262,14 +280,16 @@ function backdrop() {
 function hud(now) {
   const g = game;
   $('day').textContent = `Day ${g.day}`;
-  const f = feelings(g.body).sort((a, b) => b.level - a.level).slice(0, 7), sig = f.map(x => x.word + x.level).join();
-  if ($('feel').dataset.sig !== sig) { $('feel').dataset.sig = sig; $('feel').replaceChildren(...f.map(x => el('li', { className: 'l' + x.level }, x.word, el('small', { textContent: x.note })))); }
+  const f = feelings(g.body).sort((a, b) => b.level - a.level).slice(0, 7), roof = sheltered(g.env); if (roof) f.unshift(roof);
+  const sig = f.map(x => x.word + x.level + (x === roof ? x.note : '')).join();
+  if ($('feel').dataset.sig !== sig) { $('feel').dataset.sig = sig; $('feel').replaceChildren(...f.map(x => el('li', { className: x.level < 0 ? 'calm' : 'l' + x.level }, x.word, el('small', { textContent: x.note })))); }
   for (const b of $('pace').children) b.classList.toggle('on', b.dataset.p === g.p.pace);
   const a = g.current, show = a && (a.time > 0 || g.queue.length);
   $('job').hidden = !show;
   if (show) { $('jobname').textContent = a.phase === 'walk' && a.time ? `Going to: ${a.label.toLowerCase()}` : a.label; $('jobnext').textContent = g.queue.length ? `Then: ${g.queue.map(q => q.label.toLowerCase()).join(', ')}` : ''; $('jobbar').style.width = (a.phase === 'work' ? a.spent * 100 : 0) + '%'; }
   if (panel === 'body' || (panel === 'pack' && now - saveAt > 1)) { const p = $('panel'), y = p.scrollTop; if (!p.matches(':hover') || panel === 'body') { if (!p.contains(document.activeElement) || !p.matches(':hover')) { drawPanel(); p.scrollTop = y; } } }
 }
+const hoverSize = o => o.type ? ({ fire: 1.6, hut: 2.6, tarp: 1.5, leanto: 1.5, bed: 2, trunk: 1.4 }[o.type] || 1.2) : KINDS[o.kind].tree ? 1.2 : Math.max(1, Math.min(2.4, wide(o) * 1.6));
 function tick(now) {
   requestAnimationFrame(tick);
   const ms = Math.min(250, now - last || 16), dt = ms / 1000; last = now;
@@ -278,15 +298,23 @@ function tick(now) {
     game.update(dt);
   }
   if (!playing && !game) { drift += dt; const g = view.backdrop; g.p.x += dt * 0.22; g.p.z -= dt * 0.1; g.moving = 0.4; }
+  if (tying && !tying.frame(dt)) untie();
   if (game && playing) {
-    if (lastPick && !menu && !game.asleep) {
-      if (lastPick.fresh || now - (lastPick.at || 0) > 250) {
-        lastPick.fresh = false; lastPick.at = now;
+    if (tying && tying.open) {
+      $('tag').hidden = true; view.hover = null;
+      if (lastPick) { view.cursor = view.ground(lastPick.x, lastPick.y); lastPick.fresh = true; }
+      setCursor($('view'), tying.why ? 'no' : 'tie');
+    } else if (lastPick && !menu && !game.asleep) {
+      if (lastPick.fresh || lastPick.way !== view.right.x || game.moving || now - (lastPick.at || 0) > 250) {
+        lastPick.fresh = false; lastPick.at = now; lastPick.way = view.right.x;
         const p = view.pick(lastPick.x, lastPick.y), t = p.things[0], o = p.objects[0]; view.cursor = p.at;
-        const name = t ? { fire: 'Fire', hut: 'Debris hut', bed: 'Bough bed', tarp: 'Tarp shelter', pile: 'On the ground', trunk: 'Felled tree', stump: 'Stump' }[t.type] : o ? KINDS[o.kind].name : game.world.bank(p.at.x, p.at.z) < 0.2 ? 'Stream' : '';
+        const name = t ? { fire: 'Fire', hut: 'Debris hut', bed: 'Bough bed', tarp: 'Tarp shelter', leanto: 'Bough lean-to', post: 'Post', pile: 'On the ground', trunk: 'Felled tree', stump: 'Stump' }[t.type] : o ? KINDS[o.kind].name : game.world.bank(p.at.x, p.at.z) < 0.2 ? 'Stream' : '';
+        const on = t || o;
+        view.hover = on ? { x: on.x, z: on.z, size: hoverSize(on) } : null;
+        setCursor($('view'), name ? 'act' : 'arrow');
         $('tag').hidden = !name; $('tag').textContent = name; $('tag').style.left = lastPick.x + 'px'; $('tag').style.top = lastPick.y + 'px';
       }
-    } else $('tag').hidden = true;
+    } else { $('tag').hidden = true; if (!menu) { view.hover = null; setCursor($('view'), 'arrow'); } }
     if (now - hudAt > 120) { hudAt = now; hud(now); }
     if (now - saveAt > 30000) { saveAt = now; save(); }
     sound.update(game, view.zoom, view.person, dt);
