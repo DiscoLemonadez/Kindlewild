@@ -333,7 +333,7 @@ export class Game {
   // Everything solid nearby, as circles.
   obstacles(x, z, r) {
     const out = [];
-    for (const o of this.world.near(x, z, r)) if (KINDS[o.kind].solid && !(o.wild && o.kind === 'log')) out.push({ x: o.x, z: o.z, r: KINDS[o.kind].solid * o.scale + 0.24 });
+    for (const o of this.world.near(x, z, r)) if (KINDS[o.kind].solid && !(o.wild && (o.kind === 'log' || o.kind === 'willow'))) out.push({ x: o.x, z: o.z, r: KINDS[o.kind].solid * o.scale + 0.24 });
     for (const t of this.things) {
       if (isRoof(t) && t.side && (t.type === 'tarp' || t.ribs)) {      // the edge that meets the ground
         const v = across(t), f = footprint(t);
@@ -355,7 +355,7 @@ export class Game {
     return lift;
   }
   walk(dx, dz, dt) {
-    const s = this.speedNow(), len = Math.hypot(dx, dz) || 1, step = Math.min(s.speed * dt * (this.lift > 0.08 ? 0.55 : 1), len);
+    const s = this.speedNow(), len = Math.hypot(dx, dz) || 1, step = Math.min(s.speed * dt * (this.lift > 0.08 ? 0.55 : this.brush ? 0.6 : 1), len);
     let nx = this.p.x + dx / len * step, nz = this.p.z + dz / len * step;
     const push = (x, z, r) => {
       const d = Math.hypot(nx - x, nz - z);
@@ -375,6 +375,9 @@ export class Game {
     this.stats.walked += moved;
     this.moving = s.speed; this.movePace = s.pace;
     this.lift = this.logUnder(nx, nz);
+    // Willow thickets can be pushed through, slowly.
+    this.brush = false;
+    if (this.world.wild) for (const o of this.world.near(nx, nz, 0.7)) if (o.kind === 'willow') { this.brush = true; break; }
     const bank = this.world.bank(nx, nz);
     if (bank < -0.25) {
       const b = this.body, was = b.feet;
