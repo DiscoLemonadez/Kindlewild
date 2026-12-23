@@ -1,10 +1,7 @@
-// Loads the finished art: model files (.glb) and the pictures they share.
+// Loads the finished art: the models, packed in one file by tools/pack-models.mjs, and the pictures they share.
 // Reads only what these models use: plain meshes, solid or cut-out, on simple nodes.
 import * as THREE from 'three';
 
-const MODELS = ['spruce_a', 'spruce_b', 'spruce_c', 'spruce_d', 'spruce_e'].flatMap(n => [n, n + '_far']).concat(
-  'birch_a', 'birch_b', 'birch_c', 'dead_a', 'dead_b', 'log_mossy_a', 'log_mossy_b', 'log_dry', 'rock_a', 'rock_b', 'rock_c', 'rock_d', 'rock_e', 'blueberry_a', 'blueberry_b', 'alder_a', 'alder_b', 'berries_a', 'berries_b',
-  'moss_patch', 'leaf_litter', 'fern_a', 'grass_a', 'grass_b', 'fireweed_a', 'mushroom_brown', 'sticks', 'axe', 'pot', 'bedroll', 'debris_hut', 'character');
 const PICTURES = { foliage: 'foliage_early.png', bark_birch: 'bark_birch.jpg', bark_spruce: 'bark_spruce.jpg', wood_cut: 'wood_cut.jpg', wood_dead: 'wood_dead.jpg', rock: 'rock.jpg', moss: 'ground_moss.jpg', duff: 'ground_duff.jpg', gravel: 'ground_gravel.jpg' };
 const ARRAYS = { 5121: Uint8Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array }, SIZE = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 };
 
@@ -57,23 +54,26 @@ function join(list) {
 }
 
 export async function loadArt(base, progress = () => {}) {
-  const models = {}, tex = {}, all = MODELS.length + Object.keys(PICTURES).length;
+  const models = {}, tex = {}, stages = {}, all = Object.keys(PICTURES).length + 4;      // stages: the hut's pieces, kept apart so it can be built up
   let done = 0, character;
-  const stages = {};                                        // the hut's pieces, kept apart so it can be built up
-  const tick = () => progress(++done / all);
-  const model = async n => {
-    const r = await fetch(`${base}${n}.glb`);
-    if (!r.ok) throw new Error(`${n} did not load (${r.status})`);
-    const g = readGlb(await r.arrayBuffer());
-    if (n === 'character') character = g; else if (n === 'debris_hut') for (const d of g.nodes) stages[d.name] = d.parts.map(p => ({ ...p, geo: p.geo.clone().applyMatrix4(d.matrix) })); else models[n] = flatten(g);
-    tick();
+  const tick = n => progress((done += n) / all);
+  const loadModels = async () => {
+    const r = await fetch(base + 'models.json');
+    if (!r.ok) throw new Error(`The models did not load (${r.status})`);
+    for (const { name, glb } of await r.json()) {
+      const g = readGlb(Uint8Array.from(atob(glb), c => c.charCodeAt(0)).buffer);
+      if (name === 'character') character = g;
+      else if (name === 'debris_hut') for (const d of g.nodes) stages[d.name] = d.parts.map(p => ({ ...p, geo: p.geo.clone().applyMatrix4(d.matrix) }));
+      else models[name] = flatten(g);
+    }
+    tick(4);
   };
   const picture = async ([k, file]) => {
     const t = await new THREE.TextureLoader().loadAsync(base + file);
     t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
     if (k !== 'foliage') t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    tex[k] = t; tick();
+    tex[k] = t; tick(1);
   };
-  await Promise.all([...MODELS.map(model), ...Object.entries(PICTURES).map(picture)]);
+  await Promise.all([loadModels(), ...Object.entries(PICTURES).map(picture)]);
   return { models, tex, character, stages };
 }
