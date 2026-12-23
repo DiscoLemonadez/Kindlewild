@@ -21,10 +21,10 @@ const store = {
   drop(k) { try { localStorage.removeItem(k); } catch { /* nothing kept */ } },
 };
 const canSave = store.set('boreal-check', 1);
-const prefs = { sound: 0.8, quality: 'auto', ...store.get(PREFS) };
+const prefs = { sound: 0.8, music: true, quality: 'auto', ...store.get(PREFS) };
 
 let view, game, playing = false, panel = null, lastPick = null, tying = null;
-const sound = new Sound(); sound.level = prefs.sound;
+const sound = new Sound(); sound.level = prefs.sound; sound.music = prefs.music;
 
 // ---------- run ----------
 function begin(opts) {
@@ -71,7 +71,7 @@ function title() {
   front(false,
     el('h1', { textContent: 'Alone' }),
     el('p', { textContent: 'It is August 15 in the northern forest. Nobody is coming. Find what you need, and see the morning.' }),
-    ...(saved ? [go(`Continue, day ${Math.floor((saved.state.t - 345) / 1440) + 1}`, () => begin({ save: saved }), true)] : []),
+    ...(saved ? [go(`Continue, day ${Math.floor((saved.state.t - 345) / 1440) + 1}`, () => { begin({ save: saved }); const held = game.pack.filter(s => s.in === 'arms').map(s => ITEMS[s.id].name.toLowerCase()); if (held.length) game.say(`Still in my arms from before: ${[...new Set(held)].join(', ')}. Right-click me to put it down.`); }, true)] : []),
     go('New run', () => gear(), !saved),
     go('How to play', () => help(title)),
     el('p', { className: 'soft', textContent: 'First playable test. The name and all the numbers can still change.' + (kept && !saved ? ' Your last run was on the wilder forest, which has been taken out, so it cannot be continued.' : '') + (canSave ? '' : ' This browser is not letting the game keep saves.') }));
@@ -110,20 +110,22 @@ function help(back) {
       <li><b>Shelter.</b> Right-click a tree and tie one end of the tarp there, then click the tree or post for the other end. With a long pole and cord you can build a bough lean-to the same way, or prop up a debris hut. Rest the pointer on <b>Sheltered</b>, top right, to see how much rain, wind and cold your roof keeps off.</li>
       <li><b>Telling time.</b> There is no clock. Watch which way the shadows fall and how long they are, or right-click the ground and choose <b>Check the sky</b>.</li>
       <li><b>The night.</b> Stay dry, keep wind off, and put something thick between you and the ground. Dark comes about half an hour after you arrive. Only sleep makes time pass quickly.</li>
-    </ol>`), go('Back', back, true));
+    </ol>
+    <p class="soft">Turn the music or all other sound off under <b>Menu</b>. Recordings: birds by kvgarlic, stream by gluckose, wind by Felix Blume, fire by ezwa, and rain by alex36917 (<a style="color:inherit" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, trimmed and filtered).</p>`), go('Back', back, true));
 }
 
 function pause() {
   if (!game || game.over) return;
   save(); playing = false; closeMenu();
-  const q = el('button', { className: 'go' }), s = el('button', { className: 'go' });
-  const draw = () => { q.textContent = `Graphics: ${prefs.quality}`; s.textContent = prefs.sound ? 'Sound: on' : 'Sound: off'; };
+  const q = el('button', { className: 'go' }), s = el('button', { className: 'go' }), m = el('button', { className: 'go' });
+  const draw = () => { q.textContent = `Graphics: ${prefs.quality}`; s.textContent = prefs.sound ? 'Sound: on' : 'Sound: off'; m.textContent = prefs.music ? 'Music: on' : 'Music: off'; };
   q.onclick = () => { const l = ['auto', 'high', 'medium', 'low']; prefs.quality = l[(l.indexOf(prefs.quality) + 1) % 4]; setQuality(); store.set(PREFS, prefs); draw(); };
   s.onclick = () => { prefs.sound = prefs.sound ? 0 : 0.8; if (sound.out) sound.out.gain.value = prefs.sound; sound.level = prefs.sound; store.set(PREFS, prefs); draw(); };
+  m.onclick = () => { prefs.music = !prefs.music; sound.setMusic(prefs.music); store.set(PREFS, prefs); draw(); };
   draw();
   const resume = () => { playing = true; $('front').hidden = true; };
   front(false, el('h2', { textContent: 'Paused' }), el('p', { className: 'soft', textContent: canSave ? `Saved. This forest is number ${game.seed}.` : `This browser is not letting the game keep saves. This forest is number ${game.seed}.` }),
-    go('Keep going', resume, true), go('How to play', () => help(() => { playing = true; pause(); })), q, s, go('Save and leave', leave));
+    go('Keep going', resume, true), go('How to play', () => help(() => { playing = true; pause(); })), q, s, m, go('Save and leave', leave));
 }
 
 const facts = g => html(`<div class="facts"><div><b>${Math.round(g.body.burned).toLocaleString()}</b><span>kcal burned</span></div><div><b>${Math.round(g.body.eaten).toLocaleString()}</b><span>kcal eaten</span></div><div><b>${((g.who.weightLb / 2.2046 + 1.5 - weightKg(g.body)) * 2.2046).toFixed(1)} lb</b><span>body weight lost</span></div><div><b>${(g.stats.walked / 160.9).toFixed(1)} mi</b><span>of country walked</span></div></div>`);
@@ -242,7 +244,7 @@ function bindView(c) {
 $('day').onclick = () => toggle('log'); $('bPack').onclick = () => toggle('pack'); $('bBody').onclick = () => toggle('body'); $('bMenu').onclick = pause;
 $('jobstop').onclick = () => game && game.stop();
 $('pace').onclick = e => e.target.dataset.p && setPace(e.target.dataset.p);
-addEventListener('visibilitychange', () => { if (document.hidden) { save(); keys.clear(); if (playing) pause(); } });
+addEventListener('visibilitychange', () => { sound.hush(document.hidden); if (document.hidden) { save(); keys.clear(); if (playing) pause(); } });
 addEventListener('pagehide', save);
 addEventListener('resize', () => view && view.size());
 
