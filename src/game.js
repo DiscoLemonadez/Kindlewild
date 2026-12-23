@@ -24,7 +24,7 @@ export class Game {
     this.who = BUILDER;
     if (save) {
       Object.assign(this, save.state);
-      this.world = new World(save.state.seed, save.changes);
+      this.world = new World(save.state.seed, save.changes, save.land || 1);
       this.weather = new Weather(save.state.seed, save.weather);
     } else {
       this.seed = seed;
@@ -465,6 +465,6 @@ export class Game {
   serialize() {
     const { seed, t, p, body, pack, things, nextId, fuel, stats, log, over, said, lampOn, lastDay } = this;
     const here = this.back ? { ...p, x: this.back.x, z: this.back.z } : p;
-    return JSON.parse(JSON.stringify({ v: 1, state: { seed, t, p: here, body, pack, things, nextId, fuel, stats, log, over, said, lampOn, lastDay }, changes: this.world.changes, weather: this.weather.days }));
+    return JSON.parse(JSON.stringify({ v: 1, land: this.world.land, state: { seed, t, p: here, body, pack, things, nextId, fuel, stats, log, over, said, lampOn, lastDay }, changes: this.world.changes, weather: this.weather.days }));
   }
 }

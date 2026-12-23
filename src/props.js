@@ -43,7 +43,7 @@ export function makeProps(view) {
   const sprig = i => mesh(boughs[i % 3], bough, i % 3 === 0), clump = i => mesh(litter[i % 3], leafy, false);
   // A finished model dropped in whole.
   const model = (name, size = 1) => { const g = new THREE.Group(); for (const p of view.art.models[name]) g.add(mesh(p.geo, { bark_spruce: green, wood_cut: end, wood_dead: bark }[p.mat] || mat({ color: new THREE.Color().setRGB(p.tone[0], p.tone[1], p.tone[2]) }))); g.scale.setScalar(size); return g; };
-  const mesh = (g, m, shadow = true) => { const o = new THREE.Mesh(g, m); o.castShadow = shadow; o.receiveShadow = true; return o; };
+  const mesh = (g, m, shadow = true) => { if (m.vertexColors && !g.attributes.color) g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(1), 3)); const o = new THREE.Mesh(g, m); o.castShadow = shadow; o.receiveShadow = true; return o; };
   // A stick from a to b.
   const pole = (a, b, geo, mat, k = 1) => { const o = mesh(geo, mat), A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), d = B.clone().sub(A); o.position.copy(A).addScaledVector(d, 0.5); o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().normalize()); o.scale.set(k, d.length(), k); return o; };
   const disc = (r, y = 0.03) => { const o = mesh(card, soil, false); o.rotation.x = -Math.PI / 2; o.scale.set(r * 2.6, r * 2.6, 1); o.position.y = y; o.renderOrder = 1; return o; };

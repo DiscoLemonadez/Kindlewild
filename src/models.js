@@ -6,14 +6,15 @@ import { rng } from './rng.js';
 
 export const shared = { uTime: { value: 0 }, uWind: { value: 0.3 }, uWet: { value: 0 } };
 
-// Material for anything instanced: sways in the wind, and fades by leaving out pixels.
+// Material for anything instanced: sways in the wind, and can turn partly see-through.
+// aFade holds how see-through this one is, and how far it has appeared (used when near and far models change places).
 export function plantMaterial(opts, { sway = 0, leaf = false, faded = 0.08 } = {}) {
-  const m = new THREE.MeshLambertMaterial({ vertexColors: true, ...(leaf ? { alphaTest: 0.4 } : {}), ...opts });
+  const m = new THREE.MeshLambertMaterial({ vertexColors: true, alphaToCoverage: true, ...(leaf ? { alphaTest: 0.4 } : {}), ...opts });
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, shared);
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>
-        attribute float aFade; varying float vFade; uniform float uTime, uWind;`)
+        attribute vec2 aFade; varying vec2 vFade; uniform float uTime, uWind;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vFade = aFade;
         #ifdef USE_INSTANCING
@@ -23,9 +24,15 @@ export function plantMaterial(opts, { sway = 0, leaf = false, faded = 0.08 } = {
           transformed.z += cos(ph * 0.83) * k * 0.7; }
         #endif`);
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vFade; uniform float uWet;')
-      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
-        if (vFade > 0.01) { float n = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))); if (n > mix(1.0, ${faded.toFixed(2)}, vFade)) discard; }`)
+      .replace('#include <common>', '#include <common>\nvarying vec2 vFade; uniform float uWet;')
+      // How much of each pixel to cover. The screen's own edge smoothing blends it, and a fine grain fills the steps between.
+      .replace('#include <alphatest_fragment>', `
+        #ifdef USE_ALPHATEST
+          if (diffuseColor.a < alphaTest) discard;
+        #endif
+        float cover = mix(1.0, ${faded.toFixed(2)}, vFade.x) * vFade.y;
+        if (cover < 0.995) { float n = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))); cover = clamp(cover + (n - 0.5) * 0.26, 0.0, 1.0); if (cover < 0.13) discard; }
+        diffuseColor.a = cover;`)
       .replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb *= 1.0 - uWet * 0.22;');
     if (leaf) s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;');
   };
@@ -117,7 +124,7 @@ export function makeModels(art) {
       : { geo: p.geo, mat: surface(kind === 'litter' ? 'litter' : p.mat, p.tone, tree ? 0.0014 : 0, tree ? 0.45 : 0.14), shadow, trunk: true });
   };
   const trees = { spruce: [['spruce_a'], ['spruce_b'], ['spruce_c']], sapling: [['spruce_e'], ['spruce_d', { size: 0.8 }], ['spruce_e', { size: 1.25 }]], birch: [['birch_a'], ['birch_b'], ['birch_c']] };
-  for (const kind in trees) trees[kind].forEach(([file, how], i) => { add(kind + i, [[file, how]], 'tree'); if (kind !== 'birch') add(kind + i + 'F', [[file + '_far', how]], 'tree'); });
+  for (const kind in trees) trees[kind].forEach(([file, how], i) => { add(kind + i, [[file, how]], 'tree', kind === 'birch'); if (kind !== 'birch') add(kind + i + 'F', [[file + '_far', how]], 'tree'); });
   [['dead_a', 1], ['dead_b', 1.3], ['dead_a', 0.88]].forEach(([f, size], i) => add('snag' + i, [[f, { size }]], 'tree'));
   [['log_mossy_b', 1], ['log_dry', 1.4], ['log_mossy_a', 0.72]].forEach(([f, size], i) => add('log' + i, [[f, { size }]], 'flat'));
   [['rock_c', 2.1], ['rock_b', 1.4], ['rock_c', 1.7]].forEach(([f, size], i) => add('rock' + i, [[f, { size }]], 'flat'));

@@ -4,6 +4,7 @@
 import { hash2, noise, fbm, rng, clamp, lerp, smooth } from './rng.js';
 
 export const CHUNK = 32;            // metres along one side of a map square
+export const LAND = 2;              // goes up when the way land grows changes; a saved run keeps the land it began with
 const RIVER_SPACING = 420;          // rough distance between streams
 
 export const KINDS = {
@@ -25,7 +26,8 @@ const size = (o, k) => { const v = KINDS[o.kind][k]; return (v.length ? v[o.vari
 export const tall = o => size(o, 'tall'), wide = o => size(o, 'wide');
 
 export class World {
-  constructor(seed, changes = {}) {
+  constructor(seed, changes = {}, land = LAND) {
+    this.land = land;
     this.seed = seed >>> 0;
     this.changes = changes;       // object id -> what the player did to it
     this.chunks = new Map();
@@ -33,37 +35,59 @@ export class World {
 
   // ---- shape of the land ----
   riverCentre(k, z) {
-    const s = this.seed + k * 977;
-    return k * RIVER_SPACING + (fbm(z / 150, k * 3.1, s, 2) - 0.5) * 230 + Math.sin(z / 27 + k * 2) * 7 * noise(z / 90, 4, s);
+    const s = this.seed + k * 977, c = k * RIVER_SPACING + (fbm(z / 150, k * 3.1, s, 2) - 0.5) * 230 + Math.sin(z / 27 + k * 2) * 7 * noise(z / 90, 4, s);
+    return this.land < 2 ? c : c + (fbm(z / 21, k * 5.7, s + 13, 2) - 0.5) * 15;       // smaller, uneven bends
   }
-  riverWidth(k, z) { return 2.1 + 3.4 * Math.pow(noise(z / 38, k + 9.5, this.seed + 31), 2); }
+  riverWidth(k, z) {
+    if (this.land < 2) return 2.1 + 3.4 * Math.pow(noise(z / 38, k + 9.5, this.seed + 31), 2);
+    return 1.1 + 4.4 * Math.pow(noise(z / 23, k + 9.5, this.seed + 31), 2) + 0.9 * noise(z / 6, k + 3.5, this.seed + 32);     // pools and narrows
+  }
 
-  // Signed distance to the nearest stream bank: negative is in the water.
-  bank(x, z) {
-    let best = 1e9;
+  // The nearest stream: how far to its edge (negative is in the water), and which side of a bend this is.
+  // Inside of a bend is 1, outside is -1, a straight reach is 0.
+  stream(x, z) {
     const k0 = Math.round(x / RIVER_SPACING);
     // Neighbouring points often share a row, so the last row's streams are kept.
     if (this._row !== z || this._k0 !== k0) {
       this._row = z; this._k0 = k0; this._streams = [];
       for (let k = k0 - 1; k <= k0 + 1; k++) {
-        const slope = (this.riverCentre(k, z + 2) - this.riverCentre(k, z - 2)) / 4;
-        this._streams.push([this.riverCentre(k, z), Math.sqrt(1 + slope * slope), this.riverWidth(k, z)]);
+        const c = this.riverCentre(k, z), slope = (this.riverCentre(k, z + 2) - this.riverCentre(k, z - 2)) / 4;
+        this._streams.push([c, Math.sqrt(1 + slope * slope), this.riverWidth(k, z), (this.riverCentre(k, z + 7) - 2 * c + this.riverCentre(k, z - 7)) / 49]);
       }
     }
-    for (const [c, tilt, wide] of this._streams) {
-      const d = Math.abs(x - c) / tilt - wide;
-      if (d < best) best = d;
+    // Pushing the bank in and out unevenly leaves small bays, points and slumped edges.
+    const wx = this.land < 2 ? x : x + (fbm(x / 6.5, z / 6.5, this.seed + 6, 3) - 0.5) * 6;
+    let best = 1e9, inside = 0;
+    for (const [c, tilt, wide, bend] of this._streams) {
+      const d = Math.abs(wx - c) / tilt - wide;
+      if (d < best) { best = d; inside = clamp(bend * Math.sign(wx - c) * 22, -1, 1); }
     }
-    return best + (noise(x / 2.2, z / 2.2, this.seed + 5) - 0.5) * 0.9;
+    best += (noise(x / 2.2, z / 2.2, this.seed + 5) - 0.5) * 0.9;
+    if (this.land >= 2) {
+      if (best < 6) best += (noise(x / 0.8, z / 0.8, this.seed + 7) - 0.5) * 0.4;
+      if (best < -1.2) { const island = (noise(x / 3.4, z / 3.4, this.seed + 8) - 0.7) * 7; if (island > best) { best = island; inside = 1; } }     // gravel bars midstream
+    }
+    return { d: best, inside };
+  }
+  bank(x, z) { return this.stream(x, z).d; }
+  // How wide the bare gravel is here: a bar on the inside of a bend, almost nothing under a cut bank.
+  gravel(x, z, inside = this.stream(x, z).inside) {
+    if (this.land < 2) return 1.4;
+    const base = inside > 0 ? lerp(1, 4.6, inside) : lerp(1, 0.25, -inside);
+    return base * (0.45 + 1.1 * noise(x / 5, z / 5, this.seed + 9));
   }
 
-  height(x, z) {
-    const d = this.bank(x, z);
-    const bump = (fbm(x / 9, z / 9, this.seed + 71, 3) - 0.5) * 0.75;
-    if (d < 0) return -Math.min(0.62, 0.08 + -d * 0.3) + bump * 0.12;
-    const hills = fbm(x / 95, z / 95, this.seed + 17, 4);
-    const rise = smooth(0, 3.2, d) * 0.55 + smooth(4, 150, d) * (2 + 24 * hills * hills);
-    return 0.02 + rise + bump * smooth(0.5, 6, d);
+  height(x, z, at = this.stream(x, z)) {
+    const { d, inside } = at, bump = (fbm(x / 9, z / 9, this.seed + 71, 3) - 0.5) * 0.75;
+    const hills = d < 0 ? 0 : fbm(x / 95, z / 95, this.seed + 17, 4);
+    if (this.land < 2) {
+      if (d < 0) return -Math.min(0.62, 0.08 + -d * 0.3) + bump * 0.12;
+      return 0.02 + smooth(0, 3.2, d) * 0.55 + smooth(4, 150, d) * (2 + 24 * hills * hills) + bump * smooth(0.5, 6, d);
+    }
+    // Shallow off a gravel bar, deep under a cut bank.
+    if (d < 0) return -Math.min(0.66, -d * lerp(0.36, 0.13, inside * 0.5 + 0.5)) + bump * 0.1 * smooth(0, 1, -d);
+    const flat = this.gravel(x, z, inside), step = smooth(flat * 0.35, flat * 1.1 + 0.55, d);
+    return Math.min(d, 0.4) * 0.1 + step * lerp(0.78, 0.5, inside * 0.5 + 0.5) + smooth(4, 150, d) * (2 + 24 * hills * hills) + bump * smooth(0.5, 6, d);
   }
 
   slope(x, z) {
@@ -110,6 +134,7 @@ export class World {
     for (let i = 0; i < 74; i++) {
       const x = X(), z = Z(), d = this.bank(x, z), open = this.open(x, z), roll = r();
       if (d < 1.6 || roll < open * 0.93) continue;
+      if (this.land >= 2 && d < 8 && d < this.gravel(x, z) + 0.5) continue;          // floods keep the gravel bare
       const damp = this.damp(x, z), pick = r();
       if (pick < 0.075) add('snag', x, z, 1.5);
       else if (pick < 0.12) add('log', x, z, 2.2, { rotten: r() < 0.35 });
@@ -127,6 +152,7 @@ export class World {
       else if (pick < 0.72 && d < 9) add('willow', x, z, 1.5);
       else if (pick < 0.86) add('litter', x, z, 1);
     }
+    if (this.land >= 2) this.shore(cx, cz, r, add, X, Z);
     for (const o of c.objects) {
       const ch = this.changes[o.id];
       if (ch) Object.assign(o, ch);
@@ -134,6 +160,19 @@ export class World {
     }
     this.chunks.set(key, c);
     return c;
+  }
+
+  // What breaks up the water's edge: boulders half in the stream, logs the floods left, stones, and willows leaning out.
+  shore(cx, cz, r, add, X, Z) {
+    for (let i = 0; i < 170; i++) {
+      const x = X(), z = Z(), pick = r(), spin = r(), { d, inside } = this.stream(x, z);
+      if (d < -2.2 || d > 5) continue;
+      const wide = this.gravel(x, z, inside), brush = noise(x / 8, z / 8, this.seed + 61);
+      if (d < 0.5 && pick < 0.10) add('rock', x, z, 1.2, { scale: 0.45 + spin * 0.6 });
+      else if (d > -0.9 && d < wide + 0.6 && pick < 0.17) add('log', x, z, 2.4, { rotten: false, rot: Math.PI / 2 + (spin - 0.5) * 1.9 });
+      else if (d > -0.9 && d < wide && pick < 0.42) add('stones', x, z, 0.8);
+      else if (d > wide * 0.6 && d < wide + 3 && brush > 0.42) add('willow', x, z, 1.1, { scale: 0.55 + spin * 0.6 });
+    }
   }
 
   chunkAt(x, z) { return this.chunk(Math.floor(x / CHUNK), Math.floor(z / CHUNK)); }

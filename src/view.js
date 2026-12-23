@@ -6,6 +6,7 @@ import { makeProps } from './props.js';
 import { Person } from './person.js';
 import { look, blend } from './looks.js';
 import * as T from './textures.js';
+import './shadows.js';
 import { rng, hash2, noise, clamp, lerp, smooth } from './rng.js';
 
 const TILT = Math.PI / 4, YAW = Math.PI / 4;          // 45 degrees down, looking across the land
@@ -25,12 +26,14 @@ export class View {
     this.right = new THREE.Vector3(Math.cos(YAW), 0, -Math.sin(YAW));
     this.up = new THREE.Vector3().crossVectors(this.back, this.right);
     this.zoom = this.zoomTo = ZOOM.start;
+    this.farness = 0; this.reach = 0;                       // which tree models are shown, and how wide the shadow picture is
+    this.sunDir = new THREE.Vector3(0.4, 0.8, 0.4);
     this.focus = new THREE.Vector3();
     this.cursor = null;
 
     this.sun = new THREE.DirectionalLight(0xffffff, 3);
     this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048);
-    this.sun.shadow.bias = -0.0006; this.sun.shadow.normalBias = 0.05; this.sun.shadow.radius = 2.2;
+    this.sun.shadow.bias = -0.0006; this.sun.shadow.normalBias = 0.05; this.sun.shadow.radius = 3.4;
     this.sky = new THREE.HemisphereLight(0xffffff, 0x444422, 1);
     this.lamp = new THREE.PointLight(0xfff2d8, 0, 13, 1.6);
     this.fires = [0, 1].map(() => new THREE.PointLight(0xff7a2a, 0, 16, 1.7));
@@ -79,7 +82,7 @@ export class View {
 
   // ---------- instanced pools ----------
   makePool(parts, cap) {
-    const fade = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1).setUsage(THREE.DynamicDrawUsage);
+    const fade = new THREE.InstancedBufferAttribute(new Float32Array(cap * 2), 2).setUsage(THREE.DynamicDrawUsage);
     const color = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3).fill(1), 3);
     const matrix = new THREE.InstancedBufferAttribute(new Float32Array(cap * 16), 16);
     const pool = { parts, cap, n: 0, fade, color, matrix, objs: [], meshes: [] };
@@ -115,7 +118,9 @@ export class View {
     const H = new Float32Array(row * row), B = new Float32Array(row * row);
     for (let j = 0; j < row; j++) for (let i = 0; i < row; i++) {
       const x = x0 + (i - 1) * s, z = z0 + (j - 1) * s;
-      B[j * row + i] = w.bank(x, z); H[j * row + i] = w.height(x, z);
+      const at = w.stream(x, z), d = at.d;
+      H[j * row + i] = w.height(x, z, at);
+      B[j * row + i] = d > 0 && d < 12 ? d * 1.4 / w.gravel(x, z, at.inside) : d;      // stretched, so the gravel is as wide as it is here
     }
     const pos = new Float32Array((n + 1) ** 2 * 3), nor = new Float32Array(pos.length), mix = new Float32Array((n + 1) ** 2 * 4), idx = [];
     const wet = [], wpos = [], widx = [];
@@ -155,13 +160,15 @@ export class View {
     // Low plants grow in drifts: each kind follows its own slow pattern, with loose edges and bare gaps between.
     for (let i = 0; i < 5600; i++) {
       const x = (cx + r()) * CHUNK, z = (cz + r()) * CHUNK, roll = r(), rot = r() * 6.28, size = r(), tint = r();
-      const b = w.bank(x, z);
-      if (b < -0.05) continue;
+      const { d: b, inside } = w.stream(x, z);
+      if (b < -0.35) continue;
+      const wide = b < 8 ? w.gravel(x, z, inside) : 0;
       const open = w.open(x, z), trail = w.trail(x, z), N = (f, k) => noise(x / f, z / f, w.seed + k);
       const heath = N(5.5, 301), sedge = N(4, 302), berry = N(6.5, 303), fern = N(7, 304), bare = N(9, 305);
       let kind, scale = 0.55 + size * 0.75;
-      if (b < 0.7) kind = roll < 0.16 ? 'cPebble' : null;
-      else if (b < 2.8 && roll < smooth(0.3, 0.7, sedge) * 0.55) { kind = 'cSedge'; scale *= 0.85; }
+      if (b < 0.35 && sedge > 0.55 && roll < 0.5) { kind = 'cSedge'; scale *= 0.9; }                // tufts standing in the shallows
+      else if (b < wide * 0.8) kind = roll < 0.2 ? 'cPebble' : roll < 0.2 + 0.25 * smooth(0.5, 0.75, sedge) ? 'cSedge' : roll > 0.985 ? 'cTwig' : null;
+      else if (b < wide + 2 && roll < smooth(0.3, 0.7, sedge) * 0.55) { kind = 'cSedge'; scale *= 0.85; }
       else if (roll < 0.10 + (open * 0.62 + 0.12) * smooth(0.35, 0.65, sedge)) { kind = 'cGrass'; scale *= 0.75 + open * 0.35; }
       else if (roll < 0.95 && heath > 0.56 && r() < smooth(0.54, 0.74, heath)) kind = roll < 0.45 ? 'cRed' : roll < 0.62 ? 'cBush' : 'cLow';
       else if (berry > 0.5 && r() < smooth(0.48, 0.75, berry) * 0.8) kind = 'cLow';
@@ -192,11 +199,18 @@ export class View {
     if (w.chunks.size > 220) for (const [k, c] of w.chunks) if (Math.hypot(c.cx - pcx, c.cz - pcz) > 5) w.chunks.delete(k);
   }
 
+  // Near and far tree models change places slowly: the new one appears fully before the old one goes.
+  shownAs(name) {
+    const paired = this.pools[name + 'F'], f = this.farness;
+    return name.endsWith('F') ? Math.min(1, f * 2) : paired ? Math.min(1, 2 - f * 2) : 1;
+  }
+
   // Choose what is on or near the screen and hand it to the graphics card in one go per model.
   fill() {
     const f = this.focus, hw = this.zoom / 2, hh = hw / this.aspect, lists = {};
     this.shownTrees = [];
-    const far = this.zoom > 36;                             // lighter trees once they are small on screen
+    // A low sun throws long shadows, so trees outside the picture still count if their shadow falls into it.
+    const q = this.sunDir, flat = Math.hypot(q.x, q.z) || 1, reach = Math.min(4.5, flat / q.y), sx = -q.x / flat * reach, sz = -q.z / flat * reach;
     const cleared = this.g.things.filter(t => t.type !== 'stump').map(t => [t.x, t.z, { fire: 0.95, hut: 1.45, tarp: 1.6, bed: 1.1, pile: 0.6, trunk: 0.4 }[t.type]]);
     const see = (x, y, z, tall, wide, margin) => {
       const dx = x - f.x, dy = y - f.y, dz = z - f.z;
@@ -207,9 +221,10 @@ export class View {
       for (const o of this.g.world.chunk(t.cx, t.cz).objects) {
         if (o.gone) continue;
         const K = KINDS[o.kind];
-        if (!see(o.x, o.y, o.z, tall(o), wide(o), K.tree ? 5 : 2)) continue;
-        const name = o.kind + o.variant + (far && this.pools[o.kind + o.variant + 'F'] ? 'F' : '');
-        (lists[name] = lists[name] || []).push(o);
+        if (!see(o.x, o.y, o.z, tall(o), wide(o), K.tree ? 5 : 2) && !(K.tree && [0.33, 0.66, 1].some(k => see(o.x + sx * tall(o) * k, o.y, o.z + sz * tall(o) * k, 0, wide(o), 5)))) continue;
+        const name = o.kind + o.variant, paired = this.pools[name + 'F'];
+        if (!paired || this.farness < 1) (lists[name] = lists[name] || []).push(o);
+        if (paired) (lists[name + 'F'] = lists[name + 'F'] || []).push(o);        // casts the shadow at every zoom, so shadows never change shape
         if (K.tree) this.shownTrees.push(o);
       }
       const thin = this.quality > 0.55 ? 1 : 3;               // slower computers get a third of the ground plants
@@ -232,7 +247,7 @@ export class View {
         else if (o.kind === 'blueberry') { r = k * (0.85 + autumn); }
         else if (o.kind === 'cGrass' || o.kind === 'cSedge') { r = k * lerp(0.85, 1.12, o.tint); g = k; b = k * 0.75; }
         p.color.setXYZ(i, r, g, b);
-        p.fade.array[i] = o.fade || 0;
+        p.fade.array[i * 2] = o.fade || 0; p.fade.array[i * 2 + 1] = this.shownAs(name);
       });
       p.matrix.needsUpdate = p.color.needsUpdate = p.fade.needsUpdate = true;
       p.parts.forEach((part, i) => { p.meshes[i].count = part.berries ? 0 : p.n; });
@@ -240,7 +255,7 @@ export class View {
       const bi = p.parts.findIndex(q => q.berries);
       if (bi >= 0) { list.sort((a, b) => (a.left && a.left.berries >= 2) - (b.left && b.left.berries >= 2)); list.forEach((o, i) => p.matrix.array.set(View.place(o, o.y), i * 16)); p.meshes[bi].count = list.filter(o => !(o.left && o.left.berries >= 2)).length; }
     }
-    this.lastFill = { x: f.x, z: f.z, zoom: this.zoom };
+    this.lastFill = { x: f.x, z: f.z, zoom: this.zoom, sun: this.sunDir.clone() };
   }
 
   // Trees standing in front of the character, or in front of the cursor, turn mostly see-through.
@@ -269,7 +284,8 @@ export class View {
       const pool = this.pools[name];
       if (!pool.n || !KINDS[name.replace(/\dF?$/, '')]?.tree) continue;
       let dirty = false;
-      for (let i = 0; i < pool.n; i++) { const v = pool.objs[i].fade || 0; if (Math.abs(pool.fade.array[i] - v) > 0.003) { pool.fade.array[i] = v; dirty = true; } }
+      const as = this.shownAs(name);
+      for (let i = 0; i < pool.n; i++) { const v = pool.objs[i].fade || 0; if (Math.abs(pool.fade.array[i * 2] - v) > 0.003 || pool.fade.array[i * 2 + 1] !== as) { pool.fade.array[i * 2] = v; pool.fade.array[i * 2 + 1] = as; dirty = true; } }
       if (dirty) pool.fade.needsUpdate = true;
     }
   }
@@ -441,25 +457,30 @@ export class View {
 
   // ---------- light ----------
   // Everything here follows from the clock, the clouds and the moon, so no two hours look alike.
-  light() {
+  light(dt) {
     const g = this.g, w = g.env.weather, s = g.weather.sun(g.t), m = g.weather.moon(g.t);
     const day = s.light, storm = smooth(0.3, 0.9, w.rain) * smooth(0.6, 1, w.cloud), low = 1 - smooth(0.08, 0.5, s.alt), down = 1 - smooth(-0.04, 0.11, s.alt);
     const moon = m.light * (1 - w.cloud * 0.92) * smooth(0, 0.15, m.alt);
-    const q = this.look = look('clear');
+    const q = look('clear');
     blend(q, look('golden'), low * 0.6); blend(q, look('overcast'), smooth(0.4, 0.95, w.cloud)); blend(q, look('storm'), storm);
     blend(q, look('dusk'), down * (1 - w.cloud * 0.5));
     // The sun has to be gone before the moon can throw a shadow, so one fades out before the other fades in.
     const dark = look('dark'); dark.ambient *= 1.7;         // eyes get used to the dark
-    const night = blend(dark, look('moon'), moon), sunPower = q.power * smooth(-0.06, 0.06, s.alt), moonPower = night.power * smooth(0.55, 0.1, day);
+    const night = blend(dark, look('moon'), moon), sunPower = q.power * smooth(-0.06, 0.06, s.alt), moonPower = night.power * (1 - smooth(-0.17, -0.07, s.alt));
     blend(q, night, 1 - day);
+    q.direct = s.alt > -0.06 ? sunPower : moonPower;
+    // Clouds, rain and nightfall all arrive gently.
+    const last = this.look, skip = !last || Math.abs(g.t - this.lookAt) > 20;
+    this.lookAt = g.t; this.look = skip ? q : blend(last, q, 1 - Math.exp(-dt * 1.2));
     const aim = (alt, az) => new THREE.Vector3(-Math.sin(az) * Math.cos(alt), Math.sin(alt), Math.cos(az) * Math.cos(alt)).normalize();
     const bySun = s.alt > -0.06;
     this.sunDir = bySun ? aim(Math.max(0.2, s.alt), s.az + 0.5) : aim(Math.max(0.42, m.alt), m.az + 0.5);      // turned a little so shadows cross the view
-    this.sun.color.copy(bySun ? q.sun : night.sun); this.sun.intensity = bySun ? sunPower : moonPower;
-    this.sky.color.copy(q.sky); this.sky.groundColor.copy(q.bounce); this.sky.intensity = q.ambient;
-    this.r.toneMappingExposure = q.exposure;
-    this.scene.fog.color.copy(q.haze); this.scene.fog.near = q.near; this.scene.fog.far = q.far;
-    const grade = `saturate(${q.saturation.toFixed(2)})`;
+    const now = this.look;
+    this.sun.color.copy(bySun ? q.sun : night.sun); this.sun.intensity = now.direct;
+    this.sky.color.copy(now.sky); this.sky.groundColor.copy(now.bounce); this.sky.intensity = now.ambient;
+    this.r.toneMappingExposure = now.exposure;
+    this.scene.fog.color.copy(now.haze); this.scene.fog.near = now.near; this.scene.fog.far = now.far;
+    const grade = `saturate(${now.saturation.toFixed(3)})`;
     if (this.grade !== grade) this.r.domElement.style.filter = this.grade = grade;
     this.scene.background = this.sky.color.clone().multiplyScalar(0.1);
     if (this.uSky) this.uSky.value.copy(this.sky.color).multiplyScalar(this.sky.intensity * 0.3);
@@ -479,16 +500,20 @@ export class View {
     this.focus.lerp(new THREE.Vector3(p.x, y + 0.6, p.z), Math.min(1, dt * 7));
     if (this.focus.distanceTo(new THREE.Vector3(p.x, y, p.z)) > 12) this.focus.set(p.x, y + 0.6, p.z);
     this.stream(this.tiles.size === 0);
+    // Lighter trees once they are small on screen, with a gap between the two switching points so they never flip back and forth.
+    if (this.zoom > 38) this.farWanted = 1; else if (this.zoom < 34) this.farWanted = 0;
+    const was = this.farness, want = this.farWanted || 0;
+    if (was !== want) { this.farness = clamp(was + Math.sign(want - was) * dt / 0.7, 0, 1); if (was === 0 || was === 1 || this.farness === want) this.lastFill = null; }
     const L = this.lastFill;
-    if (!L || Math.hypot(L.x - this.focus.x, L.z - this.focus.z) > 0.9 || Math.abs(L.zoom - this.zoom) > 0.4) this.fill();
+    if (!L || Math.hypot(L.x - this.focus.x, L.z - this.focus.z) > 0.9 || Math.abs(L.zoom - this.zoom) > 0.4 || L.sun.dot(this.sunDir) < 0.9995) this.fill();
 
     const hw = this.zoom / 2, hh = hw / this.aspect;
     Object.assign(this.cam, { left: -hw, right: hw, top: hh, bottom: -hh });
     this.cam.position.copy(this.focus).addScaledVector(this.back, 110); this.cam.lookAt(this.focus); this.cam.updateProjectionMatrix();
 
-    this.light();
+    this.light(dt);
     // Shadows follow the view in whole-texel steps so they do not shimmer.
-    const S = this.sun.shadow.camera, ext = Math.max(hw * 1.15, hh * 1.65) + 7, tex = 2 * ext / this.sun.shadow.mapSize.x, q = this.sunDir;
+    const S = this.sun.shadow.camera, ext = this.shadowReach(Math.max(hw * 1.15, hh * 1.65) + 7), tex = 2 * ext / this.sun.shadow.mapSize.x, q = this.sunDir;
     if (S.right !== ext) { Object.assign(S, { left: -ext, right: ext, top: ext, bottom: -ext, near: 1, far: 190 }); S.updateProjectionMatrix(); }
     const sx = new THREE.Vector3().crossVectors(Math.abs(q.y) > 0.99 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0), q).normalize(), sy = new THREE.Vector3().crossVectors(q, sx);
     const c = this.focus.clone(), a = c.dot(sx), b = c.dot(sy);
@@ -496,7 +521,10 @@ export class View {
     this.sun.target.position.copy(c); this.sun.position.copy(c).addScaledVector(q, 95);
 
     this.person.update(g, y, dt);
-    this.lamp.intensity = g.lampOn && g.env.light < 0.8 ? 22 : 0; this.lamp.position.set(p.x + Math.sin(p.dir) * 1.2, y + 2.1, p.z + Math.cos(p.dir) * 1.2);
+    // The headlamp's pool of light swings after the head instead of jumping with it.
+    const ease = 1 - Math.exp(-dt * 6), beam = new THREE.Vector3(p.x + Math.sin(p.dir) * 1.2, y + 2.1, p.z + Math.cos(p.dir) * 1.2);
+    this.lamp.intensity += ((g.lampOn ? 22 * smooth(0.85, 0.6, g.env.light) : 0) - this.lamp.intensity) * ease;
+    if (this.lamp.position.distanceTo(beam) > 6) this.lamp.position.copy(beam); else this.lamp.position.lerp(beam, ease);
     if (!menuOpen) this.fadeTrees(dt);
     this.updateFires(dt);
     for (const f of this.falling) {
@@ -509,19 +537,26 @@ export class View {
     this.r.render(this.scene, this.cam);
   }
 
+  // The shadow picture grows in steps, not with every turn of the wheel, so shadow edges hold still while zooming.
+  shadowReach(need) {
+    const steps = [18, 24, 32, 42];
+    if (!this.reach || need > this.reach || need < this.reach * 0.68) { this.reach = steps.find(s => s >= need) || need; this.sun.shadow.radius = 3.4 * Math.sqrt(24 / this.reach); }
+    return this.reach;
+  }
+
   updateFires(dt) {
     let k = 0;
     const t = shared.uTime.value, wind = this.g.env.weather;
     for (const { group, t: th } of this.thingMeshes.values()) {
       if (th.type !== 'fire') continue;
       const f = th.fire, flame = group.userData.flame, lit = f.pieces.some(p => p.lit);
-      const size = lit ? clamp(Math.sqrt(f.heat / 9), 0.2, 1.5) : 0;
+      const shown = group.userData.heat = lerp(group.userData.heat ?? f.heat, f.heat, 1 - Math.exp(-dt * 1.5)), size = lit ? clamp(Math.sqrt(shown / 9), 0.2, 1.5) : 0;
       flame.visible = size > 0;
       if (size) { flame.material.uniforms.uT.value = t; flame.material.uniforms.uH.value = clamp(f.heat / 9, 0.12, 1.3); flame.scale.set(0.95 * (0.4 + size * 0.6), 1.15 * size, 1); flame.quaternion.copy(this.cam.quaternion); flame.position.set(this.back.x * 0.3, 0.04 + 0.42 * size + this.back.y * 0.3, this.back.z * 0.3); }
       group.userData.coals.material.emissiveIntensity = clamp(f.coals * (f.banked ? 0.08 : 0.7) + (lit ? 1.5 : 0), 0, 4) * (0.85 + 0.15 * Math.sin(t * 5));
       if (k < 2 && (lit || f.coals > 0.4)) {
-        const L = this.fires[k++], flick = 0.86 + 0.1 * Math.sin(t * 11 + 1) + 0.07 * Math.sin(t * 17.3) + 0.05 * Math.sin(t * 29);
-        L.position.set(th.x, th.y + 0.75 + size * 0.3, th.z); L.intensity = this.look.fire * (lit ? 0.3 + clamp(f.heat / 9, 0, 1.6) * 1.2 : f.coals * 0.04) * flick; L.distance = 9 + size * 9;
+        const L = this.fires[k++], breath = (noise(t * 2.1, 3.7, 1) - 0.5) * 0.2 + (noise(t * 5.3, 9.1, 2) - 0.5) * 0.12, flick = 1 + breath;
+        L.position.set(th.x, th.y + 0.75 + size * 0.3, th.z); group.userData.glow = lerp(group.userData.glow ?? 0, this.look.fire * (lit ? 0.3 + clamp(shown / 9, 0, 1.6) * 1.2 : f.coals * 0.04), 1 - Math.exp(-dt * 3)); L.intensity = group.userData.glow * flick; L.distance = 9 + size * 9;
       }
       if (f.smoke > 0.15 && Math.random() < dt * (2 + f.smoke * 3)) {
         const s = this.smoke.find(q => q.life <= 0);
