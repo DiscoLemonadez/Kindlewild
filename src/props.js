@@ -53,6 +53,12 @@ export function makeProps(view) {
   // A stick from a to b.
   const pole = (a, b, geo, mat, k = 1) => { const o = mesh(geo, mat), A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), d = B.clone().sub(A); o.position.copy(A).addScaledVector(d, 0.5); o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().normalize()); o.scale.set(k, d.length(), k); return o; };
   const disc = (r, y = 0.03) => { const o = mesh(card, soil, false); o.rotation.x = -Math.PI / 2; o.scale.set(r * 2.6, r * 2.6, 1); o.position.y = y; o.renderOrder = 1; return o; };
+  // Bare earth that follows the slope. A flat patch would cut into the land and leave a hard edge in low firelight.
+  const bare = (r, t) => {
+    const w = view.g.world, base = w.height(t.x, t.z), geo = new THREE.PlaneGeometry(r * 2.6, r * 2.6, 10, 10).rotateX(-Math.PI / 2), p = geo.attributes.position;
+    for (let i = 0; i < p.count; i++) p.setY(i, w.height(t.x + p.getX(i), t.z + p.getZ(i)) - base + 0.03);
+    const o = mesh(geo, soil, false); o.renderOrder = 1; return o;
+  };
 
   // Many small shapes joined into one, so a thick roof still costs one draw. Each piece: { geo, matrix, shade }.
   const gather = pieces => {
@@ -139,7 +145,7 @@ export function makeProps(view) {
   const B = {
     fire(t, g, r) {
       const f = t.fire;
-      g.add(disc(0.85));
+      g.add(bare(0.85, t));
       const coals = mesh(new THREE.CircleGeometry(0.27, 14).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x0f0b09, emissive: 0xff3a08, emissiveIntensity: 0 }), false);
       coals.position.y = 0.055; g.add(coals); g.userData.coals = coals;
       let k = 0;

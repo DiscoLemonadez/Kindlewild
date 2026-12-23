@@ -4,7 +4,7 @@ import { CHUNK, KINDS, tall, wide } from './world.js';
 import { makeModels, shared } from './models.js';
 import { makeProps } from './props.js';
 import { Person } from './person.js';
-import { lightFigure } from './figure.js';
+import { lightFigure, outlineThing, thingLine } from './figure.js';
 import { look, blend } from './looks.js';
 import * as T from './textures.js';
 import { isRoof, under, bedSpot } from './shelter.js';
@@ -208,6 +208,9 @@ export class View {
       else if (roll > 0.92 && w.damp(x, z) > 0.45) { kind = 'cMoss'; scale *= 1.3; }
       if (!kind || (bare > 0.66 && roll < 0.7)) continue;
       if (trail > 0.25 && kind !== 'cTwig' && kind !== 'cPebble') { if (r() < trail * 0.8) continue; scale *= 1 - trail * 0.45; }
+      // Fewer, larger tufts, so the ground reads as calm patches.
+      const keep = { cGrass: 0.5, cSedge: 0.55, cTwig: 0.4, cPebble: 0.5, cLeaf: 0.5, cLow: 0.6, cRed: 0.6 }[kind];
+      if (keep) { if (hash2(i, cx * 31 + cz, 77) > keep) continue; scale *= 1.2; }
       out.push({ kind, x, z, y: w.height(x, z) - 0.02, rot, scale, tint });
     }
     return out;
@@ -324,6 +327,7 @@ export class View {
     const old = this.thingMeshes.get(t.id);
     if (old) this.scene.remove(old.group);
     const group = this.props.build(t);
+    outlineThing(group);
     group.position.set(t.x, this.g.world.height(t.x, t.z), t.z);
     this.scene.add(group);
     const hidden = this.falling.some(f => f.id === t.id);
@@ -353,31 +357,39 @@ export class View {
       s.fragmentShader = s.fragmentShader
         .replace('#include <common>', '#include <common>\nvarying vec4 vMix; varying vec3 vW; uniform sampler2D uMoss, uDuff, uGravel, uNoise; uniform float uWet; float gRough;')
         .replace('#include <color_fragment>', `
-          vec4 big = texture2D(uNoise, vW.xz * 0.021), mid = texture2D(uNoise, vW.zx * 0.083 + 0.3);
-          // Each picture is laid twice at different sizes and turns, so no repeat shows.
-          vec2 p1 = vW.xz * 0.23, p2 = mat2(0.8, -0.6, 0.6, 0.8) * vW.xz * 0.37;
-          float turn = smoothstep(0.42, 0.58, mid.a);
-          vec3 needles = mix(texture2D(uDuff, p1).rgb, texture2D(uDuff, p2).rgb, turn), mossy = mix(texture2D(uMoss, p1).rgb, texture2D(uMoss, p2).rgb, turn);
-          float lum = dot(mix(needles, mossy, 0.5), vec3(0.35, 0.5, 0.15)) * 4.0, open = vMix.x, bank = vMix.z + (mid.g - 0.5) * 1.1;
-          float moss = smoothstep(0.42, 0.60, mid.r * 0.6 + big.r * 0.32 + (lum - 0.4) * 0.12 + vMix.y * 0.22);
-          vec3 turf = mossy * vec3(1.75, 1.25, 0.95);
+          // Broad painted patches: a few flat colours that meet in soft, uneven edges.
+          vec4 big = texture2D(uNoise, vW.xz * 0.021), mid = texture2D(uNoise, vW.zx * 0.060 + 0.3), fine = texture2D(uNoise, vW.xz * 0.19 + 0.6);
+          float edge = (fine.r - 0.5) * 0.16, open = vMix.x, bank = vMix.z + (mid.g - 0.5) * 1.1 + edge * 2.0;
+          vec3 needles = mix(vec3(0.062, 0.052, 0.029), vec3(0.082, 0.068, 0.038), smoothstep(0.47, 0.53, mid.b + edge));
+          vec3 mossy = mix(vec3(0.052, 0.072, 0.026), vec3(0.068, 0.090, 0.032), smoothstep(0.46, 0.54, mid.a + edge));
+          vec3 turf = mix(vec3(0.086, 0.106, 0.034), vec3(0.116, 0.130, 0.044), smoothstep(0.47, 0.55, mid.g + edge));
+          float moss = smoothstep(0.47, 0.53, mid.r * 0.68 + big.r * 0.24 + vMix.y * 0.22 + edge * 0.7);
           vec3 c = mix(needles, mossy, moss);
-          c = mix(c, turf, open * smoothstep(0.35, 0.6, big.g + (lum - 0.4) * 0.1) * 0.8);
-          float trod = vMix.w * smoothstep(0.30, 0.62, mid.g + (lum - 0.4) * 0.2);
-          c = mix(c, needles * 1.05, trod * 0.62);
-          c *= 0.86 + big.b * 0.3;
-          c = mix(texture2D(uGravel, vW.xz * 0.33).rgb, c, smoothstep(0.5, 1.7, bank));
-          float shore = 1.0 - smoothstep(-0.1, 0.45, bank);
-          c *= 1.0 - shore * 0.45;
+          c = mix(c, turf, smoothstep(0.46, 0.53, big.g * 0.45 + mid.b * 0.55 + edge * 0.7) * smoothstep(0.1, 0.5, open) * 0.95);
+          float trod = vMix.w * smoothstep(0.36, 0.52, mid.g + edge);
+          c = mix(c, needles * 1.1, trod * 0.6);
+          vec4 dab = texture2D(uNoise, mat2(0.8, -0.6, 0.6, 0.8) * vW.xz * vec2(0.55, 0.30));
+          c *= 0.90 + big.b * 0.14 + 0.055 * smoothstep(0.50, 0.56, dab.r) + 0.05 * smoothstep(0.50, 0.56, dab.g);
+          vec3 stony = mix(vec3(0.128, 0.120, 0.098), vec3(0.160, 0.150, 0.122), smoothstep(0.47, 0.53, mid.r + edge));
+          // Flat stones: rounded cells, a few tones, dark gaps between.
+          vec2 q = mat2(0.8, -0.6, 0.6, 0.8) * vW.xz * vec2(3.0, 3.9); float aa = length(fwidth(q)) * 0.7 + 0.02;
+          if (bank < 1.25) { vec2 cell = floor(q), f = fract(q); float d1 = 9.0, d2 = 9.0, id = 0.0;
+            for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { vec2 g = vec2(i, j), h = fract(sin(vec2(dot(cell + g, vec2(127.1, 311.7)), dot(cell + g, vec2(269.5, 183.3)))) * 43758.5); float d = length(g + 0.15 + h * 0.7 - f); if (d < d1) { d2 = d1; d1 = d; id = h.x; } else d2 = min(d2, d); }
+            // only some cells hold a stone, each its own size, so it reads as a loose bar and not as paving
+            float size = 0.16 + 0.26 * fract(id * 5.7), on = step(0.42, fract(id * 7.3)), round = 1.0 - smoothstep(size - aa, size + aa, d1 + (fine.g - 0.5) * 0.3);
+            stony *= mix(0.92, 1.02 + 0.13 * floor(id * 3.0), round * on); }
+          c = mix(stony, c, smoothstep(0.9, 1.2, bank));
+          float shore = 1.0 - smoothstep(0.05, 0.30, bank);
+          c *= 1.0 - shore * 0.4;
           float soak = max(uWet * (0.55 + 0.45 * mid.g), shore);
           c *= 1.0 - uWet * 0.38;
-          gRough = mix(0.97, 0.42, soak * 0.75);
+          gRough = mix(0.97, 0.5, soak * 0.75);
           diffuseColor.rgb = c;`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gRough;')
+        // Low firelight showed every fold of the land as a hard line and turned bare earth bright red. The land is lit as if smoother, and its red is held in.
+        .replace('#include <opaque_fragment>', 'outgoingLight.g = max(outgoingLight.g, outgoingLight.r * 0.52); outgoingLight.b = max(outgoingLight.b, outgoingLight.r * 0.16);\n#include <opaque_fragment>')
         .replace('#include <normal_fragment_maps>', `
-          { vec2 e = vec2(dFdx(lum), dFdy(lum)); vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition);
-            vec3 r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1);
-            normal = normalize(abs(det) * normal - sign(det) * 0.05 * (e.x * r1 + e.y * r2)); }`);
+          normal = normalize(mix(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), 0.55));`);
     };
     return m;
   }
@@ -583,6 +595,8 @@ export class View {
     if (this.lamp.position.distanceTo(beam) > 6) this.lamp.position.copy(beam); else this.lamp.position.lerp(beam, ease);
     if (!menuOpen) this.fadeTrees(dt);
     this.props.fadeRoofs && this.props.fadeRoofs(dt);
+    // No line on a roof that is being looked through.
+    for (const { group } of this.thingMeshes.values()) for (const l of group.userData.lines || []) l.visible = !(l.parent.material.transparent && l.parent.material.opacity < 0.95);
     this.moveSpot(dt);
     this.updateFires(dt);
     for (const f of this.falling) {
@@ -592,7 +606,7 @@ export class View {
     }
     this.falling = this.falling.filter(f => !f.done);
     this.rainU.uC.value.set(this.focus.x, this.focus.y - 4, this.focus.z); this.rainU.uS.value = this.zoom * 1.5 + 8;
-    this.lightPeople(dt);
+    this.lightPeople(dt); thingLine(this.person.light, innerWidth, innerHeight, 1.3);
     this.r.render(this.scene, this.cam);
   }
 

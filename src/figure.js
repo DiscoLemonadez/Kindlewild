@@ -59,3 +59,26 @@ export function drawPack({ nodes, roots }, light, show) {
   for (const m of meshes) outline(m, group, light);
   return { group, parts, meshes, show(what) { for (const k in what) if (parts[k]) parts[k].visible = what[k]; if (what.rollTone) paints.bedroll.color.setRGB(...what.rollTone); } };
 }
+
+// The same thin line for things that can be used: camp, tools, wood. Pushed out on screen, so size and scale do not matter.
+const thing = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.BackSide }), thingInk = { value: INK.clone() }, screen = { value: new THREE.Vector2(0.002, 0.003) };
+thing.onBeforeCompile = s => {
+  s.uniforms.uInk = thingInk; s.uniforms.uPush = screen;
+  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aOut; uniform vec2 uPush;')
+    .replace('#include <project_vertex>', '#include <project_vertex>\nvec2 side = (modelViewMatrix * vec4(aOut, 0.0)).xy; gl_Position.xy += side / max(length((modelViewMatrix * vec4(aOut, 0.0)).xyz), 1e-5) * uPush; gl_Position.z += 0.0002;');
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uInk;').replace('#include <opaque_fragment>', 'outgoingLight = uInk;\n#include <opaque_fragment>');
+};
+// Call once a frame: the line darkens with the light the character is in, and keeps its width in pixels.
+export function thingLine({ ink }, w, h, px) { thingInk.value.copy(ink.value); screen.value.set(2 * px / w, 2 * px / h); }
+// Corners need one shared direction, or the line would split there.
+function outward(geo) {
+  if (geo.attributes.aOut) return;
+  const p = geo.attributes.position, n = geo.attributes.normal, sum = new Map(), key = i => `${p.getX(i).toFixed(4)},${p.getY(i).toFixed(4)},${p.getZ(i).toFixed(4)}`, out = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) { const k = key(i), v = sum.get(k) || sum.set(k, new THREE.Vector3()).get(k); v.x += n.getX(i); v.y += n.getY(i); v.z += n.getZ(i); }
+  for (let i = 0; i < p.count; i++) sum.get(key(i)).clone().normalize().toArray(out, i * 3);
+  geo.setAttribute('aOut', new THREE.BufferAttribute(out, 3));
+}
+export function outlineThing(group) {
+  const list = [], lines = group.userData.lines = []; group.traverse(o => { if (o.isMesh && o.castShadow && !o.material.isMeshBasicMaterial && !o.material.transparent && !o.material.alphaTest && o.material.side !== THREE.DoubleSide) list.push(o); });
+  for (const o of list) { outward(o.geometry); const l = new THREE.Mesh(o.geometry, thing); l.raycast = () => {}; o.add(l); lines.push(l); }
+}
