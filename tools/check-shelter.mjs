@@ -12,7 +12,7 @@ const pairs = (type, r = 40) => { const A = S.anchorsNear(g, g.p.x, g.p.z, r), o
 const dist = ([a, b]) => Math.hypot((a.x + b.x) / 2 - g.p.x, (a.z + b.z) / 2 - g.p.z);
 const hang = (type, a, b) => { g.order(S.hang(g, type, a, b)); run(); return g.things.filter(t => t.type === type).at(-1); };
 const free = (t, s) => !S.blockedBy(g, t, s > 0 ? 0.1 : -1.5, s > 0 ? 1.5 : -0.1);
-const feed = (id, n = 1) => { while (g.count(id) < n) Game.merge(g.pack, id, 1, 0.1); };
+const feed = (id, n = 1) => { while (g.count(id) < n) { if (!g.put(id, 0.1)) break; }; };
 
 for (const seed of [1, 2, 3, 7, 42, 99]) { fresh(seed); const t = pairs('tarp'), l = pairs('leanto'); ok(t.length > 15 && l.length > 5, `seed ${seed}: ${t.length} tarp pairs, ${l.length} lean-to pairs, nearest ${dist(t[0]).toFixed(0)} and ${dist(l[0]).toFixed(0)} m`); }
 
@@ -34,7 +34,7 @@ for (const seed of [7, 42]) {
   ok(dry.items[0].wet < 0.35 && wet.items[0].wet > dry.items[0].wet * 1.5, `ten hours of rain: wood under it ${dry.items[0].wet.toFixed(2)}, in the open ${wet.items[0].wet.toFixed(2)}`);
   thing(t, /Take the tarp down/); ok(g.has('tarp') && g.things.some(q => q.type === 'bed'), 'taken down, bed stays');
 
-  console.log('--- falling anchor'); const u = hang('tarp', ...p), tree = g.world.find(u.a.id); Game.merge(g.pack, 'axe', 1); obj(tree, /steady/); ok(!g.things.includes(u) && g.things.some(q => q.type === 'pile' && q.items.some(i => i.id === 'tarp')), 'tarp falls with its tree');
+  console.log('--- falling anchor'); const u = hang('tarp', ...p), tree = g.world.find(u.a.id); g.put('axe'); obj(tree, /steady/); ok(!g.things.includes(u) && g.things.some(q => q.type === 'pile' && q.items.some(i => i.id === 'tarp')), 'tarp falls with its tree');
 
   console.log('--- posts'); let spot; for (let r = 4; r < 30 && !spot; r++) for (let a = 0; a < 6.3 && !spot; a += 0.4) { const x = g.p.x + Math.sin(a) * r, z = g.p.z + Math.cos(a) * r, e = q => !(menuFor(g, q, [], []).at(-1).entries.find(e => /Set the pole/.test(e.label)) || { why: 1 }).why; feed('pole'); if (e({ x, z }) && e({ x: x + 3, z }) && !S.whyNot(g, 'tarp', { id: 'p', x, z }, { id: 'q', x: x + 3, z })) spot = { x, z }; }
   for (const x of [0, 3]) { feed('pole'); ground({ x: spot.x + x, z: spot.z }, /Set the pole/); } const posts = g.things.filter(q => q.type === 'post'); ok(posts.length === 2, 'two posts');

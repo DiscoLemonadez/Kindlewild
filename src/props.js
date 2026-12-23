@@ -1,6 +1,7 @@
 // Models for what the player makes or moves: fires, huts, beds, wood and piles.
 import * as THREE from 'three';
 import { logGeo, endGeo, rockGeo, shared } from './models.js';
+import { ROLLS } from './person.js';
 import { rng, clamp, lerp } from './rng.js';
 import { across, bedSpot, footprint, headroom, ridgeHeight, under } from './shelter.js';
 
@@ -257,6 +258,18 @@ export function makeProps(view) {
     },
     stump(t, g) {
       const s = 0.17 * (t.scale || 1), o = mesh(new THREE.CylinderGeometry(s, s * 1.25, 0.34, 9), t.kind === 'snag' ? bark : t.kind === 'birch' ? birch : green), c = mesh(new THREE.CircleGeometry(s, 9).rotateX(-Math.PI / 2), end); o.position.y = 0.14; c.position.y = 0.312; g.add(o, c);
+    },
+    // The pack set down, showing only what is really on it.
+    pack(t, g) {
+      const roll = t.items.find(s => s.in === 'straps' && ROLLS[s.id]), pot = t.items.some(s => s.id === 'pot'), inner = new THREE.Group();
+      for (const p of view.art.character.nodes.find(n => n.name === 'pack').parts) {
+        if ((p.mat === 'roll' && !roll) || (p.mat === 'steel' && !pot)) continue;
+        const c = p.mat === 'roll' ? ROLLS[roll.id] : p.tone;
+        inner.add(mesh(p.geo, mat({ color: new THREE.Color().setRGB(c[0], c[1], c[2]) })));
+      }
+      inner.position.set(0, 0.03, 0.25); inner.rotation.x = -0.16;
+      const all = new THREE.Group(); all.add(inner); all.scale.setScalar(1.055); all.rotation.y = t.rot || 0; g.add(all);
+      if (t.items.some(s => s.in === 'straps' && s.id === 'axe')) { const a = model('axe'); a.position.set(0.24, 0, -0.03); g.add(a); }
     },
     pile(t, g, r) {
       let lift = 0;

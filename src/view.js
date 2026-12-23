@@ -49,7 +49,7 @@ export class View {
     this.tiles = new Map();
     this.props = makeProps(this);
     this.thingMeshes = new Map();
-    this.person = new Person(this.scene, art);
+    this.person = new Person(this.scene, art, this.props);
     this.makeRain(); this.makeSmoke(); this.makeHighlight();
     this.falling = [];
     this.lastFill = null;
@@ -236,7 +236,7 @@ export class View {
     this.shownTrees = [];
     // A low sun throws long shadows, so trees outside the picture still count if their shadow falls into it.
     const q = this.sunDir, flat = Math.hypot(q.x, q.z) || 1, reach = Math.min(6, flat / q.y), sx = -q.x / flat * reach, sz = -q.z / flat * reach;
-    const cleared = this.g.things.filter(t => t.type !== 'stump').map(t => { const at = bedSpot(t); return [at.x, at.z, { fire: 0.95, hut: 1.45, tarp: 1.3, leanto: 1.3, bed: 1.1, pile: 0.6, trunk: 0.4, post: 0.35 }[t.type] || 0.5]; });
+    const cleared = this.g.things.filter(t => t.type !== 'stump').map(t => { const at = bedSpot(t); return [at.x, at.z, { fire: 0.95, hut: 1.45, tarp: 1.3, leanto: 1.3, bed: 1.1, pile: 0.6, pack: 0.45, trunk: 0.4, post: 0.35 }[t.type] || 0.5]; });
     const slack = hw * 0.06;                                // enough for the camera to turn a little before the next fill
     const see = (x, y, z, tall, wide, margin) => {
       const dx = x - f.x, dy = y - f.y, dz = z - f.z;
@@ -470,7 +470,7 @@ export class View {
   pick(px, py) {
     const at = this.ground(px, py), g = this.g, w = g.world, objects = [], things = [];
     const dist = o => Math.hypot(o.x - at.x, o.z - at.z);
-    const reach = { hut: 1.5, trunk: 1.4, post: 0.6, fire: 0.85, pile: 0.75, bed: 1.1, stump: 0.6 };
+    const reach = { hut: 1.5, trunk: 1.4, post: 0.6, fire: 0.85, pile: 0.75, pack: 0.6, bed: 1.1, stump: 0.6 };
     // A roof hangs above the ground, so pointing at the cloth counts as well as pointing at what is under it.
     const lift = 1.6 / this.back.y, roof = { x: at.x + this.back.x * lift, z: at.z + this.back.z * lift };
     for (const t of g.things) {

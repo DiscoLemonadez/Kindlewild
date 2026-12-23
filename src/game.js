@@ -7,6 +7,7 @@ import { BUILDER, CLOTHES, newBody, stepBody, hindrance, coreF, wetness, waterSh
 import { newFire, stepFire, fireWatts, isLit, flames } from './fire.js';
 import { clamp, lerp } from './rng.js';
 import { findPath } from './path.js';
+import { POCKETS, PACK_LB, inPack, sizeOf, findRoom, fits, allowed, tryOrder, spanOf, bare, shuffle } from './carry.js';
 import { isRoof, under, quality, footprint, headroom, bedSpot, across, local } from './shelter.js';
 
 export const MINUTES_PER_SECOND = 16 / 60;      // one real minute is sixteen in the game
@@ -32,6 +33,7 @@ export class Game {
         const x = Math.sin(t.rot) * 1.6, z = Math.cos(t.rot) * 1.6;
         Object.assign(t, { span: 3.2, side: 0, a: { kind: 'stick', x: t.x - x, z: t.z - z }, b: { kind: 'stick', x: t.x + x, z: t.z + z } });
       }
+      if (this.pack.some(s => !s.in)) this.repack();         // saved before the pack had pockets
     } else {
       this.seed = seed;
       this.world = new World(seed);
@@ -44,6 +46,7 @@ export class Game {
       this.pack = kit.map(KIT_STACK);
       this.things = [];
       this.nextId = 1;
+      this.repack();
       this.fuel = { fine: 0.1, small: 0.12, branch: 0.14, log: 0.2 };   // how wet loose wood of each size is
       this.stats = { walked: 0, firsts: {}, wood: 0 };
       this.log = [];
@@ -76,11 +79,19 @@ export class Game {
   get hour() { return (this.t % 1440) / 60; }
 
   // ---- carrying ----
-  load() { return this.pack.reduce((s, i) => s + (ITEMS[i.id].lb * (1 + (i.wet || 0) * (ITEMS[i.id].fuel ? 0.35 : 0.5)) + (i.water || 0) * 2.2) * i.n, 0); }
-  count(id) { return this.pack.reduce((s, i) => s + (i.id === id ? i.n : 0), 0); }
+  // this.pack is everything on the character, each with its pocket. A pack set down is a thing in the world with its own list.
+  get bag() { return this.things.find(t => t.type === 'pack') || null; }
+  // The set-down pack, if it is close enough to reach into. A menu asks for the spot where the job would be done.
+  bagNear() { const b = this.bag, at = this.from || this.p; return b && Math.hypot(b.x - at.x, b.z - at.z) < (this.from ? 3 : 4.5) ? b : null; }
+  goods() { const b = this.bagNear(); return b ? [...this.pack, ...b.items] : this.pack; }
+  load() { return (this.bag ? 0 : PACK_LB) + this.weigh(this.pack); }
+  weigh(list) { return list.reduce((s, i) => s + (ITEMS[i.id].lb * (1 + (i.wet || 0) * (ITEMS[i.id].fuel ? 0.35 : 0.5)) + (i.water || 0) * 2.2) * i.n, 0); }
+  count(id) { return this.goods().reduce((s, i) => s + (i.id === id ? i.n : 0), 0); }
   has(id) { return this.count(id) > 0; }
-  stack(id) { return this.pack.find(i => i.id === id); }
-  edge() { return Math.max(0, ...this.pack.map(i => ITEMS[i.id].edge || 0)); }
+  // The one that comes to hand first.
+  stack(id) { return this.goods().filter(i => i.id === id).sort((a, b) => POCKETS[a.in].dig - POCKETS[b.in].dig || a.n - b.n)[0]; }
+  dig(id) { const s = this.stack(id); return s ? POCKETS[s.in].dig : 0; }
+  edge() { return Math.max(0, ...this.goods().map(i => ITEMS[i.id].edge || 0)); }
   static merge(list, id, n, wet = 0, extra) {
     if (n <= 0) return;
     const plain = !extra && !ITEMS[id].holds && !ITEMS[id].gear;
@@ -92,20 +103,89 @@ export class Game {
   give(id, n, wet = 0) {
     let kept = 0;
     for (let i = 0; i < n; i++) {
-      if (this.load() + ITEMS[id].lb > this.who.maxLb) break;
-      Game.merge(this.pack, id, 1, wet); kept++;
+      if (!this.put(id, wet)) break;
+      kept++;
     }
-    if (kept < n) { this.drop(id, n - kept, wet); this.say('That is more than I can carry. I left some on the ground.'); }
+    if (kept < n) { const full = this.load() + ITEMS[id].lb <= this.who.maxLb; this.drop(id, n - kept, wet); this.say(full ? 'I have no room left for that. I set it on the ground.' : 'That is more than I can carry. I left it on the ground.'); }
     this.emit('pack');
   }
-  take(id, n = 1) {
+  // Stow one of something: with others of its kind, or in the first pocket with room. False if there is none.
+  put(id, wet = 0, extra) {
+    const near = this.bagNear(), lists = [[this.pack, k => !this.bag || POCKETS[k].body]];
+    if (near) lists.push([near.items, inPack]);
+    const cap = sizeOf(id).cap;
+    for (const [list, open] of lists) {
+      if (list === this.pack && this.load() + this.weigh([{ id, n: 1, wet, water: extra && extra.water }]) > this.who.maxLb) continue;
+      const with_ = cap > 1 && list.find(s => s.id === id && s.n < cap);
+      if (with_) { with_.wet = (with_.wet * with_.n + wet) / (with_.n + 1); with_.n++; return true; }
+      for (const k of tryOrder(id)) if (open(k)) {
+        const at = findRoom(list, k, id) || (k === 'arms' ? shuffle(list, k, id) : null);
+        if (at) { list.push({ id, n: 1, wet, ...(ITEMS[id].holds ? { water: 0, clean: false } : {}), ...extra, ...at }); return true; }
+      }
+    }
+    return false;
+  }
+  // Move a stack to a pocket, at a square or wherever it fits. Returns null, or why not.
+  move(s, pocket, x, y, turn = s.turn) {
+    const bag = this.bagNear(), from = this.pack.includes(s) ? this.pack : bag && bag.items.includes(s) ? bag.items : null;
+    if (!from) return 'It is out of reach';
+    if (inPack(pocket) && this.bag && !bag) return 'My pack is not here';
+    const to = inPack(pocket) && bag ? bag.items : this.pack;
+    if (!allowed(pocket, s.id)) return 'Too big for the pack';
+    if (to === this.pack && from !== to && this.load() + this.weigh([s]) > this.who.maxLb) return 'Too heavy to carry as well';
+    const cap = sizeOf(s.id).cap, [w, h] = spanOf({ ...s, turn });
+    const on = cap > 1 && to.find(o => o !== s && o.id === s.id && o.in === pocket && o.n < cap && (x === undefined || (() => { const [a, b] = spanOf(o); return x < o.x + a && o.x < x + w && y < o.y + b && o.y < y + h; })()));
+    if (on) {
+      const k = Math.min(cap - on.n, s.n);
+      on.wet = (on.wet * on.n + s.wet * k) / (on.n + k); on.n += k; s.n -= k;
+      if (s.n < 1) { this.tidy(); return null; }
+      if (x !== undefined) { this.tidy(); return null; }
+    }
+    const at = x === undefined ? findRoom(to, pocket, s.id, s) : fits(to, pocket, w, h, x, y, s) ? { in: pocket, x, y, turn } : null;
+    if (!at) { this.tidy(); return 'No room for it there'; }
+    if (from !== to) { from.splice(from.indexOf(s), 1); to.push(s); }
+    Object.assign(s, at);
+    this.tidy();
+    return null;
+  }
+  // Clear away what is used up, and tell the screen.
+  tidy() {
+    this.pack = this.pack.filter(s => s.n > 0);
+    const b = this.bag;
+    if (b) { b.items = b.items.filter(s => s.n > 0); this.touch(b); }
+    this.emit('pack');
+  }
+  // Sort everything carried into pockets afresh. What finds no room goes on the ground.
+  repack() {
+    const all = this.pack.sort((a, b) => sizeOf(b.id).w * sizeOf(b.id).h - sizeOf(a.id).w * sizeOf(a.id).h), left = [];
+    this.pack = [];
+    for (const s of all) for (let i = 0; i < s.n; i++) if (!this.put(s.id, s.wet || 0, bare(s))) left.push([s.id, 1, s.wet || 0, ITEMS[s.id].holds || ITEMS[s.id].gear ? bare(s) : undefined]);
+    for (const a of left) this.drop(...a);
+  }
+  // The pack itself comes off and goes on, with everything in it.
+  setPackDown(x, z) {
+    if (this.bag) return;
+    const items = this.pack.filter(s => inPack(s.in));
+    this.pack = this.pack.filter(s => POCKETS[s.in].body);
+    this.addThing({ type: 'pack', x, z, rot: this.p.dir, items, since: this.t });
+    this.emit('pack');
+  }
+  wearPack() {
+    const b = this.bag;
+    if (!b) return;
+    if (this.load() + PACK_LB + this.weigh(b.items) > this.who.maxLb) return this.say('Too heavy, with all this. I have to leave something.');
+    this.removeThing(b);
+    this.pack.push(...b.items);
+    this.emit('pack');
+  }
+  take(id, n = 1, first) {
     let wet = 0, got = 0;
-    for (const s of this.pack) if (s.id === id && got < n) {
+    const by = s => (s === first ? -1 : POCKETS[s.in].dig);
+    for (const s of this.goods().filter(s => s.id === id).sort((a, b) => by(a) - by(b) || a.n - b.n)) if (got < n) {
       const k = Math.min(n - got, s.n);
       wet += s.wet * k; got += k; s.n -= k;
     }
-    this.pack = this.pack.filter(s => s.n > 0);
-    this.emit('pack');
+    this.tidy();
     return { n: got, wet: got ? wet / got : 0 };
   }
   pileAt(x, z, make = true) {
@@ -220,12 +300,13 @@ export class Game {
       this.fuel[key] += (goal - this.fuel[key]) * (1 - Math.exp(-dt / tau));
     };
     drift('fine', 2.5, 1); drift('small', 10, 5); drift('branch', 100, 30); drift('log', 1000, 160);
-    for (const t of this.things) if (t.type === 'pile') {
+    for (const t of this.things) if (t.type === 'pile' || t.type === 'pack') {
       const roof = this.roofAt(t.x, t.z), f = this.nearestFire(t.x, t.z, 3);
       const heat = f ? fireWatts(f.fire, Math.max(0.9, Math.hypot(f.x - t.x, f.z - t.z))) : 0;
       if (!t.canopy) t.canopy = this.world.canopy(t.x, t.z) + 0.001;
       const rain = w.rain * (1 - roof.rain) * (1 - t.canopy);
-      for (const s of t.items) this.wetItem(s, rain, heat, dt);
+      const inside = s => (t.type === 'pack' ? POCKETS[s.in].rain : 1);
+      for (const s of t.items) this.wetItem(s, rain * inside(s), heat * (t.type === 'pack' ? 0.5 : 1), dt);
     } else if (t.type === 'hut' || t.type === 'bed' || isRoof(t)) {
       const r = w.rain * (1 - (t.type === 'hut' ? 0 : t.canopy ??= this.world.canopy(t.x, t.z)));
       const soak = (key, rain, dry) => { t[key] = clamp((t[key] || 0) + (rain - (r < 0.05 ? dry : 0)) * dt / 60, 0, 1); }, at = bedSpot(t);
@@ -233,7 +314,7 @@ export class Game {
       if (t.type === 'leanto') soak('thatchWet', r * 0.14, 0.03);
       soak('bedWet', r * (1 - (t.type === 'hut' ? this.hutQuality(t) : this.roofAt(at.x, at.z)).rain) * 0.35, 0.03);
     }
-    for (const s of this.pack) this.wetItem(s, this.env.rain * 0.3, this.env.fire, dt);
+    for (const s of this.pack) this.wetItem(s, this.env.rain * POCKETS[s.in].rain, this.env.fire * (inPack(s.in) ? 0.5 : 1), dt);
   }
   wetItem(s, rain, heat, dt) {
     const hours = { tinder: 1.5, twigs: 1.5, sticks: 8, split: 22, round: 200 }[ITEMS[s.id].fuel] || 8;
@@ -474,7 +555,9 @@ export class Game {
       s[k] = this.t; if (!this.asleep) this.say(text, tone);
     };
     if (env.weather.rain > 0.12) once('rain', 5, 'Rain. The dry wood should be under something.');
-    else if (env.weather.coming > 0.5) once('coming', 7, 'The birds have gone quiet, and the light has turned flat.');
+    const bag = this.bag;
+    if (bag && env.weather.rain > 0.12 && this.roofAt(bag.x, bag.z).rain < 0.5) once('packrain', 5, 'My pack is out in the rain.', 'bad');
+    if (env.weather.rain <= 0.12 && env.weather.coming > 0.5) once('coming', 7, 'The birds have gone quiet, and the light has turned flat.');
     if (this.hour > 20.6 && this.hour < 22 && !env.dark) once('dusk', 12, 'The sun is getting low. Not much working light left.');
     if (b.shiver > 45) once('shiver', 3, 'I cannot stop shivering.', 'bad');
     if (wetness(b) > 0.35 && env.weather.rain < 0.05 && this.met > 4) once('sweat', 4, 'My shirt is soaked with sweat. That will be cold later.');

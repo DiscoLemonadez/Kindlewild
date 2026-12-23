@@ -201,3 +201,22 @@ export function feelings(b) {
   if (b.mood < 25) add(1, 'Low', 'What was the point of coming here?');
   return out;
 }
+
+// How each part of the body is doing: level 0 is sound, 3 is in danger.
+export function bodyParts(b, env) {
+  const f = coreF(b), w = waterShare(b), soak = k => (b.off[k] ? 0 : b.worn[k] / CLOTHES[k].hold), out = {};
+  const part = (id, name, ...signs) => { const s = signs.filter(x => x[0]).sort((a, c) => c[0] - a[0]); out[id] = { name, level: s.length ? s[0][0] : 0, text: s.length ? s.slice(0, 2).map(x => x[1]).join(' ') : 'Sound.' }; };
+  const wet = Math.max(soak('jacket'), soak('sweater'), soak('shirt'));
+  part('head', 'Head', [w > 0.075 ? 3 : w > 0.045 ? 2 : 0, w > 0.075 ? 'Dizzy from lack of water.' : 'A headache. I need water.'], [f < 92 ? 3 : 0, 'Thoughts come slowly.'], [b.tired > 85 ? 2 : b.tired > 62 ? 1 : 0, 'Heavy eyes.']);
+  part('chest', 'Chest', [f < 92 ? 3 : f < 95.5 ? 2 : b.shiver > 8 ? 1 : 0, f < 95.5 ? 'Cold right through.' : 'Shivering.'], [wet > 0.65 ? 2 : wet > 0.3 ? 1 : 0, 'Wet cloth against the skin.'], [b.breath < 25 ? 1 : 0, 'Out of breath.'], [f > 100.8 ? 1 : 0, 'Overheated.']);
+  part('belly', 'Stomach', [b.sick > 0 ? 2 : 0, 'Cramps. That water was a mistake.'], [b.quick < 150 ? 2 : b.quick < 600 ? 1 : 0, b.quick < 150 ? 'Empty, and past growling.' : 'Hungry.']);
+  const load = env.load > 90 ? 2 : env.load > 60 ? 1 : 0, arms = [b.tired > 85 ? 1 : 0, 'Weak and slow.'];
+  part('armL', 'Left arm', arms); part('armR', 'Right arm', arms);
+  const numb = [b.numb > 0.7 ? 2 : b.numb > 0.4 ? 1 : 0, 'Numb fingers.'];
+  part('handL', 'Left hand', [b.hand > 0 ? (b.bound ? 1 : 2) : 0, b.bound ? 'Cut, but clean and bound.' : 'Cut open. It should be covered.'], numb); part('handR', 'Right hand', numb);
+  const legs = [[load, 'Aching under the load.'], [b.tired > 85 ? 1 : 0, 'Weak and slow.']];
+  part('legL', 'Left leg', ...legs); part('legR', 'Right leg', ...legs);
+  const feet = [b.feet > 0.45 ? 2 : b.feet > 0.15 ? 1 : 0, b.feet > 0.45 ? 'Soaked and cold.' : 'Damp boots.'];
+  part('footL', 'Left foot', feet); part('footR', 'Right foot', feet);
+  return out;
+}

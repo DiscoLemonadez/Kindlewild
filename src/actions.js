@@ -4,10 +4,13 @@ import { ITEMS, FUEL, describe, wetWord } from './items.js';
 import { CLOTHES, hindrance } from './body.js';
 import { newFire, isLit, flames, addFuel, fireWords } from './fire.js';
 import { Game } from './game.js';
+import { POCKETS, bare, findRoom, sizeOf } from './carry.js';
 import { clamp } from './rng.js';
 import { canTie, anchorOf, isRoof, sideName, blockedBy } from './shelter.js';
 
 const rnd = Math.random;
+const digNote = (g, id) => (g.dig(id) > 1 ? '. Deep in the pack, so it takes some digging' : g.dig(id) > 0.3 ? '. In the pack' : '');
+const roomFor = (list, k, s) => findRoom(list, k, s.id, s) || list.some(o => o !== s && o.id === s.id && o.in === k && o.n < sizeOf(s.id).cap);
 const effort = met => (met < 1.8 ? 'restful' : met < 3 ? 'light work' : met < 4.6 ? 'steady work' : met < 7 ? 'hard work' : 'very hard work');
 
 export function duration(min) {
@@ -29,9 +32,11 @@ export function price(g, e) {
 
 export function menuFor(g, spot, objects, things) {
   const groups = [];
+  g.from = spot;                                      // what is in a pack set down there counts as at hand
   for (const t of things) { const m = thingMenu(g, t); if (m) groups.push(m); }
   for (const o of objects) { const m = objectMenu(g, o); if (m) groups.push(m); }
   groups.push(groundMenu(g, spot, things.some(t => t.type !== 'post')));
+  g.from = null;
   return groups;
 }
 
@@ -158,18 +163,7 @@ function thingMenu(g, t) {
 
   if (t.type === 'pile') {
     for (const s of t.items) {
-      const it = ITEMS[s.id];
-      const grab = all => () => {
-        let n = 0;
-        while (s.n > 0 && (all || n < 1)) {
-          if (g.load() + it.lb * (1 + (s.wet || 0) * 0.35) > g.who.maxLb) { g.say('I cannot lift any more.'); break; }
-          const { n: _, wet, id, ...rest } = s;
-          Game.merge(g.pack, s.id, 1, s.wet, it.holds || it.gear ? rest : undefined); s.n--; n++;
-        }
-        t.items = t.items.filter(i => i.n > 0);
-        if (!t.items.length) g.removeThing(t); else g.touch(t);
-        g.emit('pack');
-      };
+      const it = ITEMS[s.id], grab = all => pickUp(g, t, s, all);
       const word = it.fuel || s.wet > 0.3 ? `, ${wetWord(s.wet)}` : '';
       e.push({ label: `Pick up ${it.name.toLowerCase()}${s.n > 1 ? ` (all ${s.n})` : ''}${word}`, time: Math.min(3, 0.3 + s.n * 0.25), met: 3, at, reach: 1, pose: 'kneel', sound: 'rustle', done: grab(true) });
       if (s.n > 1) e.push({ label: `Pick up one`, time: 0.4, met: 3, at, reach: 1, pose: 'kneel', sound: 'rustle', done: grab(false), minor: true });
@@ -177,6 +171,12 @@ function thingMenu(g, t) {
     const rounds = t.items.find(i => i.id === 'round');
     if (rounds) splitJob(g, e, rounds, () => { t.items = t.items.filter(i => i.n > 0); g.touch(t); }, (n, wet) => { Game.merge(t.items, 'split', n, wet); g.touch(t); }, at, t);
     return { title: 'On the ground', entries: e, target: t };
+  }
+
+  if (t.type === 'pack') {
+    e.push({ label: 'Put the pack on', time: 0.5, met: 3, at, reach: 1, pose: 'kneel', sound: 'rustle', note: `${Math.round(g.weigh(t.items) + 4.5)} lb`, done: () => g.wearPack() });
+    e.push({ label: 'Open the pack', time: 0, at, reach: 1.1, done: () => g.emit('open') });
+    return { title: 'My pack', entries: e, target: t };
   }
 
   if (t.type === 'stump') {
@@ -187,6 +187,20 @@ function thingMenu(g, t) {
   if (t.type === 'hut' || t.type === 'bed' || isRoof(t)) return shelterMenu(g, t, at, e, job);
   return null;
 }
+
+// Take things off a pile on the ground, one at a time, until there is no room or no strength.
+const pickUp = (g, t, s, all) => () => {
+  let n = 0;
+  while (s.n > 0 && (all || n < 1)) {
+    if (g.load() + ITEMS[s.id].lb * (1 + (s.wet || 0) * 0.35) > g.who.maxLb) { g.say('I cannot lift any more.'); break; }
+    if (!g.put(s.id, s.wet, bare(s))) { g.say('I have no room for it.'); break; }
+    s.n--; n++;
+  }
+  t.items = t.items.filter(i => i.n > 0);
+  if (!t.items.length) g.removeThing(t); else g.touch(t);
+  g.emit('pack');
+};
+export const pickUpJob = (g, t, s) => ({ label: `Pick up ${ITEMS[s.id].name.toLowerCase()}`, time: Math.min(3, 0.3 + s.n * 0.25), met: 3, at: { x: t.x, z: t.z }, reach: 1.8, pose: 'kneel', sound: 'rustle', done: pickUp(g, t, s, true) });
 
 function splitJob(g, e, stack, after, put, at, store) {
   const axe = g.stack('axe');
@@ -212,8 +226,8 @@ function fireMenu(g, t, at, e, job) {
     const cls = ITEMS[id].fuel;
     if (!g.has(id)) return;
     e.push({
-      label: `${lit ? 'Add' : 'Lay'} ${label}`, time: 0.8, met: 2, at, reach: 1.25, pose: 'kneel', sound: 'wood',
-      note: `${wetWord(g.stack(id).wet)}, ${g.count(id)} carried`, can: () => (g.has(id) ? null : 'I have none left.'),
+      label: `${lit ? 'Add' : 'Lay'} ${label}`, time: 0.8 + g.dig(id), met: 2, at, reach: 1.25, pose: 'kneel', sound: 'wood',
+      note: `${wetWord(g.stack(id).wet)}, ${g.count(id)} at hand${digNote(g, id)}`, can: () => (g.has(id) ? null : 'I have none left.'),
       done: () => {
         const got = g.take(id);
         const big = cls === 'split' || cls === 'round';
@@ -227,7 +241,7 @@ function fireMenu(g, t, at, e, job) {
   add('twigs', 'twigs'); add('sticks', 'thumb-thick sticks'); add('split', 'split wood'); add('round', 'a whole log');
 
   // With nothing fine to lay, the menu says where to look for it.
-  const laid = cls => f.pieces.some(p => p.cls === cls), carries = cls => g.pack.some(s => ITEMS[s.id].fuel === cls);
+  const laid = cls => f.pieces.some(p => p.cls === cls), carries = cls => g.goods().some(s => ITEMS[s.id].fuel === cls);
   if (!flames(f) && !laid('tinder') && !carries('tinder')) e.push({ label: 'Lay tinder', at, why: 'I have none. Loose bark from a white birch is best. Dry grass or feather sticks also work' });
   if (!laid('twigs') && !carries('twigs') && !f.pieces.some(p => p.cls === 'sticks' && p.lit)) e.push({ label: 'Lay twigs', at, why: 'I have none. Snap dead ones off a spruce' });
   const strike = (label, time, base, skillName, tool) => {
@@ -256,8 +270,8 @@ function fireMenu(g, t, at, e, job) {
     });
   };
   if (!flames(f)) {
-    if (g.has('ferro')) strike('Strike the ferro rod', 5, 0.42 + sk.fire * 0.09, 'fire', 'ferro');
-    if (g.has('bowdrill')) strike('Work the bow drill', 20, 0.08 + sk.fire * 0.08, 'fire', 'bowdrill');
+    if (g.has('ferro')) strike('Strike the ferro rod', 5 + g.dig('ferro'), 0.42 + sk.fire * 0.09, 'fire', 'ferro');
+    if (g.has('bowdrill')) strike('Work the bow drill', 20 + g.dig('bowdrill'), 0.08 + sk.fire * 0.08, 'fire', 'bowdrill');
     if (!g.has('ferro') && !g.has('bowdrill')) e.push({ label: 'Light it', time: 5, at, why: 'Nothing to make a spark with. A bow drill can be made from sticks and cord' });
   }
   if (lit) {
@@ -315,7 +329,7 @@ function shelterMenu(g, t, at, e, job) {
   }
   if (t.bed < 4 && (t.type !== 'hut' || t.ribs > 0) && (t.type !== 'leanto' || t.ribs > 1)) job(`Lay down boughs for a bed (${t.bed} of 4)`, 7 * sk, 2.9, () => { const x = g.take('boughs'); t.bed++; t.bedWet = ((t.bedWet || 0) * (t.bed - 1) + x.wet * 0.5) / t.bed; learn(0.05); if (t.bed === 4) g.say('Four layers deep. The ground cannot reach me through that.'); }, { ...by, why: g.has('boughs') ? null : 'Needs an armful of boughs' });
   if (t.type === 'bed') tieEntries(g, e, null);
-  if (t.type === 'tarp') job('Take the tarp down', 6, 2.4, () => { Game.merge(g.pack, 'tarp', 1, 0); g.emit('pack'); g.strike(t); }, by);
+  if (t.type === 'tarp') job('Take the tarp down', 6, 2.4, () => { g.strike(t); g.give('tarp', 1); }, by);
 
   const ready = t.type === 'hut' ? t.ribs >= 3 : t.type !== 'leanto' || t.ribs > 1;
   sleepEntries(g, e, at, t, ready ? null : 'It is only a few sticks so far', t.type === 'hut' ? 1.8 : 1.3);
@@ -363,7 +377,7 @@ function groundMenu(g, spot, crowded) {
       if (rnd() < 0.12) b.germs = Math.max(b.germs, 0.4 + rnd() * 0.6);
       g.say('So cold it hurts my teeth.');
     } });
-    for (const s of g.pack) if (ITEMS[s.id].holds) e.push({ label: `Fill the ${ITEMS[s.id].name.toLowerCase()}`, time: 1.5, met: 1.8, at, reach: 1.3, pose: 'kneel', sound: 'water', why: s.water > ITEMS[s.id].holds - 0.05 && !s.clean ? 'It is already full' : null, done: () => { s.water = ITEMS[s.id].holds; s.clean = false; g.emit('pack'); } });
+    for (const s of g.goods()) if (ITEMS[s.id].holds) e.push({ label: `Fill the ${ITEMS[s.id].name.toLowerCase()}`, time: 1.5, met: 1.8, at, reach: 1.3, pose: 'kneel', sound: 'water', why: s.water > ITEMS[s.id].holds - 0.05 && !s.clean ? 'It is already full' : null, done: () => { s.water = ITEMS[s.id].holds; s.clean = false; g.emit('pack'); } });
     e.push({ label: 'Wash hands and face', time: 3, met: 1.6, at, reach: 1.3, pose: 'kneel', sound: 'water', done: () => { b.mood = Math.min(100, b.mood + 2); g.say('That is better.'); } });
     return { title: 'Stream', entries: e, target: null };
   }
@@ -383,6 +397,7 @@ function groundMenu(g, spot, crowded) {
   e.push({ label: 'Rake up moss and leaves', time: 9, met: 3.6, at, reach: 1.1, pose: 'kneel', sound: 'rustle', done: () => g.give('debris', 2, clamp(g.fuel.fine * 0.9 + (forest > 0.5 ? 0 : 0.05), 0.05, 1)) });
   if (forest < 0.75) e.push({ label: 'Gather dry grass', note: 'Tinder. It flares up fast and is gone', time: 7, met: 2.4, at, reach: 1.1, pose: 'kneel', sound: 'rustle', done: () => g.give('grass', 2, g.looseWet('tinder')) });
   e.push({ label: 'Check the sky', time: 1, met: 1.3, at: null, pose: 'look', note: 'The time of day, and the weather to come', done: () => { g.say(g.weather.clock(g.t, b.skills.weather)); g.say(g.weather.read(g.t, b.skills.weather)); } });
+  if (!g.bag) e.push({ label: 'Set my pack down here', time: 0.4, met: 2.4, at, reach: 0.9, pose: 'kneel', sound: 'rustle', note: 'Lighter without it, but what is inside stays here', done: () => g.setPackDown(at.x, at.z) });
   e.push({ label: 'Sit a while', time: 0, at, reach: 1, done: () => sit(g) });
   if (!close && (g.env.dark || b.tired > 50)) sleepEntries(g, e, at, null, null, 1);
   e.push({ label: 'Walk here', time: 0, at, reach: 0.3, done: () => {} });
@@ -404,29 +419,47 @@ function spotWords(g, at) {
 // ---------- items in hand ----------
 export function itemMenu(g, s) {
   const it = ITEMS[s.id], e = [], b = g.body, name = it.name.toLowerCase();
-  const use = (label, time, met, done, more = {}) => e.push({ label, time, met, at: null, pose: 'kneel', done, ...more });
+  const dig = POCKETS[s.in].dig;
+  const use = (label, time, met, done, more = {}) => e.push({ label, time: time + dig, met, at: null, pose: 'kneel', can: () => (g.goods().includes(s) ? null : 'It is not at hand.'), done, ...more });
   e.push({ label: 'Inspect', time: 0, at: null, instant: true, done: () => g.say(describe(s, b.skills.fire)) });
-  if (it.kcal) use('Eat', 2, 1.3, () => { const x = g.take(s.id); if (x.n) { b.gut += it.kcal; b.eaten += it.kcal; b.thirst = Math.max(0, b.thirst - (it.water || 0)); b.mood = Math.min(100, b.mood + 1.5); if (b.gut > 1400) g.say('Full. More would sit like a stone.'); } }, { sound: 'eat', why: b.gut > 1600 ? 'Too full to eat more' : null });
+  if (it.kcal) use('Eat', 2, 1.3, () => { const x = g.take(s.id, 1, s); if (x.n) { b.gut += it.kcal; b.eaten += it.kcal; b.thirst = Math.max(0, b.thirst - (it.water || 0)); b.mood = Math.min(100, b.mood + 1.5); if (b.gut > 1400) g.say('Full. More would sit like a stone.'); } }, { sound: 'eat', why: b.gut > 1600 ? 'Too full to eat more' : null });
   if (it.holds) {
     use('Drink', 1, 1.2, () => { const n = Math.min(0.5, s.water); s.water -= n; b.thirst = Math.max(0, b.thirst - n); if (!s.clean && rnd() < 0.07) b.germs = Math.max(b.germs, 0.4 + rnd() * 0.6); g.emit('pack'); }, { why: s.water > 0.02 ? null : 'It is empty', sound: 'water', note: s.water > 0.02 ? (s.clean ? 'Boiled' : 'Not boiled') : '' });
     if (s.water > 0) e.push({ label: 'Pour it out', time: 0, instant: true, done: () => { s.water = 0; g.emit('pack'); } });
   }
-  if (s.id === 'round') splitJob(g, e, s, () => { g.pack = g.pack.filter(i => i.n > 0); g.emit('pack'); }, (n, wet) => g.drop('split', n, wet), null, null);
+  if (s.id === 'round') splitJob(g, e, s, () => g.tidy(), (n, wet) => g.drop('split', n, wet), null, null);
   if (s.id === 'split' || s.id === 'sticks') {
-    use('Shave feather sticks', 12, 2, () => { const x = g.take(s.id); if (x.n) g.give('curls', 3, clamp(x.wet * 0.7, 0.03, 1)); g.gain('carving', 0.08); }, { why: g.edge() ? null : 'Needs a cutting edge', sound: 'carve', note: 'Tinder from the dry heart of the wood' });
-    use('Carve a small figure', 85, 1.8, () => { g.take(s.id); g.give('figure', 1); b.mood = Math.min(100, b.mood + 14); b.fear = Math.max(0, b.fear - 15); g.gain('carving', 0.5); g.first('craft', 'It might be a bear. It is good to have made something.'); }, {
+    use('Shave feather sticks', 12, 2, () => { const x = g.take(s.id, 1, s); if (x.n) g.give('curls', 3, clamp(x.wet * 0.7, 0.03, 1)); g.gain('carving', 0.08); }, { why: g.edge() ? null : 'Needs a cutting edge', sound: 'carve', note: 'Tinder from the dry heart of the wood' });
+    use('Carve a small figure', 85, 1.8, () => { g.take(s.id, 1, s); g.give('figure', 1); b.mood = Math.min(100, b.mood + 14); b.fear = Math.max(0, b.fear - 15); g.gain('carving', 0.5); g.first('craft', 'It might be a bear. It is good to have made something.'); }, {
       why: g.edge() ? null : 'Needs a cutting edge', sound: 'carve', store: b, note: 'Passes the evening. Stop and return any time', tick: dt => { b.mood = Math.min(100, b.mood + dt * 0.04); b.fear = Math.max(0, b.fear - dt * 0.12); },
     });
   }
-  if (s.id === 'roots') use('Split and twist into cord', 22, 1.7, () => { const x = g.take('roots'); if (x.n) g.give('cord', 1, x.wet); g.gain('knots', 0.15); }, { sound: 'carve', note: 'Quiet work for the hands' });
+  if (s.id === 'roots') use('Split and twist into cord', 22, 1.7, () => { const x = g.take('roots', 1, s); if (x.n) g.give('cord', 1, x.wet); g.gain('knots', 0.15); }, { sound: 'carve', note: 'Quiet work for the hands' });
   if (s.id === 'cord' || s.id === 'sticks') if (!g.has('bowdrill')) use('Carve a bow drill set', 70, 2.2, () => { const x = g.take('sticks'); g.take('cord'); g.give('bowdrill', 1, x.wet); g.gain('carving', 0.3); }, { why: !g.edge() ? 'Needs a cutting edge' : !g.has('cord') ? 'Needs cord. Spruce roots will do' : !g.has('sticks') ? 'Needs a bundle of sticks' : null, sound: 'carve', store: b });
   if (s.id === 'axe' || s.id === 'knife') use('Sharpen the edge', 14, 2, () => { g.take('stone'); s.dull = 0; g.say('It shaves the hair off my arm again.'); }, { why: g.has('stone') ? null : 'Needs a stone', sound: 'strike' });
   if (s.id === 'tarp' || s.id === 'pole') tieEntries(g, e, null);
   if (s.id === 'lamp') e.push({ label: g.lampOn ? 'Switch it off' : 'Switch it on', time: 0, instant: true, done: () => { g.lampOn = !g.lampOn; g.emit('pose'); } });
-  const dropN = n => () => { const { id, n: _, wet, ...rest } = s; const k = Math.min(n, s.n); s.n -= k; g.pack = g.pack.filter(i => i.n > 0); g.drop(id, k, wet, it.holds || it.gear ? rest : undefined); g.emit('pack'); };
+  const dropN = n => () => { const k = Math.min(n, s.n), wet = s.wet; if (!g.goods().includes(s)) return; s.n -= k; g.drop(s.id, k, wet, it.holds || it.gear ? bare(s) : undefined); g.tidy(); };
+  e.push({ label: 'Move it to…', time: 0, instant: true, done: () => g.emit('move', s) });
   e.push({ label: s.n > 1 ? `Put down all ${s.n}` : 'Put it down', time: 0, instant: true, done: dropN(99) });
   if (s.n > 1) e.push({ label: 'Put down one', time: 0, instant: true, minor: true, done: dropN(1) });
   return { title: it.name + (s.n > 1 ? ` (${s.n})` : ''), entries: e, target: null };
+}
+
+export function emptyArms(g) {
+  for (const s of g.pack) if (s.in === 'arms') { g.drop(s.id, s.n, s.wet, ITEMS[s.id].holds || ITEMS[s.id].gear ? bare(s) : undefined); s.n = 0; }
+  g.tidy();
+}
+// Beside me, to the right.
+export const packDown = g => g.setPackDown(g.p.x - Math.cos(g.p.dir) * 0.75, g.p.z + Math.sin(g.p.dir) * 0.75);
+// Asks where a thing should go, listing only the pockets with room.
+export function moveMenu(g, s) {
+  const e = [];
+  for (const k in POCKETS) if (k !== s.in && (POCKETS[k].body || !g.bag || g.bagNear())) {
+    const list = POCKETS[k].body || !g.bag ? g.pack : g.bagNear().items;
+    if (roomFor(list, k, s)) e.push({ label: POCKETS[k].name, note: POCKETS[k].note, time: 0, instant: true, done: () => { const no = g.move(s, k); if (no) g.say(`${no}.`); } });
+  }
+  return { title: `Move ${ITEMS[s.id].name.toLowerCase()}`, note: e.length ? '' : 'There is no room for it anywhere else.', entries: e.length ? e : [{ label: 'Leave it where it is', time: 0, instant: true, done() {} }], target: null };
 }
 
 export function selfMenu(g) {
@@ -440,6 +473,8 @@ export function selfMenu(g) {
   if (Object.values(b.worn).some(v => v > 0.2)) e.push({ label: 'Wring out my clothes', time: 6, met: 2, at: null, pose: 'reach', sound: 'water', done: () => { for (const k in b.worn) b.worn[k] = Math.min(b.worn[k], CLOTHES[k].hold * 0.45); g.say('Better than dripping.'); } });
   if (b.hand > 0 && !b.bound) e.push({ label: 'Bind the cut', time: 9, met: 1.5, at: null, pose: 'kneel', done: () => { b.bound = true; g.say('Rinsed, packed with clean moss, and tied off.'); } });
   if (b.feet > 0.3) e.push({ label: 'Empty my boots and wring out the socks', time: 6, met: 1.6, at: null, pose: 'kneel', done: () => { b.feet *= 0.4; } });
+  if (g.pack.some(s => s.in === 'arms')) e.push({ label: 'Put down what is in my arms', time: 0, instant: true, done: () => emptyArms(g) });
+  if (!g.bag && !g.lying) e.push({ label: 'Set my pack down', time: 0.4, met: 2.4, at: null, pose: 'kneel', sound: 'rustle', done: () => packDown(g) });
   if (!g.sitting && !g.lying) e.push({ label: 'Sit down', time: 0, at: null, done: () => sit(g) });
   return { title: g.who.name, entries: e, target: null };
 }

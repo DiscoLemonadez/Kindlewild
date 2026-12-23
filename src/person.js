@@ -5,15 +5,18 @@ const ease = (a, b, k) => a + (b - a) * k;
 
 const LAYERS = { jacket: [0.23, 0.045, 0.022], sweater: [0.13, 0.12, 0.075], shirt: [0.17, 0.2, 0.25] };
 
+// Colours of what can be rolled up on the pack's straps.
+export const ROLLS = { bag: [0.05, 0.13, 0.18], blanket: [0.25, 0.045, 0.03], tarp: [0.21, 0.17, 0.08] };
+
 export class Person {
-  constructor(scene, art) {
+  constructor(scene, art, props) {
     this.group = new THREE.Group(); this.body = new THREE.Group(); this.group.add(this.body);
     const all = [], mats = {}, joints = {}, { nodes, roots } = art.character;
     const material = p => (mats[p.mat] ||= new THREE.MeshLambertMaterial({ vertexColors: true, color: new THREE.Color().setRGB(p.tone[0], p.tone[1], p.tone[2]) }));
-    const mesh = (p, parent) => { const o = new THREE.Mesh(p.geo, material(p)); o.castShadow = o.receiveShadow = true; parent.add(o); all.push(o); };
+    const mesh = (p, parent) => { const o = new THREE.Mesh(p.geo, material(p)); o.castShadow = o.receiveShadow = true; parent.add(o); all.push(o); return o; };
     const build = (i, parent) => {
       const n = nodes[i], j = joints[n.name] = new THREE.Group();
-      j.position.set(...n.at); parent.add(j); n.parts.forEach(p => mesh(p, j)); n.kids.forEach(k => build(k, j));
+      j.position.set(...n.at); parent.add(j); n.parts.forEach(p => { const o = mesh(p, j); if (p.mat === 'roll') this.roll = o; else if (p.mat === 'steel' && n.name === 'pack') this.hangs = o; }); n.kids.forEach(k => build(k, j));
     };
     const tall = new THREE.Group(); tall.scale.setScalar(1.055); this.body.add(tall);     // the model is 1.78 m, the Builder 1.88
     roots.forEach(i => build(i, tall));
@@ -32,6 +35,9 @@ export class Person {
       o.renderOrder = 3;
       const s = new THREE.Mesh(o.geometry, ghost); s.renderOrder = 5; o.add(s);
     }
+    // What is held in the arms, drawn small against the chest. When sitting or lying, the pack stands alongside.
+    this.props = props; this.held = new THREE.Group(); this.held.position.set(0, 0.2, 0.3); this.held.scale.setScalar(0.72); this.torso.add(this.held); this.heldAs = '';
+    this.beside = null; this.packAs = '';
     this.pose = {};
     this.phase = 0;
     scene.add(this.group);
@@ -66,6 +72,8 @@ export class Person {
     else if (what === 'lie') q = { ...q, lie: 1, y: -0.8, lL: 0.7, lR: 0.5, kL: 1.0, kR: 0.85, aL: 0.9, aR: 0.7, eL: 1.3, eR: 1.4, lean: 0.25 };
     else { const br = Math.sin(t * 1.5) * 0.015; q.lean += br; if (g.body.shiver > 40) q.twist = Math.sin(t * 38) * 0.025, q.aL = 0.7, q.aR = 0.7, q.eL = 1.7, q.eR = 1.7, q.sL = -0.35, q.sR = 0.35; }
 
+    if ((what === 'walk' || what === 'stand') && g.pack.some(s => s.in === 'arms')) Object.assign(q, { aL: 0.55, aR: 0.55, eL: 1.15, eR: 1.15, sL: -0.18, sR: 0.18 });
+
     // Under a low roof, bend enough that the head stays below it.
     if (!g.lying && !g.sitting && what !== 'kneel') {
       const k = Math.min(1.15, Math.max(0, (2 - (g.env.roof ? g.env.roof.head : 9)) / 0.85));
@@ -82,6 +90,30 @@ export class Person {
     this.armL[1].rotation.x = -P.eL; this.armR[1].rotation.x = -P.eR;
     this.legL[0].rotation.x = -P.lL; this.legR[0].rotation.x = -P.lR; this.legL[1].rotation.x = P.kL; this.legR[1].rotation.x = P.kR;
     this.axe.visible = what === 'chop' && g.has('axe');
-    this.pack.visible = !g.lying && !g.sitting;
+    const worn = !g.bag, rest = g.lying || g.sitting;
+    this.pack.visible = worn && !rest;
+    this.carry(g, worn, rest, what);
+  }
+
+  carry(g, worn, rest, what) {
+    // Only a real bedroll or blanket on the straps shows on the pack.
+    const roll = worn && g.pack.find(s => s.in === 'straps' && ROLLS[s.id]);
+    if (this.roll) { this.roll.visible = !!roll; if (roll) this.roll.material.color.setRGB(...ROLLS[roll.id]); }
+    if (this.hangs) this.hangs.visible = g.pack.some(s => s.id === 'pot');
+    const arms = g.pack.filter(s => s.in === 'arms'), busy = rest || !['walk', 'stand'].includes(what), as = busy ? '' : arms.map(s => s.id + s.n).sort().join();
+    if (as !== this.heldAs) {
+      this.heldAs = as; this.held.clear();
+      if (as) {
+        const by = {}; for (const s of arms) by[s.id] = (by[s.id] || 0) + s.n;
+        const most = { boughs: 2, debris: 2, round: 2, split: 6, pole: 2, sticks: 2, twigs: 2, stone: 3 };
+        this.held.add(this.props.build({ type: 'pile', id: 't1', items: Object.keys(by).map(id => ({ id, n: Math.min(by[id], most[id] || 1) })) }));
+      }
+    }
+    const pk = worn && rest ? 'pack' + (roll ? roll.id : '') : '';
+    if (pk !== this.packAs) {
+      this.packAs = pk; if (this.beside) this.group.remove(this.beside);
+      this.beside = pk ? this.props.build({ type: 'pack', id: 't1', items: g.pack.filter(s => s.in === 'straps') }) : null;
+      if (this.beside) { this.beside.position.set(-0.85, 0, 0.1); this.group.add(this.beside); }
+    }
   }
 }
