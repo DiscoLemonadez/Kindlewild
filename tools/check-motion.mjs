@@ -1,4 +1,4 @@
-// Does the character move smoothly? Follows his joints frame by frame, with and without the step that plants his feet.
+// Does the character move smoothly? Follows his joints frame by frame.
 import {page,done,start} from './ui.mjs';
 await start('7');
 console.log(await page.evaluate(async()=>{
@@ -12,7 +12,7 @@ console.log(await page.evaluate(async()=>{
         if(old[k]){const d=v.clone().sub(old[k]);move=Math.max(move,d.length());if(vel[k]&&i>4){const j=d.clone().sub(vel[k]).length();if(j>jerk){jerk=j;who=k+' @'+i}}vel[k]=d}old[k]=v}}
     out.push(`${name.padEnd(16)} ${on?'planted':'plain  '} most in a frame ${(move*100).toFixed(1)} cm, sharpest change ${(jerk*100).toFixed(1)} cm (${who}), lowest sole ${(sunk*100).toFixed(0)} cm`)};
   const go=(pace,a)=>()=>{game.p.pace=pace;game.input={x:Math.sin(a),z:Math.cos(a)}},S={x:steep[1],z:steep[2]},job=pose=>i=>{if(!i)game.order({label:'x',time:900,at:null,pose,done(){}})};
-  for(const on of [false,true]){film('walk',flat,120,go('walk',1),on);film('run',flat,120,go('run',1),on);film('walk on a slope',S,120,go('walk',1),on);film('run on a slope',S,120,go('run',2.5),on);
-    film('sit and stand',flat,120,i=>game.sitting=i<60,on);film('sit on a slope',S,120,i=>game.sitting=i<60,on);film('kneel',S,120,job('kneel'),on);film('saw',S,120,job('saw'),on);film('chop',flat,150,job('chop'),on);film('lie, get up',flat,140,i=>{if(i===5)game.lieDown({type:'ground',x:game.p.x,z:game.p.z,rot:1});if(i===80)game.getUp()},on)}
+  for(const on of [true]){film('walk',flat,120,go('walk',1),on);film('run',flat,120,go('run',1),on);film('walk on a slope',S,120,go('walk',1),on);film('run on a slope',S,120,go('run',2.5),on);
+    film('sit and stand',flat,160,i=>game.sitting=i>9&&i<80,on);film('sit on a slope',S,160,i=>game.sitting=i>9&&i<80,on);film('kneel',S,120,job('kneel'),on);film('saw',S,120,job('saw'),on);film('chop',flat,150,job('chop'),on);film('lie, get up',flat,260,i=>{if(i===9)game.lieDown({type:'ground',x:game.p.x,z:game.p.z,rot:1});if(i===150)game.getUp()},on)}
   return `slope ${steep[0].toFixed(2)}\n`+out.join('\n')}));
 await done();
