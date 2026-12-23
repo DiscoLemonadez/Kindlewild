@@ -74,7 +74,8 @@ export class Person {
 
     const k = Math.min(1, dt * (what === 'chop' || what === 'walk' ? 18 : 9)), P = this.pose;
     for (const n in q) P[n] = P[n] === undefined ? q[n] : ease(P[n], q[n], k);
-    this.group.position.set(p.x, y - (g._cover && g._cover.bank < -0.2 ? 0.12 : 0), p.z);
+    this.lift = ease(this.lift || 0, g.lift || 0, Math.min(1, dt * 9));                    // stepping up and over a fallen trunk
+    this.group.position.set(p.x, y + this.lift - (g._cover && g._cover.bank < -0.2 ? 0.12 : 0), p.z);
     this.group.rotation.y = p.dir;
     this.body.rotation.x = -P.lie * 1.5; this.body.rotation.z = 0; this.body.position.set(0, P.lie * 0.2 + P.y * (1 - P.lie), P.lie * 0.75);
     this.torso.rotation.set(P.lean, P.twist, 0); this.head.rotation.x = P.head;

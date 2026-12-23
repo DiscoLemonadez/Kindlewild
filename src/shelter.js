@@ -65,6 +65,7 @@ export function blockedBy(g, t, lo, hi) {
   const half = Math.min(1.45, t.span / 2);
   const hit = o => { const p = local({ ...t, side: 0 }, o.x, o.z); return Math.abs(p.u) < half + 0.1 && p.v > lo && p.v < hi; };
   for (const o of g.world.near(t.x, t.z, 4)) if (KINDS[o.kind].solid && o.kind !== 'willow' && !o.gone && o.id !== t.a.id && o.id !== t.b.id && hit(o)) return `A ${KINDS[o.kind].name.toLowerCase()} is in the way`;
+  if (g.world.wild) for (let u = -half; u <= half; u += 0.4) for (let v = lo + 0.2; v < hi; v += 0.4) { const w = across(t); if (g.logUnder(t.x + Math.sin(t.rot) * u + w.x * v, t.z + Math.cos(t.rot) * u + w.z * v) > 0.1) return 'A fallen trunk is in the way'; }
   for (const o of g.things) if (o !== t && !['pile', 'bed', 'stump'].includes(o.type) && o.id !== t.a.id && o.id !== t.b.id && hit(o)) return { fire: 'The fire is right underneath', hut: 'The hut is in the way', trunk: 'A felled tree is in the way', post: 'A post is in the way' }[o.type] || 'Another shelter is in the way';
   return null;
 }

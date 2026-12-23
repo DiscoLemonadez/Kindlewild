@@ -1,11 +1,11 @@
 // The run: one person, one clock, and everything they have changed.
 // No drawing happens here, so it can also be stepped by a test script.
-import { World, KINDS } from './world.js';
+import { World, KINDS, logEnds } from './world.js';
 import { Weather } from './weather.js';
 import { ITEMS } from './items.js';
 import { BUILDER, CLOTHES, newBody, stepBody, hindrance, coreF, wetness, waterShare, lostShare } from './body.js';
 import { newFire, stepFire, fireWatts, isLit, flames } from './fire.js';
-import { clamp, lerp } from './rng.js';
+import { clamp, lerp, smooth } from './rng.js';
 import { findPath } from './path.js';
 import { isRoof, under, quality, footprint, headroom, bedSpot, across, local } from './shelter.js';
 
@@ -333,7 +333,7 @@ export class Game {
   // Everything solid nearby, as circles.
   obstacles(x, z, r) {
     const out = [];
-    for (const o of this.world.near(x, z, r)) if (KINDS[o.kind].solid) out.push({ x: o.x, z: o.z, r: KINDS[o.kind].solid * o.scale + 0.24 });
+    for (const o of this.world.near(x, z, r)) if (KINDS[o.kind].solid && !(o.wild && o.kind === 'log')) out.push({ x: o.x, z: o.z, r: KINDS[o.kind].solid * o.scale + 0.24 });
     for (const t of this.things) {
       if (isRoof(t) && t.side && (t.type === 'tarp' || t.ribs)) {      // the edge that meets the ground
         const v = across(t), f = footprint(t);
@@ -345,8 +345,17 @@ export class Game {
     }
     return out;
   }
+  // Fallen trunks in wild land are stepped over, not walked around: how high one lifts the feet here.
+  logUnder(x, z) {
+    let lift = 0;
+    if (this.world.wild) for (const o of this.world.near(x, z, 11)) if (o.kind === 'log') {
+      const [a, b] = logEnds(o), c = Math.cos(o.rot), s = -Math.sin(o.rot), k = clamp((x - o.x) * c + (z - o.z) * s, a, b), d = Math.hypot(o.x + c * k - x, o.z + s * k - z);
+      lift = Math.max(lift, (o.variant < 3 ? 0.3 : 0.24) * o.scale * smooth(0.55, 0.15, d));
+    }
+    return lift;
+  }
   walk(dx, dz, dt) {
-    const s = this.speedNow(), len = Math.hypot(dx, dz) || 1, step = Math.min(s.speed * dt, len);
+    const s = this.speedNow(), len = Math.hypot(dx, dz) || 1, step = Math.min(s.speed * dt * (this.lift > 0.08 ? 0.55 : 1), len);
     let nx = this.p.x + dx / len * step, nz = this.p.z + dz / len * step;
     const push = (x, z, r) => {
       const d = Math.hypot(nx - x, nz - z);
@@ -365,6 +374,7 @@ export class Game {
     this.p.x = nx; this.p.z = nz;
     this.stats.walked += moved;
     this.moving = s.speed; this.movePace = s.pace;
+    this.lift = this.logUnder(nx, nz);
     const bank = this.world.bank(nx, nz);
     if (bank < -0.25) {
       const b = this.body, was = b.feet;

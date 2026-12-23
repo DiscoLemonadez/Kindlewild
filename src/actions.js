@@ -71,7 +71,15 @@ function objectMenu(g, o) {
   };
   const inspect = text => e.push({ label: 'Inspect', time: 1, met: 1.5, at, reach: 1.7, pose: 'look', done: () => g.say(text()) });
 
-  if (o.kind === 'spruce' || o.kind === 'sapling') {
+  if (o.kind === 'youngbirch') {
+    inspect(() => 'A birch as thick as my wrist. Straight enough for a pole, and it bends before it breaks.');
+    job('Cut it down', canChop ? 6 : 16, 4.6, () => {
+      g.world.change(o, { gone: true }); g._cover = null; g.gain('axe', 0.05);
+      g.addThing({ type: 'stump', kind: 'birch', x: o.x, z: o.z, scale: 0.4 });
+      g.emit('fell', { o });
+      g.drop('pole', 1, 0.6, null, o.x + 0.4, o.z + 0.4); g.drop('twigs', 1, 0.6, null, o.x + 0.4, o.z + 0.4);
+    }, { why: canChop || edge ? null : 'Needs a cutting edge', pose: 'chop', sound: 'chop' });
+  } else if (o.kind === 'spruce' || o.kind === 'sapling') {
     const small = o.kind === 'sapling';
     inspect(() => small ? 'Young and straight. The trunk would make a good shelter pole.' : used('twigs') < 2 ? 'Healthy. Down low, where no light reaches, the small twigs are dead and dry.' : 'Healthy. I have stripped the dead twigs I can reach.');
     if (!small) job('Snap off dead twigs', 9, 2.8, () => { take('twigs'); g.give('twigs', 2, g.looseWet('twigs', 0.01)); }, { why: used('twigs') < 2 ? null : 'Nothing dead left in reach', pose: 'reach', sound: 'snap' });
@@ -366,7 +374,8 @@ function groundMenu(g, spot, crowded) {
   }
   const slope = w.slope(at.x, at.z);
   const blocked = [...w.near(at.x, at.z, 1.1)].some(o => KINDS[o.kind].solid);
-  const flat = slope > 0.4 ? 'Too steep' : blocked ? 'Too close to a tree or rock' : null;
+  const trunk = [[0, 0], [0.9, 0], [-0.9, 0], [0, 0.9], [0, -0.9]].some(([x, z]) => g.logUnder(at.x + x, at.z + z) > 0.05);
+  const flat = slope > 0.4 ? 'Too steep' : trunk ? 'A fallen trunk is in the way' : blocked ? 'Too close to a tree or rock' : null;
   const close = crowded || g.thingsNear(at.x, at.z, 1.7).some(t => t.type !== 'pile' && t.type !== 'post');
   if (!close) {
     e.push({ label: 'Look over this spot', time: 2, met: 1.5, at, reach: 1.2, pose: 'look', done: () => g.say(spotWords(g, at)) });
