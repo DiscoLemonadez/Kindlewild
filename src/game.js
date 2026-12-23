@@ -34,6 +34,7 @@ export class Game {
         Object.assign(t, { span: 3.2, side: 0, a: { kind: 'stick', x: t.x - x, z: t.z - z }, b: { kind: 'stick', x: t.x + x, z: t.z + z } });
       }
       if (this.pack.some(s => !s.in)) this.repack();         // saved before the pack had pockets
+      if (!this.bag) this.stow();                            // saved when wood was carried in the arms
     } else {
       this.seed = seed;
       this.world = new World(seed);
@@ -106,22 +107,37 @@ export class Game {
       if (!this.put(id, wet)) break;
       kept++;
     }
-    if (kept < n) { const full = this.load() + ITEMS[id].lb <= this.who.maxLb; this.drop(id, n - kept, wet); this.say(full ? 'I have no room left for that. I set it on the ground.' : 'That is more than I can carry. I left it on the ground.'); }
+    if (kept < n) { const full = this.load() + ITEMS[id].lb <= this.who.maxLb; this.drop(id, n - kept, wet); this.say(full ? 'I have no room left to pack that. I left it on the ground.' : 'That is more than I can carry. I left it on the ground.'); }
     this.emit('pack');
+  }
+  // Everything in the arms goes into the pack. What finds no room is left on the ground. Returns the names of those things.
+  stow() {
+    const held = this.pack.filter(s => s.in === 'arms'), left = [];
+    if (!held.length) return left;
+    this.pack = this.pack.filter(s => s.in !== 'arms');
+    held.sort((a, b) => sizeOf(b.id).w * sizeOf(b.id).h - sizeOf(a.id).w * sizeOf(a.id).h);
+    for (const s of held) for (let i = 0; i < s.n; i++) if (!this.put(s.id, s.wet || 0, bare(s))) { this.drop(s.id, 1, s.wet || 0, ITEMS[s.id].holds || ITEMS[s.id].gear ? bare(s) : undefined); left.push(ITEMS[s.id].name.toLowerCase()); }
+    this.emit('pack');
+    return [...new Set(left)];
   }
   // Stow one of something: with others of its kind, or in the first pocket with room. False if there is none.
   put(id, wet = 0, extra) {
-    const near = this.bagNear(), lists = [[this.pack, k => !this.bag || POCKETS[k].body]];
-    if (near) lists.push([near.items, inPack]);
+    const near = this.bagNear(), lists = [[this.pack, k => (this.bag ? POCKETS[k].body && (k !== 'arms' || !near) : k !== 'arms')]];
+    if (near) lists.unshift([near.items, inPack]);
     const cap = sizeOf(id).cap;
     for (const [list, open] of lists) {
       if (list === this.pack && this.load() + this.weigh([{ id, n: 1, wet, water: extra && extra.water }]) > this.who.maxLb) continue;
-      const with_ = cap > 1 && list.find(s => s.id === id && s.n < cap);
+      const with_ = cap > 1 && list.find(s => s.id === id && s.n < cap && open(s.in));
       if (with_) { with_.wet = (with_.wet * with_.n + wet) / (with_.n + 1); with_.n++; return true; }
       for (const k of tryOrder(id)) if (open(k)) {
-        const at = findRoom(list, k, id) || (k === 'arms' ? shuffle(list, k, id) : null);
+        const at = findRoom(list, k, id);
         if (at) { list.push({ id, n: 1, wet, ...(ITEMS[id].holds ? { water: 0, clean: false } : {}), ...extra, ...at }); return true; }
       }
+    }
+    // Full as it lies. Pack the big places tighter before giving up.
+    for (const [list, open] of lists) {
+      if (list === this.pack && this.load() + this.weigh([{ id, n: 1, wet, water: extra && extra.water }]) > this.who.maxLb) continue;
+      for (const k of ['main', 'straps', 'arms']) if (open(k)) { const at = shuffle(list, k, id); if (at) { list.push({ id, n: 1, wet, ...(ITEMS[id].holds ? { water: 0, clean: false } : {}), ...extra, ...at }); return true; } }
     }
     return false;
   }
@@ -131,7 +147,8 @@ export class Game {
     if (!from) return 'It is out of reach';
     if (inPack(pocket) && this.bag && !bag) return 'My pack is not here';
     const to = inPack(pocket) && bag ? bag.items : this.pack;
-    if (!allowed(pocket, s.id)) return 'Too big for the pack';
+    if (!allowed(pocket, s.id)) return 'Too big for that pocket';
+    if (pocket === 'arms' && !this.bag) return 'It goes in my pack';
     if (to === this.pack && from !== to && this.load() + this.weigh([s]) > this.who.maxLb) return 'Too heavy to carry as well';
     const cap = sizeOf(s.id).cap, [w, h] = spanOf({ ...s, turn });
     const on = cap > 1 && to.find(o => o !== s && o.id === s.id && o.in === pocket && o.n < cap && (x === undefined || (() => { const [a, b] = spanOf(o); return x < o.x + a && o.x < x + w && y < o.y + b && o.y < y + h; })()));
@@ -176,6 +193,8 @@ export class Game {
     if (this.load() + PACK_LB + this.weigh(b.items) > this.who.maxLb) return this.say('Too heavy, with all this. I have to leave something.');
     this.removeThing(b);
     this.pack.push(...b.items);
+    const left = this.stow();
+    if (left.length) this.say(`No room in the pack for ${left.join(', ')}. I left it on the ground.`);
     this.emit('pack');
   }
   take(id, n = 1, first) {

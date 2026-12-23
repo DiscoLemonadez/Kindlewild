@@ -3,7 +3,7 @@
 
 // dig: minutes to get something out. rain: how much of the rain gets in. body: stays on when the pack comes off.
 export const POCKETS = {
-  arms:    { name: 'In my arms', w: 6, h: 6, body: true, dig: 0, rain: 0.9, note: 'For wood, poles and anything too big to pack. It all gets rained on.' },
+  arms:    { name: 'In my arms', w: 6, h: 6, body: true, dig: 0, rain: 0.9, note: 'Only for carrying things back while the pack is off. It all gets rained on.' },
   belt:    { name: 'Belt', w: 2, h: 3, body: true, dig: 0, rain: 0.8, note: 'Always at hand.' },
   pockets: { name: 'Trouser pockets', w: 4, h: 1, body: true, dig: 0, rain: 0.3, note: 'Small things that must never be left behind.' },
   main:    { name: 'Main', w: 5, h: 7, dig: 1.2, rain: 0.08, note: 'The driest place, and the slowest to dig through.' },
@@ -12,7 +12,7 @@ export const POCKETS = {
   left:    { name: 'Left side', w: 1, h: 3, dig: 0.2, rain: 0.8, note: 'Open at the top. Made for a bottle.' },
   right:   { name: 'Right side', w: 1, h: 3, dig: 0.2, rain: 0.8, note: 'Open at the top. Made for a bottle.' },
   hip:     { name: 'Hip belt', w: 4, h: 1, dig: 0, rain: 0.3, note: 'In reach without taking the pack off.' },
-  straps:  { name: 'Straps', w: 5, h: 2, dig: 0.6, rain: 1, note: 'Lashed to the outside. Room for a bedroll, open to the weather.' },
+  straps:  { name: 'Straps', w: 6, h: 4, dig: 0.4, rain: 1, note: 'Lashed to the outside: logs, poles and a bedroll. Open to the weather.' },
 };
 export const PACK_LB = 4.5;                     // the empty pack
 export const inPack = p => !POCKETS[p].body;
@@ -24,15 +24,15 @@ const SIZES = {
   tarp: S(2, 3, 1, 'main', 'straps'), pot: S(2, 2, 1, 'main', 'front'), bag: S(5, 2, 1, 'straps', 'main'), blanket: S(3, 2, 1, 'main', 'straps'),
   pemmican: S(1, 1, 10, 'lid', 'main'), bottle: S(1, 2, 1, 'left', 'right', 'belt'), lamp: S(1, 1, 1, 'hip', 'lid', 'pockets'),
   bark: S(1, 1, 6, 'lid', 'main', 'pockets'), grass: S(1, 1, 4, 'lid', 'main', 'pockets'), curls: S(1, 1, 6, 'lid', 'main', 'pockets'),
-  twigs: S(1, 3, 2, 'arms', 'main', 'front'), sticks: S(1, 4, 1, 'arms', 'main'), split: S(1, 3, 2, 'arms', 'main'),
-  round: S(2, 5, 1, 'arms'), pole: S(1, 6, 1, 'arms'), boughs: S(3, 3, 1, 'arms'), debris: S(3, 2, 1, 'arms'),
-  roots: S(1, 2, 3, 'front', 'main', 'arms'), cord: S(1, 1, 4, 'hip', 'lid', 'pockets'), stone: S(1, 1, 1, 'arms', 'front'),
-  barkpot: S(2, 2, 1, 'main', 'front', 'arms'), bowdrill: S(1, 4, 1, 'main', 'arms'), figure: S(1, 1, 1, 'lid', 'pockets'), berries: S(1, 1, 3, 'lid', 'front', 'pockets'),
+  twigs: S(1, 3, 2, 'main', 'front', 'straps'), sticks: S(1, 4, 2, 'main', 'straps'), split: S(1, 3, 2, 'main', 'straps'),
+  round: S(2, 5, 1, 'straps', 'main'), pole: S(1, 6, 1, 'straps', 'main'), boughs: S(3, 3, 2, 'main', 'straps'), debris: S(3, 2, 2, 'main', 'straps'),
+  roots: S(1, 2, 3, 'front', 'main'), cord: S(1, 1, 4, 'hip', 'lid', 'pockets'), stone: S(1, 1, 2, 'front', 'main'),
+  barkpot: S(2, 2, 1, 'main', 'front'), bowdrill: S(1, 4, 1, 'main', 'straps'), figure: S(1, 1, 1, 'lid', 'pockets'), berries: S(1, 1, 3, 'lid', 'front', 'pockets'),
 };
-const BULKY = new Set(['round', 'pole', 'boughs', 'debris']);       // never goes inside a pack
+const BULKY = new Set(['round', 'pole', 'boughs', 'debris']), WOOD = new Set(['twigs', 'sticks', 'split']), BIG = new Set(['main', 'straps', 'arms']);       // too big for the small pockets; firewood also goes in the front one
 export const sizeOf = id => SIZES[id];
 export const spanOf = s => { const z = SIZES[s.id]; return s.turn ? [z.h, z.w] : [z.w, z.h]; };
-export const allowed = (pocket, id) => !BULKY.has(id) || pocket === 'arms';
+export const allowed = (pocket, id) => BIG.has(pocket) || (pocket === 'front' ? !BULKY.has(id) : !BULKY.has(id) && !WOOD.has(id));
 
 // Does a w by h thing fit here, ignoring one stack (the one being moved)?
 export function fits(list, pocket, w, h, x, y, skip) {
@@ -49,8 +49,9 @@ export function findRoom(list, pocket, id, skip) {
   }
   return null;
 }
-// Shuffle a loose load to make room for one more. Null if it cannot be done.
+// Pack a pocket tighter to make room for one more. Null if it cannot be done.
 export function shuffle(list, pocket, id) {
+  if (!allowed(pocket, id)) return null;
   const all = [...list.filter(s => s.in === pocket), { id, fresh: true }].sort((a, b) => area(b.id) - area(a.id)), out = [];
   for (const s of all) { const at = findRoom(out, pocket, s.id); if (!at) return null; out.push({ id: s.id, s, ...at }); }
   for (const o of out) if (!o.s.fresh) Object.assign(o.s, { x: o.x, y: o.y, turn: o.turn });
@@ -58,8 +59,8 @@ export function shuffle(list, pocket, id) {
   return { in: pocket, x: n.x, y: n.y, turn: n.turn };
 }
 const area = id => SIZES[id].w * SIZES[id].h;
-// The pockets to try for a thing, its usual ones first.
-export const tryOrder = id => [...SIZES[id].first, ...Object.keys(POCKETS).filter(k => !SIZES[id].first.includes(k))];
+// The pockets to try for a thing, its usual ones first. The arms come last, and only count while the pack is off.
+export const tryOrder = id => [...SIZES[id].first, ...Object.keys(POCKETS).filter(k => k !== 'arms' && !SIZES[id].first.includes(k)), 'arms'];
 // What makes one stack different from another of its kind, without where it is kept.
 export function bare({ id, n, wet, in: _in, x, y, turn, ...rest }) { return rest; }
 export const fill = (list, pocket) => { const p = POCKETS[pocket]; return list.reduce((s, i) => { if (i.in !== pocket) return s; const [w, h] = spanOf(i); return s + w * h; }, 0) / (p.w * p.h); };

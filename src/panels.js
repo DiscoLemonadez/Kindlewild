@@ -50,7 +50,7 @@ export class Panels {
 
     const arms = g.pack.some(s => s.in === 'arms');
     const body = el('section', { className: 'onme' }, el('h3', { textContent: 'On me' }),
-      this.field('arms', g.pack), el('div', { className: 'pair' }, this.field('belt', g.pack), el('div', {}, this.field('pockets', g.pack), arms ? button('Empty my arms', () => emptyArms(g)) : '')));
+      ...(bag || arms ? [this.field('arms', g.pack)] : []), el('div', { className: 'pair' }, this.field('belt', g.pack), el('div', {}, this.field('pockets', g.pack), arms ? button('Empty my arms', () => emptyArms(g)) : '')));
 
     const items = bag ? bag.items : g.pack, here = !bag || !!near, side = el('section', { className: 'inpack' });
     const tabs = el('div', { className: 'tabs', role: 'tablist' }, ...PACK_TABS.map(k => {
@@ -62,7 +62,7 @@ export class Panels {
     const onme = PACK_LB + g.weigh(items.filter(s => inPack(s.in)));
     if (here) {
       side.append(el('h3', {}, bag ? 'Pack, set down beside me' : 'Pack, on my back', el('small', { textContent: `${pounds(onme)} with the pack` })), tabs,
-        el('div', { className: 'pocket' }, this.field(t, items), this.map(t, p, g)), el('p', { className: 'soft', textContent: POCKETS[t].note + (POCKETS[t].dig > 0.5 ? ` Getting something out takes about ${POCKETS[t].dig > 1 ? 'a minute' : 'half a minute'}.` : '') }),
+        el('div', { className: 'pocket' }, this.field(t, items), this.map(t, p, g)), el('p', { className: 'soft note', textContent: POCKETS[t].note + (POCKETS[t].dig > 0.5 ? ` Getting something out takes about ${POCKETS[t].dig > 1 ? 'a minute' : 'half a minute'}.` : '') }),
         el('div', { className: 'acts' }, bag ? button('Put it on', () => { if (near) g.order({ label: 'Put the pack on', time: 0.5, met: 3, at: { x: bag.x, z: bag.z }, reach: 1, pose: 'kneel', sound: 'rustle', done: () => g.wearPack() }); }) : button('Set it down', () => g.order({ label: 'Set my pack down', time: 0.4, met: 2.4, at: null, pose: 'kneel', sound: 'rustle', done: () => packDown(g) }), g.lying ? 'Not while lying down' : null)));
     } else {
       side.append(el('h3', { textContent: 'My pack is not here' }), el('p', { textContent: `I set it down ${this.whereabouts(g, bag)}. What is in it stays there until I go back.` }));
@@ -195,7 +195,7 @@ export class Panels {
           el('h3', { textContent: 'Wearing' }),
           ...['jacket', 'sweater', 'shirt'].map(k => { const c = CLOTHES[k], e = dress(k), wet = wetWord(b.worn[k] / c.hold), r = el('div', { className: 'row wear' }, el('span', { className: b.off[k] ? 'off' : '', textContent: c.name }), el('span', { textContent: b.off[k] ? 'taken off' : wet })); if (e) r.append(button(b.off[k] ? 'Put on' : 'Take off', () => g.order(e))); return r; }),
           line('Boots', b.feet > 0.45 ? 'soaked' : b.feet > 0.15 ? 'damp' : 'dry'), line('Pack', g.bag ? 'set down' : `${pounds(PACK_LB + g.weigh(g.pack.filter(s => inPack(s.in))))}`),
-          el('h3', { textContent: 'Holding' }), line('In my arms', holding.length ? list(holding) : 'nothing'), line('On my belt', belt.length ? list(belt) : 'nothing'),
+          el('h3', { textContent: 'Holding' }), ...(holding.length ? [line('In my arms', list(holding))] : []), line('On my belt', belt.length ? list(belt) : 'nothing'),
           ...(care.length ? [el('h3', { textContent: 'Care' }), el('div', { className: 'acts' }, ...care.map(e => button(e.label, () => g.order(e))))] : []),
           el('h3', { textContent: 'The rest' }), line('Shelter', roof ? roof.word.toLowerCase() : 'in the open', roof ? roof.note : ''), line('Spirits', b.mood > 70 ? 'good' : b.mood > 45 ? 'steady' : b.mood > 25 ? 'low' : 'very low'),
           line('Burned and eaten', `${Math.round(b.burned)} and ${Math.round(b.eaten)} kcal`), line('Weight', lost > 0.1 ? `${lost.toFixed(1)} lb lost` : 'as I arrived'),

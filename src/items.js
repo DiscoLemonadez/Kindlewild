@@ -24,8 +24,8 @@ export const ITEMS = {
   round:   { name: 'Log length', lb: 22, fuel: 'round', info: 'Too thick to catch without a strong fire under it. Better split.' },
   pole:    { name: 'Long pole', lb: 14, info: 'Straight and strong enough to hold up a shelter.' },
   // materials
-  boughs:  { name: 'Armful of spruce boughs', lb: 6, info: 'Springy. Layered thick, they keep the cold ground away.' },
-  debris:  { name: 'Armful of moss and leaves', lb: 4, info: 'Traps still air. The deeper the pile, the warmer the hut.' },
+  boughs:  { name: 'Spruce boughs', lb: 6, info: 'Springy. Layered thick, they keep the cold ground away.' },
+  debris:  { name: 'Moss and leaves', lb: 4, info: 'Traps still air. The deeper the pile, the warmer the hut.' },
   roots:   { name: 'Spruce roots', lb: 0.6, info: 'Long and tough. Split and twisted, they make cord.' },
   cord:    { name: 'Root cord', lb: 0.2, info: 'Strong enough for lashing.' },
   stone:   { name: 'Stone', lb: 4, info: 'From dry ground, so it should not burst in the fire.' },

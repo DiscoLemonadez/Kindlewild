@@ -16,6 +16,7 @@ for (const id in ITEMS) if (!sizeOf(id)) ok(false, 'no size for ' + id);
     else if (k < 6 && s) { const before = JSON.stringify(Object.entries(total(g)).sort()); g.move(s, Object.keys(POCKETS)[rnd(10)], rnd(2) ? rnd(6) : undefined, rnd(7), !!rnd(2)); if (JSON.stringify(Object.entries(total(g)).sort()) !== before) { ok(false, 'a move lost something ' + s.id); break; } }
     else if (k === 6) { const b = JSON.stringify(Object.entries(total(g)).sort()); g.bag ? g.wearPack() : packDown(g); if (JSON.stringify(Object.entries(total(g)).sort()) !== b) { ok(false, 'the pack lost something'); break; } }
     else if (k === 7 && s) g.take(s.id, 1 + rnd(3)); else if (rnd(6) === 0) { emptyArms(g); g.things = g.things.filter(t => t.type === 'pack'); }
+    if (!g.bag && g.pack.some(s => s.in === 'arms')) { ok(false, `something in the arms with the pack on after ${i} steps`); break; }
     if (!sound(g) || g.load() > g.who.maxLb + 0.01 && !g.pack.some(s => s.water)) { ok(false, `bad layout or weight after ${i} steps`); break; } }
   ok(sound(g), '4000 random moves, all laid out right'); }
 { const g = new Game({ seed: 7, kit: ['ferro', 'tarp'] }); g.put('bark', 0.05); g.put('axe'); g.move(g.stack('axe'), 'main'); packDown(g); const b = g.bag;
@@ -25,4 +26,8 @@ for (const id in ITEMS) if (!sizeOf(id)) ok(false, 'no size for ' + id);
   g.weather.at = () => ({ rain: 1, wind: 5, temp: 45, cloud: 1, from: 0, coming: 0 }); g.p.x -= 20; b.canopy = 0.001; const put = (id, k) => { g.put(id, 0.05); const s = g.stack(id); g.move(s, k); return s; };
   g.updateEnv(0); const main = put('grass', 'main'), out = { id: 'curls', n: 1, wet: 0.05, in: 'front', x: 0, y: 0, turn: false }; b.items.push(out); for (let i = 0; i < 120; i++) g.weatherWood(0.5);
   ok(main.wet < 0.2 && out.wet > main.wet + 0.1, `an hour of rain: main ${main.wet.toFixed(2)}, front ${out.wet.toFixed(2)}`); }
+{ const g = new Game({ seed: 7, kit: ['axe', 'ferro', 'tarp'] }); const got = {}; for (const id of ['round', 'pole', 'boughs', 'debris', 'sticks', 'split', 'twigs', 'stone', 'bark']) { g.give(id, 1, 0.1); got[id] = g.stack(id)?.in; }
+  ok(Object.values(got).every(k => ['main', 'straps', 'front', 'lid'].includes(k)), 'one of everything he gathers fits in the bag: ' + JSON.stringify(got));
+  const s = g.serialize(); s.state.pack.push({ id: 'debris', n: 1, wet: 0.1, in: 'arms', x: 0, y: 0, turn: false }); const h = new Game({ save: s }); ok(!h.pack.some(s => s.in === 'arms') && total(h).debris === 2, 'an old load in the arms moves to the bag');
+  packDown(g); g.give('round', 1, 0.1); ok(!g.pack.some(s => s.in === 'arms'), 'beside the pack, things go in it'); g.p.x += 20; g.give('split', 1, 0.1); ok(g.stack('split')?.in === 'arms', 'far from the pack, the arms carry'); g.p.x -= 20; g.wearPack(); ok(!g.pack.some(s => s.in === 'arms'), 'putting the pack on empties the arms into it'); }
 console.log(bad ? `${bad} FAILED` : 'all good');

@@ -565,7 +565,7 @@ export class View {
     this.zoom += (this.zoomTo - this.zoom) * Math.min(1, dt * 8);
     this.glide(dt);
     const y = w.height(p.x, p.z);
-    this.focus.lerp(new THREE.Vector3(p.x, y + 0.6, p.z), Math.min(1, dt * 7));
+    this.focus.lerp(new THREE.Vector3(p.x, y + 0.6, p.z), Math.min(1, dt * 7 * (this.speed || 1)));
     if (this.focus.distanceTo(new THREE.Vector3(p.x, y, p.z)) > 12) this.focus.set(p.x, y + 0.6, p.z);
     this.stream(this.tiles.size === 0);
     // Lighter trees once they are small on screen, with a gap between the two switching points so they never flip back and forth.
@@ -588,7 +588,7 @@ export class View {
     c.addScaledVector(sx, Math.round(a / tex) * tex - a).addScaledVector(sy, Math.round(b / tex) * tex - b);
     this.sun.target.position.copy(c); this.sun.position.copy(c).addScaledVector(q, 95);
 
-    this.person.update(g, y, dt);
+    this.person.update(g, y, dt * (this.speed || 1));
     // The headlamp's pool of light swings after the head instead of jumping with it.
     const ease = 1 - Math.exp(-dt * 6), beam = new THREE.Vector3(p.x + Math.sin(p.dir) * 1.2, y + 2.1, p.z + Math.cos(p.dir) * 1.2);
     this.lamp.intensity += ((g.lampOn ? 22 * smooth(0.85, 0.6, g.env.light) : 0) - this.lamp.intensity) * ease;

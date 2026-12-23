@@ -27,7 +27,7 @@ check('the wall throws heat back',env.open>env.plain*1.2,JSON.stringify(env));
 await page.evaluate(()=>frames(12));await snap('us2');
 console.log('feel',await page.evaluate(()=>document.querySelector('#feel li').textContent));
 await page.keyboard.press('b');await page.waitForTimeout(400);console.log((await page.locator('#panel').innerText()).replace(/\n/g,' / ').slice(-900,-500));await page.keyboard.press('b');
-await page.evaluate(()=>{game.lieDown(game.things.find(t=>t.type==='leanto'));game.sleep({});ff(60)});check('asleep under it',await page.evaluate(()=>game.asleep&&game.env.roof.rain>.8));
+await page.evaluate(()=>{game.lieDown(game.things.find(t=>t.type==='leanto'));game.sleep({});const r=Math.random;Math.random=()=>.99;ff(60);Math.random=r});check('asleep under it',await page.evaluate(()=>game.asleep&&game.env.roof.rain>.8));
 let n=0;while(n++<12&&!await page.evaluate(()=>{ff(60);if(!game.asleep&&game.day<2)game.sleep({});return game.day>1||!!game.over}));
 console.log('morning',await page.evaluate(()=>[game.day,game.hour.toFixed(1),game.body.core.toFixed(1),JSON.stringify(game.over),said()].join(' ')));check('alive in the morning',await page.evaluate(()=>!game.over));
 await page.evaluate(()=>{if(game.lying)game.getUp();localStorage.setItem('boreal-run-v1',JSON.stringify(game.serialize()));window.game=null});

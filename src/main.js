@@ -33,8 +33,8 @@ function begin(opts) {
   view.setGame(game);
   if (window.__test) window.game = game;
   game.on((type, d) => {
-    if (type === 'say') showSay(d);
-    if (type === 'sleep') { $('night').hidden = !d; $('night').firstElementChild.textContent = 'Sleeping…'; }
+    if (type === 'say') { showSay(d); if (d.tone === 'bad') setSpeed(1); }           // trouble brings time back to normal
+    if (type === 'sleep') { setSpeed(1); $('night').hidden = !d; $('night').firstElementChild.textContent = 'Sleeping…'; }
     if (type === 'pack' || type === 'queue') { if (panel === 'pack') drawPanel(); }
     if (type === 'thing' || type === 'unthing') stale = true;
     if (type === 'open') { panel = 'pack'; drawPanel(); }
@@ -46,7 +46,7 @@ function begin(opts) {
     if (type === 'save') save();
     if (type === 'over') over(d);
   });
-  $('says').replaceChildren();
+  $('says').replaceChildren(); setSpeed(1);
   playing = true; $('front').hidden = true; $('hud').hidden = false; closePanel(); closeMenu();
   sound.start();
 }
@@ -71,7 +71,7 @@ function title() {
   front(false,
     el('h1', { textContent: 'Alone' }),
     el('p', { textContent: 'It is August 15 in the northern forest. Nobody is coming. Find what you need, and see the morning.' }),
-    ...(saved ? [go(`Continue, day ${Math.floor((saved.state.t - 345) / 1440) + 1}`, () => { begin({ save: saved }); const held = game.pack.filter(s => s.in === 'arms').map(s => ITEMS[s.id].name.toLowerCase()); if (held.length) game.say(`Still in my arms from before: ${[...new Set(held)].join(', ')}. Right-click me to put it down.`); }, true)] : []),
+    ...(saved ? [go(`Continue, day ${Math.floor((saved.state.t - 345) / 1440) + 1}`, () => begin({ save: saved }), true)] : []),
     go('New run', () => gear(), !saved),
     go('How to play', () => help(title)),
     el('p', { className: 'soft', textContent: 'First playable test. The name and all the numbers can still change.' + (kept && !saved ? ' Your last run was on the wilder forest, which has been taken out, so it cannot be continued.' : '') + (canSave ? '' : ' This browser is not letting the game keep saves.') }));
@@ -109,7 +109,7 @@ function help(back) {
       <li><b>Lighting a fire.</b> Peel loose bark from a white birch for tinder, and snap dead twigs off a spruce. Right-click open ground to clear a place, then right-click that place to lay the tinder, then the twigs, and light it. Feed it sticks, and only then split wood. Damp wood smokes and sulks. Rain ruins everything left on the ground.</li>
       <li><b>Shelter.</b> Right-click a tree and tie one end of the tarp there, then click the tree or post for the other end. With a long pole and cord you can build a bough lean-to the same way, or prop up a debris hut. Rest the pointer on <b>Sheltered</b>, top right, to see how much rain, wind and cold your roof keeps off.</li>
       <li><b>Telling time.</b> There is no clock. Watch which way the shadows fall and how long they are, or right-click the ground and choose <b>Check the sky</b>.</li>
-      <li><b>The night.</b> Stay dry, keep wind off, and put something thick between you and the ground. Dark comes about half an hour after you arrive. Only sleep makes time pass quickly.</li>
+      <li><b>The night.</b> Stay dry, keep wind off, and put something thick between you and the ground. Dark comes about half an hour after you arrive. <kbd>T</kbd> or the <b>2x</b> and <b>3x</b> buttons speed up time. You get hungry, cold and tired faster too, and time slows back down when something goes wrong.</li>
     </ol>
     <p class="soft">Turn the music or all other sound off under <b>Menu</b>. Recordings: birds by kvgarlic, stream by gluckose, wind by Felix Blume, fire by ezwa, and rain by alex36917 (<a style="color:inherit" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, trimmed and filtered).</p>`), go('Back', back, true));
 }
@@ -198,6 +198,9 @@ function turn(way, held) {
   closeMenu(); view.turn(way);
 }
 function setPace(p) { if (game) game.p.pace = p; }
+// The whole world runs faster together: work, walking, weather, fire, hunger and cold.
+let speed = 1;
+function setSpeed(x) { speed = x; view.speed = sound.speed = x; for (const b of $('speed').children) { b.classList.toggle('on', +b.dataset.x === x); b.setAttribute('aria-pressed', +b.dataset.x === x); } }
 addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT') return;
   const k = e.key.toLowerCase();
@@ -210,7 +213,7 @@ addEventListener('keydown', e => {
   if (['tab', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k) && !menu) e.preventDefault();
   if (/^[wasd]$|^arrow/.test(k) && !e.ctrlKey && !e.metaKey && !(menu && k.startsWith('arrow'))) { keys.add(k); closeMenu(); }
   if ((k === 'q' || k === 'e') && !e.ctrlKey && !e.metaKey && !e.altKey) turn(k === 'e' ? 1 : -1, e.repeat);
-  if (k === '1') setPace('walk'); if (k === '2') setPace('hike'); if (k === '3') setPace('run');
+  if (k === '1') setPace('walk'); if (k === '2') setPace('hike'); if (k === '3') setPace('run'); if (k === 't' && !e.repeat && !e.ctrlKey && !e.metaKey && !game.asleep) setSpeed(speed % 3 + 1);
   if (k === 'i' || k === 'tab') toggle('pack'); if (k === 'b') toggle('body'); if (k === 'j') toggle('log');
 });
 addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
@@ -244,6 +247,7 @@ function bindView(c) {
 $('day').onclick = () => toggle('log'); $('bPack').onclick = () => toggle('pack'); $('bBody').onclick = () => toggle('body'); $('bMenu').onclick = pause;
 $('jobstop').onclick = () => game && game.stop();
 $('pace').onclick = e => e.target.dataset.p && setPace(e.target.dataset.p);
+$('speed').onclick = e => { if (e.target.dataset.x && game && !game.asleep) setSpeed(+e.target.dataset.x); if (e.detail) e.target.blur(); };
 addEventListener('visibilitychange', () => { sound.hush(document.hidden); if (document.hidden) { save(); keys.clear(); if (playing) pause(); } });
 addEventListener('pagehide', save);
 addEventListener('resize', () => view && view.size());
@@ -290,7 +294,7 @@ function tick(now) {
   const ms = Math.min(250, now - last || 16), dt = ms / 1000; last = now;
   if (playing && game) {
     game.input = steer();
-    game.update(dt);
+    for (let i = speed; i > 0 && playing && game; i--) game.update(dt);
   }
   if (!playing && !game) { drift += dt; const g = view.backdrop; g.p.x += dt * 0.22; g.p.z -= dt * 0.1; g.moving = 0.4; }
   if (tying && !tying.frame(dt)) untie();
