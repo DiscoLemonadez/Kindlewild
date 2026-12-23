@@ -9,7 +9,7 @@ const pick=(grp,re)=>{const e=grp.entries.find(e=>re.test(e.label)); if(!e){retu
 const doObj=(kind,re)=>{for(const o of objs(kind)){const r=pick(menuFor(g,o,[o],[])[0],re); if(!r)return true;} console.log('FAILED',kind,String(re));return false};
 const doThing=(t,re)=>{const r=pick(menuFor(g,t,[],[t])[0],re); if(r)console.log('  x',String(re),r); return !r};
 const doGround=(at,re)=>{const m=menuFor(g,at,[],[]);const r=pick(m[m.length-1],re); if(r)console.log('  x',String(re),r); return !r};
-const item=(id,re)=>{const r=pick(itemMenu(g,g.stack(id)),re); if(r)console.log('  x',id,String(re),r); return !r};
+const item=(id,re)=>{const m=itemMenu(g,g.stack(id));m.entries.sort((a,b)=>/every one/.test(b.label)-/every one/.test(a.label));const r=pick(m,re); if(r)console.log('  x',id,String(re),r); return !r};
 const stat=l=>console.log(`--- ${l}: ${clock()} core ${B.coreF(g.body).toFixed(1)} quick ${g.body.quick|0} thirst ${g.body.thirst.toFixed(2)} tired ${g.body.tired|0} wet ${B.wetness(g.body).toFixed(2)} breath ${g.body.breath|0} mood ${g.body.mood|0} fear ${g.body.fear|0} load ${g.load().toFixed(0)} air ${g.env.temp.toFixed(0)}F wind ${g.env.wind.toFixed(1)} fire ${g.env.fire.toFixed(0)}W | ${B.feelings(g.body).map(f=>f.word).join(', ')}`);
 const spot=()=>{for(let r=2;r<25;r+=1)for(let a=0;a<6.3;a+=.5){const at={x:home.x+Math.sin(a)*r,z:home.z+Math.cos(a)*r};const m=menuFor(g,at,[],[]).at(-1);const e=m.entries.find(e=>/Clear a place/.test(e.label));if(e&&!e.why&&g.thingsNear(at.x,at.z,3).length===0)return at}};
 const home={x:g.p.x,z:g.p.z}; stat('start');
@@ -17,7 +17,7 @@ if(style==='nothing'){ g.t=22.9*60;g.body.tired=65;g.updateEnv(0); doGround({x:g
 if(style==='wet'){ g.t=22.9*60;g.body.tired=65;g.updateEnv(0); for(const k in g.body.worn)g.body.worn[k]=.5; doGround({x:g.p.x+1,z:g.p.z},/^Sleep/);for(let i=0;i<60&&!g.over;i++){doGround({x:g.p.x+1,z:g.p.z},/^Sleep/);if(i%10==0)stat('woke')} stat('end'); process.exit()}
 doObj('birch',/loose bark/);doObj('birch',/loose bark/);doObj('spruce',/dead twigs/);doObj('spruce',/dead twigs/);
 doObj('snag',/thicker/);doObj('snag',/thicker/);stat('kindling');
-doObj('snag',/steady/);let tr=g.things.find(t=>t.type==='trunk');while(tr&&!tr.gone&&tr.rounds){doThing(tr,/off a length/);if(g.count('round')>=2){stat('hauling');const at=home;doGround({x:at.x,z:at.z},/Walk here/);item('round',/Put down/);}}
+doObj('snag',/steady/);let tr=g.things.find(t=>t.type==='trunk');while(tr&&!tr.gone&&tr.rounds){doThing(tr,/off a length/);if(g.count('round')>=2){stat('hauling');const at=home;doGround({x:at.x,z:at.z},/Walk here/);item('round',/every one|Put it down/);}}
 stat('hauled');let p;const wood=()=>g.things.find(t=>t.type==='pile'&&t.items.some(i=>i.id==='round'));
 while(p=wood())if(!doThing(p,/Split/))break; stat('split');
 const fs=spot();doGround(fs,/Clear/);const f=g.things.find(t=>t.type==='fire');

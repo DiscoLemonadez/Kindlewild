@@ -442,6 +442,8 @@ export function itemMenu(g, s) {
   const dropN = n => () => { const k = Math.min(n, s.n), wet = s.wet; if (!g.goods().includes(s)) return; s.n -= k; g.drop(s.id, k, wet, it.holds || it.gear ? bare(s) : undefined); g.tidy(); };
   e.push({ label: 'Move it to…', time: 0, instant: true, done: () => g.emit('move', s) });
   e.push({ label: s.n > 1 ? `Put down all ${s.n}` : 'Put it down', time: 0, instant: true, done: dropN(99) });
+  const every = g.goods().filter(o => o.id === s.id), total = every.reduce((n, o) => n + o.n, 0);
+  if (every.length > 1) e.push({ label: `Put down every one I have (${total})`, time: 0, instant: true, done: () => { for (const o of every) { g.drop(o.id, o.n, o.wet, it.holds || it.gear ? bare(o) : undefined); o.n = 0; } g.tidy(); } });
   if (s.n > 1) e.push({ label: 'Put down one', time: 0, instant: true, minor: true, done: dropN(1) });
   return { title: it.name + (s.n > 1 ? ` (${s.n})` : ''), entries: e, target: null };
 }
