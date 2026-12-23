@@ -1,5 +1,5 @@
 // Loads the finished art: the models, packed in one file by tools/pack-models.mjs, and the pictures they share.
-// Reads only what these models use: plain meshes, solid or cut-out, on simple nodes.
+// Reads only what these models use: plain meshes, solid or cut-out, on simple nodes, and one body that bends at its joints.
 import * as THREE from 'three';
 
 const PICTURES = { foliage: 'foliage_early.png', bark_birch: 'bark_birch.jpg', bark_spruce: 'bark_spruce.jpg', wood_cut: 'wood_cut.jpg', wood_dead: 'wood_dead.jpg', rock: 'rock.jpg', moss: 'ground_moss.jpg', duff: 'ground_duff.jpg', gravel: 'ground_gravel.jpg' };
@@ -16,12 +16,12 @@ function readGlb(buf) {
     o.matrix = new THREE.Matrix4().compose(new THREE.Vector3(...o.at), new THREE.Quaternion(...(d.rotation || [0, 0, 0, 1])), new THREE.Vector3(...(d.scale || [1, 1, 1])));
     if (d.mesh !== undefined) for (const p of j.meshes[d.mesh].primitives) {
       const g = new THREE.BufferGeometry(), A = p.attributes, m = j.materials[p.material];
-      g.setAttribute('position', attr(A.POSITION)); g.setAttribute('normal', attr(A.NORMAL)); g.setAttribute('uv', attr(A.TEXCOORD_0)); g.setAttribute('color', attr(A.COLOR_0)); g.setIndex(attr(p.indices));
+      g.setAttribute('position', attr(A.POSITION)); g.setAttribute('normal', attr(A.NORMAL)); g.setAttribute('color', attr(A.COLOR_0)); if (A.TEXCOORD_0 !== undefined) g.setAttribute('uv', attr(A.TEXCOORD_0)); if (A.JOINTS_0 !== undefined) { g.setAttribute('skinIndex', attr(A.JOINTS_0)); g.setAttribute('skinWeight', attr(A.WEIGHTS_0)); } g.setIndex(attr(p.indices));
       o.parts.push({ geo: g, mat: m.name, tone: m.pbrMetallicRoughness.baseColorFactor || [1, 1, 1, 1] });
     }
     return o;
   });
-  return { nodes, roots: j.scenes[j.scene || 0].nodes };
+  return { nodes, roots: j.scenes[j.scene || 0].nodes, joints: j.skins ? j.skins[0].joints : null };
 }
 // One flat list of parts, with every node's position worked in.
 function flatten({ nodes, roots }) {
@@ -55,14 +55,14 @@ function join(list) {
 
 export async function loadArt(base, progress = () => {}) {
   const models = {}, tex = {}, stages = {}, all = Object.keys(PICTURES).length + 4;      // stages: the hut's pieces, kept apart so it can be built up
-  let done = 0, character;
+  let done = 0, builder, pack;
   const tick = n => progress((done += n) / all);
   const loadModels = async () => {
     const r = await fetch(base + 'models.json');
     if (!r.ok) throw new Error(`The models did not load (${r.status})`);
     for (const { name, glb } of await r.json()) {
       const g = readGlb(Uint8Array.from(atob(glb), c => c.charCodeAt(0)).buffer);
-      if (name === 'character') character = g;
+      if (name === 'builder') builder = g; else if (name === 'builder_pack') pack = g;
       else if (name === 'debris_hut') for (const d of g.nodes) stages[d.name] = d.parts.map(p => ({ ...p, geo: p.geo.clone().applyMatrix4(d.matrix) }));
       else models[name] = flatten(g);
     }
@@ -75,5 +75,5 @@ export async function loadArt(base, progress = () => {}) {
     tex[k] = t; tick(1);
   };
   await Promise.all([loadModels(), ...Object.entries(PICTURES).map(picture)]);
-  return { models, tex, character, stages };
+  return { models, tex, builder, pack, stages };
 }

@@ -17,7 +17,7 @@ Then open the address it prints.
 - `src/body.js`, `fire.js`, `weather.js`, `items.js` and `actions.js` hold the rules. They know nothing about drawing.
 - `src/game.js` ties the rules together: moving, queued jobs, sleep, saving.
 - `src/shelter.js` holds everything about roofs: what they can be tied to, what ground they cover, and how much rain, wind and cold each one stops. `tying.js` is the picking of the two ends with the mouse.
-- `src/view.js` draws it. `models.js`, `props.js`, `person.js` and `art.js` turn the files in `assets/` into what it draws, and `looks.js` holds the target lighting.
+- `src/view.js` draws it. `models.js`, `props.js`, `person.js`, `figure.js` (the drawn look of the character) and `art.js` turn the files in `assets/` into what it draws, and `looks.js` holds the target lighting.
 - `src/main.js` has the screens, menus and controls. `cursor.js` draws the mouse pointers.
 - `art/` holds this game's own models. `node tools/pack-models.mjs` packs them into `assets/models.json`, which the game loads together with the pictures in `assets/`. `lib/` holds three.js 0.186 (MIT licence).
 - `tools/` has checks. `first-night.mjs` plays a whole first night without drawing, for example `node tools/first-night.mjs 7 good` (also `lazy`, `nothing`, `wet`). The `ui-` and `shots-` files drive the real page in Chrome through playwright-core.

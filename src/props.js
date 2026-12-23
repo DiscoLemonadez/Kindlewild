@@ -1,7 +1,8 @@
 // Models for what the player makes or moves: fires, huts, beds, wood and piles.
 import * as THREE from 'three';
 import { logGeo, endGeo, rockGeo, shared } from './models.js';
-import { ROLLS } from './person.js';
+import { drawPack, newLight } from './figure.js';
+import { packShows } from './person.js';
 import { rng, clamp, lerp } from './rng.js';
 import { across, bedSpot, footprint, headroom, ridgeHeight, under } from './shelter.js';
 
@@ -34,6 +35,7 @@ export function makeProps(view) {
   const cloth = new THREE.MeshLambertMaterial({ color: 0x9a8c69, side: THREE.DoubleSide, vertexColors: true });
   const bough = new THREE.MeshLambertMaterial({ map: map.foliage, alphaTest: 0.4, side: THREE.DoubleSide }), leafy = bough.clone();
   leafy.color.setRGB(1.5, 1.0, 0.75);                      // moss and old leaves, browner than what still grows
+  const packLights = {};
   const thatch = mat({ map: map.foliage, alphaTest: 0.4 });
   const mound = new THREE.MeshLambertMaterial({ map: map.duff, vertexColors: true });
   const birchFlat = new THREE.MeshLambertMaterial({ map: map.bark_birch, side: THREE.DoubleSide });
@@ -260,15 +262,9 @@ export function makeProps(view) {
       const s = 0.17 * (t.scale || 1), o = mesh(new THREE.CylinderGeometry(s, s * 1.25, 0.34, 9), t.kind === 'snag' ? bark : t.kind === 'birch' ? birch : green), c = mesh(new THREE.CircleGeometry(s, 9).rotateX(-Math.PI / 2), end); o.position.y = 0.14; c.position.y = 0.312; g.add(o, c);
     },
     // The pack set down, showing only what is really on it.
-    pack(t, g) {
-      const roll = t.items.find(s => s.in === 'straps' && ROLLS[s.id]), pot = t.items.some(s => s.id === 'pot'), inner = new THREE.Group();
-      for (const p of view.art.character.nodes.find(n => n.name === 'pack').parts) {
-        if ((p.mat === 'roll' && !roll) || (p.mat === 'steel' && !pot)) continue;
-        const c = p.mat === 'roll' ? ROLLS[roll.id] : p.tone;
-        inner.add(mesh(p.geo, mat({ color: new THREE.Color().setRGB(c[0], c[1], c[2]) })));
-      }
-      inner.position.set(0, 0.03, 0.25); inner.rotation.x = -0.16;
-      const all = new THREE.Group(); all.add(inner); all.scale.setScalar(1.055); all.rotation.y = t.rot || 0; g.add(all);
+    pack(t, g, r, light = packLights[t.id] ||= newLight()) {
+      const pack = drawPack(view.art.pack, light); pack.show({ straps_worn: false, straps_loose: true, ...packShows(t.items) });
+      pack.group.rotation.y = t.rot || 0; g.add(pack.group); g.userData.light = light;
       if (t.items.some(s => s.in === 'straps' && s.id === 'axe')) { const a = model('axe'); a.position.set(0.24, 0, -0.03); g.add(a); }
     },
     pile(t, g, r) {
@@ -287,9 +283,9 @@ export function makeProps(view) {
   };
   return {
     fadeRoofs,
-    build(t) {
+    build(t, light) {
       const g = new THREE.Group(), r = rng(parseInt(t.id.slice(1), 10) * 7919);
-      B[t.type](t, g, r);
+      B[t.type](t, g, r, light);
       return g;
     },
   };

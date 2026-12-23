@@ -4,6 +4,7 @@ import { CHUNK, KINDS, tall, wide } from './world.js';
 import { makeModels, shared } from './models.js';
 import { makeProps } from './props.js';
 import { Person } from './person.js';
+import { lightFigure } from './figure.js';
 import { look, blend } from './looks.js';
 import * as T from './textures.js';
 import { isRoof, under, bedSpot } from './shelter.js';
@@ -15,6 +16,8 @@ const TILT = Math.PI / 4, YAW = Math.PI / 4;          // 45 degrees down, lookin
 const above = (alt, floor) => floor + Math.log(1 + Math.exp((alt - floor) * 14)) / 14;
 export const ZOOM = { near: 15, start: 25, far: 54 };  // metres across the screen
 const CELLS = 56;
+
+const SPOT = new THREE.Vector3();
 
 export class View {
   constructor(canvas, art) {
@@ -320,7 +323,7 @@ export class View {
   syncThing(t) {
     const old = this.thingMeshes.get(t.id);
     if (old) this.scene.remove(old.group);
-    const group = this.props.build(t, this.g);
+    const group = this.props.build(t);
     group.position.set(t.x, this.g.world.height(t.x, t.z), t.z);
     this.scene.add(group);
     const hidden = this.falling.some(f => f.id === t.id);
@@ -589,7 +592,16 @@ export class View {
     }
     this.falling = this.falling.filter(f => !f.done);
     this.rainU.uC.value.set(this.focus.x, this.focus.y - 4, this.focus.z); this.rainU.uS.value = this.zoom * 1.5 + 8;
+    this.lightPeople(dt);
     this.r.render(this.scene, this.cam);
+  }
+
+  // The drawn figure and a pack set down each take the light of the spot they are in.
+  lightPeople(dt) {
+    const w = this.g.world, p = this.person.group.position, lamps = [...this.fires, this.lamp];
+    this.shade = lerp(this.shade ?? 0, Math.min(1, w.canopy(p.x, p.z) * 1.1), 1 - Math.exp(-dt * 4));
+    lightFigure(this.person.light, { sky: this.sky, sun: this.sun, lamps }, SPOT.set(p.x, p.y + 1, p.z), this.shade, this.zoom / innerWidth, dt);
+    for (const { group: g, t } of this.thingMeshes.values()) if (g.userData.light) lightFigure(g.userData.light, { sky: this.sky, sun: this.sun, lamps }, SPOT.set(t.x, g.position.y + 0.5, t.z), Math.min(1, w.canopy(t.x, t.z) * 1.1), this.zoom / innerWidth, dt);
   }
 
   // The shadow picture grows in steps, not with every turn of the wheel, so shadow edges hold still while zooming.
