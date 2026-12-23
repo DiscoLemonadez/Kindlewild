@@ -82,7 +82,7 @@ function objectMenu(g, o) {
   } else if (o.kind === 'spruce' || o.kind === 'sapling') {
     const small = o.kind === 'sapling';
     inspect(() => small ? 'Young and straight. The trunk would make a good shelter pole.' : used('twigs') < 2 ? 'Healthy. Down low, where no light reaches, the small twigs are dead and dry.' : 'Healthy. I have stripped the dead twigs I can reach.');
-    if (!small) job('Snap off dead twigs', 9, 2.8, () => { take('twigs'); g.give('twigs', 2, g.looseWet('twigs', 0.01)); }, { why: used('twigs') < 2 ? null : 'Nothing dead left in reach', pose: 'reach', sound: 'snap' });
+    if (!small) job('Snap off dead twigs', 9, 2.8, () => { take('twigs'); g.give('twigs', 2, g.looseWet('twigs', 0.01)); }, { why: used('twigs') < 2 ? null : 'Nothing dead left in reach', note: 'Goes on top of the tinder, before any real wood', pose: 'reach', sound: 'snap' });
     job(edge ? 'Cut an armful of boughs' : 'Break off an armful of boughs', edge ? 9 : 17, 3.3, () => { take('boughs'); g.give('boughs', 1, clamp(g.fuel.fine * 0.7, 0.05, 0.9)); }, { why: used('boughs') < (small ? 1 : 3) ? null : 'The low branches are gone', pose: 'reach', sound: 'rustle' });
     if (!small) job('Dig up some roots', 12, 3.8, () => { take('roots'); g.give('roots', 2, 0.3); }, { why: used('roots') < 2 ? null : 'I have dug out what is easy to reach', pose: 'kneel', sound: 'dig' });
     if (small) {
@@ -98,7 +98,7 @@ function objectMenu(g, o) {
     } else chop('Chop it down', 42, { rounds: 5, limbs: 2, boughs: 5, poles: 1 }, true);
   } else if (o.kind === 'birch') {
     inspect(() => 'Paper birch. The bark is full of oil, and it burns even when it is damp.');
-    job('Peel loose bark', 7, 2.3, () => { take('bark'); g.give('bark', 2, g.looseWet('tinder', -0.03)); g.gain('plants', 0.05); }, { why: used('bark') < 3 ? null : 'Only tight living bark is left', pose: 'reach', sound: 'peel' });
+    job('Peel loose bark', 7, 2.3, () => { take('bark'); g.give('bark', 2, g.looseWet('tinder', -0.03)); g.gain('plants', 0.05); }, { why: used('bark') < 3 ? null : 'Only tight living bark is left', note: 'The best tinder here. Takes a spark even a little damp', pose: 'reach', sound: 'peel' });
     job('Cut a wide sheet of bark', 14, 2.4, () => { take('sheet'); foldPot(g); }, { why: !edge ? edgeWhy : used('sheet') < 1 ? null : 'There is no second good sheet', pose: 'reach', sound: 'peel', note: 'Folds into a container that holds water' });
     chop('Chop it down', 38, { rounds: 4, limbs: 3 }, true);
   } else if (o.kind === 'snag') {
@@ -234,11 +234,14 @@ function fireMenu(g, t, at, e, job) {
   add('bark', 'birch bark'); add('grass', 'dry grass'); add('curls', 'feather sticks');
   add('twigs', 'twigs'); add('sticks', 'thumb-thick sticks'); add('split', 'split wood'); add('round', 'a whole log');
 
-  const tinder = f.pieces.filter(p => p.cls === 'tinder' && !p.lit);
+  // With nothing fine to lay, the menu says where to look for it.
+  const laid = cls => f.pieces.some(p => p.cls === cls), carries = cls => g.pack.some(s => ITEMS[s.id].fuel === cls);
+  if (!flames(f) && !laid('tinder') && !carries('tinder')) e.push({ label: 'Lay tinder', at, why: 'I have none. Loose bark from a white birch is best. Dry grass or feather sticks also work' });
+  if (!laid('twigs') && !carries('twigs') && !f.pieces.some(p => p.cls === 'sticks' && p.lit)) e.push({ label: 'Lay twigs', at, why: 'I have none. Snap dead ones off a spruce' });
   const strike = (label, time, base, skillName, tool) => {
     e.push({
       label, time, met: tool === 'bowdrill' ? 5.2 : 2, at, reach: 1.2, pose: 'kneel', sound: tool === 'bowdrill' ? 'saw' : 'strike',
-      why: f.pieces.some(p => p.cls === 'tinder') ? null : 'Nothing here will take a spark. Lay tinder first',
+      why: f.pieces.some(p => p.cls === 'tinder') ? null : 'Nothing here will take a spark. Lay tinder first, such as birch bark',
       note: tool === 'bowdrill' ? 'Tiring, and it often fails' : 'Laying twigs over the tinder first is wise',
       done: () => {
         const td = f.pieces.filter(p => p.cls === 'tinder' && !p.lit).sort((a, b) => a.wet - b.wet)[0];
@@ -379,7 +382,7 @@ function groundMenu(g, spot, crowded) {
   const close = crowded || g.thingsNear(at.x, at.z, 1.7).some(t => t.type !== 'pile' && t.type !== 'post');
   if (!close) {
     e.push({ label: 'Look over this spot', time: 2, met: 1.5, at, reach: 1.2, pose: 'look', done: () => g.say(spotWords(g, at)) });
-    e.push({ label: 'Clear a place for a fire', time: 8, met: 3.2, at, reach: 1.2, why: flat, pose: 'kneel', sound: 'dig', note: 'Scrapes down to bare earth', done: () => { g.addThing({ type: 'fire', x: at.x, z: at.z, fire: newFire() }); g.say('Bare earth, and nothing overhead to catch.'); } });
+    e.push({ label: 'Clear a place for a fire', time: 8, met: 3.2, at, reach: 1.2, why: flat, pose: 'kneel', sound: 'dig', note: 'Scrapes down to bare earth. Then lay tinder, such as birch bark', done: () => { g.addThing({ type: 'fire', x: at.x, z: at.z, fire: newFire() }); g.say('Bare earth, and nothing overhead to catch.'); } });
     e.push({ label: 'Prop up a ridgepole for a debris hut', time: 18, met: 4.2, at, reach: 1.4, why: flat || (g.thingsNear(at.x, at.z, 1.6, 'pile').length ? 'My things on the ground are in the way' : g.has('pole') ? null : 'Needs a long pole. A young spruce would do'), pose: 'kneel', sound: 'wood', done: () => { g.take('pole'); g.addThing({ type: 'hut', x: at.x, z: at.z, rot: g.p.dir, ribs: 0, lattice: 0, debris: 0, debrisWet: 0, bed: 0, bedWet: 0, door: 0 }); g.gain('shelter', 0.1); g.say('One end up, one end on the ground. Just longer than I am.'); } });
     tieEntries(g, e, null);
     if (g.has('pole')) e.push({ label: 'Set the pole upright as a post', time: 15, met: 4.4, at, reach: 1.1, why: flat, pose: 'kneel', sound: 'dig', note: 'Something to tie to where no tree stands', done: () => { g.take('pole'); g.addThing({ type: 'post', x: at.x, z: at.z }); g.gain('shelter', 0.05); g.say('Wedged and tamped. It will take a pull.'); } });
@@ -387,7 +390,7 @@ function groundMenu(g, spot, crowded) {
   }
   const forest = 1 - w.open(at.x, at.z);
   e.push({ label: 'Rake up moss and leaves', time: 9, met: 3.6, at, reach: 1.1, pose: 'kneel', sound: 'rustle', done: () => g.give('debris', 2, clamp(g.fuel.fine * 0.9 + (forest > 0.5 ? 0 : 0.05), 0.05, 1)) });
-  if (forest < 0.75) e.push({ label: 'Gather dry grass', time: 7, met: 2.4, at, reach: 1.1, pose: 'kneel', sound: 'rustle', done: () => g.give('grass', 2, g.looseWet('tinder')) });
+  if (forest < 0.75) e.push({ label: 'Gather dry grass', note: 'Tinder. It flares up fast and is gone', time: 7, met: 2.4, at, reach: 1.1, pose: 'kneel', sound: 'rustle', done: () => g.give('grass', 2, g.looseWet('tinder')) });
   e.push({ label: 'Check the sky', time: 1, met: 1.3, at: null, pose: 'look', note: 'The time of day, and the weather to come', done: () => { g.say(g.weather.clock(g.t, b.skills.weather)); g.say(g.weather.read(g.t, b.skills.weather)); } });
   e.push({ label: 'Sit a while', time: 0, at, reach: 1, done: () => sit(g) });
   if (!close && (g.env.dark || b.tired > 50)) sleepEntries(g, e, at, null, null, 1);

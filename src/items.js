@@ -14,9 +14,9 @@ export const ITEMS = {
   lamp:    { name: 'Headlamp', lb: 0.2, gear: 1, info: 'About 40 hours of light, then nothing.' },
 
   // tinder
-  bark:    { name: 'Birch bark', lb: 0.1, fuel: 'tinder', info: 'Oily and papery. It will even take a flame a little damp.', oily: true },
-  grass:   { name: 'Dry grass', lb: 0.1, fuel: 'tinder', info: 'Flares up fast and is gone.' },
-  curls:   { name: 'Feather sticks', lb: 0.2, fuel: 'tinder', info: 'Dry wood shaved into curls.' },
+  bark:    { name: 'Birch bark', lb: 0.1, fuel: 'tinder', info: 'Tinder. Oily and papery. It will even take a flame a little damp.', oily: true },
+  grass:   { name: 'Dry grass', lb: 0.1, fuel: 'tinder', info: 'Tinder. Flares up fast and is gone.' },
+  curls:   { name: 'Feather sticks', lb: 0.2, fuel: 'tinder', info: 'Tinder. Dry wood shaved into curls.' },
   // wood, by thickness
   twigs:   { name: 'Bundle of twigs', lb: 1, fuel: 'twigs', info: 'Match-thin to pencil-thin. The step between tinder and real wood.' },
   sticks:  { name: 'Bundle of sticks', lb: 4, fuel: 'sticks', info: 'Thumb-thick. Burns a good half hour.' },
