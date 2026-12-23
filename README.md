@@ -12,7 +12,7 @@ Then open the address it prints.
 
 ## Where things are
 
-- `src/world.js` grows the land from the run's seed. Only what the player changes is saved. `wild.js` holds the rules for the ground, the creek's shape and what grows where; `land.js` draws them. Whenever growth changes, raise `LAND` in world.js and keep the old way working, so saved runs keep their land.
+- `src/world.js` grows the land from the run's seed. Only what the player changes is saved.
 - `src/body.js`, `fire.js`, `weather.js`, `items.js` and `actions.js` hold the rules. They know nothing about drawing.
 - `src/game.js` ties the rules together: moving, queued jobs, sleep, saving.
 - `src/shelter.js` holds everything about roofs: what they can be tied to, what ground they cover, and how much rain, wind and cold each one stops. `tying.js` is the picking of the two ends with the mouse.

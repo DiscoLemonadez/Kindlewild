@@ -105,10 +105,9 @@ function pebbles(seed) {
 
 export function makeModels(art) {
   const map = art.tex, leaf = sway => plantMaterial({ map: map.foliage }, { sway, leaf: true }), kept = new Map();
-  const leaves = { tree: leaf(0.0014), bush: leaf(0.03), low: leaf(0.05), grass: leaf(0.1), flat: leaf(0), litter: leaf(0) };
+  const leaves = { tree: leaf(0.0014), bush: leaf(0.03), low: leaf(0.05), grass: leaf(0.1), flat: leaf(0) };
   const solid = {
     bark_spruce: { map: map.bark_spruce }, bark_birch: { map: map.bark_birch }, wood_dead: { map: map.wood_dead }, wood_cut: { map: map.wood_cut }, rock: { map: map.rock },
-    earth: { map: map.dirt, color: new THREE.Color().setRGB(1.25, 1.1, 0.95) },                      // clinging to the roots of blown-down trees
     litter: { map: map.wood_dead, color: 0x8c8074 },                // sticks on the ground, darker than standing dead wood
   };
   // One material per kind of surface. Trees sway as a whole, so bark moves with the leaves.
@@ -125,19 +124,10 @@ export function makeModels(art) {
       : { geo: p.geo, mat: surface(kind === 'litter' ? 'litter' : p.mat, p.tone, tree ? 0.0014 : 0, tree ? 0.45 : 0.14), shadow, trunk: true });
   };
   const trees = { spruce: [['spruce_a'], ['spruce_b'], ['spruce_c']], sapling: [['spruce_e'], ['spruce_d', { size: 0.8 }], ['spruce_e', { size: 1.25 }]], birch: [['birch_a'], ['birch_b'], ['birch_c']] };
-  for (const kind in trees) trees[kind].forEach(([file, how], i) => { add(kind + i, [[file, how]], 'tree', false); add(kind + i + 'F', [[file + '_far', how]], 'tree'); });
+  for (const kind in trees) trees[kind].forEach(([file, how], i) => { add(kind + i, [[file, how]], 'tree', kind === 'birch'); if (kind !== 'birch') add(kind + i + 'F', [[file + '_far', how]], 'tree'); });
   [['dead_a', 1], ['dead_b', 1.3], ['dead_a', 0.88]].forEach(([f, size], i) => add('snag' + i, [[f, { size }]], 'tree'));
   [['log_mossy_b', 1], ['log_dry', 1.4], ['log_mossy_a', 0.72]].forEach(([f, size], i) => add('log' + i, [[f, { size }]], 'flat'));
   [['rock_c', 2.1], ['rock_b', 1.4], ['rock_c', 1.7]].forEach(([f, size], i) => add('rock' + i, [[f, { size }]], 'flat'));
-  // Wild land's own pieces.
-  add('youngbirch0', [['birch_d']], 'tree', false); add('youngbirch0F', [['birch_d_far']], 'tree');
-  [['log_mossy_c', 3], ['fallen_a', 4], ['fallen_b', 5]].forEach(([f, i]) => add('log' + i, [[f]], 'flat'));
-  add('rock3', [['rock_a']], 'flat'); add('litter3', [['driftwood', { size: 1.1 }], ['driftwood', { size: 0.7, z: 0.35, turn: 0.5 }]], 'flat');
-  const under = {
-    bush: ['blueberry_a', 'blueberry_b', 'overhang_a', 'overhang_b'], low: ['fern_a', 'fern_b', 'fireweed_a', 'fireweed_b', 'berries_a', 'berries_b'], grass: ['grass_a', 'grass_b', 'sedge_a', 'sedge_b'],
-    flat: ['moss_patch', 'leaf_litter', 'mushroom_brown', 'mushroom_red', 'roots_a', 'roots_b', 'bank_roots_a', 'bank_roots_b', 'cobbles_a', 'cobbles_b', 'rock_a', 'rock_b', 'rock_c', 'rock_d', 'rock_e'], litter: ['twigs_a', 'twigs_b'],
-  };
-  for (const kind in under) for (const n of under[kind]) add('w_' + n, [[n]], kind, /^(overhang|rock_[abc])/.test(n));
   const berryGeo = berries();
   for (let i = 0; i < 3; i++) {
     const r = rng(300 + i), spot = (d, size) => { const a = r() * 6.28; return { x: Math.cos(a) * d, z: Math.sin(a) * d, turn: r() * 6.28, size: size * (0.85 + r() * 0.3) }; };

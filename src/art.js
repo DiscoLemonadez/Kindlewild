@@ -2,7 +2,7 @@
 // Reads only what these models use: plain meshes, solid or cut-out, on simple nodes.
 import * as THREE from 'three';
 
-const PICTURES = { foliage: 'foliage_early.png', bark_birch: 'bark_birch.jpg', bark_spruce: 'bark_spruce.jpg', wood_cut: 'wood_cut.jpg', wood_dead: 'wood_dead.jpg', rock: 'rock.jpg', moss: 'ground_moss.jpg', duff: 'ground_duff.jpg', gravel: 'ground_gravel.jpg', dirt: 'ground_dirt.jpg', mossN: 'ground_moss_n.jpg', duffN: 'ground_duff_n.jpg', gravelN: 'ground_gravel_n.jpg' };
+const PICTURES = { foliage: 'foliage_early.png', bark_birch: 'bark_birch.jpg', bark_spruce: 'bark_spruce.jpg', wood_cut: 'wood_cut.jpg', wood_dead: 'wood_dead.jpg', rock: 'rock.jpg', moss: 'ground_moss.jpg', duff: 'ground_duff.jpg', gravel: 'ground_gravel.jpg' };
 const ARRAYS = { 5121: Uint8Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array }, SIZE = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 };
 
 function readGlb(buf) {
@@ -70,7 +70,7 @@ export async function loadArt(base, progress = () => {}) {
   };
   const picture = async ([k, file]) => {
     const t = await new THREE.TextureLoader().loadAsync(base + file);
-    t.flipY = false; if (!k.endsWith('N')) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+    t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
     if (k !== 'foliage') t.wrapS = t.wrapT = THREE.RepeatWrapping;
     tex[k] = t; tick(1);
   };

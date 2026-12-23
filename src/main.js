@@ -6,7 +6,7 @@ import { Sound } from './audio.js';
 import { menuFor, itemMenu, selfMenu, price } from './actions.js';
 import { ITEMS, BUDGET, DEFAULT_KIT, wetWord } from './items.js';
 import { BUILDER, CLOTHES, coreF, feelings, weightKg, waterShare } from './body.js';
-import { KINDS, wide } from './world.js';
+import { KINDS, wide, LAND } from './world.js';
 import { seedFromText } from './rng.js';
 import { sheltered } from './shelter.js';
 import { Tying } from './tying.js';
@@ -63,14 +63,14 @@ const go = (text, fn, main) => el('button', { className: 'go' + (main ? ' main' 
 const html = s => { const t = document.createElement('template'); t.innerHTML = s; return t.content; };
 
 function title() {
-  const saved = store.get(SAVE);
+  const kept = store.get(SAVE), saved = kept && (kept.land || 1) <= LAND ? kept : null;     // a run on land this version cannot grow is not offered
   front(false,
     el('h1', { textContent: 'Alone' }),
     el('p', { textContent: 'It is August 15 in the northern forest. Nobody is coming. Find what you need, and see the morning.' }),
     ...(saved ? [go(`Continue, day ${Math.floor((saved.state.t - 345) / 1440) + 1}`, () => begin({ save: saved }), true)] : []),
     go('New run', () => gear(), !saved),
     go('How to play', () => help(title)),
-    el('p', { className: 'soft', textContent: 'First playable test. The name and all the numbers can still change.' + (canSave ? '' : ' This browser is not letting the game keep saves.') }));
+    el('p', { className: 'soft', textContent: 'First playable test. The name and all the numbers can still change.' + (kept && !saved ? ' Your last run was on the wilder forest, which has been taken out, so it cannot be continued.' : '') + (canSave ? '' : ' This browser is not letting the game keep saves.') }));
 }
 
 function gear() {

@@ -1,7 +1,6 @@
 // Draws the world live. The camera always looks down at the same tilt; the player can zoom, and turn it in eighths of a circle.
 import * as THREE from 'three';
-import { CHUNK, KINDS, tall, wide, logEnds } from './world.js';
-import { makeGround, makeWater, landGeometry } from './land.js';
+import { CHUNK, KINDS, tall, wide } from './world.js';
 import { makeModels, shared } from './models.js';
 import { makeProps } from './props.js';
 import { Person } from './person.js';
@@ -16,8 +15,6 @@ const TILT = Math.PI / 4, YAW = Math.PI / 4;          // 45 degrees down, lookin
 const above = (alt, floor) => floor + Math.log(1 + Math.exp((alt - floor) * 14)) / 14;
 export const ZOOM = { near: 15, start: 25, far: 54 };  // metres across the screen
 const CELLS = 56;
-
-const PLACE = new THREE.Matrix4(), TURN = new THREE.Quaternion(), SPIN = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), AXIS = new THREE.Vector3(), SPOT = new THREE.Vector3(), SIZE = new THREE.Vector3();
 
 export class View {
   constructor(canvas, art) {
@@ -48,8 +45,7 @@ export class View {
     this.pools = {};
     for (const name in M) this.pools[name] = this.makePool(M[name], 64);
     this.noiseTex = T.softNoise(); this.puff = T.puff();
-    this.groundMat = this.makeGround(); this.waterMat = this.makeWater();       // for runs begun before the land went wild
-    this.wildGround = makeGround(art.tex); this.wildWater = makeWater();
+    this.groundMat = this.makeGround(); this.waterMat = this.makeWater();
     this.tiles = new Map();
     this.props = makeProps(this);
     this.thingMeshes = new Map();
@@ -135,12 +131,6 @@ export class View {
 
   static place(o, y, sx = o.scale, sy = o.scale) {
     if (!o.m || o._y !== y) {
-      if (o.wild) {
-        // Wild plants lean, each its own way.
-        if (o.lean) TURN.setFromAxisAngle(AXIS.set(Math.cos(o.to), 0, -Math.sin(o.to)), o.lean); else TURN.identity();
-        o.m = PLACE.compose(SPOT.set(o.x, y, o.z), TURN.multiply(SPIN.setFromAxisAngle(UP, o.rot)), SIZE.setScalar(o.scale)).toArray([]); o._y = y;
-        return o.m;
-      }
       const c = Math.cos(o.rot), s = Math.sin(o.rot);
       o.m = [c * sx, 0, -s * sx, 0, 0, sy, 0, 0, s * sx, 0, c * sx, 0, o.x, y, o.z, 1]; o._y = y;
     }
@@ -149,12 +139,6 @@ export class View {
 
   // ---------- land ----------
   buildTile(cx, cz) {
-    if (this.g.world.wild) {
-      const { ground, water } = landGeometry(this.g.world, cx * CHUNK, cz * CHUNK, CHUNK), tile = { mesh: new THREE.Mesh(ground, this.wildGround), cx, cz, water: null, cover: null };
-      tile.mesh.receiveShadow = true; this.scene.add(tile.mesh);
-      if (water) { tile.water = new THREE.Mesh(water, this.wildWater); tile.water.receiveShadow = true; tile.water.renderOrder = 2; this.scene.add(tile.water); }
-      return tile;
-    }
     const w = this.g.world, n = CELLS, s = CHUNK / n, x0 = cx * CHUNK, z0 = cz * CHUNK, row = n + 3;
     const H = new Float32Array(row * row), B = new Float32Array(row * row);
     for (let j = 0; j < row; j++) for (let i = 0; i < row; i++) {
@@ -196,11 +180,6 @@ export class View {
   }
   dropTile(t) { this.scene.remove(t.mesh); t.mesh.geometry.dispose(); if (t.water) { this.scene.remove(t.water); t.water.geometry.dispose(); } }
 
-  // Wild land's undergrowth: what the square grew alongside its trees, and the small things between.
-  wildCover(cx, cz) {
-    const w = this.g.world, x = cx * CHUNK, z = cz * CHUNK;
-    return [...w.chunk(cx, cz).brush, ...w.wild.square(x, z, x + CHUNK, z + CHUNK, 1, false, true)].map(o => ({ kind: 'w_' + o.n, x: o.x, y: o.y, z: o.z, rot: o.rot, scale: o.sc, lean: o.lean, to: o.to, shade: o.shade, wild: true, tint: noise(o.x * 3.1, o.z * 3.1, 5) }));
-  }
   groundCover(cx, cz) {
     const w = this.g.world, r = rng(Math.floor(hash2(cx, cz, w.seed + 4242) * 4294967296)), out = [];
     // Low plants grow in drifts: each kind follows its own slow pattern, with loose edges and bare gaps between.
@@ -237,16 +216,10 @@ export class View {
     for (let cx = Math.floor(pcx - reach); cx <= Math.ceil(pcx + reach); cx++) for (let cz = Math.floor(pcz - reach); cz <= Math.ceil(pcz + reach); cz++) {
       const d = Math.hypot(cx - pcx, cz - pcz);
       if (d > reach || this.tiles.has(cx + ',' + cz)) continue;
-      if (force) { w.chunk(cx, cz); const t = this.buildTile(cx, cz); t.cover = t.cover || this.wildCover(cx, cz); this.tiles.set(cx + ',' + cz, t); this.lastFill = null; }
+      if (force) { this.tiles.set(cx + ',' + cz, this.buildTile(cx, cz)); w.chunk(cx, cz); this.lastFill = null; }
       else if (d < bd) { bd = d; best = [cx, cz]; }
     }
-    if (!force) {
-      // One piece of work a frame, so new land never makes the picture stumble.
-      const bare = [...this.tiles.values()].find(t => !t.cover), next = best && w.wild && w.missing(...best);
-      if (bare) { bare.cover = this.wildCover(bare.cx, bare.cz); this.lastFill = null; }
-      else if (next) w.chunk(...next);
-      else if (best) { w.chunk(...best); this.tiles.set(best.join(), this.buildTile(...best)); this.lastFill = null; }
-    }
+    if (best && !force) { this.tiles.set(best.join(), this.buildTile(...best)); w.chunk(...best); this.lastFill = null; }
     for (const [k, t] of this.tiles) if (Math.hypot(t.cx - pcx, t.cz - pcz) > reach + 1.3) { this.dropTile(t); this.tiles.delete(k); }
     if (w.chunks.size > 220) for (const [k, c] of w.chunks) if (Math.hypot(c.cx - pcx, c.cz - pcz) > 5) w.chunks.delete(k);
   }
@@ -254,7 +227,6 @@ export class View {
   // Near and far tree models change places slowly: the new one appears fully before the old one goes.
   shownAs(name) {
     const paired = this.pools[name + 'F'], f = this.farness;
-    if (/birch/.test(name)) return name.endsWith('F') ? 0 : 1;            // a birch keeps its full crown at any distance; the simple one only casts its shadow
     return name.endsWith('F') ? Math.min(1, f * 2) : paired ? Math.min(1, 2 - f * 2) : 1;
   }
 
@@ -277,12 +249,12 @@ export class View {
         const K = KINDS[o.kind];
         if (!see(o.x, o.y, o.z, tall(o), wide(o), K.tree ? 5 : 2) && !(K.tree && [0.2, 0.4, 0.6, 0.8, 1].some(k => see(o.x + sx * tall(o) * k, o.y, o.z + sz * tall(o) * k, 0, wide(o), 5)))) continue;
         const name = o.kind + o.variant, paired = this.pools[name + 'F'];
-        if (!paired || this.farness < 1 || /birch/.test(name)) (lists[name] = lists[name] || []).push(o);
+        if (!paired || this.farness < 1) (lists[name] = lists[name] || []).push(o);
         if (paired) (lists[name + 'F'] = lists[name + 'F'] || []).push(o);        // casts the shadow at every zoom, so shadows never change shape
         if (K.tree) this.shownTrees.push(o);
       }
       const thin = this.quality > 0.55 ? 1 : 3;               // slower computers get a third of the ground plants
-      if (t.cover && see((t.cx + 0.5) * CHUNK, f.y, (t.cz + 0.5) * CHUNK, 4, 24, 14)) for (let i = 0; i < t.cover.length; i += thin) { const c = t.cover[i]; if (see(c.x, c.y, c.z, 1, 0.5, 1.2) && !cleared.some(k => Math.abs(c.x - k[0]) < k[2] && Math.hypot(c.x - k[0], c.z - k[1]) < k[2])) (lists[c.kind] = lists[c.kind] || []).push(c); }
+      for (let i = 0; i < t.cover.length; i += thin) { const c = t.cover[i]; if (see(c.x, c.y, c.z, 1, 0.5, 1.2) && !cleared.some(k => Math.abs(c.x - k[0]) < k[2] && Math.hypot(c.x - k[0], c.z - k[1]) < k[2])) (lists[c.kind] = lists[c.kind] || []).push(c); }
     }
     const autumn = clamp((this.g.t / 1440 - 5) / 25, 0, 1);
     for (const name in this.pools) {
@@ -300,7 +272,6 @@ export class View {
         else if (o.kind === 'dwarf' || o.kind === 'cRed') { const y = o.tint; const deep = o.kind === 'dwarf' ? 1 : 0.35; r = lerp(1, lerp(1.05, 2.4, y * y), deep); g = lerp(1, lerp(1.05, 0.62, y), deep); b = lerp(1, 0.6, deep); }
         else if (o.kind === 'blueberry') { r = k * (0.85 + autumn); }
         else if (o.kind === 'cGrass' || o.kind === 'cSedge') { r = k * lerp(0.85, 1.12, o.tint); g = k; b = k * 0.75; }
-        else if (o.wild && !o.id) { const d = 1 - 0.45 * o.shade, w = o.tint - 0.5; r = d * (1 + 0.22 * w); g = d; b = d * (1 - 0.2 * w); }
         p.color.setXYZ(i, r, g, b);
         p.fade.array[i * 2] = o.fade || 0; p.fade.array[i * 2 + 1] = this.shownAs(name);
       });
@@ -508,10 +479,10 @@ export class View {
       if (t.type === 'trunk') { const L = 6 * t.scale, k = clamp((at.x - t.x) * Math.sin(t.rot) + (at.z - t.z) * Math.cos(t.rot), 0, L); d = Math.hypot(t.x + Math.sin(t.rot) * k - at.x, t.z + Math.cos(t.rot) * k - at.z); }
       if (d < (reach[t.type] || 1)) things.push([d, t]);
     }
-    for (const o of w.near(at.x, at.z, w.wild ? 10 : 3.4)) {
+    for (const o of w.near(at.x, at.z, 3.4)) {
       const K = KINDS[o.kind];
       let d = dist(o);
-      if (o.kind === 'log') { const [A, B] = logEnds(o), c = Math.cos(o.rot), s = -Math.sin(o.rot), k = clamp((at.x - o.x) * c + (at.z - o.z) * s, A, B); d = Math.hypot(o.x + c * k - at.x, o.z + s * k - at.z) + 0.2; if (d < 0.8) objects.push([d, o]); continue; }
+      if (o.kind === 'log') { const L = 2.6 * o.scale, c = Math.cos(o.rot), s = -Math.sin(o.rot), k = clamp((at.x - o.x) * c + (at.z - o.z) * s, -L, L); d = Math.hypot(o.x + c * k - at.x, o.z + s * k - at.z) + 0.2; if (d < 0.8) objects.push([d, o]); continue; }
       if (d < (K.tree ? 0.75 : wide(o) * 0.95)) objects.push([d, o]);
     }
     // Pointing at a tree's trunk or crown also counts, unless it has faded.
@@ -564,7 +535,6 @@ export class View {
     const grade = `saturate(${now.saturation.toFixed(3)})`;
     if (this.grade !== grade) this.r.domElement.style.filter = this.grade = grade;
     this.scene.background = this.sky.color.clone().multiplyScalar(0.1);
-    this.wildWater.userData.u.uSky.value.copy(this.sky.color).multiplyScalar(this.sky.intensity / 3);
     if (this.uSky) this.uSky.value.copy(this.sky.color).multiplyScalar(this.sky.intensity * 0.3);
     // The ground stays dark for a while after rain.
     shared.uWet.value = clamp((g.fuel.fine - 0.2) * 1.6, 0, 1);
@@ -584,7 +554,7 @@ export class View {
     if (this.focus.distanceTo(new THREE.Vector3(p.x, y, p.z)) > 12) this.focus.set(p.x, y + 0.6, p.z);
     this.stream(this.tiles.size === 0);
     // Lighter trees once they are small on screen, with a gap between the two switching points so they never flip back and forth.
-    if (this.zoom > 38) this.farWanted = 1; else if (this.zoom < 34) this.farWanted = this.quality < 0.55 ? 1 : 0;
+    if (this.zoom > 38) this.farWanted = 1; else if (this.zoom < 34) this.farWanted = 0;
     const was = this.farness, want = this.farWanted || 0;
     if (was !== want) { this.farness = clamp(was + Math.sign(want - was) * dt / 0.7, 0, 1); if (was === 0 || was === 1 || this.farness === want) this.lastFill = null; }
     const L = this.lastFill;
