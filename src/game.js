@@ -1,0 +1,470 @@
+// The run: one person, one clock, and everything they have changed.
+// No drawing happens here, so it can also be stepped by a test script.
+import { World, KINDS } from './world.js';
+import { Weather } from './weather.js';
+import { ITEMS } from './items.js';
+import { BUILDER, CLOTHES, newBody, stepBody, hindrance, coreF, wetness, waterShare, lostShare } from './body.js';
+import { newFire, stepFire, fireWatts, isLit, flames } from './fire.js';
+import { clamp, lerp } from './rng.js';
+import { findPath } from './path.js';
+
+export const MINUTES_PER_SECOND = 16 / 60;      // one real minute is sixteen in the game
+export const START_TIME = 13 * 60;              // early afternoon, August 15
+export const PACES = {
+  walk: { name: 'Walk', speed: 1.55, met: 3.7 },
+  hike: { name: 'Hike', speed: 2.4, met: 6 },
+  run:  { name: 'Run', speed: 4.1, met: 9 },
+};
+const FAST = 45;                                 // only sleep passes this quickly
+const KIT_STACK = id => (id === 'pemmican' ? { id, n: ITEMS.pemmican.pack, wet: 0 } : ITEMS[id].holds ? { id, n: 1, wet: 0, water: 0, clean: false } : { id, n: 1, wet: 0 });
+
+export class Game {
+  constructor({ seed, kit, save }) {
+    this.listeners = [];
+    this.who = BUILDER;
+    if (save) {
+      Object.assign(this, save.state);
+      this.world = new World(save.state.seed, save.changes);
+      this.weather = new Weather(save.state.seed, save.weather);
+    } else {
+      this.seed = seed;
+      this.world = new World(seed);
+      this.weather = new Weather(seed);
+      const s = this.world.findStart();
+      this.world.chunks.clear();
+      this.t = START_TIME;
+      this.p = { x: s.x, z: s.z, dir: 2.4, pace: 'walk' };
+      this.body = newBody(this.who);
+      this.pack = kit.map(KIT_STACK);
+      this.things = [];
+      this.nextId = 1;
+      this.fuel = { fine: 0.1, small: 0.12, branch: 0.14, log: 0.2 };   // how wet loose wood of each size is
+      this.stats = { walked: 0, firsts: {}, wood: 0 };
+      this.log = [];
+      this.over = null;
+    }
+    this.queue = [];
+    this.current = null;
+    this.asleep = false;
+    this.env = null;
+    this.input = { x: 0, z: 0 };
+    this.moving = 0;
+    this.updateEnv(0);
+  }
+
+  on(fn) { this.listeners.push(fn); }
+  emit(type, data) { for (const f of this.listeners) f(type, data); }
+  say(text, tone = '') {
+    this.log.push({ t: this.t, text, tone });
+    if (this.log.length > 60) this.log.shift();
+    this.emit('say', { text, tone });
+  }
+  first(key, text) {
+    if (this.stats.firsts[key]) return;
+    this.stats.firsts[key] = this.t;
+    this.body.mood = Math.min(100, this.body.mood + 5);
+    if (text) this.say(text, 'good');
+  }
+
+  get day() { return Math.floor((this.t - 345) / 1440) + 1; }     // the count turns over at sunrise
+  get hour() { return (this.t % 1440) / 60; }
+
+  // ---- carrying ----
+  load() { return this.pack.reduce((s, i) => s + (ITEMS[i.id].lb * (1 + (i.wet || 0) * (ITEMS[i.id].fuel ? 0.35 : 0.5)) + (i.water || 0) * 2.2) * i.n, 0); }
+  count(id) { return this.pack.reduce((s, i) => s + (i.id === id ? i.n : 0), 0); }
+  has(id) { return this.count(id) > 0; }
+  stack(id) { return this.pack.find(i => i.id === id); }
+  edge() { return Math.max(0, ...this.pack.map(i => ITEMS[i.id].edge || 0)); }
+  static merge(list, id, n, wet = 0, extra) {
+    if (n <= 0) return;
+    const plain = !extra && !ITEMS[id].holds && !ITEMS[id].gear;
+    const s = plain && list.find(i => i.id === id);
+    if (s) { s.wet = (s.wet * s.n + wet * n) / (s.n + n); s.n += n; }
+    else list.push({ id, n, wet, ...(ITEMS[id].holds ? { water: 0, clean: false } : {}), ...extra });
+  }
+  // Give items, dropping whatever is too heavy at the character's feet.
+  give(id, n, wet = 0) {
+    let kept = 0;
+    for (let i = 0; i < n; i++) {
+      if (this.load() + ITEMS[id].lb > this.who.maxLb) break;
+      Game.merge(this.pack, id, 1, wet); kept++;
+    }
+    if (kept < n) { this.drop(id, n - kept, wet); this.say('That is more than I can carry. I left some on the ground.'); }
+    this.emit('pack');
+  }
+  take(id, n = 1) {
+    let wet = 0, got = 0;
+    for (const s of this.pack) if (s.id === id && got < n) {
+      const k = Math.min(n - got, s.n);
+      wet += s.wet * k; got += k; s.n -= k;
+    }
+    this.pack = this.pack.filter(s => s.n > 0);
+    this.emit('pack');
+    return { n: got, wet: got ? wet / got : 0 };
+  }
+  pileAt(x, z, make = true) {
+    let p = this.things.find(t => t.type === 'pile' && Math.hypot(t.x - x, t.z - z) < 1.1);
+    if (!p && make) p = this.addThing({ type: 'pile', x, z, items: [] });
+    return p;
+  }
+  drop(id, n, wet, extra, x = this.p.x + Math.sin(this.p.dir) * 0.7, z = this.p.z + Math.cos(this.p.dir) * 0.7) {
+    const p = this.pileAt(x, z);
+    Game.merge(p.items, id, n, wet, extra);
+    this.touch(p);
+    return p;
+  }
+
+  // ---- things the player has made or moved ----
+  addThing(t) {
+    t.id = 't' + this.nextId++; t.v = 1; t.y = this.world.height(t.x, t.z);
+    this.things.push(t);
+    this.emit('thing', t);
+    return t;
+  }
+  touch(t) { t.v++; this.emit('thing', t); }
+  removeThing(t) { this.things = this.things.filter(o => o !== t); t.gone = true; this.emit('unthing', t); }
+  thingsNear(x, z, r, type) { return this.things.filter(t => (!type || t.type === type) && Math.hypot(t.x - x, t.z - z) <= r); }
+  nearestFire(x, z, r) {
+    return this.thingsNear(x, z, r, 'fire').sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0];
+  }
+
+  // ---- surroundings ----
+  roofAt(x, z) {
+    let rain = 0, wind = 0;
+    for (const t of this.things) {
+      if (t.type === 'tarp' && Math.hypot(t.x - x, t.z - z) < 1.7) { rain = Math.max(rain, 0.95); wind = Math.max(wind, 0.45); }
+    }
+    return { rain, wind };
+  }
+  updateEnv(dt) {
+    const w = this.weather.at(this.t), sun = this.weather.sun(this.t), p = this.p, b = this.body;
+    // Trees move slowly, so only look around now and then.
+    if (!this._cover || Math.hypot(this._cover.x - p.x, this._cover.z - p.z) > 1.5) {
+      this._cover = { x: p.x, z: p.z, wind: this.world.windShelter(p.x, p.z), rain: this.world.canopy(p.x, p.z), open: this.world.open(p.x, p.z), bank: this.world.bank(p.x, p.z) };
+    }
+    const c = this._cover, roof = this.roofAt(p.x, p.z), inn = this.inside;
+    let wind = w.wind * (1 - c.wind) * (1 - roof.wind), rain = w.rain * (1 - c.rain) * (1 - roof.rain);
+    let temp = w.temp - (c.bank < 12 && !sun.up ? 2 : 0) + c.wind * (sun.up ? 0 : 1.5);
+    let bed = 0, cover = 0, fire = 0, fireThing = null;
+    for (const t of this.things) if (t.type === 'fire') {
+      const d = Math.hypot(t.x - p.x, t.z - p.z), f = fireWatts(t.fire, Math.max(0.9, d));
+      if (f > fire) { fire = f; fireThing = t; }
+    }
+    const lying = !!this.lying;
+    if (inn && inn.type === 'hut') {
+      const q = this.hutQuality(inn);
+      wind *= 1 - q.wind; rain *= 1 - q.rain; temp += q.warm; cover += q.cover; bed = q.bed;
+      fire *= 0.75;
+    } else if (inn) bed = (inn.bed || 0) * 0.55 * (1 - 0.5 * (inn.bedWet || 0));
+    if (lying || this.sitting) {
+      if (this.has('bag')) { const s = this.stack('bag').wet; cover += lying ? 3.6 * (1 - 0.7 * s) : 0.8; bed += lying ? 0.5 : 0; }
+      if (this.has('blanket')) cover += 1.2 * (1 - 0.35 * this.stack('blanket').wet);
+    }
+    const moonlit = this.weather.moon(this.t).light * (1 - w.cloud);
+    const dark = sun.light < 0.25;
+    const lit = !dark || (fireThing && flames(fireThing.fire) && fire > 9) || this.lampOn || moonlit > 0.55;
+    this.env = {
+      temp, wind, rain, fire, bed, cover, lying, load: this.load(), dark, lit,
+      sun: sun.light > 0.6 && !inn ? (1 - w.cloud) * (sun.light) * clamp(Math.sin(Math.max(0, sun.alt)) * 1.8, 0, 1) * (0.35 + 0.65 * c.open) : 0,
+      sheltered: !!inn, weather: w, light: sun.light, shelter: c, fireThing,
+    };
+    return this.env;
+  }
+  hutQuality(h) {
+    const skill = this.body.skills.shelter, dry = 1 - 0.55 * (h.debrisWet || 0), full = h.debris / 8;
+    const base = h.lattice > 0 ? 1 : 0.6;                       // without a lattice, debris slides through
+    return {
+      wind: clamp(0.2 + full * 0.9, 0, 0.97) * base,
+      rain: clamp(full * (1.02 + skill * 0.02) - (h.lattice ? 0 : 0.2), 0, 0.98),
+      warm: full * 9 * dry * (h.door ? 1.25 : 0.8),
+      cover: full * 2.4 * dry * base * (h.door ? 1.2 : 0.85),
+      bed: h.bed * 0.6 * (1 - 0.5 * (h.bedWet || 0)),
+    };
+  }
+
+  // Wetness of wood as it lies in the forest, by size.
+  looseWet(cls, extra = 0) {
+    const key = { tinder: 'fine', twigs: 'fine', sticks: 'small', split: 'branch', round: 'log' }[cls] || 'small';
+    return clamp(this.fuel[key] + extra, 0.02, 1);
+  }
+  weatherWood(dt) {
+    const w = this.env.weather, humid = 0.1 + (this.env.dark ? 0.09 : 0) + (1 - this.env.light) * 0.04;
+    const drift = (key, hours, soak) => {
+      const goal = w.rain > 0.05 ? 0.95 : humid, tau = w.rain > 0.05 ? soak * 60 / Math.max(0.4, w.rain) : hours * 60;
+      this.fuel[key] += (goal - this.fuel[key]) * (1 - Math.exp(-dt / tau));
+    };
+    drift('fine', 2.5, 1); drift('small', 10, 5); drift('branch', 100, 30); drift('log', 1000, 160);
+    for (const t of this.things) if (t.type === 'pile') {
+      const roof = this.roofAt(t.x, t.z), f = this.nearestFire(t.x, t.z, 3);
+      const heat = f ? fireWatts(f.fire, Math.max(0.9, Math.hypot(f.x - t.x, f.z - t.z))) : 0;
+      if (!t.canopy) t.canopy = this.world.canopy(t.x, t.z) + 0.001;
+      const rain = w.rain * (1 - roof.rain) * (1 - t.canopy);
+      for (const s of t.items) this.wetItem(s, rain, heat, dt);
+    } else if (t.type === 'hut' || t.type === 'bed') {
+      const r = w.rain * (1 - (t.type === 'bed' ? this.world.canopy(t.x, t.z) : 0)) * (1 - this.roofAt(t.x, t.z).rain);
+      t.debrisWet = clamp((t.debrisWet || 0) + (r * 0.1 - (r < 0.05 ? 0.015 : 0)) * dt / 60, 0, 1);
+      t.bedWet = clamp((t.bedWet || 0) + (r * (t.type === 'hut' ? 1 - this.hutQuality(t).rain : 1) * 0.35 - (r < 0.05 ? 0.03 : 0)) * dt / 60, 0, 1);
+    }
+    for (const s of this.pack) this.wetItem(s, this.env.rain * 0.3, this.env.fire, dt);
+  }
+  wetItem(s, rain, heat, dt) {
+    const hours = { tinder: 1.5, twigs: 1.5, sticks: 8, split: 22, round: 200 }[ITEMS[s.id].fuel] || 8;
+    s.wet = clamp((s.wet || 0) + (rain * 0.9 / hours * 1.6 - (rain < 0.03 ? Math.max(0, s.wet - 0.09) * 0.5 / hours : 0) - (s.wet > 0.03 ? heat / 100 * 0.9 / hours : 0)) * dt / 60, 0, 1);
+  }
+
+  // ---- actions ----
+  /* An action: { label, at:{x,z}, reach, time (game minutes), met, pose, sound, store, tick, done }.
+     Unfinished work is kept on `store`, so stopping never loses it. */
+  order(a, now = true) {
+    if (this.over) return;
+    if (this.asleep) this.wake('');
+    if (now) this.stop(true);
+    this.queue.push(a);
+    if (!this.current) this.nextAction();
+    this.emit('queue');
+  }
+  stop(quiet) {
+    if (this.current && !quiet && this.current.phase === 'work' && this.current.time > 1) this.say('That can wait.');
+    if (this.current && this.current.halt) this.current.halt();
+    this.current = null; this.queue = [];
+    this.sitting = false;
+    if (this.lying && !this.asleep) this.getUp();
+    this.emit('queue');
+  }
+  nextAction() {
+    this.current = this.queue.shift() || null;
+    const a = this.current;
+    if (a) { a.phase = 'walk'; a.stuck = 0; a.spent = a.store ? (a.store.part && a.store.part[a.label]) || 0 : 0; }
+    this.emit('queue');
+  }
+  // What a job really takes, given the state of the character.
+  cost(a) {
+    let k = hindrance(this.body);
+    if (this.env.dark && !this.env.lit && !a.darkOk) k *= 1.6;
+    return a.time * k;
+  }
+  finish(a) {
+    if (a.store && a.store.part) delete a.store.part[a.label];
+    this.current = null;
+    a.done && a.done();
+    if (!this.current && !this.lying) this.nextAction();
+    this.emit('queue');
+  }
+  gain(skill, amount) {
+    const s = this.body.skills, k = { axe: 1.25, shelter: 1.25 }[skill] || 1;
+    s[skill] = Math.min(10, s[skill] + amount * k * Math.max(0.15, 1 - s[skill] / 11));
+  }
+  cutHand(chance, how) {
+    const b = this.body;
+    const c = chance * hindrance(b) * (this.env.dark && !this.env.lit ? 2.5 : 1);
+    if (Math.random() < c) {
+      b.hand = clamp(0.35 + Math.random() * 0.5, 0, 1); b.bound = false;
+      this.say(how, 'bad'); this.emit('hurt');
+      return true;
+    }
+    return false;
+  }
+
+  // ---- lying down and sleep ----
+  lieDown(place) {
+    this.inside = place && place.type !== 'ground' ? place : null;
+    this.lying = true;
+    if (place) { this.back = { x: this.p.x, z: this.p.z }; this.p.x = place.x; this.p.z = place.z; if (place.rot !== undefined) this.p.dir = place.rot; }
+    this.emit('pose');
+  }
+  sleep(mode = {}) {
+    this.asleep = true; this.sleepMode = mode; this.sleptFrom = this.t; this.warned = 0;
+    this.emit('sleep', true);
+  }
+  wake(text, tone) {
+    if (!this.asleep) return;
+    this.asleep = false;
+    this.emit('sleep', false);
+    if (text) this.say(text, tone);
+  }
+  getUp() {
+    if (this.back) { this.p.x = this.back.x; this.p.z = this.back.z; this.back = null; }
+    this.lying = false; this.inside = null; this.asleep = false;
+    this.emit('sleep', false); this.emit('pose');
+  }
+
+  // ---- walking ----
+  speedNow() {
+    const b = this.body, lb = this.load(), w = this.who;
+    let pace = this.p.pace;
+    if (pace === 'run' && (b.breath < 4 || lb > 40 || this.winded)) pace = b.breath < 4 || this.winded ? 'walk' : 'hike';
+    if (pace !== 'walk' && lb > w.workLb) pace = 'walk';
+    this.winded = pace !== this.p.pace && b.breath < 30 ? true : b.breath < 4;
+    const P = PACES[pace], bank = this._cover ? this._cover.bank : 9;
+    let k = 1 / (1 + Math.max(0, hindrance(b) - 1) * 0.55);
+    if (lb > w.workLb) k *= lerp(1, 0.55, clamp((lb - w.workLb) / (w.maxLb - w.workLb), 0, 1));
+    if (bank < -0.2) k *= 0.5;
+    if (this.env.dark && !this.lampOn) k *= 0.75;
+    return { pace, speed: P.speed * k, met: P.met * (1 + lb * 0.005) * (bank < -0.2 ? 1.3 : 1) };
+  }
+  // Everything solid nearby, as circles.
+  obstacles(x, z, r) {
+    const out = [];
+    for (const o of this.world.near(x, z, r)) if (KINDS[o.kind].solid) out.push({ x: o.x, z: o.z, r: KINDS[o.kind].solid * o.scale + 0.24 });
+    for (const t of this.things) {
+      const size = t.type === 'fire' ? 0.62 : t.type === 'hut' && t.ribs ? 1.05 : 0;
+      if (size && Math.hypot(t.x - x, t.z - z) < r + size) out.push({ x: t.x, z: t.z, r: size });
+    }
+    return out;
+  }
+  walk(dx, dz, dt) {
+    const s = this.speedNow(), len = Math.hypot(dx, dz) || 1, step = Math.min(s.speed * dt, len);
+    let nx = this.p.x + dx / len * step, nz = this.p.z + dz / len * step;
+    const push = (x, z, r) => {
+      const d = Math.hypot(nx - x, nz - z);
+      if (d < r && d > 1e-4) {
+        // Slide round the obstacle instead of stopping dead.
+        const ox = (nx - x) / d, oz = (nz - z) / d, side = ox * dz - oz * dx >= 0 ? 1 : -1;
+        nx = x + ox * r + -oz * -side * step * 0.6; nz = z + oz * r + ox * -side * step * 0.6;
+      }
+    };
+    for (const o of this.obstacles(nx, nz, 1.6)) push(o.x, o.z, o.r);
+    const moved = Math.hypot(nx - this.p.x, nz - this.p.z);
+    const want = Math.atan2(dx, dz);
+    let turn = want - this.p.dir;
+    turn = Math.atan2(Math.sin(turn), Math.cos(turn));
+    this.p.dir += turn * Math.min(1, dt * 11);
+    this.p.x = nx; this.p.z = nz;
+    this.stats.walked += moved;
+    this.moving = s.speed; this.movePace = s.pace;
+    const bank = this.world.bank(nx, nz);
+    if (bank < -0.25) {
+      const b = this.body, was = b.feet;
+      b.feet = Math.min(1, b.feet + dt * 0.35);
+      if (bank < -0.9) b.worn.shirt = Math.min(0.5, b.worn.shirt + dt * 0.03);
+      if (was < 0.3 && b.feet >= 0.3) this.say('Water over the boots. Cold.', 'bad');
+    }
+    return s.met;
+  }
+
+  // ---- one frame ----
+  update(real) {
+    if (this.over) return;
+    real = Math.min(real, 0.25);
+    const rate = this.asleep ? FAST : 1;
+    let left = real * MINUTES_PER_SECOND * rate;
+    let met = this.lying ? 0.95 : this.sitting ? 1.2 : 1.4;
+    this.moving = 0;
+
+    const inp = this.input;
+    if ((inp.x || inp.z) && !this.asleep) {
+      if (this.current || this.queue.length || this.lying || this.sitting) this.stop();
+      met = this.walk(inp.x * 100, inp.z * 100, real);
+    } else if (this.current && !this.asleep) {
+      const a = this.current;
+      if (a.phase === 'walk') {
+        const dx = a.at ? a.at.x - this.p.x : 0, dz = a.at ? a.at.z - this.p.z : 0, d = Math.hypot(dx, dz);
+        if (!a.at || d <= (a.reach || 1.1)) {
+          a.phase = 'work';
+          if (a.at && d > 0.05 && a.time) this.p.dir = Math.atan2(dx, dz);
+          if (a.can) { const why = a.can(); if (why) { this.say(why); this.current = null; this.nextAction(); this.emit('queue'); } }
+          a.start && this.current === a && a.start();
+        } else {
+          if (!a.path) a.path = findPath(this, a.at, a.reach || 1.1);
+          const wp = a.path[0];
+          if (wp && Math.hypot(wp.x - this.p.x, wp.z - this.p.z) < 0.3) { a.path.shift(); if (!a.path.length && d > 20) a.path = findPath(this, a.at, a.reach || 1.1); }
+          const to = a.path[0] || a.at;
+          met = this.walk(to.x - this.p.x, to.z - this.p.z, real);
+          // If something is in the way after all, look for another way round.
+          if (a.best === undefined || d < a.best - 0.05) { a.best = d; a.stuck = 0; } else a.stuck += real;
+          if (a.stuck > 2 && !(a.tries > 3) && a.stuck > 2 * ((a.tries || 0) + 1)) { a.tries = (a.tries || 0) + 1; a.path = null; }
+          if (a.stuck > 14) { this.say('I cannot get to it from here.'); this.stop(true); }
+        }
+      }
+      if (this.current === a && a.phase === 'work') {
+        met = a.met || 1.4;
+        a.total = Math.max(0.01, this.cost(a));
+        const step = left / a.total;
+        a.spent = Math.min(1, a.spent + step);
+        if (a.store && a.time > 3) { a.store.part = a.store.part || {}; a.store.part[a.label] = a.spent; }
+        a.tick && a.tick(left, a.spent);
+        if (a.spent >= 1 && this.current === a) this.finish(a);
+      }
+    }
+    this.met = met;
+
+    while (left > 1e-6 && !this.over) {
+      const dt = Math.min(0.5, left);
+      left -= dt; this.t += dt;
+      this.simulate(dt, met);
+      if (!this.asleep && rate > 1) break;
+    }
+  }
+
+  simulate(dt, met) {
+    const b = this.body, env = this.updateEnv(dt);
+    this.weatherWood(dt);
+    for (const t of this.things) if (t.type === 'fire') {
+      if (t.canopy === undefined) { t.canopy = this.world.canopy(t.x, t.z); t.still = this.world.windShelter(t.x, t.z); }
+      const roof = this.roofAt(t.x, t.z), w = env.weather;
+      const ev = stepFire(t.fire, dt, { rain: w.rain * (1 - t.canopy) * (1 - roof.rain), wind: w.wind * (1 - t.still) * (1 - t.fire.wind * 0.25) * (1 - roof.wind) });
+      const near = Math.hypot(t.x - this.p.x, t.z - this.p.z) < 12;
+      for (const e of ev) {
+        if (e === 'out') { this.touch(t); if (near && !this.asleep) this.say('The fire is out.', 'bad'); if (this.asleep && this.sleepMode.fire && near) this.wake('I wake up cold. The fire has died.', 'bad'); }
+        if (e === 'gust' && near && !this.asleep) this.say('A gust knocks the flame down.', 'bad');
+        if (e === 'caught') this.touch(t);
+      }
+      if (this.asleep && this.sleepMode.fire && near && t.fire.everLit && t.fire.heat < 2.6 && t.fire.heat > 0.4) this.wake('The fire is burning low. Time to feed it.');
+    }
+    if (this.lampOn) { const l = this.stack('lamp'); if (!l) this.lampOn = false; else { l.used = (l.used || 0) + dt / 60; if (l.used > 40) { this.lampOn = false; this.say('The headlamp dims and dies.', 'bad'); } } }
+
+    const wasDay = this.lastDay || this.day, wasDark = this.wasDark;
+    this.flow = stepBody(b, env, met, dt, this.asleep);
+    if (b.dead) { this.end(b.dead); return; }
+
+    if (this.asleep) {
+      if (b.core < 35.4 && this.warned < 2) { this.warned = 2; this.wake('Too cold to sleep. I have to do something or I will not wake up.', 'bad'); }
+      else if (b.shiver > 120 && this.warned < 1 && this.t - this.sleptFrom > 95) { this.warned = 1; this.wake('I shiver myself awake. The cold is getting in.', 'bad'); }
+      else if (waterShare(b) > 0.05 && this.warned < 1) { this.warned = 1; this.wake('My mouth is too dry to sleep.', 'bad'); }
+      else if (env.light > 0.4 && (b.tired <= 1 || (this.t - this.sleptFrom > 420 && b.tired < 45) || this.t - this.sleptFrom > 640)) this.wake(b.tired < 15 ? 'I am rested.' : 'Morning. I have slept better.');
+      else if (env.dark && this.t - this.sleptFrom > 30 && Math.random() < dt * 0.0011) {
+        this.wake(['A branch snaps somewhere in the dark. Then nothing.', 'An owl, close by. I lie still and listen.', 'Something small runs over the leaves and is gone.'][Math.floor(Math.random() * 3)]);
+        this.emit('noise'); b.fear = Math.min(100, b.fear + 8);
+      }
+    }
+    if (this.day !== wasDay) this.dawn();
+    this.lastDay = this.day;
+    if (env.dark && wasDark === false && !this.asleep) this.say(env.lit ? 'Dark now. The fire makes the trees move.' : 'The light is gone. I can barely see my hands.');
+    this.wasDark = env.dark;
+    this.hints(env, b);
+  }
+
+  // Remarks the character makes once, when the world changes. Never an alarm.
+  hints(env, b) {
+    const s = this.said || (this.said = {}), once = (k, hours, text, tone) => {
+      if (s[k] && this.t - s[k] < hours * 60) return;
+      s[k] = this.t; if (!this.asleep) this.say(text, tone);
+    };
+    if (env.weather.rain > 0.12) once('rain', 5, 'Rain. The dry wood should be under something.');
+    else if (env.weather.coming > 0.5) once('coming', 7, 'The birds have gone quiet, and the light has turned flat.');
+    if (this.hour > 20.6 && this.hour < 22 && !env.dark) once('dusk', 12, 'The sun is getting low. Not much working light left.');
+    if (b.shiver > 45) once('shiver', 3, 'I cannot stop shivering.', 'bad');
+    if (wetness(b) > 0.35 && env.weather.rain < 0.05 && this.met > 4) once('sweat', 4, 'My shirt is soaked with sweat. That will be cold later.');
+    if (waterShare(b) > 0.02) once('thirst', 6, 'I should drink something.');
+    if (coreF(b) < 91) once('danger', 1.5, 'So tired. It would be easy to just sit down here.', 'bad');
+    if (this._cover.bank < 7) once('stream', 72, 'I can hear water moving.');
+  }
+
+  dawn() {
+    const b = this.body;
+    if (this.day === 2) {
+      b.mood = Math.min(100, b.mood + 12);
+      this.stats.night = { core: coreF(b), burned: Math.round(b.burned) };
+    }
+    if (this.asleep && b.tired < 25) this.wake('');
+    this.emit('dawn', this.day);
+    this.emit('save');
+  }
+  end(cause) { this.over = { cause, day: this.day, t: this.t }; this.asleep = false; this.current = null; this.queue = []; this.emit('over', this.over); }
+
+  serialize() {
+    const { seed, t, p, body, pack, things, nextId, fuel, stats, log, over, said, lampOn, lastDay } = this;
+    const here = this.back ? { ...p, x: this.back.x, z: this.back.z } : p;
+    return JSON.parse(JSON.stringify({ v: 1, state: { seed, t, p: here, body, pack, things, nextId, fuel, stats, log, over, said, lampOn, lastDay }, changes: this.world.changes, weather: this.weather.days }));
+  }
+}

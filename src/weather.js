@@ -1,0 +1,127 @@
+// Weather, copied from the pattern in 30 years of Fairbanks records (NOAA, 1991-2020).
+import { rng, hash2, noise, clamp, lerp, smooth } from './rng.js';
+
+// Averages per month, January to December.
+const HIGH = [0, 11, 25, 45, 62, 72, 73, 66, 55, 34, 12, 4];
+const LOW = [-17, -11, -3, 22, 39, 50, 53, 48, 36, 18, -4, -13];
+const WET_AFTER_WET = [.50, .44, .42, .43, .39, .53, .56, .60, .54, .50, .57, .48];
+const WET_AFTER_DRY = [.20, .18, .13, .08, .15, .27, .31, .31, .25, .23, .20, .20];
+const DAY_SWING = [7.3, 6.7, 5.5, 3.7, 3.0, 2.9, 2.8, 2.7, 3.0, 3.8, 6.1, 7.0];
+const WIND = [2.2, 2.8, 4.4, 5.6, 6.1, 5.4, 4.9, 4.7, 4.5, 3.8, 2.6, 2.1];
+const START_DAY_OF_YEAR = 226;      // August 15
+
+const month = doy => Math.floor(((doy % 365) / 365) * 12);
+// Blend month averages so the season drifts smoothly from day to day.
+function seasonal(table, doy) {
+  const m = ((doy % 365) / 365) * 12 - 0.5, i = Math.floor(m);
+  return lerp(table[(i + 12) % 12], table[(i + 13) % 12], m - i);
+}
+
+export class Weather {
+  constructor(seed, saved) {
+    this.seed = seed;
+    this.days = saved || [];
+  }
+
+  day(n) {
+    while (this.days.length <= n) this.days.push(this.makeDay(this.days.length));
+    return this.days[n];
+  }
+
+  makeDay(n) {
+    const r = rng(Math.floor(hash2(n, 17, this.seed) * 4294967296));
+    const doy = START_DAY_OF_YEAR + n, m = month(doy), prev = this.days[n - 1];
+    const wet = r() < (prev && prev.wet ? WET_AFTER_WET[m] : WET_AFTER_DRY[m]);
+    let drift = prev ? prev.drift * 0.82 + (r() + r() + r() - 1.5) * 1.6 * DAY_SWING[m] : (r() - 0.5) * 4;
+    if (n < 2) drift = clamp(drift, -5, 2) - 2;          // the first nights sit on the cool side of normal
+    const cloudy = wet ? 0.75 + r() * 0.25 : Math.pow(r(), 1.5) * 0.7;
+    const spells = [];
+    if (wet) {
+      const count = 1 + Math.floor(r() * 3);
+      for (let i = 0; i < count; i++) {
+        // The run starts in the early afternoon, so day one keeps its rain for later.
+        const from = n === 0 ? 17 + r() * 6 : r() * 23;
+        spells.push({ from, hours: 0.8 + r() * r() * 7, rate: 0.35 + r() * r() * 1.9 });
+      }
+    }
+    return {
+      wet, drift, cloudy, spells,
+      high: seasonal(HIGH, doy) + drift - (wet ? 5 : 0),
+      low: seasonal(LOW, doy) + drift - (1 - cloudy) * 7 + (wet ? 2 : 0),
+      wind: seasonal(WIND, doy) * (0.6 + r() * 1.1) + (wet ? 2 : 0),
+      from: r() * Math.PI * 2,
+    };
+  }
+
+  // t is in game minutes since midnight of day one.
+  at(t) {
+    const n = Math.floor(t / 1440), hour = (t % 1440) / 60;
+    const d = this.day(n), next = this.day(n + 1);
+    // Coldest about 5 AM, warmest about 4 PM.
+    let temp;
+    if (hour < 5) temp = lerp(n > 0 ? this.day(n - 1).high : d.high, d.low, smooth(-8, 5, hour));
+    else if (hour < 16) temp = lerp(d.low, d.high, smooth(5, 16, hour));
+    else temp = lerp(d.high, next.low, smooth(16, 29, hour));
+
+    let rain = 0, coming = 0;
+    for (const [day, shift] of [[d, 0], [next, 24]]) for (const s of day.spells) {
+      const h = hour - s.from - shift;
+      rain = Math.max(rain, s.rate * smooth(0, 0.35, h) * (1 - smooth(s.hours - 0.4, s.hours, h)));
+      coming = Math.max(coming, smooth(-3.5, -0.2, h) * (1 - smooth(s.hours, s.hours + 1.5, h)));
+    }
+    if (n > 0) for (const s of this.day(n - 1).spells) {
+      const h = hour + 24 - s.from;
+      rain = Math.max(rain, s.rate * (1 - smooth(s.hours - 0.4, s.hours, h)));
+      coming = Math.max(coming, 1 - smooth(s.hours, s.hours + 1.5, h));
+    }
+    const base = lerp(d.cloudy, next.cloudy, smooth(20, 28, hour)) * 0.75;
+    const cloud = clamp(Math.max(base * (0.6 + 0.7 * noise(t / 190, 3, this.seed)), coming), 0, 1);
+    const calm = 0.55 + 0.6 * smooth(8, 15, hour) * (1 - smooth(18, 23, hour));   // evenings go still
+    const gust = 0.55 + 0.9 * noise(t / 6, 8, this.seed);
+    const wind = d.wind * calm * gust * (1 + coming * 0.7);
+    return { temp: temp - rain * 2.5, rain, coming, cloud, wind, from: d.from };
+  }
+
+  // What the character makes of the sky. Practised eyes see further.
+  read(t, skill) {
+    const now = this.at(t);
+    if (now.rain > 1.1) return 'It is coming down hard. Best to be under something.';
+    if (now.rain > 0.05) {
+      const later = this.at(t + 90);
+      return later.rain > 0.05 ? 'Steady rain, and no break in the grey.' : 'The rain is thinning. It may let up soon.';
+    }
+    const ahead = 60 + skill * 40;
+    for (let m = 30; m <= ahead; m += 30) if (this.at(t + m).rain > 0.05) {
+      return m <= 60 ? 'Low dark cloud, and the wind smells of rain. Not long now.' : 'The cloud is building from one side. I think rain is on the way.';
+    }
+    if (now.cloud < 0.3) {
+      if (this.sun(t).up) return 'Clear sky. It will be a cold night with nothing to hold the heat in.';
+      const m = this.moon(t);
+      return m.light > 0.4 ? 'A big moon, bright enough to throw shadows. The heat is going straight up.' : 'Every star is out. The heat is going straight up.';
+    }
+    if (now.cloud < 0.65) return 'Broken cloud. Nothing that worries me yet.';
+    return 'Grey from edge to edge, but it looks dry for now.';
+  }
+
+  // The moon keeps its own month. Each run starts at a different point in it.
+  moon(t) {
+    const days = t / 1440, phase = (days / 29.53 + hash2(5, 5, this.seed)) % 1;          // 0 new, 0.5 full
+    const full = (1 - Math.cos(phase * Math.PI * 2)) / 2, hour = (t % 1440) / 60;
+    const ha = (hour - 14) * Math.PI / 12 - phase * Math.PI * 2, lat = 64.8 * Math.PI / 180;
+    const sunLon = (START_DAY_OF_YEAR + days - 80) / 365 * Math.PI * 2, decl = 23.4 * Math.sin(sunLon + phase * Math.PI * 2) * Math.PI / 180;
+    const alt = Math.asin(Math.sin(lat) * Math.sin(decl) + Math.cos(lat) * Math.cos(decl) * Math.cos(ha));
+    const az = Math.atan2(Math.sin(ha), Math.cos(ha) * Math.sin(lat) - Math.tan(decl) * Math.cos(lat));
+    return { phase, full, alt, az, light: full * full * smooth(-0.02, 0.2, alt) };
+  }
+
+  // Daylight for the date at about 65 degrees north.
+  sun(t) {
+    const n = Math.floor(t / 1440), hour = (t % 1440) / 60;
+    const decl = -23.44 * Math.cos(((START_DAY_OF_YEAR + n + 10) / 365) * Math.PI * 2) * Math.PI / 180;
+    const lat = 64.8 * Math.PI / 180, ha = (hour - 14) * Math.PI / 12;    // Alaska's clocks put noon near 2 PM
+    const sinAlt = Math.sin(lat) * Math.sin(decl) + Math.cos(lat) * Math.cos(decl) * Math.cos(ha);
+    const alt = Math.asin(sinAlt);
+    const az = Math.atan2(Math.sin(ha), Math.cos(ha) * Math.sin(lat) - Math.tan(decl) * Math.cos(lat));
+    return { alt, az, up: alt > -0.01, light: smooth(-0.13, 0.12, alt) };
+  }
+}

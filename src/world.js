@@ -1,0 +1,202 @@
+// The land. Built square by square from the seed, following natural rules:
+// streams first, then banks and hills, then what grows where.
+// Only what the player changes is saved.
+import { hash2, noise, fbm, rng, clamp, lerp, smooth } from './rng.js';
+
+export const CHUNK = 32;            // metres along one side of a map square
+const RIVER_SPACING = 420;          // rough distance between streams
+
+export const KINDS = {
+  spruce:   { name: 'Spruce', solid: 0.3, tall: [14.3, 11.7, 8.7], wide: [1.95, 1.55, 1.2], tree: true },
+  sapling:  { name: 'Young spruce', solid: 0.12, tall: [2.65, 4.5, 3.3], wide: [0.75, 0.85, 0.9], tree: true },
+  birch:    { name: 'Paper birch', solid: 0.2, tall: [14, 11.6, 8.8], wide: [3.1, 2.4, 1.9], tree: true },
+  snag:     { name: 'Standing dead spruce', solid: 0.2, tall: [8, 7.1, 7], wide: [0.7, 0.75, 0.6], tree: true },
+  log:      { name: 'Fallen log', solid: 0.45, tall: 0.5, wide: 2 },
+  rock:     { name: 'Boulder', solid: 0.6, tall: 0.8, wide: 0.9 },
+  stones:   { name: 'Loose stones', solid: 0, tall: 0.2, wide: 0.6 },
+  blueberry:{ name: 'Blueberry bush', solid: 0, tall: 0.5, wide: 0.7 },
+  dwarf:    { name: 'Dwarf birch', solid: 0, tall: 0.9, wide: 0.8 },
+  willow:   { name: 'Willow', solid: 0.1, tall: 2.2, wide: 1.2 },
+  litter:   { name: 'Fallen sticks', solid: 0, tall: 0.1, wide: 0.7 },
+};
+
+// How tall and how wide (from the middle) one plant or stone stands, in metres.
+const size = (o, k) => { const v = KINDS[o.kind][k]; return (v.length ? v[o.variant] : v) * o.scale; };
+export const tall = o => size(o, 'tall'), wide = o => size(o, 'wide');
+
+export class World {
+  constructor(seed, changes = {}) {
+    this.seed = seed >>> 0;
+    this.changes = changes;       // object id -> what the player did to it
+    this.chunks = new Map();
+  }
+
+  // ---- shape of the land ----
+  riverCentre(k, z) {
+    const s = this.seed + k * 977;
+    return k * RIVER_SPACING + (fbm(z / 150, k * 3.1, s, 2) - 0.5) * 230 + Math.sin(z / 27 + k * 2) * 7 * noise(z / 90, 4, s);
+  }
+  riverWidth(k, z) { return 2.1 + 3.4 * Math.pow(noise(z / 38, k + 9.5, this.seed + 31), 2); }
+
+  // Signed distance to the nearest stream bank: negative is in the water.
+  bank(x, z) {
+    let best = 1e9;
+    const k0 = Math.round(x / RIVER_SPACING);
+    // Neighbouring points often share a row, so the last row's streams are kept.
+    if (this._row !== z || this._k0 !== k0) {
+      this._row = z; this._k0 = k0; this._streams = [];
+      for (let k = k0 - 1; k <= k0 + 1; k++) {
+        const slope = (this.riverCentre(k, z + 2) - this.riverCentre(k, z - 2)) / 4;
+        this._streams.push([this.riverCentre(k, z), Math.sqrt(1 + slope * slope), this.riverWidth(k, z)]);
+      }
+    }
+    for (const [c, tilt, wide] of this._streams) {
+      const d = Math.abs(x - c) / tilt - wide;
+      if (d < best) best = d;
+    }
+    return best + (noise(x / 2.2, z / 2.2, this.seed + 5) - 0.5) * 0.9;
+  }
+
+  height(x, z) {
+    const d = this.bank(x, z);
+    const bump = (fbm(x / 9, z / 9, this.seed + 71, 3) - 0.5) * 0.75;
+    if (d < 0) return -Math.min(0.62, 0.08 + -d * 0.3) + bump * 0.12;
+    const hills = fbm(x / 95, z / 95, this.seed + 17, 4);
+    const rise = smooth(0, 3.2, d) * 0.55 + smooth(4, 150, d) * (2 + 24 * hills * hills);
+    return 0.02 + rise + bump * smooth(0.5, 6, d);
+  }
+
+  slope(x, z) {
+    const dx = this.height(x + 0.7, z) - this.height(x - 0.7, z);
+    const dz = this.height(x, z + 0.7) - this.height(x, z - 0.7);
+    return Math.hypot(dx, dz) / 1.4;
+  }
+
+  // Openness: 0 is thick timber, 1 is a clearing or meadow.
+  open(x, z) { return smooth(0.52, 0.72, fbm(x / 34, z / 34, this.seed + 211, 3)); }
+  damp(x, z) { return clamp(1 - this.bank(x, z) / 45, 0, 1) * 0.6 + noise(x / 26, z / 26, this.seed + 77) * 0.4; }
+
+  // Faint game trails: thin winding lines where animals pass between water and cover.
+  // They fade in and out, so they are easy to lose. 0 is untouched ground.
+  trail(x, z) {
+    const wx = x + (noise(x / 13, z / 13, this.seed + 401) - 0.5) * 9, wz = z + (noise(x / 13, z / 13, this.seed + 402) - 0.5) * 9;
+    const n = noise(wx / 47, wz / 47, this.seed + 403), e = 1.5;
+    const gx = noise((wx + e) / 47, wz / 47, this.seed + 403) - n, gz = noise(wx / 47, (wz + e) / 47, this.seed + 403) - n;
+    const d = Math.abs(n - 0.5) / Math.max(0.004, Math.hypot(gx, gz) / e);          // metres from the line
+    if (d > 0.6) return 0;
+    const wear = smooth(0.42, 0.7, noise(x / 19, z / 19, this.seed + 404)) * 0.8 + smooth(16, 2, this.bank(x, z)) * 0.3;
+    return clamp((1 - smooth(0.12, 0.6, d)) * wear, 0, 0.9);
+  }
+
+  // ---- what grows where ----
+  chunk(cx, cz) {
+    const key = cx + ',' + cz;
+    let c = this.chunks.get(key);
+    if (c) return c;
+    c = { cx, cz, key, objects: [] };
+    const r = rng(Math.floor(hash2(cx, cz, this.seed + 900) * 4294967296));
+    const placed = [];
+    const add = (kind, x, z, gap, extra = {}) => {
+      if (x < cx * CHUNK || x >= (cx + 1) * CHUNK || z < cz * CHUNK || z >= (cz + 1) * CHUNK) return null;
+      for (const p of placed) if (Math.hypot(p.x - x, p.z - z) < Math.max(gap, p.gap)) return null;
+      const id = key + ':' + c.objects.length;
+      const o = { id, kind, x, z, y: this.height(x, z), rot: r() * Math.PI * 2, scale: 0.8 + r() * 0.45, variant: Math.floor(r() * 3), tint: r(), ...extra };
+      placed.push({ x, z, gap });
+      c.objects.push(o);
+      return o;
+    };
+    const X = () => (cx + r()) * CHUNK, Z = () => (cz + r()) * CHUNK;
+
+    for (let i = 0; i < 74; i++) {
+      const x = X(), z = Z(), d = this.bank(x, z), open = this.open(x, z), roll = r();
+      if (d < 1.6 || roll < open * 0.93) continue;
+      const damp = this.damp(x, z), pick = r();
+      if (pick < 0.075) add('snag', x, z, 1.5);
+      else if (pick < 0.12) add('log', x, z, 2.2, { rotten: r() < 0.35 });
+      else if (pick < 0.12 + 0.24 * (1 - damp) * (0.4 + open)) add('birch', x, z, 2);
+      else if (pick < 0.42) add('sapling', x, z, 1.1);
+      else add('spruce', x, z, 1.75);
+    }
+    for (let i = 0; i < 46; i++) {
+      const x = X(), z = Z(), d = this.bank(x, z), open = this.open(x, z), pick = r();
+      if (d < 0.8) { if (d > -0.5 && pick < 0.5) add('stones', x, z, 1.2); continue; }
+      if (pick < 0.05) add('rock', x, z, 1.4);
+      else if (pick < 0.13) add('stones', x, z, 1);
+      else if (pick < 0.36 && r() < 0.35 + open * 0.6) add('blueberry', x, z, 1.1);
+      else if (pick < 0.6 && r() < 0.3 + open * 0.7) add('dwarf', x, z, 1.1);
+      else if (pick < 0.72 && d < 9) add('willow', x, z, 1.5);
+      else if (pick < 0.86) add('litter', x, z, 1);
+    }
+    for (const o of c.objects) {
+      const ch = this.changes[o.id];
+      if (ch) Object.assign(o, ch);
+      o.left = o.left || {};
+    }
+    this.chunks.set(key, c);
+    return c;
+  }
+
+  chunkAt(x, z) { return this.chunk(Math.floor(x / CHUNK), Math.floor(z / CHUNK)); }
+
+  *near(x, z, radius) {
+    const x0 = Math.floor((x - radius) / CHUNK), x1 = Math.floor((x + radius) / CHUNK);
+    const z0 = Math.floor((z - radius) / CHUNK), z1 = Math.floor((z + radius) / CHUNK);
+    for (let cx = x0; cx <= x1; cx++) for (let cz = z0; cz <= z1; cz++) {
+      for (const o of this.chunk(cx, cz).objects) {
+        if (!o.gone && Math.hypot(o.x - x, o.z - z) <= radius) yield o;
+      }
+    }
+  }
+
+  // Record a lasting change to one object.
+  change(o, patch) {
+    Object.assign(o, patch);
+    this.changes[o.id] = { ...(this.changes[o.id] || {}), ...patch };
+    if (o.left) this.changes[o.id].left = o.left;
+  }
+
+  find(id) {
+    const [cx, cz] = id.split(':')[0].split(',').map(Number);
+    return this.chunk(cx, cz).objects.find(o => o.id === id);
+  }
+
+  // How much the trees and ground block the wind here: 0 open, about 0.9 thick timber.
+  windShelter(x, z) {
+    let cover = 0;
+    for (const o of this.near(x, z, 11)) {
+      const w = { spruce: 1, birch: 0.35, sapling: 0.5, snag: 0.12, rock: 0.25, willow: 0.4, dwarf: 0.12 }[o.kind];
+      if (w) cover += w * (1 - Math.hypot(o.x - x, o.z - z) / 13);
+    }
+    return clamp(1 - Math.exp(-cover / 5.5), 0, 0.92);
+  }
+  // Branches overhead that catch rain.
+  canopy(x, z) {
+    let c = 0;
+    for (const o of this.near(x, z, 2.6)) {
+      const w = { spruce: 0.8, birch: 0.35, sapling: 0.15 }[o.kind];
+      if (w) c += w * clamp(1.35 - Math.hypot(o.x - x, o.z - z) / 2, 0, 1);
+    }
+    return clamp(c, 0, 0.8);
+  }
+
+  // A fair start: level, dry ground, with water, wood, dead wood and berries within reach.
+  findStart() {
+    const r = rng(this.seed ^ 0x5bd1e995);
+    let best = null;
+    for (let i = 0; i < 260; i++) {
+      const x = (r() - 0.5) * 2400, z = (r() - 0.5) * 2400;
+      const d = this.bank(x, z);
+      if (d < 16 || d > 70 || this.slope(x, z) > 0.16 || this.open(x, z) < 0.15 || this.open(x, z) > 0.7) continue;
+      const n = {};
+      for (const o of this.near(x, z, 45)) n[o.kind] = (n[o.kind] || 0) + 1;
+      let crowd = 0;
+      for (const o of this.near(x, z, 3)) if (KINDS[o.kind].solid) crowd++;
+      const score = Math.min(n.snag || 0, 5) * 2 + Math.min(n.birch || 0, 6) + Math.min(n.blueberry || 0, 8) + Math.min(n.log || 0, 4) + Math.min(n.litter || 0, 6) - crowd * 5;
+      const fair = (n.snag || 0) >= 2 && (n.birch || 0) >= 2 && (n.blueberry || 0) >= 3 && (n.spruce || 0) >= 12;
+      if (!best || score + (fair ? 50 : 0) > best.score) best = { x, z, score: score + (fair ? 50 : 0) };
+      if (this.chunks.size > 900) this.chunks.clear();
+      if (best.score > 70) break;
+    }
+    return best || { x: 60, z: 0 };
+  }
+}

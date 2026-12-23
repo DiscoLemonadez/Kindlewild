@@ -1,0 +1,21 @@
+# Boreal survival (working title: Alone)
+
+A realistic survival game set in a boreal forest, played in the browser. First playable test: one character (the Builder), one autumn start, and the first night.
+
+## Play it on your computer
+
+The game is plain web files with no build step, but it has to be served, not opened as a file:
+
+    npx http-server -c-1 .
+
+Then open the address it prints.
+
+## Where things are
+
+- `src/world.js` grows the land from the run's seed. Only what the player changes is saved.
+- `src/body.js`, `fire.js`, `weather.js`, `items.js` and `actions.js` hold the rules. They know nothing about drawing.
+- `src/game.js` ties the rules together: moving, queued jobs, sleep, saving.
+- `src/view.js` draws it. `models.js`, `props.js`, `person.js` and `art.js` turn the files in `assets/` into what it draws, and `looks.js` holds the target lighting.
+- `src/main.js` has the screens, menus and controls.
+- `assets/` holds this game's own models and pictures. `lib/` holds three.js 0.186 (MIT licence).
+- `tools/` has checks. `first-night.mjs` plays a whole first night without drawing, for example `node tools/first-night.mjs 7 good` (also `lazy`, `nothing`, `wet`). The `ui-` and `shots-` files drive the real page in Chrome through playwright-core.

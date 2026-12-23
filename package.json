@@ -1,0 +1,10 @@
+{
+  "name": "boreal-survival",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "npx http-server -c-1 .",
+    "night": "node tools/first-night.mjs 7 good"
+  },
+  "devDependencies": { "playwright-core": "*" }
+}

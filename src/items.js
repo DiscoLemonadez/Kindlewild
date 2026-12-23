@@ -1,0 +1,67 @@
+// Everything that can be carried, burned, eaten or worn out.
+export const ITEMS = {
+  // gear, with prices from the 12-point budget
+  axe:     { name: 'Axe', lb: 3.5, gear: 5, edge: 2, chop: true, info: 'Fells and splits. The most dangerous thing out here to slip with.' },
+  saw:     { name: 'Folding saw', lb: 0.9, gear: 4, chop: true, info: 'Cuts wood with less effort and risk than an axe. It cannot split.' },
+  knife:   { name: 'Belt knife', lb: 0.5, gear: 3, edge: 1, info: 'For carving, feather sticks and cutting boughs.' },
+  ferro:   { name: 'Ferro rod', lb: 0.15, gear: 4, info: 'Throws hot sparks, even damp. It still needs dry tinder.' },
+  tarp:    { name: 'Tarp', lb: 2.6, gear: 3, info: 'A dry roof in minutes. No warmth of its own.' },
+  pot:     { name: 'Cooking pot', lb: 1.8, gear: 4, holds: 2, metal: true, info: 'Goes straight on the fire to boil water.' },
+  bag:     { name: 'Sleeping bag', lb: 4.5, gear: 5, info: 'The best sleep in the cold, as long as it stays dry.' },
+  blanket: { name: 'Wool blanket', lb: 4, gear: 2, info: 'Warm even when damp.' },
+  pemmican:{ name: 'Pemmican', lb: 0.125, gear: 3, pack: 40, kcal: 350, info: 'Dried meat and fat. Every bite counts.' },
+  bottle:  { name: 'Water bottle', lb: 0.3, gear: 1, holds: 1, info: 'Carries water. It cannot go on the fire.' },
+  lamp:    { name: 'Headlamp', lb: 0.2, gear: 1, info: 'About 40 hours of light, then nothing.' },
+
+  // tinder
+  bark:    { name: 'Birch bark', lb: 0.1, fuel: 'tinder', info: 'Oily and papery. It will even take a flame a little damp.', oily: true },
+  grass:   { name: 'Dry grass', lb: 0.1, fuel: 'tinder', info: 'Flares up fast and is gone.' },
+  curls:   { name: 'Feather sticks', lb: 0.2, fuel: 'tinder', info: 'Dry wood shaved into curls.' },
+  // wood, by thickness
+  twigs:   { name: 'Bundle of twigs', lb: 1, fuel: 'twigs', info: 'Match-thin to pencil-thin. The step between tinder and real wood.' },
+  sticks:  { name: 'Bundle of sticks', lb: 4, fuel: 'sticks', info: 'Thumb-thick. Burns a good half hour.' },
+  split:   { name: 'Split wood', lb: 5.5, fuel: 'split', info: 'Splitting opens up the dry heart of the log.' },
+  round:   { name: 'Log length', lb: 22, fuel: 'round', info: 'Too thick to catch without a strong fire under it. Better split.' },
+  pole:    { name: 'Long pole', lb: 14, info: 'Straight and strong enough to hold up a shelter.' },
+  // materials
+  boughs:  { name: 'Armful of spruce boughs', lb: 6, info: 'Springy. Layered thick, they keep the cold ground away.' },
+  debris:  { name: 'Armful of moss and leaves', lb: 4, info: 'Traps still air. The deeper the pile, the warmer the hut.' },
+  roots:   { name: 'Spruce roots', lb: 0.6, info: 'Long and tough. Split and twisted, they make cord.' },
+  cord:    { name: 'Root cord', lb: 0.2, info: 'Strong enough for lashing.' },
+  stone:   { name: 'Stone', lb: 4, info: 'From dry ground, so it should not burst in the fire.' },
+  barkpot: { name: 'Bark container', lb: 0.4, holds: 1.2, info: 'Folded birch bark. It holds water, and hot stones will boil it.' },
+  bowdrill:{ name: 'Bow drill set', lb: 1.4, info: 'Spindle, board, bow and cord. Patience is the other part.' },
+  figure:  { name: 'Carved figure', lb: 0.4, info: 'A little rough around the ears. It is good company.' },
+  // food
+  berries: { name: 'Blueberries', lb: 0.55, kcal: 145, water: 0.2, info: 'Sweet, and gone too soon. Berries alone will not keep anyone going.' },
+};
+
+export const BUDGET = 12;
+export const DEFAULT_KIT = ['axe', 'ferro', 'tarp'];
+
+export const FUEL = {
+  tinder: { power: 1.7, mins: 4, need: 0.3, warm: 0.3 },
+  twigs:  { power: 3.4, mins: 13, need: 1.2, warm: 0.8 },
+  sticks: { power: 4.8, mins: 40, need: 3, warm: 3 },
+  split:  { power: 5.4, mins: 80, need: 4.6, warm: 6 },
+  round:  { power: 6.2, mins: 190, need: 11, warm: 16 },
+};
+
+export function wetWord(w) {
+  return w < 0.06 ? 'bone dry' : w < 0.18 ? 'dry' : w < 0.38 ? 'damp' : w < 0.68 ? 'wet' : 'soaked';
+}
+
+export function describe(stack, skill) {
+  const it = ITEMS[stack.id], w = stack.wet || 0, word = wetWord(w);
+  const parts = [it.info];
+  if (it.fuel || ['debris', 'boughs', 'blanket', 'bag'].includes(stack.id)) {
+    let t = `${stack.n > 1 ? 'These are' : 'This is'} ${word}.`;
+    if (it.fuel && w > 0.18 && skill >= 3) t += it.fuel === 'round' || it.fuel === 'split' ? ' The heart may be drier than the outside.' : ' Some time beside a fire would fix that.';
+    if (it.fuel === 'tinder' && w > 0.3) t += stack.id === 'bark' ? ' It might still catch.' : ' I would not count on it.';
+    parts.push(t);
+  }
+  if (it.holds) parts.push(stack.water > 0.02 ? `It holds ${stack.water.toFixed(1)} litres of ${stack.clean ? 'boiled' : 'raw'} water.` : 'It is empty.');
+  if (stack.id === 'axe' || stack.id === 'knife') parts.push((stack.dull || 0) > 0.5 ? 'The edge is getting dull.' : 'The edge is good.');
+  if (it.kcal) parts.push(`About ${it.kcal} kcal each.`);
+  return parts.join(' ');
+}

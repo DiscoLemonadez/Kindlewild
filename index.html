@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Alone: first night test</title>
+<meta name="claude:search" content="A playable survival game test set in a boreal forest, seen from an angled top-down camera like Project Zomboid. The player picks starting gear with points, right-clicks trees, ground and tools to gather tinder and wood, light a fire, build a debris hut and live through the first night. The world is a 3D forest with streams, rain, firelight and changing daylight.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700&family=Alegreya:wght@500;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="view" aria-label="The forest"></canvas>
+<div id="shade"></div>
+
+<div id="hud" hidden>
+  <button id="day" title="What has happened so far">Day 1</button>
+  <ul id="feel" aria-live="polite"></ul>
+  <div id="says" aria-live="polite"></div>
+  <div id="job" hidden><div><b id="jobname"></b><span id="jobnext"></span></div><i><em id="jobbar"></em></i><button id="jobstop">Stop</button></div>
+  <nav>
+    <span id="pace" role="group" aria-label="Pace"><button data-p="walk">Walk</button><button data-p="hike">Hike</button><button data-p="run">Run</button></span>
+    <button id="bPack">Pack</button><button id="bBody">Body</button><button id="bMenu">Menu</button>
+  </nav>
+</div>
+<div id="tag" hidden></div>
+<aside id="panel" hidden></aside>
+<div id="ctx" hidden role="menu"></div>
+<div id="night" hidden><p></p></div>
+<main id="front"><p class="wait">Growing the forest…</p></main>
+<noscript><p>This game needs JavaScript.</p></noscript>
+
+<script type="importmap">{ "imports": { "three": "./lib/three.module.js" } }</script>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
