@@ -11,6 +11,7 @@ import { campShapes } from './camp.js';
 import { navShapes } from './navart.js';
 import { roomShapes } from './roomart.js';
 import { roomAt } from './rooms.js';
+import { eveningShapes } from './eveningart.js';
 import { lodgeShapes } from './lodgeart.js';
 import { LODGES } from './lodges.js';
 import { carcass } from './beasts.js';
@@ -226,7 +227,7 @@ export function makeProps(view) {
   const B = {
     ...nav,
     wall: room.wall, roof: room.roof, lodge: lodges.lodge,
-    rack: camp.rack, store: (t, g, r) => (t.kind === 'cache' ? lodges.cache : camp.store)(t, g, r), ...wholeShapes({ mesh, gather, plain }),
+    rack: camp.rack, store: (t, g, r) => (t.kind === 'cache' ? lodges.cache : camp.store)(t, g, r), ...eveningShapes({ mesh, gather, plain, end, bark, stone, pebble, bare, disc, small }), ...wholeShapes({ mesh, gather, plain }),
     fire(t, g, r) {
       const f = t.fire;
       g.add(bare(0.85, t));
@@ -445,7 +446,7 @@ export function makeProps(view) {
         else if (s.id === 'sticks' || s.id === 'twigs') { const fine = s.id === 'twigs', list = []; for (let i = 0; i < Math.min(18, 3 + n * 2); i++) { const k = (fine ? 0.35 : 0.55) + r() * 0.45; list.push({ geo: twiggy[i % 6], shade: 1, matrix: toss(0.5 + 0.05 * n, 0.005 + i * 0.004).scale(new THREE.Vector3(k, fine ? 0.45 : 1, fine ? 0.6 : 1)) }); } g.add(mesh(gather(list), sticksMat)); }
         else if (s.id === 'digstick' || s.id === 'shovel') { g.add(pole([-0.5, 0.05, 0.3], [0.5, 0.07, 0.36], stick, wood, 1)); if (s.id === 'shovel') { const o = mesh(new THREE.BoxGeometry(0.34, 0.03, 0.2), wood); o.position.set(0.62, 0.07, 0.37); g.add(o); } }
         else if (s.id === 'stone') for (let i = 0; i < n; i++) { const o = mesh(pebble[i % 3], stone); o.scale.setScalar(0.11); o.position.set((r() - 0.5) * 0.5, 0.03, (r() - 0.5) * 0.5); g.add(o); }
-        else if (small[s.id]) { const x = (r() - 0.5) * 0.4, z = (r() - 0.5) * 0.4, turn = new THREE.Matrix4().makeRotationY(r() * 3).setPosition(x, lift, z); bits.push(...small[s.id](n, r).map(b => ({ ...b, matrix: turn.clone().multiply(b.matrix) }))); lift += 0.02; }
+        else if (small[s.id]) { const x = (r() - 0.5) * 0.4, z = (r() - 0.5) * 0.4, turn = new THREE.Matrix4().makeRotationY(r() * 3).setPosition(x, lift, z); bits.push(...small[s.id](n, r, s).map(b => ({ ...b, matrix: turn.clone().multiply(b.matrix) }))); lift += 0.02; }
         else { const file = { axe: 'axe', pot: 'pot', bag: 'bedroll' }[s.id], o = file ? model(file) : mesh(new THREE.BoxGeometry(0.3, 0.12, 0.2), s.id === 'bark' || s.id === 'barkpot' ? birchFlat : cloth); if (file === 'axe') o.rotation.z = -1.5; o.position.set((r() - 0.5) * 0.4, 0.07 + lift, (r() - 0.5) * 0.4); o.rotation.y = r() * 3; lift += 0.05; g.add(o); }
       }
       if (bits.length) whole.add(mesh(gather(bits), plain));

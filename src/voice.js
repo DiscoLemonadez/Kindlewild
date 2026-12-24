@@ -1,6 +1,8 @@
 // What goes through the character's head. Most of what the player learns comes this way: a short thought that says what
 // is wrong or what just happened, the way a person would think it. Several ways to say each, so they do not wear out.
+import { EVENING } from './eveningvoice.js';
 export const THINK = {
+  ...EVENING,
   // lighting a fire
   damp: ['Damn. This stuff’s too damp.', 'It just blackens. Too wet to catch.', 'Come on... no. I need something drier than this.', 'Wet tinder. Of course it’s wet.', 'Might as well strike sparks at a sponge.', 'This was dry an hour ago. Wasn’t it?', 'Nope. Damp right through.', 'Should’ve kept this inside my shirt.', 'It wants to. It’s just too wet.'],
   giveUp: ['This is going nowhere. Birch bark lights even when it’s damp. Or shave some dry wood.', 'Stop. I’m wasting my strength. I need dry tinder and something overhead.', 'Okay. Stop. Think. What’s dry around here?', 'Doing it harder won’t make it drier.', 'Enough. Go find something that actually burns.'],
@@ -499,6 +501,7 @@ export const MUSE = {
   iceSound: { close: 1, when: c => c.ice > 0.08 && c.bank < 8, lines: ['The ice booms sometimes. Like something big rolling over.', 'I can hear water under there, if I kneel.', 'Snow on the ice. It hides the thin places.'] },
 
   // night and fire
+  idleHands: { nudge: 1, when: c => c.dark && c.fire > 8 && !c.busy && c.day > 1, lines: ['My hands want something to do. Willow bends into baskets.', 'I could stand a log up and see what’s in it.', 'A long evening. Whittle something. Anything.', 'Some music would be nice. I’d have to make the guitar first.'] },
   byFire: { close: 1, when: c => c.fire > 12, lines: ['I could dry my things while it’s burning like this.', 'A ring of stones would hold this heat longer.', 'Front’s roasting, back’s freezing. Turn around.', 'I could sit here till I turn to stone.', 'Smoke follows me wherever I sit. Every time.', 'Pop. Spit. Crackle. That’s a whole conversation.', 'Everything I own is going to smell like this. Good.', 'Warm hands. It’s amazing how much that fixes.'] },
   nightFire: { close: 1, when: c => c.dark && c.fire > 9, lines: ['Nobody for miles, and one little fire. That’s me.', 'I wonder who’d see this light. Nobody, that’s who.', 'Don’t stare into it too long. Can’t see a thing when I look away.', 'The dark starts right there, where the light stops.', 'Feed it, watch it, feed it. That’s the whole night.'] },
   nightDark: { grim: 1, when: c => c.dark && c.fire < 4, lines: ['Birch bark would light, even now.', 'How many hours till light?', 'My ears are working overtime.', 'Everything’s bigger at night.', 'Should’ve had a fire. Should’ve, should’ve.', 'It’s the not knowing that gets you.'] },
