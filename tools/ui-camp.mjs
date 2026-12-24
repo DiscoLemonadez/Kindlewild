@@ -32,7 +32,7 @@ if(!part||part==='2'){
   p=await flat();await act(p,'Dig a hole');ok(await run(()=>game.things.some(t=>t.type==='pit')),'hole dug');await run(()=>{const t=game.things.find(t=>t.type==='pit');game.p.x=t.x+1.4;game.p.z=t.z+.6;game._cover=null});await act(p,'Dig deeper');ok(await run(()=>game.things.find(t=>t.type==='pit').depth)===3,'dug all the way in one go');
   await run(async()=>{view.zoom=view.zoomTo=15;await frames(20)});await snap('cm7');await act(p,'Make it a fire pit');ok(await run(()=>game.things.some(t=>t.type==='fire'&&t.pit)),'fire pit');
   await give({cord:2,twigs:1,stone:2,sticks:1});p=await flat();await act(p,'Set a snare');ok(await run(()=>game.things.some(t=>t.trap==='snare')),'snare set');
-  await run(()=>{const t=game.things.find(t=>t.trap);t.n=1;t.caught='hare';t.since=game.t;game.touch(t)});await act(p,'Check it');ok(await run(()=>game.has('hare')),'a hare');
+  await run(()=>{const t=game.things.find(t=>t.trap);t.n=1;t.caught='hare';t.counted=true;t.since=game.t;game.touch(t)});await act(p,'Check it');ok(await run(()=>game.has('hare')),'a hare');
   await run(async()=>{const {itemMenu}=await import('./src/actions.js');game.order(itemMenu(game,game.stack('hare')).entries.find(e=>/Clean/.test(e.label)));idle();const f=game.things.find(t=>t.type==='fire').fire;f.heat=6;f.coals=5;f.pieces=[1,2,3].map(()=>({cls:'split',wet:.1,left:1,lit:true,warm:1}))});
   const f=await run(()=>{const t=game.things.find(t=>t.type==='fire');return [t.x,t.z]});await act(f,'Roast the raw meat');ok(await run(()=>game.count('cooked'))===3,'cleaned and roasted, three pieces');
   await run(async()=>{view.zoom=view.zoomTo=15;await frames(20)});await snap('cm8');
