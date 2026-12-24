@@ -113,7 +113,7 @@ export function describe(stack, skill) {
     if (it.fuel === 'tinder' && w > 0.3) t += stack.id === 'bark' ? ' It might still catch.' : ' I wouldn’t count on it.';
     parts.push(t);
   }
-  if (it.holds) parts.push(stack.water > 0.02 ? `It holds ${stack.water.toFixed(1)} litres of ${stack.clean ? 'boiled' : 'raw'} water.` : 'It’s empty.');
+  if (it.holds) parts.push(stack.water > 0.02 ? `It holds ${stack.water.toFixed(1)} litres of ${stack.clean ? 'boiled' : 'raw'} water.` : stack.snow > 0.02 ? 'Packed with snow.' : 'It’s empty.');
   if (SHARPENS.has(stack.id)) parts.push((stack.dull || 0) > 0.5 ? 'The edge is getting dull.' : 'The edge is good.');
   if (it.kcal) parts.push(`About ${it.kcal} kcal each.`);
   return parts.join(' ');

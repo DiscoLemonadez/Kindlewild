@@ -75,7 +75,7 @@ export function limb(g) {
 }
 
 // Called while he walks, for so many game minutes at this pace: ankles and heels.
-export function footing(g, min, pace) {
+export function onFoot(g, min, pace) {
   const b = g.body, dark = g.env.dark && !g.lampOn && !(g.env.lit && g.env.fire > 9), slope = pace === 'walk' ? 0 : g.world.slope(g.p.x, g.p.z);
   const risk = (pace === 'run' ? (dark ? 0.03 : 0.0008) + 0.014 * smooth(0.15, 0.5, slope) : pace === 'hike' ? (dark ? 0.004 : 0) + 0.002 * smooth(0.2, 0.6, slope) : dark ? 0.0005 : 0) * (1 + smooth(70, 100, b.tired)) * (1 + g.load() / 120);
   if (risk && rnd() < risk * min) { hurt(g, 'sprain', rnd() < 0.5 ? 'footL' : 'footR', 0.3 + rnd() * 0.4, THINK.sprain); g.stop(true); }

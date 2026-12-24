@@ -44,6 +44,7 @@ export function makeProps(view) {
   const birchFlat = painted(new THREE.MeshLambertMaterial({ map: map.bark_birch, side: THREE.DoubleSide }), 'birch');
   const soil = new THREE.MeshLambertMaterial({ map: view.puff, color: 0x2b1e14, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
   const stick = new THREE.CylinderGeometry(0.018, 0.026, 1, 5), thin = new THREE.CylinderGeometry(0.006, 0.01, 1, 3), wedge = new THREE.CylinderGeometry(0.075, 0.075, 0.42, 3);
+  const packedSnow = brushed(mat({ color: 0xc9d3dc }), 0.8);
   const card = new THREE.PlaneGeometry(1, 1), pebble = [1, 2, 3].map(i => rockGeo(i, 0.7));
   for (const g of pebble) { const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 1.5, uv.getY(i) * 1.5); }
   // Cards cut from the shared leaf picture, which holds four rows of four plants.
@@ -308,6 +309,11 @@ export function makeProps(view) {
         for (let i = 0; i < 5; i++) { const f = mesh(pebble[i % 3], stone); f.scale.setScalar(0.07); f.position.set(-0.9 + i * 0.45, 0.6, 0); inner.add(f); }
       }
     },
+    // Blocks of packed snow, waist high, set across the wind.
+    snowwall(t, g, r) {
+      for (const [row, n] of [[0, 6], [1, 5], [2, 4]]) if (row < t.h * 3) for (let i = 0; i < n; i++) { const q = mesh(pebble[(i + row) % 3], packedSnow); q.scale.set(0.3, 0.21, 0.27); q.position.set((i - (n - 1) / 2) * 0.46 + (r() - 0.5) * 0.06, 0.12 + row * 0.27, (r() - 0.5) * 0.07); q.rotation.y = r() * 6; g.add(q); }
+      g.rotation.y = t.rot;
+    },
     cairn(t, g, r) {
       for (const [n, d, y, k] of [[4, 0.17, 0.08, 0.17], [3, 0.1, 0.27, 0.15], [1, 0, 0.43, 0.14], [1, 0, 0.57, 0.1]]) for (let i = 0; i < n; i++) { const a = i / n * 6.283 + y * 9, q = mesh(pebble[(i + n) % 3], stone); q.scale.set(k, k * 0.72, k * 0.95); q.rotation.y = r() * 6; q.position.set(Math.cos(a) * d, y, Math.sin(a) * d); g.add(q); }
     },
@@ -355,7 +361,7 @@ export function makeProps(view) {
     fadeRoofs,
     build(t, light) {
       const g = new THREE.Group(), r = rng(parseInt(t.id.slice(1), 10) * 7919);
-      B[t.type](t, g, r, light);
+      if (B[t.type]) B[t.type](t, g, r, light);
       return g;
     },
   };
