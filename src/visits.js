@@ -3,6 +3,7 @@
 import { Places } from './places.js';
 import { compass } from './shelter.js';
 import { hurt } from './hurts.js';
+import { INJURY, ifHurts } from './injuries.js';
 import { frozenGround } from './season.js';
 import { clamp, hash2, smooth } from './rng.js';
 import { THINK } from './voice.js';
@@ -46,21 +47,21 @@ const OFFERS = {
     const crop = mats(g, o), ripe = cranberries(g), left = crop - m.used('berries');
     m.inspect(() => ripe < 0.4 && crop < 1 ? 'Cranberry vines, thin as thread. The berries are hard and green, or not there at all. They come late.' : crop < 1 ? 'Cranberry vines, thin as thread, and nothing on them.' : left < 1 ? 'Picked clean.' : 'Cranberries, lying on the moss like beads. Sour enough to hurt. Frost doesn’t spoil these. It makes them better.');
     m.job('Pick cranberries', 8, 2.3, () => { m.take('berries'); g.give('cranberries', 1 + (rnd() < 0.35 + g.body.skills.plants / 20 ? 1 : 0)); if (m.used('berries') >= crop) o.left.berries = 9; g.gain('plants', 0.08); g.first('food', ''); g.mull('cranberry', 6, THINK.cranberry); g.emit('fell', { o, picked: true }); }, { rep: 'berries', why: left < 1 ? (crop < 1 ? (ripe < 0.4 ? 'Not ripe. They come late in summer' : 'No berries on this one') : 'Picked clean') : null, note: 'Keeps for weeks', pose: 'kneel', sound: 'rustle' });
-    m.job('Pull up a bundle of peat moss', 2, 2.4, () => { m.take('peat'); g.give('peat', 2, 0.6); }, { rep: 'peat', why: m.used('peat') < 2 ? null : 'Down to black muck', note: 'Clean, and it soaks up anything. Good on a wound', pose: 'kneel', sound: 'rustle' });
+    if (INJURY.on) m.job('Pull up a bundle of peat moss', 2, 2.4, () => { m.take('peat'); g.give('peat', 2, 0.6); }, { rep: 'peat', why: m.used('peat') < 2 ? null : 'Down to black muck', note: 'Clean, and it soaks up anything. Good on a wound', pose: 'kneel', sound: 'rustle' });
   },
   cabin(g, o, m) {
     m.inspect(() => ['A cabin, or it was. The roof is on the floor, and there are young trees where the path used to be.', 'Notched by hand, every corner. Whoever built this meant to stay.'][lot(g, o, 1) < 0.5 ? 0 : 1]);
     m.job('Look at the doorpost', 2, 1.4, () => { m.take('post'); g.say(THINK.tally); g.cheer('tally', 3); }, { why: m.used('post') ? 'Rows of notches. I counted them already' : null, pose: 'look' });
-    m.job('Pry up a dry board', 4, 4.4, () => { m.take('boards'); g.give('split', 2, 0.1); rotten(g, 0.09); }, { rep: 'boards', why: m.used('boards') < 7 ? null : 'What’s left is rotten through', note: 'Dry for longer than I’ve been alive', risk: 'Rusty nails, and a rotten floor', pose: 'kneel', sound: 'snap' });
+    m.job('Pry up a dry board', 4, 4.4, () => { m.take('boards'); g.give('split', 2, 0.1); rotten(g, 0.09); }, { rep: 'boards', why: m.used('boards') < 7 ? null : 'What’s left is rotten through', note: 'Dry for longer than I’ve been alive', risk: ifHurts('Rusty nails, and a rotten floor'), pose: 'kneel', sound: 'snap' });
     m.job('Pull moss from between the logs', 2, 2.6, () => { m.take('moss'); g.give('debris', 2, 0.12); }, { rep: 'moss', why: m.used('moss') < 4 ? null : 'The wind blows straight through now', note: 'Old, and dry as dust', pose: 'reach', sound: 'rustle' });
   },
   shelf(g, o, m) {
     m.inspect(() => (m.used('look') ? 'Empty now, except for the mice.' : 'It came off the wall with everything on it. Mice have been through the rest.'));
-    m.job('Go through what fell off the shelf', 5, 2, () => { m.take('look'); const q = lot(g, o, 2); g.give('tin', 1, 0); if (q < 0.4) g.give('candle', 1, 0, { used: 0.35 }); else if (q < 0.7) g.give('salt', 1, 0, { used: 0.6 }); g.say(q < 0.4 ? THINK.shelfCandle : q < 0.7 ? THINK.shelfSalt : THINK.shelfTin, 'good'); rotten(g, 0.06); }, { why: m.used('look') ? 'I have been through it all' : null, risk: 'Rusty nails', pose: 'kneel', sound: 'rustle' });
+    m.job('Go through what fell off the shelf', 5, 2, () => { m.take('look'); const q = lot(g, o, 2); g.give('tin', 1, 0); if (q < 0.4) g.give('candle', 1, 0, { used: 0.35 }); else if (q < 0.7) g.give('salt', 1, 0, { used: 0.6 }); g.say(q < 0.4 ? THINK.shelfCandle : q < 0.7 ? THINK.shelfSalt : THINK.shelfTin, 'good'); rotten(g, 0.06); }, { why: m.used('look') ? 'I have been through it all' : null, risk: ifHurts('Rusty nails'), pose: 'kneel', sound: 'rustle' });
   },
   bunk(g, o, m) {
     m.inspect(() => 'Four poles and a mat of old boughs. He slept with his head toward the stove.');
-    m.job('Look under the bunk', 4, 2.4, () => { m.take('look'); const q = lot(g, o, 3); if (q < 0.55) g.give('wire', 2 + Math.floor(q * 5), 0); else if (q < 0.85) g.give('rope', 1, 0.1); g.say(q < 0.55 ? THINK.bunkWire : q < 0.85 ? THINK.bunkRope : THINK.bunkNone, q < 0.85 ? 'good' : ''); rotten(g, 0.12); }, { why: m.used('look') ? 'Nothing else under there' : null, risk: 'The floor is soft', pose: 'kneel', sound: 'rustle' });
+    m.job('Look under the bunk', 4, 2.4, () => { m.take('look'); const q = lot(g, o, 3); if (q < 0.55) g.give('wire', 2 + Math.floor(q * 5), 0); else if (q < 0.85) g.give('rope', 1, 0.1); g.say(q < 0.55 ? THINK.bunkWire : q < 0.85 ? THINK.bunkRope : THINK.bunkNone, q < 0.85 ? 'good' : ''); rotten(g, 0.12); }, { why: m.used('look') ? 'Nothing else under there' : null, risk: ifHurts('The floor is soft'), pose: 'kneel', sound: 'rustle' });
     m.job('Break up the bunk for firewood', 5, 4.6, () => { m.take('wood'); g.give('sticks', 3, 0.08); g.give('pole', 1, 0.1); }, { why: m.used('wood') ? 'I have had all the good wood from it' : null, pose: 'kneel', sound: 'snap' });
   },
   stove(g, o, m) {
@@ -74,7 +75,7 @@ const OFFERS = {
   seam(g, o, m) {
     const hit = g.has('stone') || g.has('hatchet') ? null : 'Needs a hard stone to strike with';
     m.inspect(() => 'Split by the frost, and there it is. Dark chert in one band, flat gray slate in the next. The best stone I’ve seen out here.');
-    m.job('Break out tool stone', 5, 4.4, () => { m.take('chert'); m.toolStone(g, [0.75, 0.2, 0.25]); if (rnd() < 0.05) g.cutHand(0.25, THINK.chip); }, { rep: 'chert', why: hit || (m.used('chert') < 3 ? null : 'The good part is gone'), note: 'Chert for flakes. Far better than what the stream leaves', risk: 'Flying chips', pose: 'kneel', sound: 'stone', uses: ['stone'] });
+    m.job('Break out tool stone', 5, 4.4, () => { m.take('chert'); m.toolStone(g, [0.75, 0.2, 0.25]); if (rnd() < 0.05) g.cutHand(0.25, THINK.chip); }, { rep: 'chert', why: hit || (m.used('chert') < 3 ? null : 'The good part is gone'), note: 'Chert for flakes. Far better than what the stream leaves', risk: ifHurts('Flying chips'), pose: 'kneel', sound: 'stone', uses: ['stone'] });
     m.job('Lift out sheets of slate', 3, 3.8, () => { m.take('slate'); g.give('slate', 1, 0); }, { rep: 'slate', why: m.used('slate') < 2 ? null : 'No more loose sheets', pose: 'kneel', sound: 'stone' });
     m.job('Pick up broken stones', 1, 3.4, () => { m.take('stone'); g.give('stone', 2, 0); }, { rep: 'stone', why: m.used('stone') < 3 ? null : 'Only rubble left', note: 'Dry, so they won’t burst in a fire', pose: 'kneel', sound: 'stone' });
   },
@@ -82,7 +83,7 @@ const OFFERS = {
 export const placeMenu = (g, o, m) => { if (OFFERS[o.kind]) OFFERS[o.kind](g, o, m); };
 // Old boards and what sticks out of them.
 function rotten(g, risk) {
-  const q = rnd(); if (q > risk) return;
+  const q = rnd(); if (!INJURY.on || q > risk) return;
   if (q < risk * 0.6) g.cutHand(0.3, THINK.nail); else { hurt(g, 'sprain', rnd() < 0.5 ? 'footL' : 'footR', 0.25 + rnd() * 0.25, THINK.floor); g.stop(true); }
 }
 /** How many handfuls one mat of vines holds now. They ripen when all other cranberries do, but a bog has far more of them. */
@@ -165,9 +166,9 @@ export function fall(g, o, dir) {
   g.world.change(o, { gone: true }); if (g._cover) g._cover.x = 1e9;          // looked at afresh on the next step
   const t = g.addThing({ type: 'trunk', kind: 'char', x: o.x, z: o.z, rot: dir, scale: o.scale, variant: o.variant, tint: o.tint, rounds: 3, limbs: 1, poles: 0, boughs: 0, wet: clamp(g.looseWet('round', -0.04), 0.05, 0.4), felled: g.t }, true);
   g.emit('fell', { o, t }); g.untie(o.id); g.emit('noise');
-  if (hit) {                                                   // it always leaves him alive, and always with something to look after
+  if (hit) {                                                   // it always leaves him alive
     const b = g.body; if (g.asleep) g.wake(''); else g.stop(true);
-    hurt(g, 'bruise', ['armL', 'armR', 'chest', 'legL', 'legR'][Math.floor(rnd() * 5)], 0.45 + rnd() * 0.35, THINK.treeHit); b.fear = Math.min(100, b.fear + 25);
+    hurt(g, 'bruise', ['armL', 'armR', 'chest', 'legL', 'legR'][Math.floor(rnd() * 5)], 0.45 + rnd() * 0.35); g.say(THINK.treeHit, 'bad'); b.fear = Math.min(100, b.fear + 25);
   } else if (g.asleep) g.wake(THINK.treeWoke); else { g.body.fear = Math.min(100, g.body.fear + 8); g.mull('treeFell', 0.2, THINK.treeFell, 'bad'); }
 }
 

@@ -20,7 +20,7 @@ for (const kind of ['pond', 'bog', 'burn', 'ruin', 'cliff']) {
   }
   console.log(kind.padEnd(6), Object.keys(found).join(', '));
   if (kind === 'ruin') ok(found.tin && found.split && found.charcoal, 'the cabin gives a tin, dry wood and charcoal');
-  if (kind === 'cliff') ok(found.slate || found.chert, 'the cliff gives tool stone'); if (kind === 'bog') ok(found.cranberries && found.peat, 'the bog gives cranberries and moss');
+  if (kind === 'cliff') ok(found.slate || found.chert, 'the cliff gives tool stone'); if (kind === 'bog') ok(found.cranberries, 'the bog gives cranberries');
 }
 for (const s of said) if (!s || /undefined|NaN/.test(s)) { bad++; console.log('FAILED said', s); }
 
@@ -38,7 +38,7 @@ dist.sort((a, b) => a - b); const sunk = dist.filter(d => d < 1e9).length; conso
 let down = 0, hit = 0; const hours = 60; g.weather.at = (at => t => ({ ...at.call(g.weather, t), wind: 20 }))(g.weather.at);
 for (let i = 0; i < hours; i++) { const k = new Game({ seed: 7, kit }); go(k, burn.x + (i % 7) * 3 - 9, burn.z + (i % 5) * 4 - 8); k.weather.at = g.weather.at; k.on((t, d) => { if (t === 'fell') down++; }); k.updateEnv(0); for (let n = 0; n < 60; n++) k.simulate(1, 1.3); hit += (k.body.hurts || []).some(h => h.kind === 'bruise') ? 1 : 0; }
 console.log(`an hour in a 20 mph wind: ${(down / hours).toFixed(1)} trees down near him, hurt ${hit} times in ${hours}`); ok(down > 0 && hit < hours * 0.35, 'the wind brings trees down, and seldom on him');
-{ const k = new Game({ seed: 7, kit }); go(k, burn.x, burn.z); const o = [...k.world.near(k.p.x, k.p.z, 30)].find(o => o.kind === 'char'); go(k, o.x + 1.5, o.z); fall(k, o, Math.PI / 2); ok(k.body.hurts.length === 1 && !k.body.dead && k.things.at(-1).kind === 'char', 'a tree that hits him hurts him and lies where it fell');
+{ const k = new Game({ seed: 7, kit }); go(k, burn.x, burn.z); const o = [...k.world.near(k.p.x, k.p.z, 30)].find(o => o.kind === 'char'); go(k, o.x + 1.5, o.z); fall(k, o, Math.PI / 2); ok(!k.body.dead && k.body.fear >= 25 && k.things.at(-1).kind === 'char', 'a tree that comes down on him scares him and lies where it fell');
   const s = JSON.parse(JSON.stringify(k.serialize())), r = new Game({ save: s }); ok(r.world.land === 4 && !r.world.find(o.id)?.gone === false || r.world.find(o.id) === null || r.world.find(o.id).gone, 'the save remembers it'); }
 
 // The face of the cliff, tried from below and from above, all along it.

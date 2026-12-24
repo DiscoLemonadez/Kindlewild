@@ -2,6 +2,7 @@
 // A day runs from sunrise to sunrise. g.journal[day] = { e: events, r: rain minutes, s: snow minutes, c: cloud minutes, m: minutes lived, n: the night }.
 import { ITEMS } from './items.js';
 import { flames } from './fire.js';
+import { ifHurts } from './injuries.js';
 import { warmth, coreF, waterShare } from './body.js';
 
 const SUNRISE = 345;
@@ -16,7 +17,7 @@ export const BUILT = {
   gillnet: ['Set the gill net', 'Set the gill net # times'], line: ['Set a line', 'Set # lines'], weir: ['Started a fish weir', 'Started # fish weirs'], wiresnare: ['Set a wire snare', 'Set # wire snares'], mesh: ['Hung a net snare', 'Hung # net snares'],
   snare: ['Set a snare', 'Set # snares'], deadfall: ['Set a deadfall', 'Set # deadfalls'], basket: ['Set a fish trap', 'Set # fish traps'], net: ['Set a gill net', 'Set # gill nets'],
 };
-const CLOSE = { cut: 'Cut my hand', cold: 'Got dangerously cold', sick: 'Sick to my stomach', dry: 'Badly short of water', hungry: 'Weak from hunger', fall: 'Hurt myself', moose: 'Knocked down by a moose', ice: 'Went through the ice', river: 'Went into the river', blaze: 'Lost a shelter to fire' };
+const CLOSE = { cut: 'Cut my hand', cold: 'Got dangerously cold', sick: 'Sick to my stomach', dry: 'Badly short of water', hungry: 'Weak from hunger', fall: ifHurts('Hurt myself', 'Took a bad fall'), moose: 'Knocked down by a moose', ice: 'Went through the ice', river: 'Went into the river', blaze: 'Lost a shelter to fire' };
 const N = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'], num = n => N[n] || String(n);
 
 const today = g => ((g.journal ||= {})[g.day] ||= { e: [], r: 0, s: 0, c: 0, m: 0 });
