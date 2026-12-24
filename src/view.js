@@ -1,4 +1,6 @@
 // Draws the world live. The camera always looks down at the same tilt; the player can zoom, and turn it in eighths of a circle.
+import { drawBlaze } from './blazeart.js';
+import { logUnder, logTop } from './ford.js';
 import { fromThing } from './layout.js';
 import * as THREE from 'three';
 import { noBerries } from './food.js';
@@ -814,7 +816,8 @@ export class View {
   }
 
   // Where his feet are: the ground, or the ice once it bears over that depth of water. The same reach as in the water's picture.
-  footing(x, z) { const h = this.g.world.height(x, z), ice = season.uIce.value; return h < 0 && ice > 0.03 ? lerp(h, 0, smooth(-h - 0.04, -h + 0.06, ice * 3.6 + smooth(0.03, 0.09, ice)) * smooth(0.03, 0.07, ice)) : h; }
+  footing(x, z) { if (this.g.onLog) { const q = logUnder(this.g, x, z); if (q) return logTop(this.g, q); }
+    const h = this.g.world.height(x, z), ice = season.uIce.value; return h < 0 && ice > 0.03 ? lerp(h, 0, smooth(-h - 0.04, -h + 0.06, ice * 3.6 + smooth(0.03, 0.09, ice)) * smooth(0.03, 0.07, ice)) : h; }
   // Height of the ground as drawn, read from the pieces of land already built. Much quicker than working it out again.
   groundAt(x, z) {
     const cx = Math.floor(x / CHUNK), cz = Math.floor(z / CHUNK), L = this._tile, t = L && L.cx === cx && L.cz === cz && this.tiles.has(L.key) ? L : (this._tile = this.tiles.get(cx + ',' + cz));
@@ -898,6 +901,7 @@ export class View {
         if (s) { s.life = s.max = 3.2 + Math.random() * 1.6; s.s.visible = true; s.s.position.set(th.x + (Math.random() - 0.5) * 0.2, th.y + 0.6 + size * 0.7, th.z); s.thick = clamp(0.24 + f.smoke * 0.11, 0, 0.55); s.v = [shared.uGust.value.x * wind.wind * 0.13, shared.uGust.value.y * wind.wind * 0.13]; s.ph = Math.random() * 6; }
       }
     }
+    k = drawBlaze(this, dt, k);
     for (; k < 2; k++) this.fires[k].intensity = 0;
     const dry = rooms(this.g).filter(r => r.square && roofShare(r.roof) >= 1).sort((a, b) => Math.hypot(a.x - this.focus.x, a.z - this.focus.z) - Math.hypot(b.x - this.focus.x, b.z - this.focus.z)); season.uFloor.value.forEach((v, i) => (dry[i] ? v.set(dry[i].x, dry[i].z, dry[i].w / 2 - (dry[i].round ? 0.12 : 0), dry[i].round ? -1 : dry[i].d / 2) : v.set(0, 0, 0, 0)));
     season.uHearth.value.forEach((h, i) => (warm[i] ? h.set(...warm[i]) : h.set(0, 0, 0, 0)));

@@ -74,7 +74,7 @@ export class Person {
     // Lying down goes by way of sitting, and so does getting up again.
     this.down = Math.min(1, Math.max(0, (this.down ?? (g.lying ? 1 : 0)) + (g.lying ? dt / 1.6 : -dt / (g.moving ? 0.4 : 0.8))));
     const back = smooth((this.down - 0.35) / 0.65);
-    const what = g.lying || back > 0.02 ? 'lie' : g.sitting ? 'sit' : g.moving ? 'walk' : work ? a.pose || 'stand' : 'stand';
+    const what = g.plight ? g.plight.pose : g.lying || back > 0.02 ? 'lie' : g.sitting ? 'sit' : g.moving ? 'walk' : work ? a.pose || 'stand' : 'stand';
     if (what === 'walk') {
       const run = Math.min(1, Math.max(0, (g.moving - 1.2) / 2.6)), k = 0.48 + run * 0.4;
       // Each step lands: he sinks over the front foot and leans to that side, and a full pack bends him forward and slows the swing of his arms.
@@ -99,7 +99,14 @@ export class Person {
     } else if (what === 'draw') {
       const b = smooth((a.spent || 0) / 0.6); q = { ...q, twist: -0.75 * b, lL: 0.14, lR: -0.16, aL: 1.5 * b, eL: 0.05, sL: 0.5 * b, aR: 1.45 * b, eR: 2.1 * b, sR: 0.35 * b, head: -0.02 };
     } else if (what === 'look') q = { ...q, twist: Math.sin(t * 1.1) * 0.35, head: -0.1, aR: 1.9, eR: 1.9, sR: 0.2 };
-    else if (what === 'sit' || what === 'lie') {
+    else if (what === 'flail') {                                  // in the water to the chest, arms reaching for anything
+      const u = Math.sin(t * 7), v = Math.cos(t * 6.1);
+      q = { ...q, y: -0.62 + u * 0.05, lean: 0.35 + v * 0.12, roll: u * 0.2, twist: v * 0.4, head: -0.45, lL: 0.9 + u * 0.4, lR: 0.7 - u * 0.4, kL: 1.3, kR: 1.2, aL: 1.7 + u * 0.7, aR: 1.7 - v * 0.7, eL: 0.4, eR: 0.5, sL: -0.5, sR: 0.5 };
+    } else if (what === 'slide') {                              // on his back, heels first
+      const u = Math.sin(t * 9); q = { ...q, y: -0.72, lean: -0.55, twist: u * 0.12, head: 0.3, lL: 1.35, lR: 1.1 + u * 0.12, kL: 0.5, kR: 0.75, aL: 0.5 + u * 0.3, aR: 0.4 - u * 0.3, eL: 0.4, eR: 0.4, sL: -0.9, sR: 0.9 };
+    } else if (what === 'crawl') {
+      const u = Math.sin(t * 5); q = { ...q, y: -0.55, lean: 1.25, head: -0.7, lL: 1.35 + u * 0.35, lR: 1.35 - u * 0.35, kL: 1.5, kR: 1.5, aL: 1.7 - u * 0.4, aR: 1.7 + u * 0.4, eL: 0.4, eR: 0.4 };
+    } else if (what === 'sit' || what === 'lie') {
       q = { ...q, y: -0.7, lean: 0.22 + Math.sin(t * 0.9) * 0.012, lL: 2.05, lR: 1.92, kL: 1.95, kR: 1.8, aL: 0.95, aR: 0.8, eL: 0.75, eR: 0.8, sL: -0.1, sR: 0.1, head: 0.12 };
       if (what === 'lie') for (const n in LIE) if (!/^[lk][LR]$/.test(n)) q[n] += (LIE[n] - q[n]) * back;
     }
@@ -116,16 +123,16 @@ export class Person {
     }
 
     // Under a low roof, bend enough that the head stays below it.
-    if (!g.lying && !g.sitting && what !== 'kneel') {
+    if (!g.lying && !g.sitting && !g.plight && what !== 'kneel') {
       const k = Math.min(1.15, Math.max(0, (2 - (g.env.roof ? g.env.roof.head : 9)) / 0.85));
       q.lean += 0.74 * k; q.head -= 0.4 * k; q.y -= 0.1 * k; q.lL += 0.62 * k; q.lR += 0.5 * k; q.kL += 1.15 * k; q.kR += 1.05 * k;
     }
 
     // Getting down and getting up both start gently.
     const low = what === 'sit' || what === 'lie'; this.since = low === this.low ? this.since + dt : 0; this.low = low;
-    const k = Math.min(1, dt * (what === 'chop' || what === 'walk' ? 18 : 9)) * (low || what === 'stand' ? smooth(this.since / 0.4) : 1), P = this.pose;
+    const k = Math.min(1, dt * (what === 'chop' || what === 'walk' || g.plight ? 18 : 9)) * (low || what === 'stand' ? smooth(this.since / 0.4) : 1), P = this.pose;
     for (const n in q) P[n] = P[n] === undefined ? q[n] : ease(P[n], q[n], k);
-    this.group.position.set(p.x, y - (g._cover && g._cover.bank < -0.2 ? 0.12 : 0), p.z);
+    this.group.position.set(p.x, y - (g._cover && g._cover.bank < -0.2 && !g.onLog ? 0.12 : 0), p.z);
     this.group.rotation.y = p.dir;
     this.body.rotation.x = 0; this.body.position.set(0, P.y, 0);
     this.torso.rotation.set(P.lean, P.twist, P.roll); this.head.rotation.x = P.head;
