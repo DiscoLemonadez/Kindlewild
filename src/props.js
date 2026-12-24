@@ -7,6 +7,7 @@ import { rng, clamp, lerp } from './rng.js';
 import { brushed, painted, season, snowed, snowOn } from './paint.js';
 import { makeSmall } from './small.js';
 import { campShapes } from './camp.js';
+import { navShapes } from './navart.js';
 import { carcass } from './beasts.js';
 import { across, bedSpot, footprint, headroom, lie, ridgeHeight, under } from './shelter.js';
 
@@ -206,7 +207,9 @@ export function makeProps(view) {
   const knot = (e, wraps) => Array.from({ length: wraps }, (_, i) => ({ geo: ring, shade: 0.8 + (i % 2) * 0.2, matrix: new THREE.Matrix4().compose(new THREE.Vector3(0, e.y + (i - (wraps - 1) / 2) * 0.026, e.z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0.05 * (i % 2 ? 1 : -1), i, 0)), new THREE.Vector3(e.thick + 0.005, 0.15, e.thick + 0.005)) }));
 
   const camp = campShapes({ mesh, pole, rod, gather, stick, thin, unit, pebble, bark, rope, plain, stone, cloth, darkPit, bare, view, clump });
+  const nav = navShapes({ mesh, view, bark: green, inner: bark, cut: painted(mat({ map: map.wood_dead }), 'fresh') });
   const B = {
+    ...nav,
     rack: camp.rack, store: camp.store,
     fire(t, g, r) {
       const f = t.fire;

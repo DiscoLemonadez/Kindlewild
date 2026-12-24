@@ -16,6 +16,7 @@ import { stepFood, comeDown } from './food.js';
 import { newBeasts, stepBeasts, moveBeasts } from './animals.js';
 import { cheer, stepMind, balks } from './mind.js';
 import { hurt, stepHurts, takeIn, onFoot, nearFire } from './hurts.js';
+import { newNav, stepNav, veer, treeGone } from './nav.js';
 import { isRoof, under, quality, settle, footprint, headroom, bedSpot, across, local } from './shelter.js';
 import { remember, built, fromOld, slim, stepJournal } from './journal.js';
 
@@ -71,6 +72,7 @@ export class Game {
       this.over = null;
     }
     this.season ||= newSeason(); this.beasts ||= newBeasts();       // runs saved before these existed begin with them now
+    this.nav = { ...newNav(this.p), ...this.nav };
     if (!this.journal) { this.journal = {}; fromOld(this); }
     this.marks = new Marks(save && save.marks);
     this.queue = [];
@@ -294,7 +296,7 @@ export class Game {
       else this.drop('tarp', 1, 0, undefined, t.x, t.z);
       this.say('What I had tied to it comes down too.', 'bad');
     }
-    comeDown(this, id);
+    comeDown(this, id); treeGone(this, id);
   }
   // Take a roof away, leaving the bed that was under it.
   strike(t) {
@@ -514,7 +516,8 @@ export class Game {
     return out;
   }
   walk(dx, dz, dt) {
-    const s = this.speedNow(), len = Math.hypot(dx, dz) || 1, step = Math.min(s.speed * dt, len);
+    const s = this.speedNow(), len = Math.hypot(dx, dz) || 1; [dx, dz] = veer(this, dx, dz, len);
+    const step = Math.min(s.speed * dt, len);
     let nx = this.p.x + dx / len * step, nz = this.p.z + dz / len * step;
     const push = (x, z, r) => {
       const d = Math.hypot(nx - x, nz - z);
@@ -643,7 +646,7 @@ export class Game {
     if (this.day !== wasDay) this.dawn();
     this.lastDay = this.day;
     if (env.dark && wasDark === false && !this.asleep) this.say(env.lit ? THINK.darkFire : THINK.dark);
-    this.wasDark = env.dark;
+    this.wasDark = env.dark; stepNav(this, dt);
     this.hints(env, b);
   }
 
@@ -655,6 +658,7 @@ export class Game {
   }
   hints(env, b) {
     const once = (...a) => this.mull(...a);
+    if (env.weather.fog > 0.4) once('fog', 9, THINK.fog);
     if (env.weather.rain > 0.12) once('rain', 5, THINK.rain);
     const bag = this.bag;
     if (bag && env.weather.rain > 0.12 && this.roofAt(bag.x, bag.z).rain < 0.5) once('packrain', 5, THINK.packRain, 'bad');
@@ -705,6 +709,7 @@ export class Game {
     return {
       snow: this.season.snow, falling: w.snow || 0, ice: this.season.ice, frost: this.season.frost, leaves: this.season.leaves, turn: this.season.turn || 0, air: w.temp, light: env.light,
       since: this.t - START_TIME, seenStream: !!(this.said || {}).stream, tinder: own.some(s => ITEMS[s.id].fuel === 'tinder'), kindling: own.some(s => s.id === 'twigs'), hasRoof: own.some(s => s.id === 'tarp'),
+      sure: this.nav.sure, fog: w.fog || 0, marks: this.things.some(t => t.type === 'blaze' || t.type === 'cairn'), away: roofs.length > 0 && !roofs.some(t => close(t, 140)),
       hour: this.hour, day: this.day, dark: env.dark, rain: w.rain, cloud: w.cloud, wind: env.wind, temp: env.temp, sun: env.sun, moon: this.weather.moon(this.t).light,
       roof: env.roof.rain || 0, fire: env.fire, bank: this._cover.bank, everFire: this.things.some(t => t.type === 'fire' && t.fire.everLit), camp: roofs.length > 0, nearCamp: roofs.some(t => close(t, 8)),
       bed: near.some(t => t.bed > 0) || own.some(s => s.id === 'bag'), wood: own.reduce((n, s) => n + (s.id === 'round' || s.id === 'split' ? s.n : s.id === 'sticks' ? s.n * 0.5 : 0), 0),
@@ -727,8 +732,8 @@ export class Game {
   end(cause) { this.over = { cause, day: this.day, t: this.t }; this.asleep = false; this.current = null; this.queue = []; this.emit('over', this.over); }
 
   serialize() {
-    const { seed, t, p, body, pack, things, nextId, fuel, stats, log, over, said, heard, lampOn, candleOn, lastDay, season, beasts, journal, clearings, pulled, heap } = this;
+    const { seed, t, p, body, pack, things, nextId, fuel, stats, log, over, said, heard, lampOn, candleOn, lastDay, season, beasts, journal, clearings, pulled, heap, nav } = this;
     const here = this.back ? { ...p, x: this.back.x, z: this.back.z } : p;
-    return JSON.parse(JSON.stringify({ v: 1, land: this.world.land, state: { seed, t, p: here, body, pack, things, nextId, fuel, stats, log, over, said, heard, lampOn, candleOn, lastDay, season, beasts, journal: slim(journal), clearings, pulled, heap }, changes: this.world.changes, marks: this.marks.save(), weather: this.weather.days }));
+    return JSON.parse(JSON.stringify({ v: 1, land: this.world.land, state: { seed, t, p: here, body, pack, things, nextId, fuel, stats, log, over, said, heard, lampOn, candleOn, lastDay, season, beasts, journal: slim(journal), clearings, pulled, heap, nav: { ...nav, sure: Math.round(nav.sure * 1000) / 1000, err: nav.err.map(Math.round) } }, changes: this.world.changes, marks: this.marks.save(), weather: this.weather.days }));
   }
 }

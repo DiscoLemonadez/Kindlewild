@@ -39,6 +39,7 @@ const SIZES = {
   scraped: S(2, 2, 2, 'main', 'straps'), pebble: S(1, 1, 12, 'pockets', 'hip', 'front'),
   fat: S(1, 1, 4, 'main', 'lid'), drymeat: S(1, 1, 10, 'main', 'lid'), dryfish: S(1, 1, 10, 'main', 'lid'),
   barkpot: S(2, 2, 1, 'main', 'front'), bowdrill: S(1, 4, 1, 'main', 'straps'), figure: S(1, 1, 1, 'lid', 'pockets'), berries: S(1, 1, 7, 'lid', 'front', 'pockets'),
+  charcoal: S(1, 1, 8, 'lid', 'pockets', 'front'), map: S(2, 1, 1, 'lid', 'main', 'front'),
   tallow: S(1, 1, 4, 'main', 'lid'), grubs: S(1, 1, 20, 'lid', 'pockets', 'front'), netbag: S(1, 1, 1, 'front', 'main'), dipnet: S(1, 5, 1, 'straps', 'main'), seine: S(2, 3, 1, 'main', 'straps'),
 };
 const BULKY = new Set(['dipnet', 'digstick', 'shovel', 'spear', 'bow', 'arrow', 'spade', 'round', 'pole', 'boughs', 'debris']), WOOD = new Set(['twigs', 'sticks', 'split']), BIG = new Set(['main', 'straps', 'arms']);       // too big for the small pockets; firewood also goes in the front one

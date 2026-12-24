@@ -298,6 +298,25 @@ export const THINK = {
   lineGone: ['Hook and all. That was a big one.', 'Snapped line. I’d like to have seen that one.'],
   chewed: ['Chewed right through the cord. Had it, and lost it.', 'Bitten clean off. Wire wouldn’t do that.'],
   torn: ['That’s a rip. I can feel the wind come in.', 'My sleeve caught, and now there’s a hole in it. It needs a needle.', 'These clothes are coming apart on me.'],
+  // finding his way
+  unsure: ['Wait. Was the slope on my left before?', 'I should have hit something I know by now.', 'Hm. This doesn’t look like the way I came.', 'It all looks the same when I can’t see the sky.'],
+  fogUnsure: ['Every tree in this fog looks like the last one.', 'I can’t see far enough to walk straight.', 'The fog’s eaten all my landmarks. Slow down.'],
+  lost: ['I don’t know where I am. Okay. Stop. Think.', 'I’m lost. Say it out loud. I’m lost.', 'None of this is familiar. Sit down before I make it worse.', 'Find water, find a mark, or wait for light.'],
+  found: ['Oh, thank God. I know this place.', 'There. Now I know where I am.', 'Okay. Okay, I’ve got it again.', 'That’s right, that’s the way. I knew that. I didn’t know that.'],
+  circle: ['Those are my own tracks. I’ve been walking in a circle.', 'I’ve been here. I’ve already been here.', 'That stump again. I went right round.'],
+  fog: ['Fog. I should stay close until it lifts.', 'Can’t see past the first few trees. Pretty, though.', 'If I go anywhere in this, I’m marking trees on the way.'],
+  sunWay: ['That’s the sun, so that way’s north. Good.', 'Sun there, shadows there. All right. I can work with that.'],
+  starWay: ['There’s the Dipper. Follow the edge of it up, and that’s north.', 'North Star. Hasn’t moved. Good.'],
+  noSky: ['No sun, no stars. The sky’s no help with the way.', 'All cloud. It won’t tell me which way’s north.'],
+  noSkyFog: ['Can’t see any sky at all. Wait for it to lift.', 'Just white up there. No help.'],
+  blaze: ['Bare wood. I’ll see that from a good way off.', 'One more. Now the way back has a trail.', 'Sorry, tree. I need to find my way home.', 'Next one where I can still see this one.'],
+  blazeLost: ['I don’t know where I am, but now I’ll know if I’ve been here.', 'At least I won’t go round this tree twice.'],
+  astray: ['I made this one when I was lost. It only tells me I’ve been here.', 'Mine. But I didn’t know where I was then, either.'],
+  mapMade: ['There. My whole world, on a piece of bark.', 'Camp, water, the way I walked. It’s a start.', 'Not to scale. Good enough to get home by.'],
+  mapAdd: ['That goes there, and the stream bends like that.', 'A little more of it filled in.', 'It’s starting to look like a real place.'],
+  mapDoubt: ['I drew it. I’m not sure it’s true.', 'That’s where I think it is, anyway.'],
+  noMap: ['I haven’t drawn a map. Birch bark and a bit of charcoal would do it.', 'No map but the one in my head. Bark and charcoal could fix that.'],
+  coalGone: ['Worn down to nothing. I need more charcoal.', 'And that’s the charcoal gone.'],
   // small gear
   candle: ['One small flame. It helps more than it should.', 'There. Company.'],
   candleOut: ['And the candle’s out.', 'Puff. Gone. It needs to be out of the wind.'],
@@ -362,6 +381,11 @@ export const MUSE = {
   walking: { when: c => c.snow < 0.05 && c.walking && !c.dark, lines: ['Left, right. Look around. Nobody’s in a hurry here but me.', 'Remember the way back. That bent tree, that boulder.', 'Moss swallows every step.', 'No trail. No signs. Just pick a direction.', 'I should turn around now and then. It looks different going home.', 'My boots are the loudest thing out here.', 'How far have I come? Not as far as it feels.'] },
   running: { when: c => c.pace === 'run' && c.walking, lines: ['This is a good way to break an ankle.', 'Save it. I’ll want that breath later.'] },
   walkDark: { grim: 1, close: 1, when: c => c.walking && c.dark, lines: ['Hand out in front. Slow.', 'That’s a stump. That’s a stump, right?', 'Find the fire. Just look for the light.'] },
+
+  markTrail: { nudge: 1, when: c => c.away && !c.marks && c.walking && !c.dark, lines: ['A few cuts on the trees would show me the way back.', 'If I lose the light out here, how do I get home? I should mark this.', 'I could stack some stones here. So I know it again.'] },
+  astray: { grim: 1, close: 1, when: c => c.sure < 0.34 && c.walking, lines: ['Downhill finds water. Water I know.', 'Everyone walks in circles. Nobody thinks they do.', 'Stop walking, build a fire, wait for the sun. That’s what they always say.', 'Pick one tree. Walk to it. Pick the next one.'] },
+  doubt: { grim: 1, close: 1, when: c => c.sure < 0.6 && c.sure >= 0.34 && c.walking, lines: ['Camp’s that way. Isn’t it?', 'If I could see the sky I’d know.', 'Go back to the last thing I was sure of.'] },
+  inFog: { close: 1, when: c => c.fog > 0.4, lines: ['It’s so quiet inside a fog.', 'Drops on every needle.', 'The trees come out of it one at a time.', 'It’ll burn off. Give it an hour or two.'] },
 
   // the land, the light and the weather
   morning: { when: c => c.snow < 0.03 && c.temp > 33 && c.hour > 5.5 && c.hour < 9 && !c.dark && c.rain < 0.05, lines: ['Dew on everything. Kindling’ll be damp till the sun’s on it.', 'Mist and cold air. Everything smells new.', 'Best hour of the day, this.', 'New day. Same trees.', 'Coffee would make this perfect. Stop thinking about coffee.', 'All right. What’s first?'] },

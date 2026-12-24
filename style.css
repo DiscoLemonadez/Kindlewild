@@ -119,3 +119,7 @@ kbd { font: inherit; font-weight: 700; color: #f2c5de; }
 #panel.log { width: min(400px, calc(100vw - 36px)); } #panel.log header { justify-content: space-between; } #panel.log h3 + p { margin: 0 0 2px; } #panel.log dl { display: grid; grid-template-columns: 84px 1fr; gap: 3px 10px; margin: 4px 0 0; } #panel.log ol { color: var(--soft); }
 /* crafting: what is missing says where it is */
 .need.short { width: 100%; text-align: left; border-radius: 4px; } .need.short:hover { background: #3a4a33; } .need.short span { text-decoration: underline dotted #b4b9a588; text-underline-offset: 4px; } #panel .where { margin: 0 0 6px 44px; color: #e4dcb4; }
+
+/* the bark map */
+#panel.map { width: min(592px, calc(100vw - 36px)); max-height: min(calc(100vh - 92px), 640px); overflow-x: hidden; } #panel.map header { justify-content: space-between; }
+#panel.map canvas { position: static; width: 100%; height: auto; aspect-ratio: 560 / 440; margin: 4px 0 6px; } #panel.map .here { color: var(--ink); font-size: 18px; margin: 0; }

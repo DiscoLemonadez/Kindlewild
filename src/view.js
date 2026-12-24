@@ -302,7 +302,7 @@ export class View {
     const year = this.year || (this.seasons(0), this.year), under = smooth(0.03, 0.14, year.snow), bare = 1 - year.leaves, dead = 1 - year.bloom; this.filledAt = { ...year };
     // A low sun throws long shadows, so trees outside the picture still count if their shadow falls into it.
     const q = this.sunDir, flat = Math.hypot(q.x, q.z) || 1, reach = Math.min(6, flat / q.y), sx = -q.x / flat * reach, sz = -q.z / flat * reach;
-    const cleared = this.g.things.filter(t => t.type !== 'stump').map(t => { const at = bedSpot(t); return [at.x, at.z, t.stack ? 1.05 : { fire: 0.95, hut: 1.45, tarp: 1.3, leanto: 1.3, bed: 1.1, pit: 0.8, trap: 0.3, pile: 0.6, pack: 0.45, trunk: 0.4, post: 0.35, carcass: 1.3 }[t.type] || 0.5]; }).concat(rakedSpots(this.g)), pulled = pulledSpots(this.g);
+    const cleared = this.g.things.filter(t => t.type !== 'stump').map(t => { const at = bedSpot(t); return [at.x, at.z, t.stack ? 1.05 : { fire: 0.95, hut: 1.45, tarp: 1.3, leanto: 1.3, bed: 1.1, pit: 0.8, blaze: 0.01, trap: 0.3, pile: 0.6, pack: 0.45, trunk: 0.4, post: 0.35, carcass: 1.3 }[t.type] || 0.5]; }).concat(rakedSpots(this.g)), pulled = pulledSpots(this.g);
     const slack = hw * 0.06;                                // enough for the camera to turn a little before the next fill
     const see = (x, y, z, tall, wide, margin) => {
       const dx = x - f.x, dy = y - f.y, dz = z - f.z;
@@ -856,7 +856,7 @@ export class View {
     const g = this.g, u = this.grading.u, on = this.backdrop !== g, lights = [];
     for (const { t, group } of this.thingMeshes.values()) if (t.type === 'fire' && group.userData.glow > 0.05) lights.push([t.x, t.z, 4 + 7 * Math.min(1.4, Math.sqrt((group.userData.heat || 0) / 9))]);
     if (this.lamp.intensity > 0.5) lights.push([this.lamp.position.x, this.lamp.position.z, 13 * Math.min(1, this.lamp.intensity / 15)]);
-    if (on) this.sight.update(g, dt, { look: this.lookWay(dt), ground: (x, z) => this.groundAt(x, z), mist: u.uMist.value, lights });
+    if (on) this.sight.update(g, dt, { look: this.lookWay(dt), ground: (x, z) => this.groundAt(x, z), mist: Math.min(1.5, u.uMist.value + u.uFog.value * 1.1), lights });
     u.tSee.value = this.sight.tex; u.uSee.value.set(this.sight.scale, this.sight.px * 0.8, on ? 1 : 0); u.uVeilC.value.copy(this.look.cool); u.uDim.value.set(0.83, 0.90);
   }
   // From a ridge, a meadow or a lake shore the view slowly widens a little, and closes in again under the trees.
@@ -876,6 +876,8 @@ export class View {
     u.uClouds.value = clamp(broken, 0, 1) * lit;
     const pace = (0.35 + w.wind * 0.12) * 0.0085 * dt; u.uDrift.value.x += Math.sin(w.from || 0) * pace; u.uDrift.value.y += Math.cos(w.from || 0) * pace;
     u.uMist.value = now.mist * (1 - 0.75 * smooth(3, 11, w.wind)) * (1 - 0.55 * season.uFrost.value); u.uLow.value = this.focus.y - 1.2;
+    // Morning fog: a pale veil that gathers with distance. What is near stays clear, and the far land still shows through.
+    const p = this.g.p; u.uFog.value += ((w.fog || 0) * (0.35 + 0.65 * this.g.env.light) - u.uFog.value) * (Math.abs(this.g.t - (this.airAt ?? -1e9)) > 20 ? 1 : 1 - Math.exp(-dt * 0.8)); this.airAt = this.g.t; u.uMan.value.set(p.x, this.focus.y, p.z);
     u.uMistC.value.copy(now.mistC); u.uShaftC.value.copy(this.sun.color); u.uShaft.value = now.shaft * (up ? 1 : 0) * (1 - smooth(0.4, 0.8, w.cloud));
     u.uExposure.value = now.exposure; u.uSat.value = now.saturation; u.uEmber.value = 1 - this.g.env.light; u.uCool.value.copy(now.cool); u.uWarm.value.copy(now.warm); u.uContrast.value = now.contrast; u.uEdge.value = now.edge;
     this.grading.bright.uniforms.uFrom.value = lerp(0.75, 1.9, this.g.env.light);
