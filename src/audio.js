@@ -1,6 +1,7 @@
 // The forest is real recordings (see assets/sound/CREDITS.md). Footsteps, tools and the owl are made live, and so is the music.
 import { Music, echo } from './music.js';
 import { life } from './fire.js';
+import { Strings } from './strings.js';
 const LOOPS = { birds: 115, stream: 59, wind: 11.6, rain: 45, fire: 21.6 };        // seconds before each repeats; tools/make-sounds.py prints them
 const loud = v => 2 * v * v;          // the slider at 0.7 is the level each sound was made for
 const lerp = (a, b, k) => a + (b - a) * k;
@@ -23,6 +24,7 @@ export class Sound {
     // The low breath of a big fire, under the crackle.
     { const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = buf; s.loop = true; s.playbackRate.value = 0.6; f.type = 'lowpass'; f.frequency.value = 210; f.Q.value = 0.5; g.gain.value = 0; s.connect(f); f.connect(g); g.connect(this.out); s.start(); this.roar = { f, g }; }
     this.player = new Music(c, this.part.music, this.music);
+    this.strings = new Strings(c, this.out, this.player.room);
     this.next = {}; this.on = true;
   }
   // One recording, looped. A second copy at another speed keeps a short one from being heard to repeat.
@@ -39,7 +41,7 @@ export class Sound {
   /** What the player set, 0 to 1. k: all, river, nature or music. */
   volume(k, v) {
     if (k === 'all') { this.level = v; if (this.out) this.out.gain.setTargetAtTime(v, this.ctx.currentTime, 0.04); return; }
-    this.mix[k] = v; if (this.part) this.part[k].gain.setTargetAtTime(loud(v), this.ctx.currentTime, 0.04);
+    this.mix[k] = v; if (this.part && !(k === 'music' && this.owned)) this.part[k].gain.setTargetAtTime(loud(v), this.ctx.currentTime, 0.04);
   }
   // Quiet while the page is out of sight.
   hush(on) { if (this.ctx) on ? this.ctx.suspend() : this.ctx.resume(); }
@@ -146,13 +148,19 @@ export class Sound {
     every('flock', 18, 55, () => (this.flock = Math.random() < 0.3 ? 0.08 : 0.35 + Math.random() * 0.65));
     const sing = g.env.light > 0.3 && w.rain < 0.1 && w.coming < 0.45 && !g.asleep ? (g.hour < 9 ? 1 : this.flock ?? 0.6) : 0;
     this.set(this.birds, sing * (1 - (g.hushed || 0)) * 0.42 * lerp(0.6, 1, near), 3);
+    // While he makes music himself, the other music waits.
+    const own = !g.asleep && g.current && g.current.phase === 'work' && g.current.play ? g.current : null;
+    if (!!own !== !!this.owned) { this.owned = !!own; this.part.music.gain.setTargetAtTime(own ? 0 : loud(this.mix.music), now, own ? 0.8 : 3); }
+    this.strings.update(own && own.play);
     this.player.update(!!g.env.dark);
     if (g.asleep) return;
     if (g.env.dark) { every('owl', 60, 200, () => this.owl()); every('night', 45, 160, () => this.burst({ freq: 1100, len: 0.07, vol: 0.1, soft: 0.006, to: this.far })); }
     if (g.moving) every('step', 0.92 / g.moving / (this.speed || 1), 0.98 / g.moving / (this.speed || 1), () => (bank <= 0 ? this.work('water') : this.burst({ type: 'lowpass', freq: 700 + Math.random() * 500, q: 0.4, len: 0.16, vol: 0.055 * near, slide: 0.45, soft: 0.02 })));
     const a = g.current;
-    if (a && a.phase === 'work' && a.sound) {
-      if (a.sound === 'chop') { if (person.strike) this.work('chop'); }
+    if (a && a.phase === 'work' && a.sound && a.sound !== 'strum') {
+      if (a.sound === 'whistle') every('whistle', 1.6, 2.6, () => this.strings.whistle());
+      else if (a.sound === 'tune') every('tune', 0.9, 1.5, () => this.strings.tuning());
+      else if (a.sound === 'chop') { if (person.strike) this.work('chop'); }
       else every('work', { saw: 0.62, strike: 0.8, carve: 0.7, blow: 1.3, stone: 0.9, wood: 0.9 }[a.sound] || 0.55, { saw: 0.64, blow: 1.8 }[a.sound] || 1.15, () => this.work(a.sound));
     }
   }

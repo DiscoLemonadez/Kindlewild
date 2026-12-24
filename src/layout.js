@@ -4,7 +4,7 @@ import { isRoof, under } from './shelter.js';
 
 export const CELL = 0.5, QUARTER = Math.PI / 2;
 // How many squares each thing takes, across (x) and along (z) before it is turned.
-const SIZE = { fire: [2, 2], firebase: [2, 2], firesnow: [2, 2], bed: [2, 4], raised: [3, 4], hut: [4, 6], rack: [4, 2], stack: [3, 3], post: [1, 1], seat: [1, 1], cairn: [2, 2], pit: [2, 2] };
+const SIZE = { fire: [2, 2], firebase: [2, 2], firesnow: [2, 2], bed: [2, 4], raised: [3, 4], hut: [4, 6], rack: [4, 2], stack: [3, 3], post: [1, 1], seat: [1, 1], carving: [2, 2], cairn: [2, 2], pit: [2, 2] };
 export const onGrid = key => key in SIZE;
 const keyOf = t => (t.type === 'pile' ? (t.stack ? 'stack' : 'pile') : t.type === 'bed' ? (t.logs ? 'raised' : 'bed') : t.type === 'stump' ? 'seat' : t.type);
 
@@ -42,7 +42,7 @@ const fromBox = (b, x, z) => { const [[ax, az], [bx, bz]] = axes(b), dx = x - b.
 /** How far a point is from the squares a thing stands on: 0 within them. Null for loose things and roofs. */
 export const fromThing = (t, x, z) => (onGrid(keyOf(t)) ? fromBox(boxOf(t), x, z) : null);
 
-const NAME = { fire: 'The fire', hut: 'The hut', bed: 'The bed', raised: 'The bed', rack: 'The rack', stack: 'The wood pile', post: 'A post', seat: 'A stump', cairn: 'The cairn', pit: 'The hole', trunk: 'A felled tree', trap: 'My trap', wall: 'The wall' };
+const NAME = { fire: 'The fire', hut: 'The hut', bed: 'The bed', raised: 'The bed', rack: 'The rack', stack: 'The wood pile', post: 'A post', seat: 'A stump', carving: 'The carving', cairn: 'The cairn', pit: 'The hole', trunk: 'A felled tree', trap: 'My trap', wall: 'The wall' };
 const HOT = new Set(['fire', 'firebase', 'firesnow']), OPEN_SKY = new Set(['fire', 'firebase', 'firesnow', 'hut', 'pit', 'cairn']), LOW = new Set(['pit', 'post', 'cairn', 'stack', 'seat']);
 // Why this cannot stand here, or null.
 export function layWhy(g, key, p) {

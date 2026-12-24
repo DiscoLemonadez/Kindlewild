@@ -17,6 +17,7 @@ import { clearEntries, isClear, bushJob } from './clearing.js';
 import { beastEntries, beastMenu, huntNow } from './hunt.js';
 import { careEntries, wearEntries, WEAR } from './hurts.js';
 import { wideAwake } from './mind.js';
+import { willowJob, streamSoak, eveningMakes, eveningItem, eveningMenu, carvingLine, tableware, describeCraft } from './evening.js';
 import { onGrid, layWhy, reachOf, brushUnder, brushTime, pullBrush, moveOver, fitted } from './layout.js';
 import { buildingMenu, STYLES } from './rooms.js';
 import { canTie, anchorOf, isRoof, sideName, blockedBy } from './shelter.js';
@@ -158,6 +159,7 @@ function objectMenu(g, o) {
   } else if (o.kind === 'dwarf' || o.kind === 'willow') {
     inspect(() => o.kind === 'dwarf' ? (g.season.leaves < 0.15 ? 'Dwarf birch, bare for the winter. Thin stems, but they burn.' : 'Dwarf birch, already turning red. Summer is nearly done here.') : o.browsed ? 'Willow, and something tall has been at it. The shoots are torn off above my head.' : 'Willow. Where it grows, water is close.');
     if (o.kind === 'willow') job('Strip the bark', edge ? 2 : 3.5, 2.4, () => { take('strips'); g.give('strips', 2, 0.4); g.gain('plants', 0.05); }, { rep: 'strips', why: used('strips') < 3 ? null : 'Only thin shoots are left', pose: 'kneel', sound: 'peel', note: 'Long strips of inner bark. Two make a length of cord' });
+    if (o.kind === 'willow') willowJob(g, o, job, take, used);
     job('Break off dry sticks', 3, 2.8, () => { take('sticks'); g.give('twigs', 1, g.looseWet('twigs', 0.05)); }, { why: used('sticks') < 1 ? null : 'The rest is green', pose: 'kneel', sound: 'snap' });
   } else if (o.kind === 'stones') {
     const wet = g.world.bank(o.x, o.z) < 3;
@@ -268,6 +270,7 @@ function thingLines(g, t) {
   if (t.type === 'trap' && w.bank(t.x, t.z) < 0.5 && lid(g, t.x, t.z) > 0.03) { const c = chopJob(g, at); e.push({ ...c, label: 'Chop it free of the ice', at }); return { title: 'Frozen in', entries: e, target: t }; }
   const store = foodMenu(g, t, at, e, job); if (store) return store;
   const kill = carcassMenu(g, t, at, e, job); if (kill) return kill;
+  const own = eveningMenu(g, t, at, e, job); if (own) return own;
   if (t.type === 'trap') return trapMenu(g, t, at, e, job);
   if (t.type === 'pit') return pitMenu(g, t, at, e, job);
   if (t.type === 'wall' || t.type === 'roof') return buildingMenu(g, t, t.type === 'wall' ? at : { x: g.p.x, z: g.p.z }, e, job, (style, b) => g.emit('plan', { style, line: true, b }));
@@ -581,7 +584,7 @@ function groundMenu(g, spot, near) {
     } });
     for (const s of g.goods()) if (ITEMS[s.id].holds) e.push({ label: `Fill the ${ITEMS[s.id].name.toLowerCase()}`, time: 0.7, met: 1.8, at, reach: 1.3, pose: 'kneel', sound: 'water', why: s.water > ITEMS[s.id].holds - 0.05 && !s.clean ? 'It’s already full' : null, done: () => { s.water = ITEMS[s.id].holds; s.clean = false; g.mull('filled', 3, THINK.filled); g.emit('pack'); } });
     e.push({ label: 'Wash hands and face', time: 1, met: 1.6, at, reach: 1.3, pose: 'kneel', sound: 'water', done: () => { g.cheer('wash', 2); g.say(THINK.wash); } });
-    trapEntries(g, wput, at, true); foodEntries(g, wput, at, true); seasonEntries(g, wput, at, true);
+    streamSoak(g, e, at); trapEntries(g, wput, at, true); foodEntries(g, wput, at, true); seasonEntries(g, wput, at, true);
     return { title: 'Stream', entries: rounds(e, () => groundMenu(g, { x: at.x, z: at.z }, false)), target: null };
   }
   const moved = near && freeSpot(g, at.x, at.z); if (moved) Object.assign(at, moved);
@@ -609,6 +612,7 @@ function groundMenu(g, spot, near) {
   put('Build', 'Stack a cairn', 3, 3.4, (g.count('stone') >= 5 ? null : 'Needs five stones'), () => { g.take('stone', 5); g.addThing({ type: 'cairn', x: at.x, z: at.z }); g.say(THINK.cairn); }, { key: 'cairn', sound: 'stone', note: 'A pile that marks the way back' });
   put('Build', 'Start a wood pile', 1, 3, g.pack.some(q => isWood(q.id)) ? null : 'I need some wood in hand to start it: sticks, logs or poles', () => { const t = g.addThing({ type: 'pile', stack: true, x: at.x, z: at.z, rot: at.rot ?? 0, items: [] }); stackWood(g, t); g.say(THINK.stack); }, { key: 'stack', sound: 'wood', note: 'Keeps wood in one tidy place. Wood put down near it goes on it' });
   for (const k in STYLES) e.push({ in: 'Walls and a roof', label: `Lay out a ${STYLES[k].name.toLowerCase()}`, time: 0, at, instant: true, done: () => g.emit('plan', { style: k, at }), note: { brush: 'Quick, from sticks and boughs. Keeps off wind and rain, and some animals', pole: 'Poles set side by side. Keeps food safe from nearly everything', log: 'Days of work, and a great many logs. The warmest there is' }[k] });
+  carvingLine(g, put, at);
   clearEntries(g, put, at);
   // Dig
   put('Dig', 'Dig a hole', 7 / dig * hard * under.k, 4.8, null, () => { const t = g.addThing({ type: 'pit', x: at.x, z: at.z, depth: 0 }); dug(g, t); }, { key: 'pit', sound: 'dig', note: `For a fire pit, a firm post, or water near the stream. ${hard > 1.5 ? 'The ground is frozen hard. ' : ''}${digWith(g)}` });
@@ -691,6 +695,7 @@ export function makeEntries(g) {
   if (!g.has('bowdrill')) make('Bow drill set', 25, 2.2, ['cord', 'sticks'], () => (!g.has('cord') ? 'Needs cord. Willow bark or spruce roots will do' : !g.has('sticks') ? 'Needs a bundle of sticks' : null), () => { const x = g.take('sticks'); g.take('cord'); g.give('bowdrill', 1, x.wet); g.gain('carving', 0.3); }, { note: 'Makes fire without a ferro rod, with patience' });
   huntCrafts(g, make);
   make('Small carved figure', 45, 1.8, ['split', 'sticks'], () => (wood() ? null : 'Needs split wood or sticks'), () => { g.take(wood()); g.give('figure', 1); g.cheer('carving', 13); b.fear = Math.max(0, b.fear - 15); g.gain('carving', 0.5); g.first('craft', THINK.figure); }, { store: b, note: 'Passes the evening. Stop and return any time', tick: dt => { g.cheer('carving', dt * 0.06); b.fear = Math.max(0, b.fear - dt * 0.15); } });
+  eveningMakes(g, make, e);
   gearMakes(g, make);
   for (const q of e) if (!q.bare) { const done = q.done; q.done = () => { done(); wearFlake(g); }; }
   for (const q of e) { if (q.why === undefined) q.why = edge || q.can(); if (q.rep) q.again = () => makeEntries(g).find(n => n.rep === q.rep && !n.why) || null; }
@@ -714,11 +719,12 @@ export function itemMenu(g, s) {
   const it = ITEMS[s.id], e = [], b = g.body, name = it.name.toLowerCase();
   const dig = POCKETS[s.in].dig;
   const use = (label, time, met, done, more = {}) => e.push({ label, time: time + dig, met, at: null, pose: 'kneel', can: () => (g.goods().includes(s) ? null : 'It isn’t at hand.'), done, ...more });
-  e.push({ label: 'Inspect', time: 0, at: null, instant: true, done: () => g.say(describe(s, b.skills.fire)) });
+  e.push({ label: 'Inspect', time: 0, at: null, instant: true, done: () => g.say([describe(s, b.skills.fire), describeCraft(s)].filter(Boolean).join(' ')) });
+  eveningItem(g, s, e);
   if (s.id === 'aid') { const c = careEntries(g).filter(q => (q.uses || []).includes('aid')); e.push(...c); if (!c.length) e.push({ label: 'Treat a wound', why: 'Nothing needs it. Good' }); }
   if (WEAR[s.id]) e.push(...wearEntries(g, s.id).filter(q => /^Put on/.test(q.label)));
   if (it.kill) use('Clean the kill', 4, 2.4, () => { const x = g.take(s.id, 1, s); if (x.n) { wearFlake(g); g.give(it.kill[0], it.kill[1], 0, aging(x)); g.say(THINK.cleaned); cleaned(g, s.id); } }, { why: g.edge() ? null : 'Needs a cutting edge', sound: 'carve' });
-  if (it.kcal) use(it.raw ? 'Eat it raw' : 'Eat', 1, 1.3, () => { const x = g.take(s.id, 1, s); if (x.n) { if (it.raw && rnd() < 0.2) g.infect(0.35 + rnd() * 0.5, 'food'); bite(g, s.id, x); b.gut += it.kcal; b.eaten += it.kcal; b.thirst = Math.max(0, b.thirst - (it.water || 0)); g.cheer(/^cook/.test(s.id) ? 'hot food' : 'food', /^cook/.test(s.id) ? 4 : 1.5); if (b.gut > 1400) g.say(THINK.tooFull); } }, { sound: 'eat', note: it.raw ? 'It could make me sick' : '', why: b.gut > 1600 ? 'Too full to eat more' : s.id === 'berries' ? sore(g) : null });
+  if (it.kcal) use(it.raw ? 'Eat it raw' : 'Eat', 1, 1.3, () => { const x = g.take(s.id, 1, s); if (x.n) { if (it.raw && rnd() < 0.2) g.infect(0.35 + rnd() * 0.5, 'food'); bite(g, s.id, x); b.gut += it.kcal; b.eaten += it.kcal; b.thirst = Math.max(0, b.thirst - (it.water || 0)); g.cheer(/^cook/.test(s.id) ? 'hot food' : 'food', /^cook/.test(s.id) ? 4 + tableware(g) : 1.5); if (b.gut > 1400) g.say(THINK.tooFull); } }, { sound: 'eat', note: it.raw ? 'It could make me sick' : '', why: b.gut > 1600 ? 'Too full to eat more' : s.id === 'berries' ? sore(g) : null });
   if (it.holds) {
     use('Drink', 0.5, 1.2, () => { const n = Math.min(0.5, s.water); sip(g, s, n); s.water -= n; b.thirst = Math.max(0, b.thirst - n); if (!s.clean && rnd() < 0.008) g.infect(0.4 + rnd() * 0.6, 'water'); g.emit('pack'); }, { why: s.water > 0.02 ? null : 'It’s empty', sound: 'water', note: s.water > 0.02 ? (s.brew ? s.brew.name : s.clean ? 'Boiled' : 'Not boiled') : '' });
     if (s.water > 0.02) for (const o of g.goods()) if (o !== s && ITEMS[o.id].holds) {

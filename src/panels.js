@@ -188,7 +188,7 @@ export class Panels {
     const line = (a, c, title) => el('div', { className: 'row', title: title || '' }, a, el('span', { textContent: c }));
     const self = selfMenu(g), dress = k => self.entries.find(e => e.label.endsWith(CLOTHES[k].name.toLowerCase())), holding = g.pack.filter(s => s.in === 'arms'), belt = g.pack.filter(s => s.in === 'belt');
     const list = a => { const n = {}; for (const s of a) n[s.id] = (n[s.id] || 0) + s.n; return Object.keys(n).map(id => ITEMS[id].name.toLowerCase() + (n[id] > 1 ? ` × ${n[id]}` : '')).join(', '); };
-    const S = { fire: 'Fire', axe: 'Axe work', shelter: 'Shelter', carving: 'Carving', plants: 'Plants', weather: 'Weather', knots: 'Cord', hunt: 'Hunting' };
+    const S = { fire: 'Fire', axe: 'Axe work', shelter: 'Shelter', carving: 'Carving', plants: 'Plants', weather: 'Weather', knots: 'Cord', hunt: 'Hunting', music: 'Music' };
     const care = self.entries.filter(e => e.care || /Wring|Empty my boots/.test(e.label));
     const bad = Object.keys(parts).filter(k => parts[k].level && k !== pick).sort((a, c) => parts[c].level - parts[a].level);
     p.className = 'wide body'; const was = p.dataset.shows; p.dataset.shows = 'body'; const all = [

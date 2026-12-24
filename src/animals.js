@@ -102,7 +102,7 @@ export const cry = (g, what, a) => g.emit('beast', { what, kind: a.kind, x: a.x,
 export function noise(g) {
   if (g.asleep || g.lying) return 0.02;
   const job = g.current && g.current.phase === 'work' && g.current;
-  const n = g.moving ? (g.current && g.current.creep ? 0.22 : g.moving < 1.9 ? 0.85 : g.moving < 3 ? 1.5 : 2.6) : job ? { chop: 2.6, saw: 1.6, stone: 1.6, wood: 1.2, snap: 1.2 }[job.sound] || 0.4 : 0.05;
+  const n = g.moving ? (g.current && g.current.creep ? 0.22 : g.moving < 1.9 ? 0.85 : g.moving < 3 ? 1.5 : 2.6) : job ? { strum: 1.8, whistle: 3, chop: 2.6, saw: 1.6, stone: 1.6, wood: 1.2, snap: 1.2 }[job.sound] || 0.4 : 0.05;
   const w = g.env.weather;
   return n * (1 - 0.45 * smooth(0, 0.6, w.rain) - 0.25 * smooth(3, 10, w.wind)) * (g.moving && g.fuel.fine < 0.2 ? 1.15 : 1);
 }

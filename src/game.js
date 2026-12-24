@@ -15,6 +15,7 @@ import { newSeason, stepSeason, seasonHints, footing, stepOn, windBreak, roofSno
 import { stepFood, comeDown } from './food.js';
 import { newBeasts, stepBeasts, moveBeasts } from './animals.js';
 import { cheer, stepMind, balks } from './mind.js';
+import { stepEvening, intoBasket } from './evening.js';
 import { hurt, stepHurts, takeIn, onFoot, nearFire } from './hurts.js';
 import { isRoof, under, quality, settle, footprint, headroom, bedSpot, across, local } from './shelter.js';
 import { roomQuality, roomHeat, roomAt, wallCircles } from './rooms.js';
@@ -119,7 +120,7 @@ export class Game {
   }
   goods() { const b = this.bagNear(); return b ? [...this.pack, ...b.items] : this.pack; }
   load() { return (this.bag ? 0 : PACK_LB) + this.weigh(this.pack); }
-  weigh(list) { return list.reduce((s, i) => s + (ITEMS[i.id].lb * (1 + (i.wet || 0) * (ITEMS[i.id].fuel ? 0.35 : 0.5)) + ((i.water || 0) + (i.snow || 0)) * 2.2) * i.n, 0); }
+  weigh(list) { return list.reduce((s, i) => s + (ITEMS[i.id].lb * (1 + (i.wet || 0) * (ITEMS[i.id].fuel ? 0.35 : 0.5)) + ((i.water || 0) + (i.snow || 0)) * 2.2 + (i.stuff ? this.weigh(i.stuff) : 0)) * i.n, 0); }
   count(id) { return this.atHand().reduce((s, i) => s + (i.id === id ? i.n : 0), 0); }
   has(id) { return this.count(id) > 0; }
   // The one that comes to hand first.
@@ -155,7 +156,8 @@ export class Game {
     return [...new Set(left)];
   }
   // Stow one of something: with others of its kind, or in the first pocket with room. False if there is none.
-  put(id, wet = 0, extra) {
+  put(id, wet = 0, extra, out) {
+    if (!out && intoBasket(this, id, wet, extra)) return true;
     const near = this.bagNear(), lists = [[this.pack, k => (this.bag ? POCKETS[k].body && (k !== 'arms' || !near) : k !== 'arms')]];
     if (near) lists.unshift([near.items, inPack]);
     const cap = sizeOf(id).cap;
@@ -628,7 +630,7 @@ export class Game {
     const wasDay = this.lastDay || this.day, wasDark = this.wasDark;
     this.flow = stepBody(b, env, met, dt, this.asleep); stepJournal(this, dt);
     if (b.dead) { this.end(b.dead); return; }
-    stepHurts(this, dt); stepMind(this, dt); if (this.over) return;
+    stepHurts(this, dt); stepMind(this, dt); stepEvening(this, dt); if (this.over) return;
 
     if (this.asleep) {
       if (b.core < 35.4 && this.warned < 2) { this.warned = 2; this.wake(THINK.coldSleep, 'bad'); }
