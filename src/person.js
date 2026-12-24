@@ -89,6 +89,11 @@ export class Person {
     } else if (what === 'reach') {
       const u = Math.sin(t * 2.6);
       q = { ...q, lean: -0.02, aL: 2.0 + u * 0.25, aR: 2.2 - u * 0.3, eL: 0.5 + u * 0.2, eR: 0.45 - u * 0.2, head: -0.25, lL: 0.12, lR: -0.1 };
+    } else if (what === 'throw') {                              // the arm goes back slowly and comes over at the end
+      const u = a.spent || 0, b = smooth(u / 0.6), o = smooth((u - 0.78) / 0.2);
+      q = { ...q, lean: -0.1 * b + 0.42 * o, twist: -0.55 * b + 1.0 * o, lL: 0.3, lR: -0.3, kL: 0.15, kR: 0.2, aL: 0.9 * b * (1 - o), eL: 0.3, aR: 0.1 + 2.7 * b - 1.6 * o, eR: 1.5 * b * (1 - o) + 0.15, sR: 0.25 * b };
+    } else if (what === 'draw') {
+      const b = smooth((a.spent || 0) / 0.6); q = { ...q, twist: -0.75 * b, lL: 0.14, lR: -0.16, aL: 1.5 * b, eL: 0.05, sL: 0.5 * b, aR: 1.45 * b, eR: 2.1 * b, sR: 0.35 * b, head: -0.02 };
     } else if (what === 'look') q = { ...q, twist: Math.sin(t * 1.1) * 0.35, head: -0.1, aR: 1.9, eR: 1.9, sR: 0.2 };
     else if (what === 'sit' || what === 'lie') {
       q = { ...q, y: -0.7, lean: 0.22 + Math.sin(t * 0.9) * 0.012, lL: 2.05, lR: 1.92, kL: 1.95, kR: 1.8, aL: 0.95, aR: 0.8, eL: 0.75, eR: 0.8, sL: -0.1, sR: 0.1, head: 0.12 };

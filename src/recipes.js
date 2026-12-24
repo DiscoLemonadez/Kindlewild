@@ -2,6 +2,7 @@
 // key: a line in the ground menu, started where the player points. make: made by hand, right here. tie: strung between two trees.
 import { TRAPS, lacks } from './traps.js';
 import { makeEntries } from './actions.js';
+import { ITEMS } from './items.js';
 
 export const RECIPES = [
   { group: 'Tools', name: 'Digging stick', icon: 'digstick', needs: { sticks: 1 }, edge: true, make: 'Digging stick', text: 'A hard stick cut to a chisel point. Digs almost twice as fast as bare hands.' },
@@ -19,7 +20,7 @@ export const RECIPES = [
   { group: 'Fire', name: 'Fire pit', icon: 'stone', needs: {}, key: 'pit', text: 'Dig a hole, then right-click it to make it a fire pit. The wind hardly touches a fire down there.' },
   { group: 'Shelter', name: 'Tarp shelter', icon: 'tarp', needs: { tarp: 1 }, tie: 'tarp', text: 'Strung between two trees or posts. Up in minutes. Keeps the rain off, not the cold.' },
   { group: 'Shelter', name: 'Bough lean-to', icon: 'boughs', needs: { pole: 1, cord: 1 }, later: { sticks: 4, boughs: 8 }, tie: 'leanto', text: 'A ridgepole between two trees, ribs down one side, then boughs like shingles.' },
-  { group: 'Shelter', name: 'Debris hut', icon: 'debris', needs: { pole: 1 }, later: { sticks: 6, twigs: 4, debris: 9 }, key: 'hut', text: 'One long pole, ribs, brush, and an arm\'s depth of moss and leaves. The warmest thing to sleep in.' },
+  { group: 'Shelter', name: 'Debris hut', icon: 'debris', needs: { pole: 1 }, later: { sticks: 6, twigs: 4, debris: 1 }, key: 'hut', text: 'One long pole, ribs, brush, and an arm\'s depth of moss and leaves. Most of an afternoon\'s work, and the warmest thing to sleep in. It settles, and needs topping up.' },
   { group: 'Shelter', name: 'Post', icon: 'pole', needs: { pole: 1 }, key: 'post', text: 'A pole set in the ground, to tie a tarp or ridgepole to where no tree stands.' },
   { group: 'Camp', name: 'Bough bed', icon: 'boughs', needs: { boughs: 1 }, later: { boughs: 3 }, key: 'bed', text: 'Four layers keep the cold ground away.' },
   { group: 'Camp', name: 'Raised bed', icon: 'round', needs: { round: 2 }, later: { sticks: 2, boughs: 4 }, key: 'raised', text: 'Two logs, sticks laid across, boughs on top. Warmer and drier than lying on the ground.' },
@@ -30,7 +31,26 @@ export const RECIPES = [
   { group: 'Food', name: 'Snare', icon: 'cord', needs: TRAPS.snare.needs, key: 'snare', text: 'Catches hares, mostly at night. Look for tracks first, and check it in the morning.' },
   { group: 'Food', name: 'Deadfall trap', icon: 'stone', needs: TRAPS.deadfall.needs, key: 'deadfall', text: 'Stones propped on a notched stick, for squirrels.' },
   { group: 'Food', name: 'Fish trap', icon: 'fish', needs: TRAPS.basket.needs, key: 'basket', water: true, text: 'A woven basket set in the stream. Fish swim in and cannot find the way out.' },
-  { group: 'Food', name: 'Gill net', icon: 'fish', needs: TRAPS.net.needs, key: 'net', water: true, text: 'Slow to knot, and the best there is for fish.' },
+  { group: 'Food', name: 'Knotted gill net', icon: 'fish', needs: TRAPS.net.needs, key: 'net', water: true, text: 'Slow to knot. Hang it in a pool, pick the weed out and mend it, and it fishes day and night.' },
+  { group: 'Food', name: 'Set the gill net', icon: 'gillnet', needs: TRAPS.gillnet.needs, key: 'gillnet', water: true, text: 'Fine mesh with floats. Better than anything I could knot. It wants a deep, slow pool, and it can be taken up, dried and moved.' },
+  { group: 'Food', name: 'Set line', icon: 'hooks', needs: TRAPS.line.needs, key: 'line', water: true, text: 'A baited hook tied to the bank. Several can fish at once, as long as there is bait: guts, grubs or a scrap of meat.' },
+  { group: 'Food', name: 'Hand line', icon: 'hooks', needs: { hooks: 1 }, key: 'hand', water: true, text: 'Fishing by hand, with bait. Slow, and best in a pool at dusk or dawn.' },
+  { group: 'Food', name: 'Fish weir', icon: 'stone', needs: TRAPS.weir.needs, later: { stone: 18 }, key: 'weir', water: true, text: 'A wall of stones across a narrow stream, with one gap that leads into a pen. Hours of cold work, and the fish stay alive until I want them.' },
+  { group: 'Food', name: 'Wire snare', icon: 'wire', needs: TRAPS.wiresnare.needs, key: 'wiresnare', text: 'Holds its loop, and no hare can chew through it.' },
+  { group: 'Food', name: 'Net snare', icon: 'netting', needs: TRAPS.mesh.needs, key: 'mesh', edge: true, text: 'A piece of netting hung loose across a hare run.' },
+  { group: 'Food', name: 'Net bag', icon: 'netbag', needs: { netting: 1 }, edge: true, make: 'Net bag', text: 'Cut from the roll of netting. Holds food up in a tree, or down in cold water where it keeps for days longer.' },
+  { group: 'Food', name: 'Dip net', icon: 'dipnet', needs: { netting: 1, sticks: 1, cord: 1 }, edge: true, make: 'Dip net', text: 'Netting on a hoop, for scooping fish out of a narrow run.' },
+  { group: 'Food', name: 'Drag net', icon: 'seine', needs: { netting: 1, sticks: 1, cord: 2, stone: 2 }, edge: true, make: 'Drag net', text: 'Takes most of the roll. Walked through a narrow stream, it sweeps up what is there. Then the place needs a rest.' },
+  { group: 'Food', name: 'Drying rack', icon: 'sticks', needs: { sticks: 2, cord: 2 }, key: 'rack', text: 'Thin strips of meat or fish dry on it in a few days of sun and wind, or most of a day beside a small smoky fire. Rain undoes it.' },
+  { group: 'Food', name: 'Cold cache', icon: 'stone', needs: {}, later: { stone: 4 }, key: 'pit', text: 'Dig a hole knee deep, then right-click it and cover it with stones. Cold in there even in August, and hard to rob. To hang food up instead, right-click a big tree with rope or cord.' },
+  { group: 'Food', name: 'Pemmican', icon: 'pemmican', needs: { drymeat: 2, tallow: 1, stone: 1 }, make: 'Pemmican', text: 'Dried meat pounded to powder and stirred into rendered fat. Render fat in a pot over the fire.' },
+  { group: 'Hunting', name: 'Wooden spear', icon: 'spear', needs: { pole: 1 }, edge: true, make: 'Wooden spear', text: 'A straight pole carved to a long point. For fish, for something close, and for keeping a thing at a distance.' },
+  { group: 'Hunting', name: 'Arrows', icon: 'arrow', needs: { sticks: 1, flake: 1, sinew: 1 }, edge: true, make: 'Arrows', text: 'Two arrows. A bone will do for the points, and cord for the binding.' },
+  { group: 'Hunting', name: 'Hooks and line', icon: 'hooks', needs: { bone: 1, sinew: 2 }, edge: true, make: 'Bone hooks and line', text: 'Slivers of bone, sharpened at both ends, on a sinew line.' },
+  { group: 'Hides', name: 'Needles and thread', icon: 'sewing', needs: { bone: 1, sinew: 1 }, edge: true, make: 'Bone needles and thread', text: 'For mending clothes and joining hides.' },
+  { group: 'Hides', name: 'Sinew cord', icon: 'sinew', needs: { sinew: 2 }, make: 'Sinew cord', text: 'Stronger than bark or root, and it tightens as it dries.' },
+  { group: 'Hides', name: 'Scraped hide', icon: 'scraped', needs: { hide: 1 }, edge: true, make: 'Scrape the hide', text: 'Fat and flesh scraped off. It has to dry before it can be worked.' },
+  { group: 'Hides', name: 'Soft hide', icon: 'leather', needs: { scraped: 1, fat: 1 }, make: 'Work the hide soft', text: 'A dry, scraped hide, greased and pulled until it stays soft.' },
   { group: 'Pastime', name: 'Carved figure', icon: 'figure', needs: { split: 1 }, edge: true, make: 'Small carved figure', or: ['sticks'], text: 'Good company, and good for the spirits.' },
 ];
 // What still stands in the way, in words, or null.
@@ -38,3 +58,16 @@ export function missing(g, r) {
   if (r.make) return makeEntries(g).find(e => e.label === r.make)?.why ?? (makeEntries(g).some(e => e.label === r.make) ? null : 'I have one');
   const l = lacks(g, r.needs); return l.length ? `Needs ${l.join(' and ')}` : null;
 }
+
+// Where to look for each thing, for a click on what is missing.
+export const WHERE = {
+  sticks: 'Off the ground under trees, or dead branches broken from a spruce or a standing dead tree.', twigs: 'Dead ones snap off low on any spruce.', split: 'Split a log length with an axe or a stone hatchet.', round: 'Cut a felled tree into lengths. Dead ones are lighter and dry.',
+  pole: 'Cut down a young spruce, or work a long branch free of a fallen log.', boughs: 'From the low branches of any spruce.', debris: 'Right-click the forest floor, then Gather, and rake it up.', stone: 'Right-click the ground near the stream, then Gather. The gravel is full of them.',
+  chert: 'In the gravel by the stream. Turn stones over, or look for tool stone.', slate: 'In the gravel by the stream. It lies flat and gray among the round ones.', sandstone: 'In the gravel by the stream. It feels gritty as a file.', flake: 'Struck from chert with a hard stone.',
+  strips: 'Strip the bark off a willow. They grow along the stream.', roots: 'Dig them up beside a spruce.', cord: 'Twist it from two willow bark strips, or from spruce roots.', bark: 'Loose bark peels off any white birch.', tarp: 'Only what I walked in with. Boughs and moss do the same job, slower.',
+  grass: 'In open ground, under Gather.', hide: 'Off a hare or anything bigger, when the kill is cleaned.', leather: 'Hide that has been scraped, greased and worked soft.', bone: 'Kept from a kill when it is cleaned.', sinew: 'From the legs and back of a kill, when it is cleaned.', guts: 'From a kill or a fish, when it is cleaned.', fat: 'From a kill, when it is cleaned.',
+  sapling: 'A young spruce, cut with an axe, a saw or a stone hatchet.', scraped: 'A raw hide, scraped clean and hung to dry.', drymeat: 'Thin strips, hung on a drying rack for a few days.', tallow: 'Fat melted in a pot over the fire.', pebble: 'In the gravel by the stream.',
+  gillnet: 'Only what I walked in with. A net can be knotted from cord, slowly.', hooks: 'Brought from home, or carved from a bone.',
+  netting: 'Only what I walked in with. A net can be knotted from cord, slowly.', wire: 'Only what I walked in with. Cord makes a snare too.', rope: 'Only what I walked in with. Cord does for smaller things.', edge: 'A knife or an axe. Or strike flakes from chert, which lies in the gravel by the stream.',
+};
+export const where = id => WHERE[id] || (ITEMS[id].gear ? 'Only what I walked in with.' : ITEMS[id].info);

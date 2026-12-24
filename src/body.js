@@ -5,7 +5,7 @@ export const BUILDER = {
   id: 'builder', name: 'The Builder', height: '6 ft 2 in', weightLb: 205, fat: 0.22,
   back: 'Years of timber and cabin work', why: 'Came to build one thing that is entirely their own',
   workLb: 60, heavyLb: 90, maxLb: 145,
-  skills: { fire: 2, axe: 5, shelter: 5, carving: 4, plants: 2, weather: 2, knots: 2 },
+  skills: { fire: 2, axe: 5, shelter: 5, carving: 4, plants: 2, weather: 2, knots: 2, hunt: 1 },
 };
 
 export const CLOTHES = {
@@ -24,7 +24,7 @@ export function newBody(who) {
     quick: 1500, thirst: 0.25, core: 37, feet: 0,
     worn: { shirt: 0, sweater: 0, jacket: 0 },       // litres of water held in each layer
     off: {},                                         // layers taken off and carried
-    breath: 100, tired: 18, fear: 0, mood: 65, hand: 0, bound: false, sick: 0, germs: 0,
+    breath: 100, tired: 18, fear: 0, mood: 65, hand: 0, bound: false, sick: 0, germs: 0, fever: 0, hurts: [], bugs: [],
     burned: 0, eaten: 0, gut: 0, shiver: 0, numb: 0, dead: null,
     skills: { ...who.skills },
   };
@@ -57,9 +57,17 @@ export function stepBody(b, env, met, dt, asleep) {
   let clo = 0, windproof = 0;
   for (const k in CLOTHES) if (!b.off[k]) {
     const c = CLOTHES[k], soak = clamp(b.worn[k] / c.hold, 0, 1);
-    clo += c.clo * (1 - 0.6 * soak);
-    windproof = Math.max(windproof, (c.wind || 0) * (1 - soak * 0.4));
+    const torn = (b.torn && b.torn[k]) || 0;
+    clo += c.clo * (1 - 0.6 * soak) * (1 - 0.4 * torn);
+    windproof = Math.max(windproof, (c.wind || 0) * (1 - soak * 0.4) * (1 - 0.6 * torn));
   }
+  if (b.stuff && !b.off.jacket) {                                                      // grass or moss in the jacket, until it is damp or flat
+    b.stuff.wet = clamp(b.stuff.wet + ((b.worn.jacket / CLOTHES.jacket.hold) * 1.2 - b.stuff.wet) * (1 - Math.exp(-h / 1.5)), 0, 1);
+    b.stuff.k -= h * (met > 2.6 ? 0.07 : 0.025);
+    clo += 0.7 * b.stuff.k * (1 - 0.8 * b.stuff.wet);
+    if (b.stuff.k < 0.1) b.stuff = null;
+  } else if (b.stuff) b.stuff = null;
+  if (b.wear && b.wear.mitts) clo += 0.12 * (1 - 0.6 * (b.wear.mitts.wet || 0));       // a lot of heat leaves by the head
   const ms = env.wind * 0.447 * (1 - windproof * 0.6) + (met > 2 ? 0.6 : 0.1);
   const air = 1 / (0.61 + 1.9 * Math.pow(ms * 10, 0.5) / 3.16);                        // still air layer, in clo
   const cover = env.cover * (env.lying ? 1 : 0.45);
@@ -97,7 +105,7 @@ export function stepBody(b, env, met, dt, asleep) {
     const c = CLOTHES[k];
     if (b.off[k]) continue;
     const outer = !b.off.jacket ? k === 'jacket' : !b.off.sweater ? k === 'sweater' : k === 'shirt';
-    const shed = !b.off.jacket ? (k === 'jacket' ? 0.35 : 0.8) : 0;
+    const shed = !b.off.jacket ? (k === 'jacket' ? 0.35 : 0.8) * (1 - 0.6 * ((b.torn && b.torn.jacket) || 0)) : 0;
     b.worn[k] += env.rain * (outer ? 0.5 : 0.28) * (1 - shed) * h;
     b.worn[k] += sweatL * (k === 'shirt' ? 0.3 : k === 'sweater' ? 0.12 : 0.05) * h;
     const drying = (0.012 + (outer ? 0.02 : 0.006) * dryAir + env.fire / 130 * 0.16 + env.sun * 0.05 + Math.min(env.wind, 10) * 0.004 * dryAir + (met > 2 ? 0.015 : 0)) * h;
@@ -108,11 +116,11 @@ export function stepBody(b, env, met, dt, asleep) {
   b.feet = clamp(b.feet - (0.06 + env.fire / 130 * 0.5) * h, 0, 1);
 
   // ---- energy ----
-  const burn = (work + b.shiver * 0.86) * h;
+  const burn = (work * (1 + 0.22 * (b.fever || 0)) + b.shiver * 0.86) * h;
   b.burned += burn;
   const digest = Math.min(b.gut, 260 * h);
   b.gut -= digest;
-  let need = burn - digest;
+  let need = burn - digest * (1 - 0.45 * b.sick);                                      // a sick gut lets much of it go to waste
   if (need < 0) { b.quick = Math.min(1700, b.quick - need); need = 0; }
   const hard = clamp((met - 1.2) / 5, 0.25, 0.6);
   const fromQuick = Math.min(b.quick, need * hard + b.shiver * 0.3 * h);
@@ -127,33 +135,30 @@ export function stepBody(b, env, met, dt, asleep) {
   b.thirst += (1.0 / 24 + (met - 1) * 0.022 + sweatL) * h;
   b.thirst = Math.max(0, b.thirst);
 
-  // ---- illness from bad water: hours later ----
-  if (b.germs > 0) {
-    b.germs = Math.max(0, b.germs - h * 0.04);
-    if (b.sickAt === undefined) b.sickAt = 26;
-    b.sickAt -= h;
-    if (b.sickAt <= 0) { b.sick = Math.max(b.sick, b.germs); b.germs = 0; b.sickAt = undefined; }
-  }
-  if (b.sick > 0) { b.sick = Math.max(0, b.sick - h / 40); b.thirst += 0.07 * h * b.sick; }
+  // ---- illness and fever cost water. hurts.js says when they come and go ----
+  b.thirst += (0.08 * b.sick + 0.04 * (b.fever || 0)) * h;
 
   // ---- breath, tiredness, hands ----
   const spent = met > 7 ? (met - 6) * 1.35 : 0;
-  const weak = 1 + smooth(0.05, 0.25, lost) * 2 + (b.quick < 200 ? 0.8 : 0) + b.tired / 120;
+  const weak = 1 + smooth(0.05, 0.25, lost) * 2 + (b.quick < 200 ? 0.8 : 0) + b.tired / 120 + b.sick * 0.8 + (b.fever || 0) * 0.8;
   b.breath = clamp(b.breath + (spent ? -spent * weak * dt * 0.75 : (4.2 / weak) * (3.6 - Math.min(met, 3.3)) * dt * 0.55), 0, 100);
   if (asleep) {
-    const comfort = clamp(1 - Math.max(0, 36.6 - b.core) * 1.2 - b.shiver / 150, 0.05, 1) * (env.bed > 0.8 ? 1 : 0.6);
+    const mind = 1 - 0.45 * smooth(25, 90, b.fear) - 0.25 * smooth(35, 5, b.mood), ache = 1 - 0.35 * b.sick - 0.3 * (b.fever || 0) - 0.15 * Math.min(1, pain(b));
+    const comfort = Math.max(0.06, clamp(1 - Math.max(0, 36.6 - b.core) * 1.2 - b.shiver / 150, 0.05, 1) * (env.bed > 0.8 ? 1 : 0.6) * mind * ache);
     b.tired = Math.max(0, b.tired - 9.5 * comfort * h);
-  } else b.tired = clamp(b.tired + (3.6 + Math.max(0, met - 1.5) * 0.9) * h, 0, 100);
+  } else b.tired = clamp(b.tired + (3.6 + Math.max(0, met - 1.5) * 0.9 + b.shiver / 110 + b.sick * 2 + (b.fever || 0) * 2) * (b.tired > 85 ? 0.7 : 1) * h, 0, 100);
   const chill = smooth(36.5, 34.5, b.core) || 0;
-  const coldHands = clamp((46 - env.temp + env.wind * 0.8 - env.fire * 0.35 - (met > 3 ? 10 : 0)) / 45, 0, 0.7);
-  b.numb = clamp(Math.max(clamp((36.4 - b.core) / 2.2, 0, 1), coldHands * (0.6 + wetness(b) * 0.7)), 0, 1);
-  if (b.hand > 0) b.hand = Math.max(0, b.hand - h * (b.bound ? 0.012 : 0.004));
+  const coldHands = clamp((46 - env.temp + env.wind * 0.8 - env.fire * 0.35 - (met > 3 ? 10 : 0)) / 45, 0, 0.7) * (1 - 0.7 * (env.mitts || 0));
+  b.numb = clamp(Math.max(clamp((36.4 - b.core) / 2.2, 0, 1), coldHands * (0.6 + wetness(b) * 0.7 + smooth(25, -5, env.temp) * 0.5 * (1 - 0.7 * (env.mitts || 0)))), 0, 1);
 
   // ---- mind ----
   const alone = env.dark ? (env.lit ? -4 : 9) : -7;
   b.fear = clamp(b.fear + (alone + (env.sheltered ? -4 : 0)) * h, 0, 100);
-  const misery = (b.core < 36.2 ? 3 : 0) + wetness(b) * 3 + (b.quick < 250 ? 1.5 : 0) + b.fear / 30 + b.sick * 4 - (env.fire > 25 ? 3.5 : 0) - env.sun * 1.2;
-  b.mood = clamp(b.mood - misery * h + (b.mood < 60 ? 0.5 * h : 0), 0, 100);
+  // Spirits drift, over most of a day, towards where the way he lives would leave them. One bad thing makes him low; several together take him to the bottom.
+  const down = (b.core < 36.2 ? 22 : 0) + clamp(b.shiver / 5, 0, 14) + wetness(b) * 22 + (b.quick < 250 ? 15 : b.quick < 600 ? 7 : 0) + smooth(0.05, 0.25, lost) * 20
+    + smooth(0.02, 0.06, waterShare(b)) * 16 + b.fear * 0.22 + b.sick * 26 + (b.fever || 0) * 14 + Math.min(1, pain(b)) * 10 + smooth(65, 100, b.tired) * 15 + (env.dark && !env.lit && !asleep ? 8 : 0);
+  const up = (env.fire > 25 ? (env.dark ? 20 : 6) : 0) + env.sun * 7 + (b.quick > 1100 ? 6 : 0) + (env.sheltered && env.weather && env.weather.rain > 0.1 ? 6 : 0);
+  b.mood = clamp(b.mood + (clamp(56 - down + up, -15, 100) - b.mood) * (1 - Math.exp(-h / 18)), 0, 100);
 
   // ---- the end ----
   if (b.core < 28) b.dead = 'cold';
@@ -162,11 +167,29 @@ export function stepBody(b, env, met, dt, asleep) {
   return { loss, gain, balance, burn, sweatL, clo };
 }
 
+// Hurts, as shares: how much all of them ache, how much they slow the hands, and how much they slow the feet.
+const each = (b, f) => (b.hurts || []).reduce((s, q) => s + f(q, q.cover > 0 ? 0.55 : 1), 0);
+export const pain = b => each(b, (q, c) => q.size * c + q.bug * 0.6);
+const handSlow = b => Math.min(0.9, each(b, (q, c) => (/^(hand|arm)/.test(q.part) ? q.size * 0.5 * c + q.bug * 0.3 : q.part === 'head' || q.part === 'chest' ? q.size * 0.25 : 0)));
+export const legSlow = b => Math.min(0.65, each(b, (q, c) => (/^(leg|foot)/.test(q.part) ? q.size * (q.kind === 'sprain' ? 0.9 : 0.5) * c + q.bug * 0.25 : 0)));
+export const sprained = b => (b.hurts || []).some(q => q.kind === 'sprain' && q.size > 0.15);
+// One hurt in words: how bad, and what to do about it.
+export function hurtWords(q) {
+  const c = q.cover > 0;
+  if (q.kind === 'sprain') return [q.size > 0.45 ? 2 : 1, c ? 'Twisted, but wrapped. It needs rest.' : 'Twisted and swollen. It should be wrapped and rested.'];
+  if (q.kind === 'bruise') return [q.size > 0.45 ? 2 : 1, q.size > 0.45 ? 'Badly bruised. It hurts to breathe on it.' : 'Bruised black and blue.'];
+  if (q.kind === 'frost') return [q.size > 0.45 ? 3 : 2, q.size > 0.45 ? 'Hard, white and waxy. Frozen skin.' : 'White patches that sting. Frostnip.'];
+  const what = { cut: 'Cut', burn: 'Burned', blister: 'Blistered' }[q.kind];
+  if (q.bug > 0.5) return [3, `${what}, swollen and full of heat. ${q.dirt > 0.15 ? 'It has to be cleaned.' : 'Clean now. It needs rest and time.'}`];
+  if (q.bug > 0.18) return [2, `${what}, and red around the edges. ${q.dirt > 0.15 ? 'It needs boiled water.' : 'It’s clean now, at least.'}`];
+  return [c ? 1 : 2, c ? `${what}, ${q.dirt > 0.25 ? 'bound, but not washed.' : 'but clean and bound.'}` : `${what}. ${q.dirt > 0.15 ? 'It should be washed and covered.' : 'Clean. It should be covered.'}`];
+}
+
 // How much slower (above 1) or clumsier the hands and body are now.
 export function hindrance(b) {
   let k = 1;
-  k += b.numb * 0.7 + smooth(60, 100, b.tired) * 0.5 + (b.quick < 250 ? 0.25 : 0);
-  k += smooth(0.05, 0.25, lostShare(b)) * 1.2 + b.hand * (b.bound ? 0.25 : 0.5) + b.sick * 0.4;
+  k += b.numb * 0.7 + smooth(60, 85, b.tired) * 0.3 + smooth(82, 100, b.tired) * 0.7 + (b.quick < 250 ? 0.25 : 0);
+  k += smooth(0.05, 0.25, lostShare(b)) * 1.2 + handSlow(b) + b.sick * 0.6 + (b.fever || 0) * 0.4 + smooth(38, 5, b.mood) * 0.35;
   k += smooth(0.045, 0.09, waterShare(b)) * 0.8 + (b.breath < 15 ? 0.5 : 0);
   return k;
 }
@@ -205,12 +228,16 @@ export function feelings(b) {
   if (b.tired > 85) add(2, 'Exhausted', 'Asleep on both feet.');
   else if (b.tired > 62) add(1, 'Tired', 'Everything takes longer.');
   if (b.breath < 25) add(1, 'Out of breath', 'Rest a moment.');
-  if (b.hand > 0) add(b.bound ? 0 : 2, b.bound ? 'Bound hand' : 'Cut hand', b.bound ? 'It throbs, but it’s clean and covered.' : 'It should be covered.');
+  for (const q of [...(b.hurts || [])].sort((a, c) => hurtWords(c)[0] - hurtWords(a)[0]).slice(0, 2)) {
+    const [level, note] = hurtWords(q), where = q.part[0] === 'h' && q.part !== 'head' ? 'hand' : { a: 'arm', l: 'leg', f: 'foot', c: 'ribs', h: 'head' }[q.part[0]];
+    add(level > 1 ? 2 : 0, q.bug > 0.18 ? `Festering ${where}` : q.kind === 'sprain' ? 'Twisted ankle' : q.kind === 'blister' ? 'Blister' : q.kind === 'frost' ? 'Frostnip' : q.kind === 'burn' ? `Burned ${where}` : q.kind === 'bruise' ? `Bruised ${where}` : q.cover > 0 ? `Bound ${where}` : `Cut ${where}`, note);
+  }
+  if (b.fever > 0.35 && !(b.sick > 0.2)) add(2, 'Fever', 'Hot and shivering at the same time.');
   if (b.numb > 0.4) add(1, 'Numb fingers', 'Small things keep slipping.');
   if (b.fear > 60) add(1, 'Afraid', 'Every sound out there is something.');
   else if (b.fear > 30) add(0, 'Uneasy', 'A light would help.');
-  if (b.sick > 0) add(2, 'Sick stomach', 'That water was a mistake.');
-  if (b.mood < 25) add(1, 'Low', 'What was the point of coming here?');
+  if (b.sick > 0) add(b.sick > 0.2 ? 2 : 1, 'Sick stomach', b.sick > 0.2 ? 'Rest, boiled water, and small bites of food.' : 'Weak, but it’s letting go.');
+  if (b.mood < 25) add(b.mood < 8 ? 2 : 1, b.mood < 8 ? 'At the bottom' : 'Low', b.mood < 8 ? 'Everything is heavy. Fire, food, something small.' : 'What was the point of coming here?');
   return out;
 }
 
@@ -229,6 +256,7 @@ export function vitals(b, env) {
     row('Feet', ['Soaked', 'Damp', 'Dry'], 2 - pick(b.feet, 0.15, 0.45), ['Cold, and blisters later.', 'Damp socks. Not bad yet.', 'Dry and warm enough.'], [-1, 0]),
     row('Nerves', ['Afraid', 'Uneasy', 'Calm'], 2 - pick(b.fear, 30, 60), ['Every sound out there is something.', 'A light would help.', 'Only trees and weather.'], [-1, 0]),
     row('Spirits', ['Very low', 'Low', 'Steady', 'Good'], pick(b.mood, 25, 45, 70), ['What was the point of coming here?', 'A warm meal, or something made by hand, would help.', 'One thing at a time.', 'It’s beautiful out here.'], [0, 1]),
+    ...(b.sick > 0 || b.fever > 0.1 ? [row('Health', ['Very ill', 'Ill', 'Shaky'], 2 - pick(Math.max(b.sick, b.fever), 0.2, 0.6), ['Too weak to do much but lie still and drink.', 'Rest, boiled water and warmth. It takes days.', 'Not right yet. Go easy.'], [1, 2])] : []),
     ...(lost > 0.01 ? [row('Weight', ['Skin and bone', 'Very thin', 'Thinner', 'Belt one hole in'], 3 - pick(lost, 0.05, 0.12, 0.25), ['Barely the strength to stand.', 'Ribs showing. Strength is going.', 'Clothes hang loose.', 'The body has started to live on itself.'], [1, 2])] : []),
   ];
 }
@@ -239,6 +267,9 @@ export function heatWords(b, env, moving) {
   if (env.rain > 0.05) out.push([env.rain > 0.6 ? 'Heavy rain on me' : 'Rain on me', -1]);
   if (wetness(b) > 0.12) out.push([wetness(b) > 0.3 ? 'Wet clothes' : 'Damp clothes', -1]);
   if (b.off.jacket || b.off.sweater) out.push(['Layers taken off', -1]);
+  if (b.stuff) out.push(b.stuff.wet > 0.4 ? ['Wet stuffing in the jacket', -1] : ['Stuffing in the jacket', 1]);
+  if (b.wear && b.wear.mitts) out.push(['Hat and mitts', 1]);
+  if (b.fever > 0.35) out.push(['Fever', 0]);
   if (env.fire > 12) out.push([env.fire > 60 ? 'Heat of the fire' : 'Some heat from the fire', 1]);
   if (env.sun > 0.15) out.push(['Sun on my back', 1]);
   if (moving > 4) out.push(['Hard work', 1]); else if (moving > 2) out.push(['Moving about', 1]);
@@ -251,17 +282,18 @@ export function heatWords(b, env, moving) {
 export function bodyParts(b, env) {
   const f = coreF(b), w = waterShare(b), soak = k => (b.off[k] ? 0 : b.worn[k] / CLOTHES[k].hold), out = {};
   const part = (id, name, ...signs) => { const s = signs.filter(x => x[0]).sort((a, c) => c[0] - a[0]); out[id] = { name, level: s.length ? s[0][0] : 0, text: s.length ? s.slice(0, 2).map(x => x[1]).join(' ') : 'Sound.' }; };
+  const own = id => (b.hurts || []).filter(q => q.part === id).map(hurtWords);
   const wet = Math.max(soak('jacket'), soak('sweater'), soak('shirt'));
-  part('head', 'Head', [w > 0.075 ? 3 : w > 0.045 ? 2 : 0, w > 0.075 ? 'Dizzy from lack of water.' : 'A headache. I need water.'], [f < 92 ? 3 : 0, 'Thoughts come slowly.'], [b.tired > 85 ? 2 : b.tired > 62 ? 1 : 0, 'Heavy eyes.']);
-  part('chest', 'Chest', [f < 92 ? 3 : f < 95.5 ? 2 : b.shiver > 8 ? 1 : 0, f < 95.5 ? 'Cold right through.' : 'Shivering.'], [wet > 0.65 ? 2 : wet > 0.3 ? 1 : 0, 'Wet cloth against the skin.'], [b.breath < 25 ? 1 : 0, 'Out of breath.'], [f > 100.8 ? 1 : 0, 'Overheated.']);
-  part('belly', 'Stomach', [b.sick > 0 ? 2 : 0, 'Cramps. That water was a mistake.'], [b.quick < 150 ? 2 : b.quick < 600 ? 1 : 0, b.quick < 150 ? 'Empty, and past growling.' : 'Hungry.']);
+  part('head', 'Head', ...own('head'), [b.fever > 0.35 ? 2 : 0, 'Burning up.'], [w > 0.075 ? 3 : w > 0.045 ? 2 : 0, w > 0.075 ? 'Dizzy from lack of water.' : 'A headache. I need water.'], [f < 92 ? 3 : 0, 'Thoughts come slowly.'], [b.tired > 85 ? 2 : b.tired > 62 ? 1 : 0, 'Heavy eyes.']);
+  part('chest', 'Chest', ...own('chest'), [f < 92 ? 3 : f < 95.5 ? 2 : b.shiver > 8 ? 1 : 0, f < 95.5 ? 'Cold right through.' : 'Shivering.'], [wet > 0.65 ? 2 : wet > 0.3 ? 1 : 0, 'Wet cloth against the skin.'], [b.breath < 25 ? 1 : 0, 'Out of breath.'], [f > 100.8 ? 1 : 0, 'Overheated.']);
+  part('belly', 'Stomach', [b.sick > 0.2 ? 2 : b.sick > 0 ? 1 : 0, b.sick > 0.2 ? 'Cramps. Nothing stays in me.' : 'Still tender.'], [b.quick < 150 ? 2 : b.quick < 600 ? 1 : 0, b.quick < 150 ? 'Empty, and past growling.' : 'Hungry.']);
   const load = env.load > 90 ? 2 : env.load > 60 ? 1 : 0, arms = [b.tired > 85 ? 1 : 0, 'Weak and slow.'];
-  part('armL', 'Left arm', arms); part('armR', 'Right arm', arms);
+  part('armL', 'Left arm', ...own('armL'), arms); part('armR', 'Right arm', ...own('armR'), arms);
   const numb = [b.numb > 0.7 ? 2 : b.numb > 0.4 ? 1 : 0, 'Numb fingers.'];
-  part('handL', 'Left hand', [b.hand > 0 ? (b.bound ? 1 : 2) : 0, b.bound ? 'Cut, but clean and bound.' : 'Cut open. It should be covered.'], numb); part('handR', 'Right hand', numb);
+  part('handL', 'Left hand', ...own('handL'), numb); part('handR', 'Right hand', ...own('handR'), numb);
   const legs = [[load, 'Aching under the load.'], [b.tired > 85 ? 1 : 0, 'Weak and slow.']];
-  part('legL', 'Left leg', ...legs); part('legR', 'Right leg', ...legs);
+  part('legL', 'Left leg', ...own('legL'), ...legs); part('legR', 'Right leg', ...own('legR'), ...legs);
   const feet = [b.feet > 0.45 ? 2 : b.feet > 0.15 ? 1 : 0, b.feet > 0.45 ? 'Soaked and cold.' : 'Damp boots.'];
-  part('footL', 'Left foot', feet); part('footR', 'Right foot', feet);
+  part('footL', 'Left foot', ...own('footL'), feet); part('footR', 'Right foot', ...own('footR'), feet);
   return out;
 }

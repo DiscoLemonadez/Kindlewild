@@ -83,28 +83,36 @@ export class Weather {
     const calm = 0.55 + 0.6 * smooth(8, 15, hour) * (1 - smooth(18, 23, hour));   // evenings go still
     const gust = 0.55 + 0.9 * noise(t / 6, 8, this.seed);
     const wind = d.wind * calm * gust * (1 + coming * 0.7);
-    return { temp: temp - rain * 2.5, rain, coming, cloud, wind, from: d.from };
+    temp -= rain * 2.5;
+    // Below about freezing it falls as snow, with a slushy mix just above it. The same scale for both.
+    const cold = smooth(36, 31, temp);
+    return { temp, rain: rain * (1 - cold), snow: rain * cold, coming, cloud, wind, from: d.from };
   }
 
   // What the character makes of the sky. Practised eyes see further.
   read(t, skill) {
-    const now = this.at(t);
+    const now = this.at(t), fall = q => q.rain + (q.snow || 0);
+    if (now.snow > 0.05 && now.rain > 0.05) return 'Rain with snow in it. The worst of both, and it soaks everything.';
+    if (now.snow > 1.1) return 'Heavy snow. I can’t see the far trees. It’ll be deep by morning if this keeps up.';
+    if (now.snow > 0.05) return fall(this.at(t + 90)) > 0.05 ? 'Snow, and no break in the grey.' : 'The flakes are getting smaller. It may stop soon.';
     if (now.rain > 1.1) return 'It’s coming down hard. Best to be under something.';
     if (now.rain > 0.05) {
       const later = this.at(t + 90);
-      return later.rain > 0.05 ? 'Steady rain, and no break in the grey.' : 'The rain is thinning. It may let up soon.';
+      return fall(later) > 0.05 ? 'Steady rain, and no break in the grey.' : 'The rain is thinning. It may let up soon.';
     }
     const ahead = 60 + skill * 40;
-    for (let m = 30; m <= ahead; m += 30) if (this.at(t + m).rain > 0.05) {
+    for (let m = 30; m <= ahead; m += 30) if (fall(this.at(t + m)) > 0.05) {
+      if (this.at(t + m).snow > 0.05) return m <= 60 ? 'Low flat cloud, and the air smells of snow. Not long now.' : 'The cloud is thickening from one side. I think there’s snow in it.';
       return m <= 60 ? 'Low dark cloud, and the wind smells of rain. Not long now.' : 'The cloud is building from one side. I think rain is on the way.';
     }
     if (now.cloud < 0.3) {
+      if (now.temp < 5) return this.sun(t).up ? 'Hard blue sky. No cloud to hold any heat in, and tonight will be colder still.' : 'Clear and dead still. This is the kind of cold that splits trees.';
       if (this.sun(t).up) return 'Clear sky. It’ll be a cold night with nothing to hold the heat in.';
       const m = this.moon(t);
       return m.light > 0.4 ? 'A big moon, bright enough to throw shadows. The heat is going straight up.' : 'Every star is out. The heat is going straight up.';
     }
     if (now.cloud < 0.65) return 'Broken cloud. Nothing that worries me yet.';
-    return 'Grey from edge to edge, but it looks dry for now.';
+    return now.temp < 28 ? 'Grey from edge to edge. The cloud keeps the worst of the cold off, at least.' : 'Grey from edge to edge, but it looks dry for now.';
   }
 
   // Telling the time without a clock: where the sun, moon or stars stand, and how much light is left.
