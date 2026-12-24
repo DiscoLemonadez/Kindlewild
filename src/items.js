@@ -63,11 +63,11 @@ export const BUDGET = 12;
 export const DEFAULT_KIT = ['axe', 'ferro', 'tarp'];
 
 export const FUEL = {
-  tinder: { power: 1.7, mins: 4, need: 0.3, warm: 0.3 },
-  twigs:  { power: 3.4, mins: 13, need: 1.2, warm: 0.8 },
-  sticks: { power: 4.8, mins: 40, need: 3, warm: 3 },
-  split:  { power: 5.4, mins: 80, need: 4.6, warm: 6 },
-  round:  { power: 6.2, mins: 220, need: 6.5, warm: 14 },
+  tinder: { power: 2.3, mins: 9, need: 0.3, warm: 0.3 },
+  twigs:  { power: 3.4, mins: 20, need: 1.2, warm: 0.8 },
+  sticks: { power: 4.8, mins: 60, need: 2.6, warm: 2 },
+  split:  { power: 5.4, mins: 110, need: 3.8, warm: 4.5 },
+  round:  { power: 6.2, mins: 260, need: 5.4, warm: 11 },
 };
 
 export function wetWord(w) {

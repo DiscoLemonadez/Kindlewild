@@ -6,7 +6,7 @@ import { World, KINDS } from './world.js';
 import { Weather } from './weather.js';
 import { ITEMS, single } from './items.js';
 import { BUILDER, CLOTHES, newBody, stepBody, hindrance, coreF, wetness, waterShare, lostShare } from './body.js';
-import { newFire, stepFire, fireWatts, isLit, flames, draft } from './fire.js';
+import { newFire, stepFire, fireWatts, isLit, flames, draft, starved, life } from './fire.js';
 import { clamp, lerp } from './rng.js';
 import { findPath } from './path.js';
 import { POCKETS, PACK_LB, inPack, sizeOf, findRoom, fits, allowed, tryOrder, spanOf, bare, shuffle } from './carry.js';
@@ -571,13 +571,15 @@ export class Game {
       if (t.canopy === undefined) { t.canopy = this.world.canopy(t.x, t.z); t.still = this.world.windShelter(t.x, t.z); }
       const roof = this.roofAt(t.x, t.z), w = env.weather;
       const ev = stepFire(t.fire, dt, { rain: w.rain * (1 - t.canopy) * (1 - roof.rain), wind: w.wind * (1 - t.still) * draft(t.fire) * (1 - roof.wind) });
-      const near = Math.hypot(t.x - this.p.x, t.z - this.p.z) < 12;
+      const far = Math.hypot(t.x - this.p.x, t.z - this.p.z), near = far < 12, seen = far < 30;     // the glow and the crackle carry
       for (const e of ev) {
-        if (e === 'out') { this.touch(t); if (near && !this.asleep) this.say(THINK.out, 'bad'); if (this.asleep && this.sleepMode.fire && near) this.wake(THINK.outAsleep, 'bad'); }
+        if (e === 'out') { this.touch(t); if (seen && !this.asleep) this.say(w.rain * (1 - t.canopy) * (1 - roof.rain) > 0.2 ? THINK.rainedOut : THINK.out, 'bad'); if (this.asleep && this.sleepMode.fire && near) this.wake(THINK.outAsleep, 'bad'); }
+        if (e === 'embers') { this.touch(t); if (seen && !this.asleep && !t.fire.banked) this.say(THINK.embers, 'bad'); }
         if (e === 'gust' && near && !this.asleep) this.say(THINK.gust, 'bad');
         if (e === 'caught') this.touch(t);
       }
-      if (!this.asleep && near && t.fire.everLit && !t.fire.banked) { if (t.fire.heat > 4) t.fire.low = false; else if (t.fire.heat < 2.8 && t.fire.heat > 0.5 && t.fire.low === false) { t.fire.low = true; this.say(THINK.low, 'bad'); } }
+      if (near && !this.asleep && t.fire.heat > 1.2 && starved(t.fire)) { if (!t.fire.starved) { t.fire.starved = true; this.say(THINK.starved, 'bad'); } } else if (t.fire.heat > 3.5) t.fire.starved = false;
+      if (!this.asleep && seen && t.fire.everLit && !t.fire.banked) { const l = life(t.fire); if (l >= 1 && t.fire.heat > 3.2) t.fire.low = false; else if (flames(t.fire) && l < 0.9 && t.fire.low === false) { t.fire.low = true; this.say(THINK.low, 'bad'); } }
       if (this.asleep && this.sleepMode.fire && near && t.fire.everLit && t.fire.heat < 2.6 && t.fire.heat > 0.4) this.wake(THINK.lowAsleep);
     }
     if (this.lampOn) { const l = this.stack('lamp'); if (!l) this.lampOn = false; else { l.used = (l.used || 0) + dt / 60; if (l.used > 40) { this.lampOn = false; this.say('And there goes the headlamp.', 'bad'); } } }

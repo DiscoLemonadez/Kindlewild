@@ -1,5 +1,6 @@
 // The forest is real recordings (see assets/sound/CREDITS.md). Footsteps, tools and the owl are made live, and so is the music.
 import { Music, echo } from './music.js';
+import { life } from './fire.js';
 const LOOPS = { birds: 115, stream: 59, wind: 11.6, rain: 45, fire: 21.6 };        // seconds before each repeats; tools/make-sounds.py prints them
 const lerp = (a, b, k) => a + (b - a) * k;
 
@@ -16,6 +17,8 @@ export class Sound {
     for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
     this.far = c.createConvolver(); this.far.buffer = echo(c, 2.5); this.far.connect(this.out);          // calls from off in the trees
     for (const k in LOOPS) this.bed(k, k === 'wind' ? 2 : 1);
+    // The low breath of a big fire, under the crackle.
+    { const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = buf; s.loop = true; s.playbackRate.value = 0.6; f.type = 'lowpass'; f.frequency.value = 210; f.Q.value = 0.5; g.gain.value = 0; s.connect(f); f.connect(g); g.connect(this.out); s.start(); this.roar = { f, g }; }
     this.player = new Music(c, c.destination, this.music);
     this.next = {}; this.on = true;
   }
@@ -54,6 +57,35 @@ export class Sound {
   snap() { this.burst({ freq: 1500, len: 0.05, vol: 0.35, slide: 0.4 }); this.burst({ freq: 600, len: 0.09, vol: 0.2, delay: 0.03 }); }
   thud() { this.burst({ type: 'lowpass', freq: 260, len: 0.7, vol: 0.9, slide: 0.3 }); this.burst({ freq: 2200, len: 0.9, vol: 0.22, slide: 0.5 }); }
 
+  // The fire's own voice, so its state is known without looking. vol: how much of it reaches the ear, 0 to 1.
+  // Crackle comes in little runs, most of them small and a few sharp.
+  pop(vol) { const r = Math.random(), v = vol * (0.3 + 0.7 * r * r), n = r > 0.55 ? 1 + Math.floor(Math.random() * 3) : 0; this.burst({ freq: 1200 + Math.random() * 2400, q: 1.6, len: 0.025 + r * 0.045, vol: 0.95 * v, slide: 0.5 }); for (let i = 1; i <= n; i++) this.burst({ freq: 900 + Math.random() * 2600, q: 2, len: 0.02 + Math.random() * 0.03, vol: 0.6 * v / i, delay: i * 0.05 + Math.random() * 0.06 }); }
+  // One dull knock of settling wood.
+  tick(vol) { const v = vol * (0.65 + Math.random() * 0.35); this.burst({ freq: 480 + Math.random() * 320, q: 3, len: 0.07, vol: 1.15 * v, slide: 0.7 }); if (Math.random() < 0.3) this.burst({ freq: 420, q: 3, len: 0.06, vol: 0.6 * v, delay: 0.09 + Math.random() * 0.12 }); }
+  hiss(vol, len = 1.4) { this.burst({ freq: 4600 + Math.random() * 1200, q: 0.6, len, vol: 0.15 * vol, slide: 0.7, soft: len * 0.3 }); }
+  whoosh(vol) { this.burst({ type: 'lowpass', freq: 260, q: 0.6, len: 0.9, vol: 0.3 * vol, slide: 2.6, soft: 0.3 }); }
+  sizzle(vol) { this.burst({ freq: 4200, q: 0.4, len: 2.8, vol: 0.26 * vol, slide: 0.4, soft: 0.1 }); for (let i = 0; i < 3; i++) this.burst({ freq: 700, q: 3, len: 0.06, vol: 0.3 * vol, delay: 0.3 + i * 0.5 + Math.random() * 0.3 }); }
+  // Roaring, crackling, dying down, out. Each sounds different, and all carry about as far as you can walk and still hurry back.
+  hearth(t, d, near, now, every) {
+    const f = t && t.fire, alight = f => f.pieces.some(p => p.lit), lit = !!f && alight(f), heat = f ? f.heat : 0, far = Math.max(0, 1 - d / 28), close = far ** 1.3 * near, sharp = far * near;      // knocks and pops carry further than the bed
+    const left = lit ? life(f) : 0, strong = Math.min(1, Math.max(0, (heat - 2.6) / 5)) * left, big = Math.min(1, Math.max(0, (heat - 7) / 5)) * left, weak = heat < 3.2 || left < 0.8;      // hot coals under the last scrap of wood still sound like a fire dying
+    const breath = 1 + 0.2 * Math.sin(now * 1.7) + 0.14 * Math.sin(now * 4.3 + 1) + 0.1 * Math.sin(now * 7.1 + 2);
+    this.set(this.fire, lit ? (0.1 + 0.75 * strong + 0.1 * big) * close : 0); this.tint(this.fire, 700 + 7600 * strong * (0.35 + 0.65 * far));
+    this.set(this.roar, lit ? big * 0.45 * close * breath : 0, 0.25); this.tint(this.roar, 170 + big * 190);
+    if (lit && sharp > 0.02) {
+      if (weak) { every('tick', 0.9, 2.8, () => this.tick(sharp)); every('hiss', 2.5, 6, () => this.hiss(sharp)); }
+      else every('pop', 0.5 - 0.4 * strong, 1.6 - 1.05 * strong - 0.15 * big, () => this.pop(sharp * (0.5 + 0.5 * strong)));
+      if (f.pieces.some(p => p.lit && p.wet > 0.3)) every('steam', 2, 5, () => this.hiss(sharp, 2));
+    }
+    if (f && !lit && heat > 0.4 && sharp > 0.02) every('ember', 4, 10, () => this.tick(sharp * 0.6));                      // coals, ticking to themselves
+    // Wood catching, and the end of it, heard once as they happen. Fast time or a gust can bring several together, so each keeps its distance from the last.
+    // The fire heard last frame is asked, not the nearest one, since a dead fire can lose that place at once.
+    const n = lit ? f.pieces.filter(p => p.lit && p.cls !== 'tinder').length : 0, h = this.heard, N = this.next, once = (k, gap, fn) => { if (!(now < N[k])) { N[k] = now + gap; fn(); } };
+    if (h && h.t === t && n > h.n) once('caught', 5, () => this.whoosh(close));
+    if (h && h.lit && !alight(h.t.fire)) once('out', 12, () => this.sizzle(h.sharp));
+    this.heard = f ? { t, n, lit, sharp } : null;
+  }
+
   // One stroke or motion of the job in hand.
   work(kind) {
     const r = Math.random();
@@ -83,9 +115,8 @@ export class Sound {
     // The stream is a murmur through the trees from far off, and bright only at the bank.
     const wet = Math.max(0, 1 - bank / 40); this.set(this.stream, wet * wet * 0.75, 0.8); this.tint(this.stream, 500 + wet ** 3 * 8000);
     this.set(this.rain, Math.min(0.85, w.rain * 0.55) * dry, 1.2); this.tint(this.rain, 1500 + 7500 * dry * dry);
-    const f = g.env.fireThing, heat = f ? f.fire.heat : 0, d = f ? Math.hypot(f.x - g.p.x, f.z - g.p.z) : 99, close = Math.max(0, 1 - d / 11) * near;
-    this.set(this.fire, Math.min(0.9, heat * 0.09) * close); this.tint(this.fire, 1500 + 7000 * close);
     const every = (k, lo, hi, fn) => { if (N[k] === undefined) N[k] = now + lo * Math.random(); if (now > N[k]) { N[k] = now + lo + Math.random() * (hi - lo); fn(); } };
+    const f = g.env.fireThing; this.hearth(f, f ? Math.hypot(f.x - g.p.x, f.z - g.p.z) : 99, near, now, every);
     // Rain on stretched cloth: many small, dull taps.
     if (cloth && w.rain > 0.05) every('patter', 0.03, 0.03 + 0.12 / (0.4 + w.rain), () => this.burst({ freq: 420 + Math.random() * 520, q: 2.2, len: 0.035 + Math.random() * 0.03, vol: Math.min(0.055, 0.022 + w.rain * 0.02) * (0.5 + Math.random() * 0.5) }));
     // Birds sing by day, most at dawn, and stop when the weather is about to turn. They come and go.

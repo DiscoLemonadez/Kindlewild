@@ -14,6 +14,9 @@ export const THINK = {
   catchesBare: ['It’s lit! Twigs, quick, where are my twigs?', 'Yes! No, no, don’t die, I need twigs.', 'Flame! Tiny, tiny flame. Feed it, quick.', 'It’s going! Thin stuff, now, before it isn’t.'],
   // keeping one
   tooBig: ['Too much, too soon. I’m going to choke it.', 'That’s a big piece for such a little fire.', 'Smaller. It has to work up to that.', 'I’m impatient. The fire doesn’t care.'],
+  embers: ['Just coals now. Lay some wood on them and it’ll come back.', 'Flames are gone, but it’s still red under there. Sticks, now.', 'Coals. Good, hot ones. I can bring that back.'],
+  rainedOut: ['The rain got it. It needs a roof next time.', 'Drowned. Under the thick trees, or under a tarp.', 'Well, the rain won that one.'],
+  starved: ['That’s too thick for a flame this small. It needs twigs.', 'It’s licking at the wood and not biting. More twigs.', 'Thin stuff under there, quick, or it burns out from under.'],
   hiss: ['Listen to it hiss. That wood’s still wet.', 'More steam than smoke. I should dry these by the fire first.', 'Hissing like a cat. That’s water boiling out.', 'Smoke in my eyes. Serves me right for burning wet wood.', 'That one was lying in the moss too long.'],
   low: ['Two or three good pieces would bring that back.', 'Getting low. If I let it die now, I have to start all over.', 'Fire’s hungry. Where’s that wood?', 'Don’t you go out on me.', 'Those flames are looking short.', 'Down to the red part. It needs wood soon.', 'It’s eating faster than I am.'],
   out: ['Damn. It’s out.', 'And there it goes. Cold and dark.', 'No, no... out. Start again.', 'Well. That’s that, then.', 'Ash. I turned my back for one minute.', 'Out. All that work, and out.', 'And it got quiet. I hate that kind of quiet.'],
