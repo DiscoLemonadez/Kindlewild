@@ -34,6 +34,7 @@ const KIT_STACK = id => (ITEMS[id].pack ? { id, n: ITEMS[id].pack, wet: 0 } : IT
 
 const digOf = s => (s.in ? POCKETS[s.in].dig : 0);          // things on the ground are right there
 
+export const isWood = id => ['round', 'split', 'sticks', 'pole', 'twigs'].includes(id);
 export class Game {
   constructor({ seed, kit, save }) {
     this.listeners = [];
@@ -236,18 +237,20 @@ export class Game {
       const k = Math.min(n - got, s.n);
       wet += s.wet * k; got += k; mixIn(mix, k, s); mix.n += k; s.n -= k;
     }
-    for (const t of this.things.filter(t => t.type === 'pile' && t.items.some(s => s.n < 1))) { t.items = t.items.filter(s => s.n > 0); if (t.items.length) this.touch(t); else this.removeThing(t); }
+    for (const t of this.things.filter(t => t.type === 'pile' && t.items.some(s => s.n < 1))) { t.items = t.items.filter(s => s.n > 0); if (t.items.length || t.stack) this.touch(t); else this.removeThing(t); }
     this.tidy();
     return { ...aging(mix), n: got, wet: got ? wet / got : 0 };
   }
-  pileAt(x, z, make = true) {
-    let p = this.things.find(t => t.type === 'pile' && Math.hypot(t.x - x, t.z - z) < 1.1);
-    if (!p && make) p = this.addThing({ type: 'pile', x, z, items: [] });
+  // The pile something put down here joins. A new one goes on the grid, and wood goes to a wood stack within a step or two.
+  pileAt(x, z, make = true, id = '') {
+    const near = r => t => t.type === 'pile' && Math.hypot(t.x - x, t.z - z) < r;
+    let p = (isWood(id) && this.things.find(t => t.stack && near(2.6)(t))) || this.things.find(t => !t.stack && near(1.1)(t));
+    if (!p && make) p = this.addThing({ type: 'pile', x: (Math.floor(x * 2) + 0.5) / 2, z: (Math.floor(z * 2) + 0.5) / 2, items: [] });
     return p;
   }
   drop(id, n, wet, extra, x = this.p.x + Math.sin(this.p.dir) * 0.7, z = this.p.z + Math.cos(this.p.dir) * 0.7) {
     if (n <= 0) return null;
-    const p = this.pileAt(x, z);
+    const p = this.pileAt(x, z, true, id);
     Game.merge(p.items, id, n, wet, extra);
     this.touch(p);
     return p;
@@ -503,7 +506,7 @@ export class Game {
         for (let u = -f.half + 0.2; u <= f.half; u += 0.5) { const o = { x: t.x + Math.sin(t.rot) * u + v.x * t.side * f.to, z: t.z + Math.cos(t.rot) * u + v.z * t.side * f.to, r: 0.42 }; if (Math.hypot(o.x - x, o.z - z) < r + 0.42) out.push(o); }
         continue;
       }
-      const size = t.type === 'post' ? 0.3 : t.type === 'cairn' ? 0.4 : t.type === 'fire' ? 0.62 : t.type === 'pit' && t.depth > 1 ? 0.5 : t.type === 'hut' && t.ribs ? 1.05 : 0;
+      const size = t.type === 'post' ? 0.3 : t.type === 'cairn' ? 0.4 : t.type === 'fire' ? 0.62 : t.type === 'pit' && t.depth > 1 ? 0.5 : t.type === 'hut' && t.ribs ? 1.05 : t.stack ? 0.62 : 0;
       if (size && Math.hypot(t.x - x, t.z - z) < r + size) out.push({ x: t.x, z: t.z, r: size });
     }
     return out;
@@ -722,8 +725,8 @@ export class Game {
   end(cause) { this.over = { cause, day: this.day, t: this.t }; this.asleep = false; this.current = null; this.queue = []; this.emit('over', this.over); }
 
   serialize() {
-    const { seed, t, p, body, pack, things, nextId, fuel, stats, log, over, said, heard, lampOn, candleOn, lastDay, season, beasts, journal, clearings, heap } = this;
+    const { seed, t, p, body, pack, things, nextId, fuel, stats, log, over, said, heard, lampOn, candleOn, lastDay, season, beasts, journal, clearings, pulled, heap } = this;
     const here = this.back ? { ...p, x: this.back.x, z: this.back.z } : p;
-    return JSON.parse(JSON.stringify({ v: 1, land: this.world.land, state: { seed, t, p: here, body, pack, things, nextId, fuel, stats, log, over, said, heard, lampOn, candleOn, lastDay, season, beasts, journal: slim(journal), clearings, heap }, changes: this.world.changes, marks: this.marks.save(), weather: this.weather.days }));
+    return JSON.parse(JSON.stringify({ v: 1, land: this.world.land, state: { seed, t, p: here, body, pack, things, nextId, fuel, stats, log, over, said, heard, lampOn, candleOn, lastDay, season, beasts, journal: slim(journal), clearings, pulled, heap }, changes: this.world.changes, marks: this.marks.save(), weather: this.weather.days }));
   }
 }

@@ -13,6 +13,7 @@ import { sheltered, isRoof } from './shelter.js';
 import { Panels } from './panels.js';
 import { Tying } from './tying.js';
 import { Placing } from './placing.js';
+import { RECIPES } from './recipes.js';
 import { chooser } from './kits.js';
 import { nightWords, coldest, pages, story } from './journal.js';
 import { setCursor } from './cursor.js';
@@ -25,10 +26,10 @@ const store = {
   drop(k) { try { localStorage.removeItem(k); } catch { /* nothing kept */ } },
 };
 const canSave = store.set('boreal-check', 1);
-const prefs = { sound: 0.8, music: true, quality: 'auto', ...store.get(PREFS) };
+const prefs = { sound: 0.8, music: true, quality: 'auto', ...store.get(PREFS) }; prefs.mix = { river: 0.7, nature: 0.7, music: prefs.music ? 0.7 : 0, ...prefs.mix };
 
 let view, game, playing = false, panel = null, lastPick = null, tying = null;
-const sound = new Sound(); sound.level = prefs.sound; sound.music = prefs.music;
+const sound = new Sound(); sound.level = prefs.sound; sound.music = prefs.mix.music > 0; Object.assign(sound.mix, prefs.mix);
 
 // ---------- run ----------
 function begin(opts) {
@@ -58,6 +59,9 @@ function begin(opts) {
   $('night').hidden = true; resume(); $('hud').hidden = false; closePanel(); closeMenu();
   sound.start();
 }
+// Point out where something goes. at: where the menu was opened, which is where it starts.
+function placeIt(r, at) { closePanel(); untie(); tying = new Placing(view, game, r, $('tie'), at); if (lastPick && !at) tying.pointer = { x: lastPick.x, y: lastPick.y }; tying.look(); }
+const thingName = e => (RECIPES.find(r => r.key === e.key) || { name: { firebase: 'fire', firesnow: 'fire' }[e.key] || 'this' }).name;
 function untie() { if (tying) { tying.remove(); tying = null; } }
 function save() { if (game && !game.over && playing) store.set(SAVE, game.serialize()); }
 function leave() { save(); untie(); playing = false; game = null; $('hud').hidden = true; $('night').hidden = true; closeMenu(); closePanel(); backdrop(); title(); }
@@ -118,17 +122,25 @@ function help(to) {
     <p class="soft small">Recordings: birds by kvgarlic, stream by gluckose, wind by Felix Blume, fire by ezwa, and rain by alex36917 (<a style="color:inherit" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, trimmed and filtered).</p>`), go('Back', to, true)); back = to;
 }
 
+// Volume sliders. They can be heard while they are moved, since the forest keeps sounding behind the menu.
+function volumes() {
+  const row = (k, name) => {
+    const at = () => Math.round((k === 'all' ? prefs.sound : prefs.mix[k]) * 100), i = el('input', { type: 'range', min: 0, max: 100, step: 5, value: at() }), o = el('output', {}), show = () => { o.textContent = at() ? `${at()}%` : 'Off'; i.style.setProperty('--at', at() + '%'); };
+    i.oninput = () => { const v = +i.value / 100; if (k === 'all') prefs.sound = v; else prefs.mix[k] = v; if (k === 'music') { prefs.music = v > 0; if (sound.music !== prefs.music) sound.setMusic(prefs.music); } sound.volume(k, v); store.set(PREFS, prefs); show(); };
+    show(); return el('label', {}, el('span', { textContent: name }), i, o);
+  };
+  return el('div', { className: 'volumes' }, row('all', 'All sound'), row('river', 'River'), row('nature', 'Wind, rain and birds'), row('music', 'Music'));
+}
+
 function pause() {
   if (!game || game.over) return;
   save(); playing = false; closeMenu();
-  const q = el('button', { className: 'go' }), s = el('button', { className: 'go' }), m = el('button', { className: 'go' });
-  const draw = () => { q.textContent = `Graphics: ${prefs.quality}`; s.textContent = prefs.sound ? 'Sound: on' : 'Sound: off'; m.textContent = prefs.music ? 'Music: on' : 'Music: off'; };
+  const q = el('button', { className: 'go' });
+  const draw = () => { q.textContent = `Graphics: ${prefs.quality}`; };
   q.onclick = () => { const l = ['auto', 'high', 'medium', 'low']; prefs.quality = l[(l.indexOf(prefs.quality) + 1) % 4]; setQuality(); store.set(PREFS, prefs); draw(); };
-  s.onclick = () => { prefs.sound = prefs.sound ? 0 : 0.8; if (sound.out) sound.out.gain.value = prefs.sound; sound.level = prefs.sound; store.set(PREFS, prefs); draw(); };
-  m.onclick = () => { prefs.music = !prefs.music; sound.setMusic(prefs.music); store.set(PREFS, prefs); draw(); };
   draw();
   front(false, el('h2', { textContent: 'Paused' }), el('p', { className: 'soft', textContent: canSave ? `Saved. This forest is number ${game.seed}.` : `This browser is not letting the game keep saves. This forest is number ${game.seed}.` }),
-    go('Keep going', resume, true), go('How to play', () => help(() => { playing = true; pause(); })), q, s, m, go('Save and leave', leave)); back = resume;
+    go('Keep going', resume, true), go('How to play', () => help(() => { playing = true; pause(); })), q, volumes(), go('Save and leave', leave)); back = resume;
 }
 
 const facts = g => html(`<div class="facts"><div><b>${Math.round(g.body.burned).toLocaleString()}</b><span>kcal burned</span></div><div><b>${Math.round(g.body.eaten).toLocaleString()}</b><span>kcal eaten</span></div><div><b>${((g.who.weightLb / 2.2046 + 1.5 - weightKg(g.body)) * 2.2046).toFixed(1)} lb</b><span>body weight lost</span></div><div><b>${(g.stats.walked / 160.9).toFixed(1)} mi</b><span>of country walked</span></div></div>`);
@@ -162,7 +174,7 @@ function openMenu(groups, x, y, at) {
     for (const k in by) by[k].sub.sort((a, b) => !!a.why - !!b.why);
     return fold(out);
   };
-  groups = groups.filter(g => g.entries.length);
+  groups = groups.filter(g => g.entries.length).map(g => ({ ...g, entries: g.entries.map(e => (e.lay ? { ...e, why: e.lacks } : e)) }));          // where it fits is found with the pointer
   const box = $('ctx'); box.hidden = false; $('tag').hidden = true;
   // Columns always open to the right, so the first one starts far enough left for the rest to fit.
   const plain = groups.length === 1 && !groups[0].entries.some(e => e.in && e.in !== 'Make');
@@ -191,7 +203,7 @@ function column(level, { title, note, rows }, x, y) {
       b.setAttribute('aria-haspopup', 'menu');
       b.open = () => { clearTimeout(hoverWait); if (b.classList.contains('on') && box.children.length > level + 1) return; mark(); const r = b.getBoundingClientRect(), c = col.getBoundingClientRect(); return column(level + 1, { rows: e.sub, note: e.note }, c.right + 3, r.top - 5); };
       b.onclick = b.open;
-    } else b.onclick = ev => { if (e.why) return; closeMenu(); if (e.instant) { e.done(); if (moving) { openMenu([moving[0]], moving[1], moving[2]); moving = null; } refresh(); } else game.order({ ...e }, !ev.shiftKey); };
+    } else b.onclick = ev => { if (e.why) return; closeMenu(); if (e.lay) return placeIt({ key: e.key, name: thingName(e) }, e.at); if (e.instant) { e.done(); if (moving) { openMenu([moving[0]], moving[1], moving[2]); moving = null; } refresh(); } else game.order({ ...e }, !ev.shiftKey); };
     b.onfocus = tell;
     b.onpointerenter = ev => { tell(); if (ev.pointerType === 'touch') return; clearTimeout(hoverWait); hoverWait = setTimeout(() => { if (e.sub) b.open(); else { mark(); while (box.children.length > level + 1) box.lastChild.remove(); } }, e.sub ? 70 : 220); };
     list.append(b);
@@ -221,7 +233,7 @@ const panels = new Panels({
   build(r) {
     closePanel(); untie();
     if (r.tie) return game.emit('tie', { type: r.tie, first: null });
-    tying = new Placing(view, game, r, $('tie')); if (lastPick) tying.pointer = { x: lastPick.x, y: lastPick.y };
+    placeIt(r);
   },
 });
 function closePanel() { if (panels.stop) panels.stop(); panel = null; $('panel').dataset.shows = ''; $('panel').hidden = true; arrange(); }
@@ -276,7 +288,8 @@ addEventListener('keydown', e => {
   }
   if (!playing) return;
   if (menu && menuKey(e)) return;
-  if (k === 'r' && panels.turn()) return;
+  if (k === 'r' && (panels.turn() || (tying && tying.turn && tying.turn()))) return;
+  if (k === 'alt' && tying && tying.loose && tying.open) { e.preventDefault(); return tying.loose(true); }
   if (['tab', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k) && !menu) e.preventDefault();
   if (/^[wasd]$|^arrow/.test(k) && !e.ctrlKey && !e.metaKey && !(menu && k.startsWith('arrow'))) { keys.add(k); closeMenu(); }
   if ((k === 'q' || k === 'e') && !e.ctrlKey && !e.metaKey && !e.altKey) turn(k === 'e' ? 1 : -1, e.repeat);
@@ -286,8 +299,8 @@ addEventListener('keydown', e => {
   if (k === 'tab') { if (panel === 'pack' || panel === 'body' || panel === 'craft') closePanel(); else toggle(lastScreen); }
   if (k === 'i') toggle('pack'); if (k === 'b') toggle('body'); if (k === 'c' && !e.ctrlKey && !e.metaKey) toggle('craft'); if (k === 'j') toggle('log');
 });
-addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
-addEventListener('blur', () => keys.clear());
+addEventListener('keyup', e => { keys.delete(e.key.toLowerCase()); if (e.key === 'Alt' && tying && tying.loose) { e.preventDefault(); tying.loose(false); } });
+addEventListener('blur', () => { keys.clear(); if (tying && tying.loose) tying.loose(false); });
 
 function bindView(c) {
   c.addEventListener('contextmenu', e => e.preventDefault());
@@ -373,7 +386,7 @@ function tick(now) {
   if (game && playing) {
     if (tying && tying.open) {
       $('tag').hidden = true; view.point(null);
-      if (lastPick) { view.cursor = view.ground(lastPick.x, lastPick.y); lastPick.fresh = true; }
+      if (lastPick) { view.cursor = tying.grid ? null : view.ground(lastPick.x, lastPick.y); lastPick.fresh = true; }
       setCursor($('view'), tying.why ? 'no' : 'tie');
     } else if (lastPick && !menu && !game.asleep) {
       if (lastPick.fresh || lastPick.way !== view.right.x || game.moving || now - (lastPick.at || 0) > 250) {

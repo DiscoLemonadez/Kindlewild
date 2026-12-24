@@ -29,7 +29,7 @@ if(!part||part==='2'){
   let s=await at(...p);await page.mouse.move(s.x,s.y);await page.waitForTimeout(500);await page.mouse.click(s.x,s.y);await run(()=>idle());
   ok(await run(()=>{const t=game.things.find(t=>t.logs);return t&&t.slats===2}),'raised bed: logs, then sticks, in one go');
   await give({boughs:3});await act(p,/Lay down boughs/);ok(await run(()=>game.things.find(t=>t.logs).bed)>1,'boughs on top');
-  p=await flat();await act(p,'Dig a hole');ok(await run(()=>game.things.some(t=>t.type==='pit')),'hole dug');await run(()=>{const t=game.things.find(t=>t.type==='pit');game.p.x=t.x+1.4;game.p.z=t.z+.6;game._cover=null});await act(p,'Dig deeper');ok(await run(()=>game.things.find(t=>t.type==='pit').depth)===3,'dug all the way in one go');
+  p=await flat();await act(p,'Dig a hole');ok(await run(()=>game.things.some(t=>t.type==='pit')),'hole dug');await run(()=>{const t=game.things.find(t=>t.type==='pit');game.p.x=t.x+1.4;game.p.z=t.z+.6;game._cover=null});p=await run(()=>{const t=game.things.find(t=>t.type==='pit');return [t.x,t.z]});await act(p,'Dig deeper');ok(await run(()=>game.things.find(t=>t.type==='pit').depth)===3,'dug all the way in one go');
   await run(async()=>{view.zoom=view.zoomTo=15;await frames(20)});await snap('cm7');await act(p,'Make it a fire pit');ok(await run(()=>game.things.some(t=>t.type==='fire'&&t.pit)),'fire pit');
   await give({cord:2,twigs:1,stone:2,sticks:1});p=await flat();await act(p,'Set a snare');ok(await run(()=>game.things.some(t=>t.trap==='snare')),'snare set');
   await run(()=>{const t=game.things.find(t=>t.trap);t.n=1;t.caught='hare';t.counted=true;t.since=game.t;game.touch(t)});await act(p,'Check it');ok(await run(()=>game.has('hare')),'a hare');

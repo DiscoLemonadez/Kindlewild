@@ -2,10 +2,11 @@
 import { Music, echo } from './music.js';
 import { life } from './fire.js';
 const LOOPS = { birds: 115, stream: 59, wind: 11.6, rain: 45, fire: 21.6 };        // seconds before each repeats; tools/make-sounds.py prints them
+const loud = v => 2 * v * v;          // the slider at 0.7 is the level each sound was made for
 const lerp = (a, b, k) => a + (b - a) * k;
 
 export class Sound {
-  constructor() { this.on = false; this.level = 0.8; this.music = true; }
+  constructor() { this.on = false; this.level = 0.8; this.music = true; this.mix = { river: 0.7, nature: 0.7, music: 0.7 }; }
 
   start() {
     if (this.ctx) { this.ctx.resume(); return; }
@@ -13,18 +14,20 @@ export class Sound {
     if (!A) return;
     const c = this.ctx = new A();
     this.out = c.createGain(); this.out.gain.value = this.level; this.out.connect(c.destination);
+    // The river, the rest of the forest and the music each have their own volume, under the one for everything.
+    this.part = {}; for (const k in this.mix) { const g = this.part[k] = c.createGain(); g.gain.value = loud(this.mix[k]); g.connect(this.out); }
     const n = c.sampleRate * 3, buf = this.noise = c.createBuffer(1, n, c.sampleRate), d = buf.getChannelData(0);
     for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
     this.far = c.createConvolver(); this.far.buffer = echo(c, 2.5); this.far.connect(this.out);          // calls from off in the trees
     for (const k in LOOPS) this.bed(k, k === 'wind' ? 2 : 1);
     // The low breath of a big fire, under the crackle.
     { const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = buf; s.loop = true; s.playbackRate.value = 0.6; f.type = 'lowpass'; f.frequency.value = 210; f.Q.value = 0.5; g.gain.value = 0; s.connect(f); f.connect(g); g.connect(this.out); s.start(); this.roar = { f, g }; }
-    this.player = new Music(c, c.destination, this.music);
+    this.player = new Music(c, this.part.music, this.music);
     this.next = {}; this.on = true;
   }
   // One recording, looped. A second copy at another speed keeps a short one from being heard to repeat.
   bed(k, copies) {
-    const c = this.ctx, f = c.createBiquadFilter(), g = c.createGain(); f.type = 'lowpass'; f.frequency.value = 9000; f.Q.value = 0.2; g.gain.value = 0; f.connect(g); g.connect(this.out); this[k] = { f, g };
+    const c = this.ctx, f = c.createBiquadFilter(), g = c.createGain(); f.type = 'lowpass'; f.frequency.value = 9000; f.Q.value = 0.2; g.gain.value = 0; f.connect(g); g.connect(k === 'fire' ? this.out : this.part[k === 'stream' ? 'river' : 'nature']); this[k] = { f, g };
     fetch(`assets/sound/${k}.mp3`).then(r => { if (!r.ok) throw new Error(`${k}: ${r.status}`); return r.arrayBuffer(); }).then(b => c.decodeAudioData(b)).then(buffer => {
       for (let i = 0; i < copies; i++) { const s = c.createBufferSource(), v = c.createGain(); s.buffer = buffer; s.loop = true; s.loopStart = 0.3; s.loopEnd = 0.3 + LOOPS[k]; s.playbackRate.value = i ? 0.81 : 1; v.gain.value = copies > 1 ? 0.7 : 1; s.connect(v); v.connect(f); s.start(0, 0.3 + Math.random() * (LOOPS[k] - 1)); }
       this[k].ready = true;
@@ -33,6 +36,11 @@ export class Sound {
   set(b, v, t = 0.4) { b.g.gain.setTargetAtTime(v, this.ctx.currentTime, t); }
   tint(b, hz, t = 0.6) { b.f.frequency.setTargetAtTime(hz, this.ctx.currentTime, t); }
   setMusic(on) { this.music = on; if (this.player) this.player.set(on); }
+  /** What the player set, 0 to 1. k: all, river, nature or music. */
+  volume(k, v) {
+    if (k === 'all') { this.level = v; if (this.out) this.out.gain.setTargetAtTime(v, this.ctx.currentTime, 0.04); return; }
+    this.mix[k] = v; if (this.part) this.part[k].gain.setTargetAtTime(loud(v), this.ctx.currentTime, 0.04);
+  }
   // Quiet while the page is out of sight.
   hush(on) { if (this.ctx) on ? this.ctx.suspend() : this.ctx.resume(); }
 
@@ -128,7 +136,7 @@ export class Sound {
     const breath = 1 + 0.25 * Math.sin(now * 0.23) + 0.15 * Math.sin(now * 0.61 + 2);
     this.set(this.wind, Math.min(0.9, 0.1 + w.wind * 0.045) * breath * calm, 1.5); this.tint(this.wind, 420 + w.wind * 130);
     // The stream is a murmur through the trees from far off, and bright only at the bank.
-    const wet = Math.max(0, 1 - bank / 40); this.set(this.stream, wet * wet * 0.75, 0.8); this.tint(this.stream, 500 + wet ** 3 * 8000);
+    const wet = Math.max(0, 1 - bank / 40); this.set(this.stream, wet * wet * 0.4, 0.8); this.tint(this.stream, 500 + wet ** 3 * 8000);
     this.set(this.rain, Math.min(0.85, w.rain * 0.55) * dry, 1.2); this.tint(this.rain, 1500 + 7500 * dry * dry);
     const every = (k, lo, hi, fn) => { if (N[k] === undefined) N[k] = now + lo * Math.random(); if (now > N[k]) { N[k] = now + lo + Math.random() * (hi - lo); fn(); } };
     const f = g.env.fireThing; this.hearth(f, f ? Math.hypot(f.x - g.p.x, f.z - g.p.z) : 99, near, now, every);

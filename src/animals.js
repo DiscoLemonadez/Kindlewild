@@ -201,7 +201,7 @@ function rob(g, t, kind) {
   else if (t.type === 'carcass') { t.eaten = (t.eaten || 0) + CARRY[kind]; return { what: 'meat', n: CARRY[kind] }; }
   else {
     while (n > 0) { const s = (t.items || []).filter(i => i.n > 0 && reeks(i.id) > 0.05 && (kind !== 'jay' || !['hare', 'fish', 'grouse', 'hide'].includes(i.id))).sort((x, y) => reeks(y.id) - reeks(x.id))[0]; if (!s) break; const k = Math.min(n, ['hare', 'fish', 'grouse', 'hide'].includes(s.id) ? 1 : s.n); s.n -= k; n -= ['hare', 'fish'].includes(s.id) ? 9 : k; took += k; what ||= s.id; }
-    if (!took) return null; t.items = t.items.filter(i => i.n > 0); if (t.items.length || t.type !== 'pile') g.touch(t); else g.removeThing(t); g.emit('pack');
+    if (!took) return null; t.items = t.items.filter(i => i.n > 0); if (t.items.length || t.type !== 'pile' || t.stack) g.touch(t); else g.removeThing(t); g.emit('pack');
   }
   b.raid.taken += took;
   if (kind !== 'jay') { for (let i = 0; i < 3; i++) track(g, { kind, id: b.next }, 2, g.t, t.x + R(-1.1, 1.1), t.z + R(-1.1, 1.1), R(6.3)); b.raids = [...(b.raids || []).slice(-9), { x: t.x, z: t.z, t: g.t, by: kind, what }]; }

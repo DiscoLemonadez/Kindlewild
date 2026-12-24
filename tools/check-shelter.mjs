@@ -38,7 +38,7 @@ for (const seed of [7, 42]) {
 
   console.log('--- posts'); let spot; for (let r = 4; r < 30 && !spot; r++) for (let a = 0; a < 6.3 && !spot; a += 0.4) { const x = g.p.x + Math.sin(a) * r, z = g.p.z + Math.cos(a) * r, e = q => !(menuFor(g, q, [], []).at(-1).entries.find(e => /Set a post/.test(e.label)) || { why: 1 }).why; feed('pole'); if (e({ x, z }) && e({ x: x + 3, z }) && !S.whyNot(g, 'tarp', { id: 'p', x, z }, { id: 'q', x: x + 3, z })) spot = { x, z }; }
   for (const x of [0, 3]) { feed('pole'); ground({ x: spot.x + x, z: spot.z }, /Set a post/); } const posts = g.things.filter(q => q.type === 'post'); ok(posts.length === 2, 'two posts');
-  let asked; g.on((k, d) => { if (k === 'tie') asked = d; }); feed('tarp'); thing(posts[0], /Tie one end/); ok(asked && asked.first.id === posts[0].id, 'post offers the tie');
+  let asked; g.on((k, d) => { if (k === 'tie') asked = d; }); if (!g.pack.some(s => s.id === 'tarp')) g.put('tarp', 0.1); thing(posts[0], /Tie one end/); ok(asked && asked.first.id === posts[0].id, 'post offers the tie');
   const v = hang('tarp', ...posts.map(S.anchorOf)); ok(!!v, 'tarp between posts'); ok(menuFor(g, posts[0], [], [posts[0]])[0].entries.find(e => /Pull up/.test(e.label)).why, 'a tied post stays');
 }
 

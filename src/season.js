@@ -263,11 +263,11 @@ export function seasonEntries(g, put, at, inWater) {
   }, { key: 'snowwall', sound: 'dig', note: `Waist high, set across the wind. Shelters what is behind it${hand}` });
   for (const v of g.goods()) if (ITEMS[v.id].holds) { const room = ITEMS[v.id].holds - v.water - (v.snow || 0) * 1; put('Snow', `Pack snow into the ${ITEMS[v.id].name.toLowerCase()}`, 0.8, 1.8, none || (room < 0.05 ? 'It’s already full' : null), () => { v.snow = (v.snow || 0) + Math.min(room, ITEMS[v.id].holds * 0.3); if (v.water > 0.02) v.clean = false; g.emit('pack'); }, { key: 'gathersnow', sound: 'rustle', note: 'Melts over a fire, or very slowly inside my clothes' }); }
   put('Snow', 'Eat some snow', 1, 1.3, none, () => { const b = g.body; b.thirst = Math.max(0, b.thirst - 0.08); b.core -= 0.11; g.mull('eatsnow', 0.5, THINK.eatSnow); }, { key: 'eatsnow', sound: 'eat', note: 'A mouthful of water, paid for in body heat' });
-  const spare = { key: 'fire', sound: 'dig' }, busy = g.thingsNear(at.x, at.z, 1.7).some(t => t.type !== 'pile' && t.type !== 'post') ? 'Too close to what is already here' : g.world.slope(at.x, at.z) > 0.4 ? 'Too steep' : null;
+  const spare = { key: 'fire', sound: 'dig' };
   if (d > 0.08) {
     const lay = more => g.addThing({ type: 'fire', x: at.x, z: at.z, fire: newFire(), ...more });
-    put('Snow', 'Lay two logs on the snow as a base for a fire', 2, 4, busy || (g.count('round') >= 2 ? null : 'Needs two log lengths, cut from a felled tree'), () => { g.take('round', 2); lay({ base: true }); g.say('That’ll keep it up out of the wet. For a few hours, anyway.'); }, { ...spare, key: 'firebase', note: 'Saves digging down to the ground' });
-    put('Snow', 'Stamp the snow flat for a fire', 1, 3.4, busy, () => { lay({ onSnow: d * 0.5 }); g.say(THINK.stamped); }, { ...spare, key: 'firesnow', note: 'Quick, but it melts what it stands on' });
+    put('Snow', 'Lay two logs on the snow as a base for a fire', 2, 4, (g.count('round') >= 2 ? null : 'Needs two log lengths, cut from a felled tree'), () => { g.take('round', 2); lay({ base: true }); g.say('That’ll keep it up out of the wet. For a few hours, anyway.'); }, { ...spare, key: 'firebase', note: 'Saves digging down to the ground' });
+    put('Snow', 'Stamp the snow flat for a fire', 1, 3.4, null, () => { lay({ onSnow: d * 0.5 }); g.say(THINK.stamped); }, { ...spare, key: 'firesnow', note: 'Quick, but it melts what it stands on' });
   }
 }
 

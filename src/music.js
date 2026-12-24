@@ -3,7 +3,7 @@
 const DAY = [[50, 57, 64, 66], [47, 54, 62, 64], [43, 50, 59, 66], [45, 52, 59, 64]];
 const NIGHT = [[47, 54, 57, 62], [43, 50, 57, 59], [40, 47, 54, 59], [45, 52, 57, 64]];
 const TUNE = [62, 64, 66, 69, 71, 74, 76, 78, 81];           // five notes to the octave, so nothing clashes
-const LEVEL = 0.5;                                            // well under the wind and birds
+const LEVEL = 0.62;                                           // well under the wind and birds
 const hz = n => 440 * 2 ** ((n - 69) / 12);
 
 export class Music {

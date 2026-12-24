@@ -22,4 +22,7 @@ export const act=async(at,label)=>{
   const b=await line(label);
   if(!b){console.log('NO MENU LINE',label,'|',(await page.locator('#ctx').innerText()).replace(/\n/g,' / ').slice(0,400));return false}
   if(await b.getAttribute('aria-disabled')){console.log('BLOCKED',label,(await b.innerText()).replace(/\n/g,' '));await page.keyboard.press('Escape');return false}
-  await b.click();const n=await page.evaluate(()=>idle());console.log('ok',label,'steps',n,'|',await page.evaluate(()=>said()));return true};
+  await b.click();
+  // What goes on the building grid is pointed out next.
+  if(await page.locator('#tie').isVisible()){await page.mouse.move(s.x,s.y);await page.waitForTimeout(150);if(await page.locator('#tie.bad').count())console.log('NO ROOM',label,await page.locator('#tie').innerText());await page.mouse.click(s.x,s.y);if(await page.locator('#tie').isVisible())await page.keyboard.press('Escape');}
+  const n=await page.evaluate(()=>idle());console.log('ok',label,'steps',n,'|',await page.evaluate(()=>said()));return true};

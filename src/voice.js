@@ -71,6 +71,7 @@ export const THINK = {
   poleUp: ['Chest high and solid. Now it needs ribs down one side.', 'That’ll hold. Ribs next, then boughs.'],
   hearth: ['A proper hearth. The stones will stay warm long after the flames.', 'Now it looks like somebody lives here.', 'Rocks in a circle. People have been doing this forever.'],
   clearFire: ['Bare earth, and nothing overhead to catch.', 'Down to the dirt. No sense burning the forest down.', 'Good spot. Tinder, twigs, sticks. In that order.'],
+  stack: ['A place for the wood. Feels more like a camp already.', 'Off the ground, where the air gets at it.', 'There. Now fill it.'],
   cairn: ['A marker I can find again.', 'If I get turned around, I’ll look for you.'],
   post: ['Wedged and tamped. It’ll take a pull.', 'Set a thousand of these. Never with a stick before.'],
   digstick: ['Cut to a chisel point. It’ll bite.', 'Simplest tool there is. A stick, but better.'],

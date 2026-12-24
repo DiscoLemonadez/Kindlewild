@@ -244,9 +244,9 @@ export function foodEntries(g, put, at, inWater) {
   }
   const w = g.world, solid = [...w.near(at.x, at.z, 0.9)].some(o => KINDS[o.kind].solid), close = g.thingsNear(at.x, at.z, 1.5).some(t => !['pile', 'pack', 'fire', 'tarp', 'leanto'].includes(t.type)) || g.thingsNear(at.x, at.z, 0.95, 'fire').length > 0;
   const spot = w.slope(at.x, at.z) > 0.45 ? 'Too steep' : solid ? 'Too close to a tree or rock' : close ? 'Too close to what is already here' : null;
-  put('Build', 'Lash up a drying rack', 9, 3, spot || needs('sticks', 2, 'Needs two bundles of sticks') || needs('cord', 2, 'Needs two lengths of cord'), () => {
+  put('Build', 'Lash up a drying rack', 9, 3, needs('sticks', 2, 'Needs two bundles of sticks') || needs('cord', 2, 'Needs two lengths of cord'), () => {
     g.take('sticks', 2); g.take('cord', 2); const f = g.nearestFire(at.x, at.z, 3);
-    g.addThing({ type: 'rack', x: at.x, z: at.z, rot: f ? Math.atan2(f.x - at.x, f.z - at.z) + Math.PI / 2 : g.p.dir, items: [] }); g.gain('knots', 0.15); g.say(THINK.rack);
+    g.addThing({ type: 'rack', x: at.x, z: at.z, rot: at.rot ?? (f ? Math.atan2(f.x - at.x, f.z - at.z) + Math.PI / 2 : g.p.dir), items: [] }); g.gain('knots', 0.15); g.say(THINK.rack);
   }, { key: 'rack', sound: 'wood', can: () => (g.count('sticks') >= 2 && g.count('cord') >= 2 ? null : 'I don’t have what it takes any more.'), note: 'For drying meat and fish. Close beside a small fire it works far better' });
   if (g.season.snow > 0.18 && g.goods().some(eatable)) put('Build', 'Bury food in the snow', 2 / (g.has('spade') ? 1.6 : 1), 3, spot, () => { const t = g.addThing({ type: 'store', kind: 'snow', x: at.x, z: at.z, items: [] }); putIn(g, t, eatable); g.say(THINK.snowed); }, { key: 'snow', sound: 'dig', uses: ['spade'], note: 'It freezes and stays frozen, but a fox can smell through snow' });
 }

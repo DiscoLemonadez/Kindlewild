@@ -166,6 +166,31 @@ function lowBush(seed) {
   }
   return b.build();
 }
+// One dead branch lying on the ground: crooked, thinner toward its tip, most with a side twig or two. Runs along x from its middle, at (x, z), turned by a.
+function branch(b, r, x, z, a, L, R, twigs = 2) {
+  const limb = (from, turn, len, thick, rise) => {
+    const at = [from.clone()], n = len > 0.35 ? 4 : 2; let t = turn; for (let k = 0; k < n; k++) { const q = at[k].clone().add(V(Math.cos(t) * len / n, rise * len / n, Math.sin(t) * len / n)); q.y = Math.max(thick * 0.6, q.y); at.push(q); t += (r() - 0.5) * 0.55; }
+    let last; const shade = 0.8 + r() * 0.4;
+    at.forEach((p, k) => {
+      const d = at[Math.min(n, k + 1)].clone().sub(at[Math.max(0, k - 1)]).normalize(), s = V(-d.z, 0, d.x).normalize(), u = s.clone().cross(d).negate(), w = thick * (1 - 0.62 * k / n), ring = [];
+      if (u.y < 0) u.negate();
+      for (let j = 0; j <= 5; j++) { const c = Math.cos(j / 5 * 6.2832), h = Math.sin(j / 5 * 6.2832), nn = s.clone().multiplyScalar(c).addScaledVector(u, h); ring.push(b.vert(p.clone().addScaledVector(nn, w), nn, [j / 5 * 0.35, k / n * len * 0.8 + a], shade)); }
+      if (last) for (let j = 0; j < 5; j++) b.quad(last[j], ring[j], ring[j + 1], last[j + 1]);
+      last = ring;
+    });
+    return at;
+  };
+  const main = limb(V(x - Math.cos(a) * L / 2, R, z - Math.sin(a) * L / 2), a, L, R, 0.02 + r() * 0.05);
+  for (let k = 0; k < twigs; k++) limb(main[1 + Math.floor(r() * 3)], a + (r() < 0.5 ? -1 : 1) * (0.5 + r() * 0.5), L * (0.18 + r() * 0.2), R * 0.55, 0.05 + r() * 0.3);
+}
+/** A single branch about a metre long, for sticks lying loose. */
+export function branchGeo(seed) { const b = new Builder(), r = rng(seed); branch(b, r, 0, 0, 0, 1, 0.024, seed % 3); return b.build(); }
+// What wind and snow bring down: a few branches lying every which way, none of them side by side.
+function fallenSticks(seed, n = 7) {
+  const b = new Builder(), r = rng(seed); let a = r() * 6.28;
+  for (let k = 0; k < n; k++) { const w = k * 2.4 + r(), d = k ? 0.22 + 0.62 * Math.sqrt(k / n) : 0.05; a += 0.7 + r() * 1.1; branch(b, r, Math.cos(w) * d, Math.sin(w) * d, a, k < 3 ? 0.95 + r() * 0.45 : 0.35 + r() * 0.4, k < 3 ? 0.028 + r() * 0.012 : 0.015 + r() * 0.008, k < 3 ? 2 : k % 2); }
+  return b.build();
+}
 function pebbles(seed) {
   const r = rng(seed), b = new Builder();
   for (let k = 0; k < 7; k++) {
@@ -210,12 +235,13 @@ export function makeModels(art) {
     M['blueberry' + i].push({ geo: berryGeo, mat: surface('berry', [0.045, 0.075, 0.24], 0, false, 0.6), berries: true });
     add('dwarf' + i, [['blueberry_a', spot(0.12, 1.6)], ['blueberry_b', spot(0.4, 1.5)]], 'bush');
     add('willow' + i, [[i === 1 ? 'alder_b' : 'alder_a', { size: [1, 1.4, 0.8][i] }]], 'bush');
-    add('litter' + i, [['sticks', spot(0.1, 1.3)], ['sticks', spot(0.3, 1.1)]], 'litter');
+    M['litter' + i] = [{ geo: fallenSticks(520 + i), mat: surface('litter', null, 0, false, -0.035), shadow: true, trunk: true }];
   }
   // Ground cover: only scenery, never something to use.
-  const cover = { cGrass: ['grass_b', 'grass'], cSedge: ['grass_a', 'grass'], cFern: ['fern_a', 'low'], cBush: ['blueberry_b', 'bush'], cMoss: ['moss_patch', 'flat'], cLeaf: ['leaf_litter', 'flat'], cWeed: ['fireweed_a', 'grass'], cTwig: ['sticks', 'litter'], cShroom: ['mushroom_brown', 'flat'] };
+  const cover = { cGrass: ['grass_b', 'grass'], cSedge: ['grass_a', 'grass'], cFern: ['fern_a', 'low'], cBush: ['blueberry_b', 'bush'], cMoss: ['moss_patch', 'flat'], cLeaf: ['leaf_litter', 'flat'], cWeed: ['fireweed_a', 'grass'], cShroom: ['mushroom_brown', 'flat'] };
   for (const k in cover) add(k, [[cover[k][0]]], cover[k][1], k === 'cBush' || k === 'cWeed');
   M.cLow = [{ geo: cards(lowBush(41)), mat: leaves.heath, shadow: true }]; M.cRed = [{ geo: cards(lowBush(42)), mat: leaves.dwarf, shadow: true }];
+  M.cTwig = [{ geo: fallenSticks(533, 4).scale(0.5, 0.5, 0.5), mat: surface('litter', null, 0, false, -0.035), shadow: false, trunk: true }];          // a few thin twigs, only scenery
   M.cPebble = [{ geo: pebbles(163), mat: surface('rock', null, 0, false, -0.035), trunk: true }];
   return M;
 }

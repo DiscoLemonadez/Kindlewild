@@ -1,8 +1,9 @@
 // Draws the world live. The camera always looks down at the same tilt; the player can zoom, and turn it in eighths of a circle.
+import { fromThing } from './layout.js';
 import * as THREE from 'three';
 import { noBerries } from './food.js';
 import { CHUNK, KINDS, World, tall, wide } from './world.js';
-import { rakedSpots } from './clearing.js';
+import { rakedSpots, pulledSpots } from './clearing.js';
 import { makeModels, shared, strippedGeo } from './models.js';
 import { makeProps } from './props.js';
 import { Person } from './person.js';
@@ -30,6 +31,7 @@ const CELLS = 56;
 const SPOT = new THREE.Vector3(), PALE = new THREE.Color(0xffffff);
 const FLAT = { cLeaf: 1, cMoss: 1, cPebble: 1, cTwig: 1, cShroom: 1 }, WILTS = { cWeed: 1, cFern: 1, cShroom: 1 }, c1 = o => o.fallen !== undefined;
 
+const BRUSH = { cBush: 1, cLow: 1, cRed: 1 };          // ground cover that counts as bushes
 export class View {
   constructor(canvas, art) {
     this.art = art;
@@ -277,7 +279,7 @@ export class View {
     const year = this.year || (this.seasons(0), this.year), under = smooth(0.03, 0.14, year.snow), bare = 1 - year.leaves, dead = 1 - year.bloom; this.filledAt = { ...year };
     // A low sun throws long shadows, so trees outside the picture still count if their shadow falls into it.
     const q = this.sunDir, flat = Math.hypot(q.x, q.z) || 1, reach = Math.min(6, flat / q.y), sx = -q.x / flat * reach, sz = -q.z / flat * reach;
-    const cleared = this.g.things.filter(t => t.type !== 'stump').map(t => { const at = bedSpot(t); return [at.x, at.z, { fire: 0.95, hut: 1.45, tarp: 1.3, leanto: 1.3, bed: 1.1, pit: 0.8, trap: 0.3, pile: 0.6, pack: 0.45, trunk: 0.4, post: 0.35, carcass: 1.3 }[t.type] || 0.5]; }).concat(rakedSpots(this.g));
+    const cleared = this.g.things.filter(t => t.type !== 'stump').map(t => { const at = bedSpot(t); return [at.x, at.z, t.stack ? 1.05 : { fire: 0.95, hut: 1.45, tarp: 1.3, leanto: 1.3, bed: 1.1, pit: 0.8, trap: 0.3, pile: 0.6, pack: 0.45, trunk: 0.4, post: 0.35, carcass: 1.3 }[t.type] || 0.5]; }).concat(rakedSpots(this.g)), pulled = pulledSpots(this.g);
     const slack = hw * 0.06;                                // enough for the camera to turn a little before the next fill
     const see = (x, y, z, tall, wide, margin) => {
       const dx = x - f.x, dy = y - f.y, dz = z - f.z;
@@ -295,7 +297,7 @@ export class View {
         if (K.tree) this.shownTrees.push(o);
       }
       const thin = this.quality > 0.55 ? 1 : 3;               // slower computers get a third of the ground plants
-      for (let i = 0; i < t.cover.length; i += thin) { const c = t.cover[i]; if (see(c.x, c.y, c.z, 1, 0.5, 1.2) && !cleared.some(k => Math.abs(c.x - k[0]) < k[2] && Math.hypot(c.x - k[0], c.z - k[1]) < k[2])) { if (c.kind !== 'cPebble' && c.kind !== 'cTwig' && this.g.marks.wear(c.x, c.z) > 0.34 + 0.4 * c.tint) continue; if (c.fallen && c.fallen > 1 - year.leaves) continue; if (under > 0.97 && FLAT[c.kind]) continue; (lists[c.kind] = lists[c.kind] || []).push(c); } }
+      for (let i = 0; i < t.cover.length; i += thin) { const c = t.cover[i]; if (see(c.x, c.y, c.z, 1, 0.5, 1.2) && !cleared.some(k => Math.abs(c.x - k[0]) < k[2] && Math.hypot(c.x - k[0], c.z - k[1]) < k[2])) { if (c.kind !== 'cPebble' && c.kind !== 'cTwig' && this.g.marks.wear(c.x, c.z) > 0.34 + 0.4 * c.tint) continue; if (pulled.length && BRUSH[c.kind] && pulled.some(k => Math.hypot(c.x - k[0], c.z - k[1]) < k[2])) continue; if (c.fallen && c.fallen > 1 - year.leaves) continue; if (under > 0.97 && FLAT[c.kind]) continue; (lists[c.kind] = lists[c.kind] || []).push(c); } }
     }
     const autumn = clamp((this.g.t / 1440 - 5) / 25, 0, 1);
     for (const name in this.pools) {
@@ -637,6 +639,7 @@ export class View {
       let d = dist(t);
       if (isRoof(t)) { if (under(t, at.x, at.z, 0.15) || under(t, roof.x, roof.z, 0.1)) things.push([Math.min(1, d), t]); continue; }
       if (t.type === 'trunk') { const L = 6 * t.scale, k = clamp((at.x - t.x) * Math.sin(t.rot) + (at.z - t.z) * Math.cos(t.rot), 0, L); d = Math.hypot(t.x + Math.sin(t.rot) * k - at.x, t.z + Math.cos(t.rot) * k - at.z); }
+      const off = fromThing(t, at.x, at.z); if (off !== null) { if (off < 0.35) things.push([off ? 1 + off : d * 0.5, t]); continue; }          // its own squares come before its neighbours'
       if (d < (reach[t.type] || 1)) things.push([d, t]);
     }
     for (const o of w.near(at.x, at.z, 3.4)) {

@@ -16,6 +16,7 @@ Then open the address it prints.
 - `src/journal.js` keeps the short journal of each day and says, truthfully, what each night was like. The morning card, the day log and the last card all read from it.
 - `src/world.js` grows the land from the run's seed. Only what the player changes is saved.
 - `src/body.js`, `fire.js`, `weather.js`, `items.js` and `actions.js` hold the rules. They know nothing about drawing.
+- `src/layout.js` is the half-metre building grid: what space each thing takes, what is in its way, and what is cleared for it. `src/placing.js` shows the see-through picture that is pointed into place. `node tools/check-layout.mjs` checks it.
 - `src/hurts.js` holds cuts, burns, blisters, sprains, frostnip and illness, how they are looked after, and what can be worn or stuffed in the jacket. `src/mind.js` holds spirits, tiredness and giving up. `node tools/check-body.mjs` proves what each one costs.
 - `src/season.js` works out frost, snow, ice and leaves from the weather, and what they do to camp. `node tools/check-season.mjs` checks the year, `node tools/winter-camp.mjs` plays four days in camp at five dates.
 - `src/game.js` ties the rules together: moving, queued jobs, sleep, saving.
