@@ -1,5 +1,6 @@
 // The drawn look for people: a thin dark line and three flat tones of each colour, like an illustration.
 // The whole figure takes one light at a time, from one side, so he stays simple but still darkens at dusk and warms by a fire.
+import { holds } from './rooms.js';
 import * as THREE from 'three';
 
 const INK = new THREE.Color(0x3a2a1c), width = { value: 0.016 };
@@ -75,7 +76,7 @@ const cap = (c, most) => { const seen = 0.3 * c.r + 0.59 * c.g + 0.11 * c.b; ret
 const glow = new THREE.Color(), add = new THREE.Color(), want = new THREE.Color(), white = new THREE.Color(1, 0.76, 0.40), side = new THREE.Vector3(), toFire = new THREE.Vector3();     // firelight is eased toward white, or flat colours turn pure red
 /** Call once a frame, after the lights are set. shade: 0 in the open, 1 in deep shade. metresPerPixel keeps the line even at every zoom. */
 // A fire in a closed room does not reach him out of doors.
-const shutOut = (l, at) => { const r = l.userData.room; return !!r && !r.tiles.has(Math.floor(at.x) + ',' + Math.floor(at.z)); };
+const shutOut = (l, at) => { const r = l.userData.room; return !!r && !r.open && !holds(r, at.x, at.z); };
 export function lightFigure(light, { sky, sun, lamps }, at, shade, metresPerPixel, dt) {
   want.copy(sky.color).multiplyScalar(0.72).add(add.copy(sky.groundColor).multiplyScalar(0.28)).multiplyScalar(sky.intensity);
   want.add(add.copy(sun.color).multiplyScalar(sun.intensity * 0.62 * (1 - 0.8 * shade)));

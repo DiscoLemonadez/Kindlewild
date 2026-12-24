@@ -14,6 +14,7 @@ import { Panels } from './panels.js';
 import { Tying } from './tying.js';
 import { Placing } from './placing.js';
 import { Laying } from './laying.js';
+import { LODGES } from './lodges.js';
 import { STYLES } from './rooms.js';
 import { RECIPES } from './recipes.js';
 import { statueName } from './evening.js';
@@ -398,7 +399,7 @@ function tick(now) {
       if (lastPick.fresh || lastPick.way !== view.right.x || game.moving || now - (lastPick.at || 0) > 250) {
         lastPick.fresh = false; lastPick.at = now; lastPick.way = view.right.x;
         const p = view.pick(lastPick.x, lastPick.y), t = p.things[0], o = p.objects[0], q = p.beasts[0]; view.cursor = p.at;
-        const name = q ? (Array.isArray(q) ? (q[7] ? 'Blood' : 'Tracks') : BEASTS[q.kind].name) : t ? { wall: t.style && STYLES[t.style].name, roof: t.style && STYLES[t.style].name, fire: 'Fire', hut: 'Debris hut', bed: t.logs ? 'Raised bed' : 'Bough bed', tarp: 'Tarp shelter', leanto: 'Bough lean-to', post: 'Post', pit: 'Hole', trap: 'Trap', pile: t.items && t.items.length === 1 && ITEMS[t.items[0].id] ? (t.items[0].id === 'round' && t.items[0].n > 1 ? 'Log lengths' : ITEMS[t.items[0].id].name) : 'Pile of things', pack: 'My pack', trunk: 'Felled tree', carcass: 'Dead moose', stump: 'Stump', rack: 'Drying rack', wicker: 'Basket', carving: t.type === 'carving' ? statueName(t) : '', store: t.kind === 'hoist' ? 'Hung food' : 'Food cache' }[t.type] : o ? KINDS[o.kind].name : game.world.bank(p.at.x, p.at.z) < 0.2 ? 'Stream' : '';
+        const name = q ? (Array.isArray(q) ? (q[7] ? 'Blood' : 'Tracks') : BEASTS[q.kind].name) : t ? { wall: t.style && STYLES[t.style].name, roof: t.style && STYLES[t.style].name, fire: 'Fire', hut: 'Debris hut', bed: t.logs ? 'Raised bed' : 'Bough bed', tarp: 'Tarp shelter', leanto: 'Bough lean-to', post: 'Post', pit: 'Hole', trap: 'Trap', pile: t.items && t.items.length === 1 && ITEMS[t.items[0].id] ? (t.items[0].id === 'round' && t.items[0].n > 1 ? 'Log lengths' : ITEMS[t.items[0].id].name) : 'Pile of things', pack: 'My pack', trunk: 'Felled tree', carcass: 'Dead moose', stump: 'Stump', rack: t.loft ? 'Drying poles' : 'Drying rack', wicker: 'Basket', carving: t.type === 'carving' ? statueName(t) : '', lodge: LODGES[t.kind] && LODGES[t.kind].name, store: t.kind === 'cache' ? 'Raised cache' : t.kind === 'hoist' ? 'Hung food' : 'Food cache' }[t.type] : o ? KINDS[o.kind].name : game.world.bank(p.at.x, p.at.z) < 0.2 ? 'Stream' : '';
         const on = t || o;
         setCursor($('view'), name ? 'act' : 'arrow');
         view.point(q || on);

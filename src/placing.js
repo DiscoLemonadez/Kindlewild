@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { menuFor } from './actions.js';
 import { newFire } from './fire.js';
 import { CELL, QUARTER, boxAt, onGrid, fitted } from './layout.js';
+import { LODGES, lodgeSteps } from './lodges.js';
 
 const CREAM = new THREE.Color(1, 0.93, 0.74), BAD = new THREE.Color(0.9, 0.32, 0.2), HALF = 5.5;
 // What it will look like, finished or nearly so.
@@ -10,13 +11,14 @@ const PICTURE = {
   fire: () => ({ type: 'fire', fire: newFire() }), bed: () => ({ type: 'bed', bed: 3 }), raised: () => ({ type: 'bed', logs: 2, slats: 2, bed: 2 }), hut: () => ({ type: 'hut', ribs: 3, lattice: 2, debris: 8, bed: 0, door: 0 }),
   rack: () => ({ type: 'rack', items: [] }), stack: () => ({ type: 'pile', stack: true, items: [{ id: 'split', n: 16 }] }), post: () => ({ type: 'post' }), seat: () => ({ type: 'stump', seat: true, kind: 'snag', scale: 1.15 }), cairn: () => ({ type: 'cairn' }), carving: () => ({ type: 'carving', work: 0 }), pit: () => ({ type: 'pit', depth: 1 }),
 };
+for (const [k, K] of Object.entries(LODGES)) PICTURE[k] = () => ({ type: K.store ? 'store' : 'lodge', kind: k, done: lodgeSteps({ kind: k }), skin: [], items: [] });
 PICTURE.firebase = () => ({ ...PICTURE.fire(), base: true }); PICTURE.firesnow = PICTURE.fire;
 
 export class Placing {
   // recipe: { key, name, water }. at: where to begin, if it was chosen from the ground menu.
   constructor(view, game, recipe, line, at, own) {
     Object.assign(this, { view, game, recipe, line, pointer: null, open: true, why: null, age: 1, free: false, start: at });
-    this.grid = own || onGrid(recipe.key); this.turned = Math.round(game.p.dir / QUARTER) * QUARTER; this.seen = 0;
+    this.grid = own || onGrid(recipe.key); this.turned = Math.round(game.p.dir / QUARTER) * QUARTER; this.seen = 0; if (LODGES[recipe.key]) this.faint = 0.42;
     if (this.grid) { this.tone = CREAM.clone(); this.paints = new Map(); this.group = new THREE.Group(); this.floor = this.makeFloor(); view.scene.add(this.group, this.floor); }
     if (!own) this.tell();
   }
@@ -26,7 +28,7 @@ export class Placing {
     const r = this.recipe, text = this.why || `Click ${r.water ? 'the stream' : 'the ground'} where the ${r.name.toLowerCase()} should go`;
     this.line.hidden = !this.open; if (this.said === text) return; this.said = text;
     this.line.classList.toggle('bad', !!this.why);
-    this.line.replaceChildren(text, Object.assign(document.createElement('small'), { textContent: this.grid ? 'R turns it. Hold Alt to place it off the grid. Esc or right-click to stop' : 'Esc or right-click to stop' }));
+    this.line.replaceChildren(text, Object.assign(document.createElement('small'), { textContent: this.grid ? 'R turns it. ' + (LODGES[r.key] ? '' : 'Hold Alt to place it off the grid. ') + 'Esc or right-click to stop' : 'Esc or right-click to stop' }));
   }
   look() {
     const p = this.pointer ? this.view.ground(this.pointer.x, this.pointer.y) : this.start; if (!p) return null;
@@ -37,7 +39,7 @@ export class Placing {
   }
   // R: a quarter turn, or a small one off the grid.
   turn() { if (!this.grid || !this.open) return false; this.turned += this.free ? Math.PI / 12 : QUARTER; this.look(); return true; }
-  loose(on) { if (!this.grid || this.free === on) return; this.free = on; if (!on) this.turned = Math.round(this.turned / QUARTER) * QUARTER; this.look(); }
+  loose(on) { if (!this.grid || this.free === on || LODGES[this.recipe.key]) return; this.free = on; if (!on) this.turned = Math.round(this.turned / QUARTER) * QUARTER; this.look(); }
   click(x, y) {
     this.pointer = { x, y }; const e = this.look();
     if (this.why) return this.game.say(`${this.why}.`);

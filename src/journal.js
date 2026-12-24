@@ -9,6 +9,8 @@ const SUNRISE = 345;
 export const FIRST = { fire: 'Got a fire going', food: 'Ate what the land gave me', water: 'Boiled water to drink', tree: 'Felled a tree', hut: 'Finished the debris hut', roof: 'Thatched the lean-to right to the top', craft: 'Carved a small figure', basket: 'Wove a basket', guitar: 'Made a guitar', played: 'Played the first tune', statue: 'Finished a big carving' };
 export const BUILT = {
   fire: ['Cleared a place for a fire', 'Cleared # places for a fire'], hut: ['Started a debris hut', 'Started # debris huts'], tarp: ['Strung up the tarp', 'Strung up the tarp # times'], leanto: ['Lashed up a ridgepole for a lean-to', 'Lashed up # ridgepoles'],
+  wigwam: ['Started a wigwam', 'Started # wigwams'], aframe: ['Started an A-frame', 'Started # A-frames'], pithouse: ['Started digging a pit house', 'Started # pit houses'], snowhut: ['Heaped up a snow hut', 'Heaped up # snow huts'], raised: ['Started a raised cache', 'Started # raised caches'],
+  roof: ['Laid out a building', 'Laid out # buildings'],
   bed: ['Laid down a bed', 'Laid down # beds'], post: ['Set a post', 'Set # posts'], carving: ['Stood a log up to carve', 'Stood # logs up to carve'], cairn: ['Stacked a cairn', 'Stacked # cairns'], pit: ['Dug a hole', 'Dug # holes'],
   rack: ['Put up a drying rack', 'Put up # drying racks'], hoist: ['Hung food high in a tree', 'Hung food up # times'], cache: ['Made a cold cache', 'Made # cold caches'], snowwall: ['Built a snow wall', 'Built # snow walls'], icehole: ['Chopped a hole in the ice', 'Chopped # holes in the ice'],
   gillnet: ['Set the gill net', 'Set the gill net # times'], line: ['Set a line', 'Set # lines'], weir: ['Started a fish weir', 'Started # fish weirs'], wiresnare: ['Set a wire snare', 'Set # wire snares'], mesh: ['Hung a net snare', 'Hung # net snares'],
@@ -24,7 +26,7 @@ export function remember(g, kind, key, n = 1) {
   const e = today(g).e, was = e.find(q => q[1] === kind && q[2] === key);
   if (was) was[3] += n; else if (e.length < 40) e.push([Math.round((g.t - SUNRISE - (g.day - 1) * 1440) / 6) / 10, kind, key, n]);
 }
-export const built = (g, t) => { const k = t.trap || (t.type === 'store' ? (t.kind === 'pit' ? 'cache' : t.kind) : t.type); if (BUILT[k]) remember(g, 'built', k); };
+export const built = (g, t) => { const k = t.trap || (t.type === 'store' ? (t.kind === 'pit' ? 'cache' : t.kind === 'cache' ? 'raised' : t.kind)  : t.type === 'lodge' ? t.kind : t.type); if (BUILT[k]) remember(g, 'built', k); };
 // Runs from before there was a journal at least keep the first time of each thing.
 export function fromOld(g) {
   for (const [k, t] of Object.entries(g.stats.firsts)) if (FIRST[k] && t > 1) { const d = Math.floor((t - SUNRISE) / 1440) + 1; ((g.journal[d] ||= { e: [], r: 0, s: 0, c: 0, m: 0 }).e).push([Math.round((t - SUNRISE - (d - 1) * 1440) / 6) / 10, 'first', k, 1]); }

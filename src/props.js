@@ -10,6 +10,8 @@ import { campShapes } from './camp.js';
 import { roomShapes } from './roomart.js';
 import { roomAt } from './rooms.js';
 import { eveningShapes } from './eveningart.js';
+import { lodgeShapes } from './lodgeart.js';
+import { LODGES } from './lodges.js';
 import { carcass } from './beasts.js';
 import { across, bedSpot, footprint, headroom, lie, ridgeHeight, under } from './shelter.js';
 
@@ -156,11 +158,12 @@ export function makeProps(view) {
   };
   const showRoof = ({ mats, seen }) => {
     const clear = seen < 0.995;
-    for (const m of mats) { m.transparent = clear; m.depthWrite = !clear; m.opacity = seen; m.alphaTest = m.userData.cut * seen; }
+    for (const m of mats) { m.transparent = clear; m.depthWrite = !clear; m.opacity = Math.max(seen, m.userData.least || 0); m.alphaTest = m.userData.cut * seen; }
   };
   // Does the roof cover the character, or stand between them and the camera?
   const hides = (t, p, y) => {
     if (t.type === 'hut') return view.g.inside === t;
+    if (t.type === 'lodge') { const b = view.back, l = Math.hypot(b.x, b.z), dx = t.x - p.x, dz = t.z - p.z, ahead = (dx * b.x + dz * b.z) / l, aside = Math.abs(dx * b.z - dz * b.x) / l, R = LODGES[t.kind].size[0] / 4; return Math.hypot(dx, dz) < R || (ahead > 0 && ahead < R + 1.6 && aside < R + 0.3); }
     // A wall goes when it is the near side of the room he is in, or stands just in front of him. The roof goes when he is under it or behind it.
     if (t.type === 'wall' || t.type === 'roof') {
       const b = view.back, l = Math.hypot(b.x, b.z), bx = b.x / l, bz = b.z / l, dx = t.x - p.x, dz = t.z - p.z, ahead = dx * bx + dz * bz, aside = Math.abs(dx * bz - dz * bx), r = roomAt(view.g, p.x, p.z);
@@ -188,7 +191,7 @@ export function makeProps(view) {
     for (const [id, roof] of roofs) {
       const shown = view.thingMeshes.get(id);
       if (!shown) { roof.mats.forEach(m => m.dispose()); roofs.delete(id); continue; }
-      const t = shown.t, want = Math.hypot(t.x - g.p.x, t.z - g.p.z) < 7 && hides(t, g.p, y) ? ({ tarp: 0.5, leanto: 0.3, wall: 0.16, roof: 0.03 }[t.type] ?? 0.12) : 1;
+      const t = shown.t, want = Math.hypot(t.x - g.p.x, t.z - g.p.z) < 7 && hides(t, g.p, y) ? ({ tarp: 0.5, leanto: 0.3, wall: 0.16, roof: 0.03, lodge: 0.05 }[t.type] ?? 0.12) : 1;
       if (roof.seen === want) continue;
       roof.seen += (want - roof.seen) * (1 - Math.exp(-dt * 6));
       if (Math.abs(roof.seen - want) < 0.004) roof.seen = want;
@@ -217,9 +220,10 @@ export function makeProps(view) {
 
   const camp = campShapes({ mesh, pole, rod, gather, stick, thin, unit, pebble, bark, rope, plain, stone, cloth, darkPit, bare, view, clump });
   const mossy = snowed(new THREE.MeshLambertMaterial({ map: map.moss, vertexColors: true, side: THREE.DoubleSide, color: 0xb08f70 })), room = roomShapes({ mesh, rod, gather, stick, bark, green, wood, end, boughs, layered, mossy, dry, roofMats, view });
+  const skins = brushed(mat({ side: THREE.DoubleSide }), 0.7, true), lodges = lodgeShapes({ mesh, rod, gather, stick, bark, green, rope, skins, mossy, layered, snow: snowed(new THREE.MeshLambertMaterial({ vertexColors: true, color: new THREE.Color().setRGB(0.60, 0.64, 0.70), side: THREE.DoubleSide }), { patch: 0, first: -1, hold: -1, most: 1 }), darkPit, bare, dry, roofMats, sprays: room.sprays, lit: room.lit, view });
   const B = {
-    wall: room.wall, roof: room.roof,
-    rack: camp.rack, store: camp.store, ...eveningShapes({ mesh, gather, plain, end, bark, stone, pebble, bare, disc, small }),
+    wall: room.wall, roof: room.roof, lodge: lodges.lodge,
+    rack: camp.rack, store: (t, g, r) => (t.kind === 'cache' ? lodges.cache : camp.store)(t, g, r), ...eveningShapes({ mesh, gather, plain, end, bark, stone, pebble, bare, disc, small }),
     fire(t, g, r) {
       const f = t.fire;
       g.add(bare(0.85, t));
