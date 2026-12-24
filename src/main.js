@@ -143,7 +143,7 @@ function dawn(day) {
 }
 function over({ cause, day }) {
   untie(); store.drop(SAVE); playing = false; closeMenu(); closePanel(); $('hud').hidden = true; $('night').hidden = true;
-  const why = { cold: 'The cold took you. Near the end it did not even feel cold.', thirst: 'Your body ran out of water.', hunger: 'There was nothing left to burn.' }[cause];
+  const why = { cold: 'The cold took you. Near the end it did not even feel cold.', thirst: 'Your body ran out of water.', hunger: 'There was nothing left to burn.', tapout: 'You dug out the radio, sat with it a long time, and asked them to come. By evening there was an engine overhead, a blanket, and someone else’s voice. You lived. That counts.' }[cause];
   front(false, el('h1', { textContent: day === 1 ? 'Day 1' : `Day ${day}` }), el('p', { textContent: why }), facts(game), go('New run', gear, true), go('Main menu', () => { backdrop(); title(); }));
 }
 
@@ -294,7 +294,7 @@ function bindView(c) {
     if (!playing || !game) return;
     sound.start();
     if (tying && tying.open) { if (e.button === 0) tying.click(e.clientX, e.clientY); else if (e.button === 2) tying.close(); return; }
-    if (e.button === 2) { if (game.asleep) game.wake('I sit up and listen.'); return menuAt(e.clientX, e.clientY); }
+    if (e.button === 2) { if (game.asleep && !(game.sleepMode.out > game.t)) game.wake('I sit up and listen.'); return menuAt(e.clientX, e.clientY); }
     if (menu) return closeMenu();
     if (e.button !== 0 || game.asleep) return;
     if (e.pointerType === 'touch') return menuAt(e.clientX, e.clientY);

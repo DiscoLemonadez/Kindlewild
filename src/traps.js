@@ -27,7 +27,7 @@ export function trapEntries(g, put, at, inWater) {
     const T = TRAPS[kind]; if (T.water !== inWater) continue;
     put(inWater ? 'Fish' : 'Trap', `${kind === 'basket' ? 'Weave and set a fish trap' : kind === 'net' ? 'Knot and set a gill net' : kind === 'snare' ? 'Set a snare' : 'Build a deadfall trap'}`, T.time, 2.2, near(g, at.x, at.z) ? 'Too close to my other trap' : needWhy(g, T.needs), () => {
       for (const k in T.needs) g.take(k, T.needs[k]);
-      g.addThing({ type: 'trap', trap: kind, x: at.x, z: at.z, rot: g.p.dir, sign: inWater ? 1 : sign(g, at.x, at.z), caught: null, n: 0 });
+      g.addThing({ type: 'trap', trap: kind, x: at.x, z: at.z, rot: g.p.dir, sign: inWater ? 1 : sign(g, at.x, at.z), caught: null, n: 0, tied: 0.86 + g.body.skills.knots * 0.05 });      // good knots hold what a poor loop lets go
       g.gain('knots', 0.1); g.say(T.done);
     }, { key: kind, note: T.note, sound: 'carve' });
   }
@@ -36,7 +36,7 @@ export function stepTraps(g, dt) {
   const dark = g.env.dark;
   for (const t of g.things) if (t.type === 'trap') {
     const T = TRAPS[t.trap], room = t.trap === 'net' ? 3 : 1;
-    if (t.n < room && Math.random() < T.rate[t.sign] * (dark ? 0.085 : 0.02) * dt / 60) { t.n++; t.caught = T.prey; t.since = g.t; g.touch(t); }
+    if (t.n < room && Math.random() < T.rate[t.sign] * (t.tied || 1) * (dark ? 0.085 : 0.02) * dt / 60) { t.n++; t.caught = T.prey; t.since = g.t; g.touch(t); }
     else if (t.n && !T.water && g.t - t.since > 30 * 60) { t.n = 0; t.caught = null; t.robbed = true; g.touch(t); }
   }
 }
@@ -45,7 +45,7 @@ export function trapMenu(g, t, at, e, job) {
   job('Check it', 0.8, 2.2, () => {
     if (!t.n) { g.say(t.robbed ? THINK.robbed : T.water ? THINK.noFish : THINK.noTrap); t.robbed = false; return; }
     const n = t.n; t.n = 0; t.caught = null; g.touch(t); g.give(T.prey, n); g.first('catch', '');
-    g.body.mood = clamp(g.body.mood + 10, 0, 100); g.say(T.prey === 'fish' ? (n > 1 ? `${n} whitefish. That’s a real meal.` : THINK.fishGot) : T.prey === 'hare' ? THINK.hare : THINK.squirrelGot, 'good');
+    g.cheer('catch', 11); g.say(T.prey === 'fish' ? (n > 1 ? `${n} whitefish. That’s a real meal.` : THINK.fishGot) : T.prey === 'hare' ? THINK.hare : THINK.squirrelGot, 'good');
   }, by);
   if (!T.water) e.push({ label: 'Look for tracks', time: 0.6, met: 1.5, at, reach: 1.4, pose: 'look', done: () => g.say(signWords(t.sign)) });
   job('Take it apart', 1.5, 2.2, () => { g.removeThing(t); for (const k in T.needs) g.give(k, T.needs[k], 0.3); }, by);

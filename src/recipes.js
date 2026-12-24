@@ -19,7 +19,7 @@ export const RECIPES = [
   { group: 'Fire', name: 'Fire pit', icon: 'stone', needs: {}, key: 'pit', text: 'Dig a hole, then right-click it to make it a fire pit. The wind hardly touches a fire down there.' },
   { group: 'Shelter', name: 'Tarp shelter', icon: 'tarp', needs: { tarp: 1 }, tie: 'tarp', text: 'Strung between two trees or posts. Up in minutes. Keeps the rain off, not the cold.' },
   { group: 'Shelter', name: 'Bough lean-to', icon: 'boughs', needs: { pole: 1, cord: 1 }, later: { sticks: 4, boughs: 8 }, tie: 'leanto', text: 'A ridgepole between two trees, ribs down one side, then boughs like shingles.' },
-  { group: 'Shelter', name: 'Debris hut', icon: 'debris', needs: { pole: 1 }, later: { sticks: 6, twigs: 4, debris: 9 }, key: 'hut', text: 'One long pole, ribs, brush, and an arm\'s depth of moss and leaves. The warmest thing to sleep in.' },
+  { group: 'Shelter', name: 'Debris hut', icon: 'debris', needs: { pole: 1 }, later: { sticks: 6, twigs: 4, debris: 1 }, key: 'hut', text: 'One long pole, ribs, brush, and an arm\'s depth of moss and leaves. Most of an afternoon\'s work, and the warmest thing to sleep in. It settles, and needs topping up.' },
   { group: 'Shelter', name: 'Post', icon: 'pole', needs: { pole: 1 }, key: 'post', text: 'A pole set in the ground, to tie a tarp or ridgepole to where no tree stands.' },
   { group: 'Camp', name: 'Bough bed', icon: 'boughs', needs: { boughs: 1 }, later: { boughs: 3 }, key: 'bed', text: 'Four layers keep the cold ground away.' },
   { group: 'Camp', name: 'Raised bed', icon: 'round', needs: { round: 2 }, later: { sticks: 2, boughs: 4 }, key: 'raised', text: 'Two logs, sticks laid across, boughs on top. Warmer and drier than lying on the ground.' },

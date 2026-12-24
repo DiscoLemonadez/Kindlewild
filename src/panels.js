@@ -1,6 +1,7 @@
 // The pack screen and the body screen.
 import { ITEMS, wetWord } from './items.js';
 import { POCKETS, PACK_LB, spanOf, sizeOf, allowed, fits, fill, inPack } from './carry.js';
+import { wearEntries } from './hurts.js';
 import { CLOTHES, bodyParts, feelings, heatWords, vitals } from './body.js';
 import { RECIPES, missing } from './recipes.js';
 import { selfMenu, itemMenu, makeEntries, emptyArms, packDown, pickUpJob } from './actions.js';
@@ -188,7 +189,7 @@ export class Panels {
     const self = selfMenu(g), dress = k => self.entries.find(e => e.label.endsWith(CLOTHES[k].name.toLowerCase())), holding = g.pack.filter(s => s.in === 'arms'), belt = g.pack.filter(s => s.in === 'belt');
     const list = a => { const n = {}; for (const s of a) n[s.id] = (n[s.id] || 0) + s.n; return Object.keys(n).map(id => ITEMS[id].name.toLowerCase() + (n[id] > 1 ? ` × ${n[id]}` : '')).join(', '); };
     const S = { fire: 'Fire', axe: 'Axe work', shelter: 'Shelter', carving: 'Carving', plants: 'Plants', weather: 'Weather', knots: 'Cord' };
-    const care = self.entries.filter(e => /Wring|Bind|Empty my boots/.test(e.label));
+    const care = self.entries.filter(e => e.care || /Wring|Empty my boots/.test(e.label));
     const bad = Object.keys(parts).filter(k => parts[k].level && k !== pick).sort((a, c) => parts[c].level - parts[a].level);
     p.className = 'wide body'; const was = p.dataset.shows; p.dataset.shows = 'body'; const all = [
       this.screens('body'),
@@ -201,6 +202,8 @@ export class Panels {
           el('h3', { textContent: 'On my mind' }), ...g.log.slice(-4).reverse().map(l => el('p', { className: 'thought ' + (l.tone || ''), textContent: l.text })),
           el('h3', { textContent: 'Wearing' }),
           ...['jacket', 'sweater', 'shirt'].map(k => { const c = CLOTHES[k], e = dress(k), wet = wetWord(b.worn[k] / c.hold), r = el('div', { className: 'row wear' }, el('span', { className: b.off[k] ? 'off' : '', textContent: c.name }), el('span', { textContent: b.off[k] ? 'taken off' : wet })); if (e) r.append(button(b.off[k] ? 'Put on' : 'Take off', () => g.order(e))); return r; }),
+          ...['mitts', 'poncho'].filter(k => (b.wear && b.wear[k]) || g.has(k)).map(k => { const e = wearEntries(g, k)[0], on = !!(b.wear && b.wear[k]), r = el('div', { className: 'row wear' }, el('span', { className: on ? '' : 'off', textContent: ITEMS[k].name }), el('span', { textContent: on ? wetWord(b.wear[k].wet || 0) : 'in the pack' })); if (e) r.append(button(on ? 'Take off' : 'Put on', () => g.order(e))); return r; }),
+          ...(b.stuff ? [line('In the jacket', b.stuff.wet > 0.4 ? 'wet stuffing' : b.stuff.k > 0.5 ? 'stuffed thick' : 'stuffing gone flat')] : []),
           line('Boots', b.feet > 0.45 ? 'soaked' : b.feet > 0.15 ? 'damp' : 'dry'), line('Pack', g.bag ? 'set down' : `${pounds(PACK_LB + g.weigh(g.pack.filter(s => inPack(s.in))))}`),
           el('h3', { textContent: 'Holding' }), ...(holding.length ? [line('In my arms', list(holding))] : []), line('On my belt', belt.length ? list(belt) : 'nothing'),
           ...(care.length ? [el('h3', { textContent: 'Care' }), el('div', { className: 'acts' }, ...care.map(e => button(e.label, () => g.order(e))))] : []),
