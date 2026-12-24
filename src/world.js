@@ -199,12 +199,15 @@ export class World {
     return this.chunk(cx, cz).objects.find(o => o.id === id);
   }
 
+  // How many of its lowest branches a spruce has lost to him: a ring of them with every armful.
+  static stripped(o) { return o.kind === 'spruce' ? 4 * (o.left && o.left.boughs || 0) : o.kind === 'sapling' ? 14 * (o.left && o.left.boughs || 0) : 0; }
+
   // How much the trees and ground block the wind here: 0 open, about 0.9 thick timber.
   windShelter(x, z) {
     let cover = 0;
     for (const o of this.near(x, z, 11)) {
       const w = { spruce: 1, birch: 0.35, sapling: 0.5, snag: 0.12, rock: 0.25, willow: 0.4, dwarf: 0.12 }[o.kind];
-      if (w) cover += w * (1 - Math.hypot(o.x - x, o.z - z) / 13);
+      if (w) cover += w * (o.kind === 'spruce' ? 1 - 0.09 * (o.left.boughs || 0) : 1) * (1 - Math.hypot(o.x - x, o.z - z) / 13);
     }
     return clamp(1 - Math.exp(-cover / 5.5), 0, 0.92);
   }

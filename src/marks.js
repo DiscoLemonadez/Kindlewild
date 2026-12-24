@@ -1,10 +1,10 @@
-// What he leaves on the land: ground worn by his feet, chips where he cut wood, ash where a fire burned.
+// What he leaves on the land: ground worn by his feet, chips where he cut wood, ash where a fire burned, and ground raked bare for a camp.
 // Kept in small squares, only where something happened, and saved with the run. Unused places slowly heal.
 import * as THREE from 'three';
 import { clamp } from './rng.js';
 
 export const SQUARE = 0.5;
-const N = 256, WEAR = 0, CHIPS = 1, ASH = 2, MOST = 9000;
+const N = 256, WEAR = 0, CHIPS = 1, ASH = 2, RAKED = 3, MOST = 9000;
 const key = (i, j) => i + ',' + j;
 
 export class Marks {
@@ -14,17 +14,18 @@ export class Marks {
     for (let j = -m; j <= m; j++) for (let i = -m; i <= m; i++) {
       const d = Math.hypot((ci + i + 0.5) * SQUARE - x, (cj + j + 0.5) * SQUARE - z), k = clamp(1.3 - d / (r + 0.01), 0, 1); if (!k) continue;
       const id = key(ci + i, cj + j); let v = this.at.get(id);
-      if (!v) { if (kind === WEAR && this.at.size >= MOST && !this.thin()) continue; this.at.set(id, v = [0, 0, 0]); }
-      v[kind] = Math.min(255, v[kind] + amount * k * 255); this.fresh.push([ci + i, cj + j, v]);
+      if (!v) { if (kind === WEAR && this.at.size >= MOST && !this.thin()) continue; this.at.set(id, v = [0, 0, 0, 0]); }
+      v[kind] = Math.min(255, (v[kind] || 0) + amount * k * 255); this.fresh.push([ci + i, cj + j, v]);
     }
   }
   // Full up: ground he crossed only once or twice springs back first. False if everything left is worth keeping.
-  thin() { if (this.kept) return false; for (const [k, v] of this.at) if (v[0] < 26 && !v[1] && !v[2]) this.at.delete(k); this.all = true; this.kept = this.at.size > MOST * 0.95; return !this.kept; }
+  thin() { if (this.kept) return false; for (const [k, v] of this.at) if (v[0] < 26 && !v[1] && !v[2] && !v[3]) this.at.delete(k); this.all = true; this.kept = this.at.size > MOST * 0.95; return !this.kept; }
   tread(x, z, metres) { this.add(WEAR, x, z, 0.42, metres * 0.075); }
   chips(x, z, amount, r = 0.9) { this.add(CHIPS, x, z, r, amount); }
   ash(x, z, amount) { this.add(ASH, x, z, 0.75, amount); }
-  wear(x, z) { const v = this.at.get(key(Math.floor(x / SQUARE), Math.floor(z / SQUARE))); return v ? Math.max(v[0], v[2]) / 255 : 0; }
-  // Once a day the land takes a little back.
+  rake(x, z, r) { this.add(RAKED, x, z, r, 1); }
+  wear(x, z) { const v = this.at.get(key(Math.floor(x / SQUARE), Math.floor(z / SQUARE))); return v ? Math.max(v[0], v[2], v[3] || 0) / 255 : 0; }
+  // Once a day the land takes a little back, but not where he raked: he keeps that bare.
   heal() { for (const [k, v] of this.at) { v[0] *= 0.94; v[1] *= 0.97; v[2] *= 0.96; if (Math.max(...v) < 6) this.at.delete(k); } this.all = true; this.kept = false; }
   save() { const o = {}; for (const [k, v] of this.at) if (Math.max(...v) >= 4) o[k] = v.map(Math.round); return o; }
 }

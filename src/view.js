@@ -1,8 +1,9 @@
 // Draws the world live. The camera always looks down at the same tilt; the player can zoom, and turn it in eighths of a circle.
 import * as THREE from 'three';
 import { noBerries } from './food.js';
-import { CHUNK, KINDS, tall, wide } from './world.js';
-import { makeModels, shared } from './models.js';
+import { CHUNK, KINDS, World, tall, wide } from './world.js';
+import { rakedSpots } from './clearing.js';
+import { makeModels, shared, strippedGeo } from './models.js';
 import { makeProps } from './props.js';
 import { Person } from './person.js';
 import { lightFigure, outlineThing, thingLine } from './figure.js';
@@ -119,6 +120,7 @@ export class View {
       if (type === 'thing' || type === 'unthing' || type === 'fell') { if (this.sight.list) this.sight.list.stale = true; }
       if (type === 'thing') this.syncThing(d);
       if (type === 'unthing') { const m = this.thingMeshes.get(d.id); if (m) { this.scene.remove(m.group); this.thingMeshes.delete(d.id); } }
+      if (type === 'stripped' || type === 'cleared') this.lastFill = null;
       if (type === 'fell') { this.lastFill = null; if (d.t) this.startFall(d); }
     });
   }
@@ -127,12 +129,13 @@ export class View {
   makePool(parts, cap) {
     const fade = new THREE.InstancedBufferAttribute(new Float32Array(cap * 2), 2).setUsage(THREE.DynamicDrawUsage);
     const color = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3).fill(1), 3);
+    const bare = parts.some(p => p.geo.attributes.aBough) && new THREE.InstancedBufferAttribute(new Float32Array(cap), 1);      // how many of the lowest branches each tree has lost
     const matrix = new THREE.InstancedBufferAttribute(new Float32Array(cap * 16), 16);
-    const pool = { parts, cap, n: 0, fade, color, matrix, objs: [], meshes: [] };
+    const pool = { parts, cap, n: 0, bare, fade, color, matrix, objs: [], meshes: [] };
     for (const p of parts) {
       const geo = new THREE.BufferGeometry();
       for (const k in p.geo.attributes) geo.setAttribute(k, p.geo.attributes[k]);
-      geo.setIndex(p.geo.index); geo.setAttribute('aFade', fade);
+      geo.setIndex(p.geo.index); geo.setAttribute('aFade', fade); if (p.geo.attributes.aBough) geo.setAttribute('aBare', bare);
       const m = new THREE.InstancedMesh(geo, p.mat, 1);
       m.instanceMatrix = matrix;
       if (!p.trunk) m.instanceColor = color;
@@ -273,7 +276,7 @@ export class View {
     const year = this.year || (this.seasons(0), this.year), under = smooth(0.03, 0.14, year.snow), bare = 1 - year.leaves, dead = 1 - year.bloom; this.filledAt = { ...year };
     // A low sun throws long shadows, so trees outside the picture still count if their shadow falls into it.
     const q = this.sunDir, flat = Math.hypot(q.x, q.z) || 1, reach = Math.min(6, flat / q.y), sx = -q.x / flat * reach, sz = -q.z / flat * reach;
-    const cleared = this.g.things.filter(t => t.type !== 'stump').map(t => { const at = bedSpot(t); return [at.x, at.z, { fire: 0.95, hut: 1.45, tarp: 1.3, leanto: 1.3, bed: 1.1, pit: 0.8, trap: 0.3, pile: 0.6, pack: 0.45, trunk: 0.4, post: 0.35, carcass: 1.3 }[t.type] || 0.5]; });
+    const cleared = this.g.things.filter(t => t.type !== 'stump').map(t => { const at = bedSpot(t); return [at.x, at.z, { fire: 0.95, hut: 1.45, tarp: 1.3, leanto: 1.3, bed: 1.1, pit: 0.8, trap: 0.3, pile: 0.6, pack: 0.45, trunk: 0.4, post: 0.35, carcass: 1.3 }[t.type] || 0.5]; }).concat(rakedSpots(this.g));
     const slack = hw * 0.06;                                // enough for the camera to turn a little before the next fill
     const see = (x, y, z, tall, wide, margin) => {
       const dx = x - f.x, dy = y - f.y, dz = z - f.z;
@@ -318,9 +321,11 @@ export class View {
         if (under > 0 && FLAT[o.kind]) here *= 1 - under;                    // flat things go under the snow
         if (c1(o)) here *= clamp((bare - o.fallen) / 0.08, 0, 1);
         p.color.setXYZ(i, r, g, b);
+        if (p.bare) p.bare.array[i] = World.stripped(o);
         p.fade.array[i * 2] = o.fade || 0; p.fade.array[i * 2 + 1] = here;
       });
       p.matrix.needsUpdate = p.color.needsUpdate = p.fade.needsUpdate = true;
+      if (p.bare) p.bare.needsUpdate = true;
       p.parts.forEach((part, i) => { p.meshes[i].count = part.berries ? 0 : p.n; });
       // Bushes that have been picked lose their berries.
       const bi = p.parts.findIndex(q => q.berries);
@@ -384,7 +389,7 @@ export class View {
     const parts = this.M[o.kind + o.variant], pivot = new THREE.Group(), tree = new THREE.Group();
     for (const p of parts) {
       const mat = p.mat.clone(); mat.onBeforeCompile = () => {}; mat.customProgramCacheKey = () => 'plain'; if (p.mat.userData.paint) painted(mat, p.mat.userData.paint);
-      const m = new THREE.Mesh(p.geo, mat); m.castShadow = true; tree.add(m);
+      const m = new THREE.Mesh(strippedGeo(p.geo, World.stripped(o)), mat); m.castShadow = true; tree.add(m);
     }
     tree.rotation.y = o.rot; tree.scale.setScalar(o.scale);
     pivot.add(tree); pivot.position.set(o.x, o.y, o.z);
@@ -423,6 +428,10 @@ export class View {
           vec4 left = texture2D(uMarks, (vW.xz + (fine.rg - 0.5) * 0.9) * MARKS);
           float worn = smoothstep(0.14, 0.50, left.r + (mid.g - 0.5) * 0.3 + edge * 0.5);
           c = mix(c, mix(vec3(0.070, 0.050, 0.030), vec3(0.108, 0.080, 0.049), smoothstep(0.44, 0.56, fine.b)), worn * 0.9);
+          // Raked bare for a camp: plain earth with faint drag marks still in it, and a dark, ragged rim where the moss was torn.
+          float swept = left.a + (mid.g - 0.5) * 0.5 + (fine.b - 0.5) * 0.55 + edge, raked = smoothstep(0.40, 0.62, swept), drag = sin(vW.x * 9.0 + vW.z * 15.0 + (fine.r - 0.5) * 9.0 + (mid.r - 0.5) * 14.0);
+          c = mix(c, vec3(0.060, 0.043, 0.026), smoothstep(0.16, 0.40, swept) * 0.7);
+          c = mix(c, mix(vec3(0.088, 0.064, 0.039), vec3(0.120, 0.089, 0.055), smoothstep(0.42, 0.56, fine.b) * 0.6 + smoothstep(0.2, 0.8, drag) * 0.22), raked);
           vec4 dab = texture2D(uNoise, mat2(0.8, -0.6, 0.6, 0.8) * vW.xz * vec2(0.55, 0.30));
           c *= 0.90 + big.b * 0.14 + 0.055 * smoothstep(0.50, 0.56, dab.r) + 0.05 * smoothstep(0.50, 0.56, dab.g);
           vec3 stony = mix(vec3(0.128, 0.120, 0.098), vec3(0.160, 0.150, 0.122), smoothstep(0.47, 0.53, mid.r + edge));

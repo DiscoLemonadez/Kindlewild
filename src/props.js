@@ -52,7 +52,7 @@ export function makeProps(view) {
   const cloth = brushed(mat({ color: 0x625a45, side: THREE.DoubleSide }), 0.22, true);
   const bough = snowed(new THREE.MeshLambertMaterial({ map: map.foliage, alphaTest: 0.4, side: THREE.DoubleSide })), leafy = snowed(bough.clone());
   leafy.color.setRGB(1.5, 1.0, 0.75);                      // moss and old leaves, browner than what still grows
-  const darkPit = new THREE.MeshLambertMaterial({ color: 0x120c08 }), wetPit = new THREE.MeshBasicMaterial({ color: 0x35423f }), rimPit = brushed(mat({ color: 0x3b2c1e }), 0.6), clod = brushed(mat({ color: 0x46362a }));
+  const darkPit = new THREE.MeshLambertMaterial({ color: 0x120c08 }), wetPit = new THREE.MeshBasicMaterial({ color: 0x35423f }), rimPit = brushed(mat({ color: 0x3b2c1e }), 0.6), clod = brushed(mat({ color: 0x46362a })), raked = [0x3f3c22, 0x37361e, 0x453521].map(c => brushed(mat({ color: c }), 0.8)), tuft = [0, 1, 2].map(i => rockGeo(40 + i, 0.75, 2));
   const openWater = new THREE.MeshLambertMaterial({ color: 0x0a1d24 }), paleIce = brushed(mat({ color: 0x9db4c2 }), 1), shard = new THREE.CylinderGeometry(0.8, 1, 1, 5);
   const packLights = {}, tones = {};
   const thatch = mat({ map: map.foliage, alphaTest: 0.4 });
@@ -404,19 +404,28 @@ export function makeProps(view) {
     carcass(t, g) { g.add(carcass(t)); },
     pile(t, g, r) {
       let lift = 0; const bits = [];                             // small things share one mesh
+      // A big mixed pile spreads out: moss in the middle, and each other kind of thing beside it.
+      const bulk = t.items.filter(s => ['debris', 'sticks', 'boughs', 'stone', 'pole', 'twigs', 'split', 'round'].includes(s.id)), wideOut = bulk.length > 2 && bulk.some(s => s.id === 'debris'), whole = g; let side = 0;
       for (const s of t.items) {
         const n = Math.min(s.n, 9);
+        if (wideOut) { g = new THREE.Group(); whole.add(g); if (s.id !== 'debris' && bulk.includes(s)) { const a = (t.x * 7 + t.z) % 6.28 + side++ * 1.26; g.position.set(Math.sin(a) * 0.82, 0, Math.cos(a) * 0.82); g.rotation.y = a + 1.57; } }
         if (s.id === 'round') for (let i = 0; i < n; i++) { const w = new THREE.Group(), o = mesh(logGeo(1.15, 0.12, i), bark), e = mesh(endGeo(1.15, 0.12), end); w.add(o, e); w.position.set(0, (i % 3 === 2 ? 0.2 : 0) + Math.floor(i / 3) * 0.3, (i % 3) * 0.25 - 0.25 + (i % 3 === 2 ? -0.37 : 0)); g.add(w); }
         else if (s.id === 'split') for (let i = 0; i < Math.min(s.n, 24); i++) { const o = mesh(wedge, wood); o.rotation.set(0, 0, Math.PI / 2); o.rotateY(r() * 6); o.position.set((i % 2 ? 0.24 : -0.24), 0.07 + Math.floor(i / 8) * 0.12, ((i >> 1) % 4) * 0.14 - 0.2); g.add(o); }
         else if (s.id === 'pole') for (let i = 0; i < n; i++) { const o = pole([-1.3, 0.06, i * 0.1], [1.4, 0.1, i * 0.1 + 0.1], stick, green, 1.8); g.add(o); }
-        else if (s.id === 'boughs' || s.id === 'debris') for (let i = 0; i < n * 5; i++) { const o = s.id === 'boughs' ? sprig(i) : clump(i); o.position.set((r() - 0.5) * 0.7, 0.05 + i * 0.014, (r() - 0.5) * 0.7); o.rotation.set(-1.4 + r() * 0.4, 0, r() * 6.28); o.scale.setScalar(0.75); g.add(o); }
+        else if (s.id === 'debris') {
+          // Moss and leaves in soft lumps that lean on each other, with a few loose leaves on top.
+          const k = 0.24 + 0.05 * Math.min(6, s.n), lumps = 3 + Math.min(6, s.n);
+          for (let i = 0; i < lumps; i++) { const a = i * 2.4, d = i ? k * (0.4 + 0.4 * r()) : 0, w = k * (i ? 0.5 + r() * 0.25 : 0.95), o = mesh(tuft[i % 3], raked[i % 3]); o.position.set(Math.sin(a) * d, -0.04, Math.cos(a) * d); o.rotation.y = r() * 6; o.scale.set(w, w * (i ? 0.5 : 0.7), w); g.add(o); }
+          for (let i = 0; i < 6; i++) { const o = clump(i), a = r() * 6.28, d = k * r() * 0.7; o.position.set(Math.sin(a) * d, k * 0.62 * (1 - d / k * 0.5), Math.cos(a) * d); o.rotation.set(-1.4 + r() * 0.4, 0, r() * 6.28); o.scale.setScalar(0.5); g.add(o); }
+        }
+        else if (s.id === 'boughs') for (let i = 0; i < n * 5; i++) { const o = sprig(i); o.position.set((r() - 0.5) * 0.7, 0.05 + i * 0.014, (r() - 0.5) * 0.7); o.rotation.set(-1.4 + r() * 0.4, 0, r() * 6.28); o.scale.setScalar(0.75); g.add(o); }
         else if (s.id === 'sticks' || s.id === 'twigs') for (let i = 0; i < n * 6; i++) { const z = (r() - 0.5) * 0.3, y = 0.03 + r() * 0.07 * n; g.add(pole([-0.4, y, z], [0.4, y + 0.02, z + (r() - 0.5) * 0.2], s.id === 'twigs' ? thin : stick, bark, 0.8)); }
         else if (s.id === 'digstick' || s.id === 'shovel') { g.add(pole([-0.5, 0.05, 0.3], [0.5, 0.07, 0.36], stick, wood, 1)); if (s.id === 'shovel') { const o = mesh(new THREE.BoxGeometry(0.34, 0.03, 0.2), wood); o.position.set(0.62, 0.07, 0.37); g.add(o); } }
         else if (s.id === 'stone') for (let i = 0; i < n; i++) { const o = mesh(pebble[i % 3], stone); o.scale.setScalar(0.11); o.position.set((r() - 0.5) * 0.5, 0.03, (r() - 0.5) * 0.5); g.add(o); }
         else if (small[s.id]) { const x = (r() - 0.5) * 0.4, z = (r() - 0.5) * 0.4, turn = new THREE.Matrix4().makeRotationY(r() * 3).setPosition(x, lift, z); bits.push(...small[s.id](n, r).map(b => ({ ...b, matrix: turn.clone().multiply(b.matrix) }))); lift += 0.02; }
         else { const file = { axe: 'axe', pot: 'pot', bag: 'bedroll' }[s.id], o = file ? model(file) : mesh(new THREE.BoxGeometry(0.3, 0.12, 0.2), s.id === 'bark' || s.id === 'barkpot' ? birchFlat : cloth); if (file === 'axe') o.rotation.z = -1.5; o.position.set((r() - 0.5) * 0.4, 0.07 + lift, (r() - 0.5) * 0.4); o.rotation.y = r() * 3; lift += 0.05; g.add(o); }
       }
-      if (bits.length) g.add(mesh(gather(bits), plain));
+      if (bits.length) whole.add(mesh(gather(bits), plain));
     },
   };
   return {
