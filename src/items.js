@@ -1,6 +1,6 @@
 // Everything that can be carried, burned, eaten or worn out.
 export const ITEMS = {
-  // gear, with prices from the 12-point budget
+  // gear, with prices in starting points
   axe:     { name: 'Axe', lb: 3.5, gear: 5, edge: 2, chop: true, info: 'Fells and splits. The most dangerous thing out here to slip with.' },
   saw:     { name: 'Folding saw', lb: 0.9, gear: 4, chop: true, info: 'Cuts wood with less effort and risk than an axe. It can’t split.' },
   knife:   { name: 'Belt knife', lb: 0.5, gear: 3, edge: 1, info: 'For carving, feather sticks and cutting boughs.' },
@@ -114,7 +114,8 @@ const leftWord = u => (u < 0.12 ? '' : u < 0.4 ? 'Most of it is left.' : u < 0.6
 export const single = id => !!(ITEMS[id].holds || ITEMS[id].gear || ITEMS[id].tool);
 export const SHARPENS = new Set(['axe', 'knife', 'slateknife', 'hatchet']);
 
-export const BUDGET = 12;
+// How many starting points there can be, and how many there are unless the player picks another number.
+export const POINTS = [12, 18, 24, 30], BUDGET = 18;
 export const DEFAULT_KIT = ['axe', 'ferro', 'tarp'];
 
 export const FUEL = {

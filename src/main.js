@@ -89,17 +89,17 @@ function title() {
 }
 
 function gear() {
-  const pick = chooser(el, store.get('boreal-kit') || DEFAULT_KIT), seed = el('input', { id: 'seed', placeholder: 'Random', maxLength: 24, autocomplete: 'off' }), w = BUILDER;
+  const pick = chooser(el, store.get('boreal-kit') || DEFAULT_KIT, store.get('boreal-points')), seed = el('input', { id: 'seed', placeholder: 'Random', maxLength: 24, autocomplete: 'off' }), w = BUILDER;
   // Walking in ends the run that is kept. That is said from the start, and takes a second press.
   const kept = store.get(SAVE), day = kept && kept.state && (kept.land || 1) <= LAND ? Math.floor((kept.state.t - 345) / 1440) + 1 : 0;
   const line = el('p', { className: 'ends', hidden: !day, textContent: `Your day ${day} run ends when you walk in.` });
   let sure = !day;
   const enter = go('Walk in', () => {
     if (!sure) { sure = true; enter.textContent = `End day ${day} and walk in`; line.textContent = `Your day ${day} run ends when you walk in. Press again if that is all right, or go back and continue it.`; return; }
-    store.set('boreal-kit', pick.kit); store.drop(SAVE); const s = seed.value.trim(); begin({ seed: s ? seedFromText(s) : Math.floor(Math.random() * 1e6), kit: pick.kit }); save(); game.say('The sound of the plane fades. Then there is only wind in the spruce.');
+    store.set('boreal-kit', pick.kit); store.set('boreal-points', pick.most); store.drop(SAVE); const s = seed.value.trim(); begin({ seed: s ? seedFromText(s) : Math.floor(Math.random() * 1e6), kit: pick.kit }); save(); game.say('The sound of the plane fades. Then there is only wind in the spruce.');
   }, true);
   front(true, el('div', { className: 'choose' },
-    el('header', {}, el('h2', { textContent: 'What to carry in' }), pick.points), pick.kits, pick.box,
+    el('header', {}, el('h2', { textContent: 'What to carry in' }), pick.many, pick.points), pick.kits, pick.box,
     el('aside', {}, pick.tell, el('div', { className: 'who' }, el('h3', { textContent: w.name }), el('p', { textContent: `${w.back}. Good with an axe and with shelter, slow at tracking and fishing. ${w.workLb} lb on the back is comfortable, ${w.heavyLb} lb is a crawl.` }), el('p', { className: 'soft', textContent: 'Wool shirt, sweater, canvas jacket and boots come free.' })),
       el('label', {}, 'Forest name or number', seed), line, el('div', { className: 'acts' }, enter, go('Back', title)))));
   $('front').className = 'wide pickgear'; back = title;

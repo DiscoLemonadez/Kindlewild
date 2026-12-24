@@ -1,6 +1,6 @@
 // Repeated hand work carries on until done, full or stopped; the fire menu leads with the next step; the journal keeps; old saves load.
 import { Game } from '../src/game.js'; import { menuFor } from '../src/actions.js'; import { nightWords, pages, story } from '../src/journal.js'; import { newFire, isLit } from '../src/fire.js';
-import { KITS } from '../src/kits.js'; import { ITEMS, BUDGET } from '../src/items.js'; import { icon } from '../src/icons.js'; import { WHERE, RECIPES } from '../src/recipes.js';
+import { KITS, cleanKit } from '../src/kits.js'; import { ITEMS, POINTS } from '../src/items.js'; import { icon } from '../src/icons.js'; import { WHERE, RECIPES } from '../src/recipes.js';
 let bad = 0; const ok = (c, t) => { if (!c) bad++; console.log(c ? 'ok  ' : 'FAILED', t); };
 const g = new Game({ seed: 7, kit: ['ferro', 'knife'] }), DT = 1 / 60, said = []; g.on((t, d) => t === 'say' && said.push(d.text));
 for (const d of [0, 1, 2]) g.weather.day(d).spells = [];
@@ -21,6 +21,6 @@ for (let i = 0; i < 900; i++) g.update(DT); console.log('     lit, heat', f.heat
 f.stones = 4; f.stoneHeat = 0; f.heat = 8; f.coals = 5; f.pieces = [1, 2, 3].map(() => ({ cls: 'split', wet: .05, left: 1, lit: true, warm: 1 })); said.length = 0; for (let i = 0; i < 60 * 150 && !said.some(s => /stones|ticking/.test(s)); i++) g.update(DT); ok(said.some(s => /stones|ticking/.test(s)), 'a thought when the stones are hot: ' + said.at(-1)); const once = said.filter(s => /stones/.test(s)).length; for (let i = 0; i < 1200; i++) g.update(DT); ok(said.filter(s => /stones/.test(s)).length === once, 'said once');
 const save = g.serialize(); ok(JSON.stringify(save.state.journal).length < 600, `a day of journal is ${JSON.stringify(save.state.journal).length} letters`); const again = new Game({ save: JSON.parse(JSON.stringify(save)) }); ok(JSON.stringify(pages(again)) === JSON.stringify(pages(new Game({ save }))), 'the journal comes back');
 delete save.state.journal; const old = new Game({ save }); old.update(DT); ok(pages(old)[0].parts.length > 0 && story(old).length === 1, 'a save from before the journal loads and keeps its firsts'); ok(nightWords(undefined).length === 0, 'no night, no claims');
-ok(KITS.every(([, ids]) => ids.reduce((s, k) => s + ITEMS[k].gear, 0) <= BUDGET), 'every kit fits the points'); ok(Object.keys(ITEMS).every(k => k === 'stone' || icon(k) !== icon('stone')), 'every item has its own picture');
+ok(KITS.every(([, ids]) => ids.slice(0, 3).every(k => cleanKit(ids, POINTS[0]).includes(k)) && POINTS.every(n => n - cleanKit(ids, n).reduce((s, k) => s + ITEMS[k].gear, 0) <= 1)), 'every kit uses the points, few or many'); ok(Object.keys(ITEMS).every(k => k === 'stone' || icon(k) !== icon('stone')), 'every item has its own picture');
 ok(RECIPES.flatMap(r => Object.keys({ ...r.needs, ...r.later })).every(k => WHERE[k]), 'every material says where it is found');
 console.log(bad ? `${bad} FAILED` : 'all good'); process.exit(bad ? 1 : 0);
