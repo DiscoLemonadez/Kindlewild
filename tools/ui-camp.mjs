@@ -61,4 +61,13 @@ if(!part||part==='4'){
   await run(async()=>{const {itemMenu}=await import('./src/actions.js');const m=itemMenu(game,game.stack('barkpot'));const e=(m.entries||m[0].entries).find(e=>/Pour it into the water bottle/.test(e.label));game.order(e);idle()});
   ok(await run(()=>{const b=game.stack('bottle'),k=game.stack('barkpot');return b.clean&&b.water===1&&Math.abs(k.water-.2)<.01}),'poured into the water bottle, still boiled');
 }
+// Stone tools and bark string, by mouse.
+if(part==='5'){
+  await run(()=>{for(const [i,n] of [['strips',4],['chert',1],['slate',1],['sandstone',1],['stone',2],['sticks',2],['cord',2],['flake',2],['stoneknife',1],['slateknife',1],['hatchet',1]])game.give(i,n,.1)});
+  await page.keyboard.press('i');await page.waitForTimeout(300);await page.click('[data-grid="front"], button:has-text("Front")').catch(()=>{});await page.waitForTimeout(300);await snap('cs1');await page.keyboard.press('c');await page.waitForTimeout(300);await page.click('.recipes button:has-text("Stone hatchet")');await page.waitForTimeout(300);await snap('cs2');
+  await page.click('.recipes button:has-text("Stone flakes")');await page.click('#panel button.main');await run(()=>idle());ok(await run(()=>game.count('flake'))===5,'flakes struck from the crafting screen');await page.keyboard.press('Escape');
+  const w=await run(async()=>{const o=[...game.world.near(game.p.x,game.p.z,110)].filter(o=>o.kind==='willow'&&game.world.bank(o.x,o.z)>1).sort((a,b)=>Math.hypot(a.x-game.p.x,a.z-game.p.z)-Math.hypot(b.x-game.p.x,b.z-game.p.z))[0];game.p.x=o.x+1;game.p.z=o.z+.6;view.zoom=view.zoomTo=15;await frames(4);return [o.x,o.z]});
+  await act(w,'Strip the bark');ok(await run(()=>game.count('strips'))>=6,'willow bark stripped');
+  await run(async()=>{for(const i of ['chert','slate','sandstone','flake','hatchet'])game.drop(i,2,.1,undefined,game.p.x-.8,game.p.z+.4);view.zoom=view.zoomTo=8;await frames(12)});await snap('cs3');
+}
 console.log(bad?`${bad} FAILED`:'all good');await done();process.exit(bad?1:0);

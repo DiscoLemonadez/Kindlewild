@@ -30,7 +30,16 @@ export const ITEMS = {
   boughs:  { name: 'Spruce boughs', lb: 6, info: 'Springy. Layered thick, they keep the cold ground away.' },
   debris:  { name: 'Moss and leaves', lb: 4, info: 'Traps still air. The deeper the pile, the warmer the hut.' },
   roots:   { name: 'Spruce roots', lb: 0.6, info: 'Long and tough. Split and twisted, they make cord.' },
-  cord:    { name: 'Root cord', lb: 0.2, info: 'Strong enough for lashing.' },
+  strips:  { name: 'Willow bark strips', lb: 0.3, info: 'The tough inner bark, peeled long. Twisted against itself, it makes cord.' },
+  cord:    { name: 'Cord', lb: 0.2, info: 'Twisted by hand. Strong enough for lashing.' },
+  // tool stone, and what comes of it
+  chert:   { name: 'Chert', lb: 1.5, info: 'Smooth and waxy, and it breaks like glass. Struck with a hard stone, it sheds flakes with a razor edge.' },
+  slate:   { name: 'Slate', lb: 1.5, info: 'Shale, pressed hard deep underground. Splits into flat sheets that can be ground to a long, tough edge.' },
+  sandstone:{ name: 'Sandstone', lb: 3, info: 'Gritty as a file. Grinds slate or a hard cobble to an edge, and sharpens a dull one. It does not get used up.' },
+  flake:   { name: 'Stone flake', lb: 0.05, edge: 1, info: 'Sharper than most knives, and brittle. It will not last long.' },
+  stoneknife:{ name: 'Stone knife', lb: 0.4, edge: 1, tool: true, info: 'A chert flake set in a split handle and bound with cord.' },
+  slateknife:{ name: 'Slate knife', lb: 0.5, edge: 1, tool: true, info: 'Ground to an edge on sandstone. People here carried these for thousands of years.' },
+  hatchet: { name: 'Stone hatchet', lb: 2.4, edge: 1, chop: true, slow: 2.2, tool: true, info: 'A hard cobble, ground to a bit and lashed to a handle. It bruises its way through wood, but it gets there.' },
   stone:   { name: 'Stone', lb: 4, info: 'From dry ground, so it should not burst in the fire.' },
   barkpot: { name: 'Bark container', lb: 0.4, holds: 1.2, info: 'Folded birch bark. Fill it at the stream. Four hot stones from the fire, dropped in, will boil it.' },
   bowdrill:{ name: 'Bow drill set', lb: 1.4, info: 'Spindle, board, bow and cord. Patience is the other part.' },
@@ -45,6 +54,10 @@ export const ITEMS = {
   cookfish:{ name: 'Roasted fish', lb: 0.4, kcal: 245, info: 'Falls off the bone.' },
   berries: { name: 'Blueberries', lb: 0.55, kcal: 145, water: 0.2, info: 'Sweet, and gone too soon. Berries alone will not keep anyone going.' },
 };
+
+// Things that carry a state of their own, such as an edge or water, and never merge into a heap.
+export const single = id => !!(ITEMS[id].holds || ITEMS[id].gear || ITEMS[id].tool);
+export const SHARPENS = new Set(['axe', 'knife', 'slateknife', 'hatchet']);
 
 export const BUDGET = 12;
 export const DEFAULT_KIT = ['axe', 'ferro', 'tarp'];
@@ -71,7 +84,7 @@ export function describe(stack, skill) {
     parts.push(t);
   }
   if (it.holds) parts.push(stack.water > 0.02 ? `It holds ${stack.water.toFixed(1)} litres of ${stack.clean ? 'boiled' : 'raw'} water.` : 'It is empty.');
-  if (stack.id === 'axe' || stack.id === 'knife') parts.push((stack.dull || 0) > 0.5 ? 'The edge is getting dull.' : 'The edge is good.');
+  if (SHARPENS.has(stack.id)) parts.push((stack.dull || 0) > 0.5 ? 'The edge is getting dull.' : 'The edge is good.');
   if (it.kcal) parts.push(`About ${it.kcal} kcal each.`);
   return parts.join(' ');
 }

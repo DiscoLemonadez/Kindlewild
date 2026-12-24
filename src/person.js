@@ -110,7 +110,7 @@ export class Person {
     this.armL[1].rotation.x = -P.eL; this.armR[1].rotation.x = -P.eR;
     this.legL[0].rotation.x = -P.lL; this.legR[0].rotation.x = -P.lR; this.legL[1].rotation.x = P.kL; this.legR[1].rotation.x = P.kR;
     this.plant(g, y); if (back) this.recline(back);
-    this.axe.visible = what === 'chop' && g.has('axe');
+    this.axe.visible = what === 'chop' && (g.has('axe') || g.has('hatchet'));
     const worn = !g.bag, rest = g.lying || g.sitting || back > 0.02;
     this.pack.visible = worn && !rest;
     this.carry(g, worn, rest, what);

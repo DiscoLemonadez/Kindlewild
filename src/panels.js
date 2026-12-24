@@ -226,7 +226,7 @@ export class Panels {
     go.classList.add('main');
     p.replaceChildren(this.screens('craft'), el('div', { className: 'two' }, list, el('section', { className: 'recipe' },
       el('h2', { textContent: r.name }), el('p', { textContent: r.text }),
-      ...(Object.keys(r.needs).length || r.edge ? [el('h3', { textContent: 'To start' }), ...Object.keys(r.needs).map(k => have(k, r.needs[k])), ...(r.edge ? [el('div', { className: 'need ' + (g.edge() ? 'ok' : 'short') }, svg(icon('knife', true)), el('span', { textContent: 'An axe or a knife' }), el('b', { textContent: g.edge() ? 'have it' : 'missing' }))] : [])] : [el('h3', { textContent: 'Needs nothing but time' })]),
+      ...(Object.keys(r.needs).length || r.edge ? [el('h3', { textContent: 'To start' }), ...Object.keys(r.needs).map(k => have(k, r.needs[k])), ...(r.edge ? [el('div', { className: 'need ' + (g.edge() ? 'ok' : 'short') }, svg(icon('knife', true)), el('span', { textContent: 'Something sharp' }), el('b', { textContent: g.edge() ? 'have it' : 'missing' }))] : [])] : [el('h3', { textContent: 'Needs nothing but time' })]),
       ...(r.later ? [el('h3', { textContent: 'To finish it' }), ...Object.keys(r.later).map(k => have(k, r.later[k]))] : []),
       el('div', { className: 'acts' }, go), ...(why ? [el('p', { className: 'soft', textContent: why + '.' })] : []),
       el('p', { className: 'soft', textContent: 'What lies on the ground beside me counts too.' }))));
@@ -239,7 +239,7 @@ function figure(g, parts, pick) {
   const b = g.body, top = !b.off.jacket ? ['#9d3b2c', '#7f2d22'] : !b.off.sweater ? ['#8b8063', '#716850'] : ['#6d7c86', '#57656e'], skin = '#c99775', pants = '#5b5340', boot = '#4a3324';
   const packed = !g.bag, onStraps = g.pack.filter(s => s.in === 'straps'), roll = onStraps.find(s => s.id === 'bag' || s.id === 'blanket' || s.id === 'tarp');
   const part = (id, d, fill) => `<g data-part="${id}" class="l${parts[id].level}${pick === id ? ' on' : ''}"><path d="${d}" fill="${fill}"/><path class="tint" d="${d}"/></g>`;
-  const axe = g.pack.some(s => s.in === 'belt' && s.id === 'axe'), knife = g.pack.some(s => s.in === 'belt' && s.id === 'knife');
+  const axe = g.pack.some(s => s.in === 'belt' && (s.id === 'axe' || s.id === 'hatchet')), knife = g.pack.some(s => s.in === 'belt' && /knife$/.test(s.id));
   const load = [...new Set(g.pack.filter(s => s.in === 'arms').map(s => s.id))].slice(0, 3);
   return svg(`<svg class="figure" viewBox="0 0 200 392" aria-label="The Builder">
     ${packed ? `<g class="gear"><path d="M58 62 Q100 44 142 62 L148 176 Q100 188 52 176 Z" fill="#5a6a44"/><path d="M60 50 Q100 34 140 50 L142 68 H58 Z" fill="#6c7d51"/></g>` : ''}

@@ -29,7 +29,9 @@ const SIZES = {
   digstick: S(1, 4, 1, 'straps', 'main'), shovel: S(1, 5, 1, 'straps', 'main'),
   hare: S(2, 3, 1, 'front', 'main', 'straps'), squirrel: S(1, 2, 1, 'front', 'main'), fish: S(1, 3, 1, 'front', 'main'),
   meat: S(1, 1, 3, 'front', 'lid', 'main'), fillet: S(1, 1, 3, 'front', 'lid', 'main'), cooked: S(1, 1, 3, 'lid', 'front', 'main'), cookfish: S(1, 1, 3, 'lid', 'front', 'main'),
-  roots: S(1, 2, 3, 'front', 'main'), cord: S(1, 1, 4, 'hip', 'lid', 'pockets'), stone: S(1, 1, 2, 'front', 'main'),
+  roots: S(1, 2, 3, 'front', 'main'), strips: S(1, 2, 4, 'front', 'main'), cord: S(1, 1, 4, 'hip', 'lid', 'pockets'), stone: S(1, 1, 2, 'front', 'main'),
+  chert: S(1, 1, 2, 'front', 'main'), slate: S(1, 2, 2, 'front', 'main'), sandstone: S(1, 1, 1, 'front', 'main'), flake: S(1, 1, 6, 'hip', 'lid', 'pockets'),
+  stoneknife: S(1, 2, 1, 'belt', 'main'), slateknife: S(1, 2, 1, 'belt', 'main'), hatchet: S(1, 3, 1, 'belt', 'straps', 'main'),
   barkpot: S(2, 2, 1, 'main', 'front'), bowdrill: S(1, 4, 1, 'main', 'straps'), figure: S(1, 1, 1, 'lid', 'pockets'), berries: S(1, 1, 3, 'lid', 'front', 'pockets'),
 };
 const BULKY = new Set(['digstick', 'shovel', 'round', 'pole', 'boughs', 'debris']), WOOD = new Set(['twigs', 'sticks', 'split']), BIG = new Set(['main', 'straps', 'arms']);       // too big for the small pockets; firewood also goes in the front one

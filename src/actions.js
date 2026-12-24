@@ -1,6 +1,6 @@
 // What a right-click offers. Every job is real steps, done one at a time, by hand.
 import { KINDS } from './world.js';
-import { ITEMS, FUEL, describe, wetWord } from './items.js';
+import { ITEMS, FUEL, describe, wetWord, single, SHARPENS } from './items.js';
 import { CLOTHES, hindrance } from './body.js';
 import { newFire, isLit, flames, addFuel, fireWords } from './fire.js';
 import { Game } from './game.js';
@@ -51,6 +51,15 @@ function rounds(e, fresh) {
 }
 
 // ---------- trees, plants and stones ----------
+const axeIn = g => g.stack('axe') || g.stack('hatchet');
+const canCut = g => !!axeIn(g) || g.has('saw');
+// How much longer chopping takes with what I have: a dull edge drags.
+const axeDrag = g => { const a = axeIn(g); return a ? (1 + (a.dull || 0) * 0.5) * (ITEMS[a.id].slow || 1) : 1; };
+// Cutting with a loose flake wears it out.
+function wearFlake(g) {
+  if (g.atHand().some(s => ITEMS[s.id].edge && s.id !== 'flake') || !g.has('flake') || rnd() > 0.12) return;
+  g.take('flake'); g.say(g.has('flake') ? 'The flake snaps. I have another.' : 'The flake snaps. That was my last one.');
+}
 function objectMenu(g, o) {
   if (o.gone) return null;
   const at = { x: o.x, z: o.z }, left = o.left, e = [];
@@ -58,15 +67,15 @@ function objectMenu(g, o) {
   const take = (k, n = 1) => { left[k] = used(k) + n; g.world.change(o, {}); };
   const job = (label, time, met, done, more = {}) => e.push({ label, time, met, at, reach: 0.9 + KINDS[o.kind].solid, store: o, done, ...more });
   const sk = g.body.skills;
-  const canChop = g.has('axe') || g.has('saw'), edge = g.edge();
-  const chopWhy = canChop ? null : 'Needs an axe or a saw';
+  const canChop = canCut(g), edge = g.edge();
+  const chopWhy = canChop ? null : 'Needs an axe, a saw or a stone hatchet';
   const edgeWhy = edge ? null : 'Needs a cutting edge';
 
   const chop = (label, time, wood, green) => {
-    const saw = !g.has('axe');
+    const saw = g.has('saw') && !g.has('axe');
     const fell = fast => () => {
-      const axe = g.stack('axe');
-      if (axe) axe.dull = Math.min(1, (axe.dull || 0) + 0.04);
+      const axe = axeIn(g);
+      if (axe) axe.dull = Math.min(1, (axe.dull || 0) + (axe.id === 'hatchet' ? 0.12 : 0.04));
       g.gain('axe', 0.14);
       if (!saw) g.cutHand(fast ? 0.05 : 0.018, 'The axe glances off a knot and opens the back of my hand.');
       const dir = g.p.dir + (rnd() - 0.5) * 0.5;
@@ -78,7 +87,7 @@ function objectMenu(g, o) {
       g.first('tree', '');
       g.say(green ? 'Down it goes. Green wood, good for building and slow to burn. Boughs, branches and lengths can come off anywhere along it.' : 'Down it goes. Good dry wood. I can strip it and cut it to length anywhere along the trunk.');
     };
-    const dull = 1 + ((g.stack('axe') || {}).dull || 0) * 0.5;
+    const dull = axeDrag(g);
     const k = dull * (1.25 - sk.axe * 0.05);
     if (saw) job(`${label} with the saw`, time * 1.05 * k, 4.6, fell(false), { why: chopWhy, pose: 'saw', sound: 'saw' });
     else {
@@ -92,11 +101,11 @@ function objectMenu(g, o) {
     const small = o.kind === 'sapling';
     inspect(() => small ? 'Young and straight. The trunk would make a good shelter pole.' : used('twigs') < 2 ? 'Healthy. Down low, where no light reaches, the small twigs are dead and dry.' : 'Healthy. I have stripped the dead twigs I can reach.');
     if (!small) job('Snap off dead twigs', 2.5, 2.8, () => { take('twigs'); g.give('twigs', 2, g.looseWet('twigs', 0.01)); }, { rep: 'twigs', why: used('twigs') < 2 ? null : 'Nothing dead left in reach', note: 'Goes on top of the tinder, before any real wood', pose: 'reach', sound: 'snap' });
-    job(g.has('axe') ? 'Hack off boughs' : edge ? 'Cut boughs' : 'Break off boughs', g.has('axe') ? 0.8 : edge ? 1.2 : 3.5, 3.8, () => { take('boughs'); g.give('boughs', 1, clamp(g.fuel.fine * 0.7, 0.05, 0.9)); }, { rep: 'boughs', why: used('boughs') < (small ? 1 : 4) ? null : 'The low branches are gone', note: small ? '' : 'Keeps going until the low branches are gone or my pack is full', pose: g.has('axe') ? 'chop' : 'reach', sound: g.has('axe') ? 'chop' : 'rustle' });
+    job(axeIn(g) ? 'Hack off boughs' : edge ? 'Cut boughs' : 'Break off boughs', axeIn(g) ? 0.8 : edge ? 1.2 : 3.5, 3.8, () => { take('boughs'); wearFlake(g); g.give('boughs', 1, clamp(g.fuel.fine * 0.7, 0.05, 0.9)); }, { rep: 'boughs', why: used('boughs') < (small ? 1 : 4) ? null : 'The low branches are gone', note: small ? '' : 'Keeps going until the low branches are gone or my pack is full', pose: axeIn(g) ? 'chop' : 'reach', sound: axeIn(g) ? 'chop' : 'rustle' });
     if (!small) job('Dig up some roots', 9 / digPower(g), 3.8, () => { take('roots'); g.give('roots', 2, 0.3); }, { rep: 'roots', why: used('roots') < 2 ? null : 'I have dug out what is easy to reach', pose: 'kneel', sound: 'dig' });
     if (small) {
       const why = canChop || edge ? null : 'Needs a cutting edge';
-      job('Cut it down', canChop ? 2 : 7, 4.8, () => {
+      job('Cut it down', canChop ? (g.has('axe') || g.has('saw') ? 2 : 3.5) : 7, 4.8, () => {
         g.world.change(o, { gone: true }); g._cover = null; g.gain('axe', 0.05);
         g.addThing({ type: 'stump', kind: o.kind, x: o.x, z: o.z, scale: 0.5 });
         g.emit('fell', { o });
@@ -128,10 +137,12 @@ function objectMenu(g, o) {
     job('Pick berries', 7, 2.2, () => { take('berries'); g.give('berries', 2 + (rnd() < g.body.skills.plants / 10 ? 1 : 0)); g.gain('plants', 0.08); g.first('food', ''); if (used('berries') >= 2) g.emit('fell', { o, picked: true }); }, { rep: 'berries', why: used('berries') < 2 ? null : 'Picked clean', pose: 'kneel', sound: 'rustle' });
   } else if (o.kind === 'dwarf' || o.kind === 'willow') {
     inspect(() => o.kind === 'dwarf' ? 'Dwarf birch, already turning red. Summer is nearly done here.' : 'Willow. Where it grows, water is close.');
+    if (o.kind === 'willow') job('Strip the bark', edge ? 2 : 3.5, 2.4, () => { take('strips'); g.give('strips', 2, 0.4); g.gain('plants', 0.05); if (edge) wearFlake(g); }, { rep: 'strips', why: used('strips') < 3 ? null : 'Only thin shoots are left', pose: 'kneel', sound: 'peel', note: 'Long strips of inner bark. Two make a length of cord' });
     job('Break off dry sticks', 3, 2.8, () => { take('sticks'); g.give('twigs', 1, g.looseWet('twigs', 0.05)); }, { why: used('sticks') < 1 ? null : 'The rest is green', pose: 'kneel', sound: 'snap' });
   } else if (o.kind === 'stones') {
     const wet = g.world.bank(o.x, o.z) < 3;
     inspect(() => wet ? 'Smooth stones from the stream. Water hides inside them, and they can burst in a fire.' : 'Loose stones, dry. Good for a fire wall, or for heating.');
+    job('Turn them over for tool stone', 2.5, 2.6, () => { take('sorted'); toolStone(g, wet ? [0.45, 0.35, 0.3] : [0.2, 0.35, 0.35]); }, { why: used('sorted') ? 'I have been through these' : null, pose: 'kneel', sound: 'stone', note: 'Chert for flakes, slate for knives, sandstone for grinding' });
     job('Pick up stones', 1, 3.4, () => { take('stone'); g.give('stone', 2, wet ? 0.8 : 0); }, { rep: 'stone', why: used('stone') < 3 ? null : 'Only gravel left', pose: 'kneel', sound: 'stone' });
   } else if (o.kind === 'rock') {
     inspect(() => 'Granite, furred with lichen. It has not moved in ten thousand years.');
@@ -164,13 +175,13 @@ function thingLines(g, t) {
   if (t.type === 'fire') return fireMenu(g, t, at, e, job);
 
   if (t.type === 'trunk') {
-    const edge = g.edge(), canChop = g.has('axe') || g.has('saw');
+    const edge = g.edge(), canChop = canCut(g);
     const reach = 1.1;
     e.push({ label: 'Inspect', time: 1, met: 1.4, at, reach: 2, done: () => g.say(t.wet > 0.6 ? 'Green wood, heavy with sap. It needs a season to dry.' : `Good dead wood, ${wetWord(t.wet)} inside. ${t.rounds} lengths left in it.`) });
     if (t.limbs > 0) job('Strip the branches', 2.5, 4.2, () => { t.limbs--; g.give('sticks', 1, t.wet > 0.6 ? 0.6 : g.looseWet('sticks')); g.give('twigs', 1, t.wet > 0.6 ? 0.5 : g.looseWet('twigs')); g.touch(t); }, { rep: 'limbs', reach, pose: 'kneel', sound: 'snap' });
-    if (t.boughs > 0) job(`Hack off boughs (${t.boughs} left)`, 0.7, 3.4, () => { t.boughs--; g.give('boughs', 1, g.fuel.fine * 0.7); g.touch(t); }, { rep: 'boughs', why: edge ? null : 'Needs a cutting edge', reach, pose: g.has('axe') ? 'chop' : 'kneel', sound: g.has('axe') ? 'chop' : 'rustle' });
-    if (t.poles > 0) job('Trim the top into a pole', 2.5, 4.4, () => { t.poles--; g.give('pole', 1, 0.5); g.touch(t); }, { why: canChop ? null : 'Needs an axe or a saw', reach, pose: 'chop', sound: 'chop' });
-    if (t.rounds > 0) job(`${g.has('saw') ? 'Saw' : 'Chop'} it into lengths (${t.rounds} left)`, g.has('saw') ? 3 : 4, 5, () => { t.rounds--; g.drop('round', 1, t.wet); if (!t.rounds) g.say('All cut to length and stacked right here. Beside the pile I can split it, or build with it.'); g.gain('axe', 0.05); g.stats.wood++; if (t.rounds <= 0 && t.limbs <= 0) { g.removeThing(t); g.addThing({ type: 'stump', kind: t.kind, x: t.x, z: t.z, scale: t.scale }); } else g.touch(t); }, { rep: 'rounds', why: canChop ? null : 'Needs an axe or a saw', reach, pose: g.has('saw') ? 'saw' : 'chop', sound: g.has('saw') ? 'saw' : 'chop' });
+    if (t.boughs > 0) job(`Hack off boughs (${t.boughs} left)`, 0.7, 3.4, () => { t.boughs--; wearFlake(g); g.give('boughs', 1, g.fuel.fine * 0.7); g.touch(t); }, { rep: 'boughs', why: edge ? null : 'Needs a cutting edge', reach, pose: g.has('axe') ? 'chop' : 'kneel', sound: g.has('axe') ? 'chop' : 'rustle' });
+    if (t.poles > 0) job('Trim the top into a pole', 2.5, 4.4, () => { t.poles--; g.give('pole', 1, 0.5); g.touch(t); }, { why: canChop ? null : 'Needs an axe, a saw or a stone hatchet', reach, pose: 'chop', sound: 'chop' });
+    if (t.rounds > 0) job(`${g.has('saw') ? 'Saw' : 'Chop'} it into lengths (${t.rounds} left)`, g.has('saw') ? 3 : 4 * axeDrag(g), 5, () => { t.rounds--; g.drop('round', 1, t.wet); if (!t.rounds) g.say('All cut to length and stacked right here. Beside the pile I can split it, or build with it.'); g.gain('axe', 0.05); g.stats.wood++; if (t.rounds <= 0 && t.limbs <= 0) { g.removeThing(t); g.addThing({ type: 'stump', kind: t.kind, x: t.x, z: t.z, scale: t.scale }); } else g.touch(t); }, { rep: 'rounds', why: canChop ? null : 'Needs an axe, a saw or a stone hatchet', reach, pose: g.has('saw') ? 'saw' : 'chop', sound: g.has('saw') ? 'saw' : 'chop' });
     return { title: t.wet > 0.6 ? 'Felled tree, green' : 'Felled dead tree', entries: e, target: t };
   }
 
@@ -226,15 +237,15 @@ const pickUp = (g, t, s, all) => () => {
 export const pickUpJob = (g, t, s) => ({ label: `Pick up ${ITEMS[s.id].name.toLowerCase()}`, time: Math.min(3, 0.3 + s.n * 0.25), met: 3, at: { x: t.x, z: t.z }, reach: 1.8, pose: 'kneel', sound: 'rustle', done: pickUp(g, t, s, true) });
 
 function splitJob(g, e, stack, after, put, at, store) {
-  const axe = g.stack('axe');
+  const axe = axeIn(g);
   e.push({
-    label: `Split logs (${stack.n})`, rep: 'split', time: 1.8 * (1.2 - g.body.skills.axe * 0.04) * (1 + ((axe || {}).dull || 0) * 0.5), met: 5.6, at, reach: 1.1, store, pose: 'chop', sound: 'chop',
-    risk: 'Small chance of a slip', why: axe ? null : 'Needs an axe',
+    label: `Split logs (${stack.n})`, rep: 'split', time: 1.8 * (1.2 - g.body.skills.axe * 0.04) * axeDrag(g), met: 5.6, at, reach: 1.1, store, pose: 'chop', sound: 'chop',
+    risk: 'Small chance of a slip', why: axe ? null : 'Needs an axe or a stone hatchet',
     can: () => (stack.n > 0 ? null : 'There is nothing left to split.'),
     done: () => {
       const wet = stack.wet; stack.n--; after();
       put(4, clamp(wet > 0.6 ? wet : wet * 0.6, 0.04, 1));      // the heart is drier than the bark
-      if (axe) axe.dull = Math.min(1, (axe.dull || 0) + 0.015);
+      if (axe) axe.dull = Math.min(1, (axe.dull || 0) + (axe.id === 'hatchet' ? 0.05 : 0.015));
       g.gain('axe', 0.05);
       g.cutHand(0.012, 'The log rolls and the axe catches my hand.');
     },
@@ -323,7 +334,7 @@ function fireMenu(g, t, at, e, job) {
 
 // ---------- shelter ----------
 // Tying takes two ends. This picks the first (or none yet), and the player then points at the other.
-const POLE_WHY = g => (!g.has('pole') ? 'Needs a long pole. A young spruce would do' : !g.has('cord') ? 'Needs cord. Dig spruce roots and twist them' : null);
+const POLE_WHY = g => (!g.has('pole') ? 'Needs a long pole. A young spruce would do' : !g.has('cord') ? 'Needs cord. Twist some from willow bark or spruce roots' : null);
 function tieEntries(g, e, o, group) {
   const first = o && anchorOf(o), start = type => () => g.emit('tie', { type, first });
   if (g.has('tarp')) e.push({ in: group, label: first ? 'Tie one end of the tarp here' : 'String up the tarp', time: 0, instant: true, done: start('tarp'), note: 'Then pick the tree or post for the other end' });
@@ -350,7 +361,8 @@ function dug(g, t) {
   const w = g.world, bank = w.bank(t.x, t.z), found = rnd();
   if (t.depth >= 2 && bank < 6 && !t.seep) { t.seep = true; g.touch(t); g.say('Water is seeping in at the bottom. The gravel has cleaned it some.', 'good'); return; }
   if (found < 0.45) { const n = 1 + (rnd() < 0.4); g.drop('stone', n, 0.1, undefined, t.x + 0.8, t.z); g.say(`${DEEP[t.depth]}. ${n > 1 ? 'Two good stones' : 'A good stone'} came up with the soil.`); }
-  else if (found < 0.6) { g.drop('roots', 1, 0.3, undefined, t.x + 0.8, t.z); g.say(`${DEEP[t.depth]}, and a long root with it.`); }
+  else if (found < 0.54) { const id = ['chert', 'slate', 'sandstone'][Math.floor(rnd() * 3)]; g.drop(id, 1, 0.1, undefined, t.x + 0.8, t.z); g.say(`${DEEP[t.depth]}. Something different came up: ${id}.`, 'good'); }
+  else if (found < 0.66) { g.drop('roots', 1, 0.3, undefined, t.x + 0.8, t.z); g.say(`${DEEP[t.depth]}, and a long root with it.`); }
   else g.say(t.depth === 1 ? 'Moss and black soil. Ankle deep.' : t.depth === 2 ? 'Gray silt now. Knee deep.' : 'Hip deep, and cold as a cellar down there. Deep enough for anything.');
 }
 function pitMenu(g, t, at, e, job) {
@@ -501,6 +513,16 @@ function groundMenu(g, spot, near) {
 function layMore(g, t) { const m = thingMenu(g, t), n = m && m.entries.find(q => (q.rep === 'bed' || q.rep === 'slats') && !q.why); if (n) g.queue.unshift(n); }
 
 // Searching a patch of ground, about seven paces across. Each patch holds only so much.
+// What turns up among ordinary stones: chances of chert, slate and sandstone.
+function toolStone(g, [chert, slate, sand]) {
+  const got = [];
+  if (rnd() < chert) { g.give('chert', 1, 0); got.push('chert, smooth as wax'); }
+  if (rnd() < slate) { g.give('slate', 1, 0); got.push('a flat piece of slate'); }
+  if (rnd() < sand && !g.has('sandstone')) { g.give('sandstone', 1, 0); got.push('a gritty lump of sandstone'); }
+  if (!got.length) return g.say('Granite and quartz. Nothing that would take an edge.');
+  const t = got.length > 1 ? `${got.slice(0, -1).join(', ')} and ${got.at(-1)}` : got[0];
+  g.say(`${t[0].toUpperCase()}${t.slice(1)}. I can use that.`, 'good');
+}
 function searchEntries(g, put, at, bank, forest) {
   const cell = `${Math.floor(at.x / 7)},${Math.floor(at.z / 7)}`, found = g.stats.found || (g.stats.found = {}), been = found[cell] || {};
   const look = (what, label, note, most, done) => put('Gather', label, 2.2, 2.6, (been[what] || 0) >= most ? 'I have been over this patch. Try a few steps away' : null, () => { (found[cell] || (found[cell] = {}))[what] = (been[what] || 0) + 1; done(); }, { note, sound: 'rustle', pose: 'kneel' });
@@ -510,6 +532,7 @@ function searchEntries(g, put, at, bank, forest) {
     if (!n) return g.say('Moss, roots, more moss. No rocks here.');
     g.give('stone', n, near ? 0.7 : 0); g.say(n > 1 ? `${n === 2 ? 'Two' : 'Three'} good ones.` : 'One, about the size of my two fists.');
   });
+  if (near) look('tool', 'Look for tool stone', 'The stream sorts it out of the hills: chert, slate, sandstone', 3, () => toolStone(g, [0.45, 0.45, 0.4]));
   if (forest > 0.25) look('wood', 'Look for dry sticks', 'Dead branches that have come down', 2, () => {
     if (rnd() < 0.2) return g.say('Rotten, all of it.');
     if (rnd() < 0.5) g.give('sticks', 1, g.looseWet('sticks', 0.1)); g.give('twigs', 1, g.looseWet('twigs', 0.1));
@@ -537,10 +560,17 @@ export function makeEntries(g) {
   make('Digging stick', 5, 2, ['sticks', 'pole'], () => (g.has('sticks') || g.has('pole') ? null : 'Needs a bundle of sticks or a long pole'), () => { g.take(g.has('sticks') ? 'sticks' : 'pole'); g.give('digstick', 1, 0.1); g.gain('carving', 0.08); g.say('Cut to a chisel point. It will bite.'); }, { note: 'For holes, posts and roots', why: g.has('digstick') ? 'I have one' : undefined });
   make('Wooden shovel', 16, 2.2, ['split'], need('split', 'Needs a piece of split wood. Split a log for it'), () => { g.take('split'); g.give('shovel', 1, 0.1); g.gain('carving', 0.25); g.say('Rough, but it holds dirt. That will save my hands.', 'good'); }, { note: 'Digs nearly three times as fast as bare hands' });
   make('Feather sticks', 3, 2, ['split', 'sticks'], () => (wood() ? null : 'Needs split wood or sticks'), () => { const x = g.take(wood()); g.give('curls', 3, clamp(x.wet * 0.7, 0.03, 1)); g.gain('carving', 0.08); }, { note: 'Tinder from the dry heart of the wood' });
+  const hands = { bare: true };
+  make('Bark cord', 5, 1.7, ['strips'], () => (g.count('strips') >= 2 ? null : 'Needs two willow bark strips. Willow grows by the stream'), () => { const x = g.take('strips', 2); g.give('cord', 1, x.wet); g.gain('knots', 0.15); }, { ...hands, rep: 'barkcord', note: 'Two strands, twisted against each other' });
+  make('Stone flakes', 3, 2.4, ['chert', 'stone'], () => (!g.has('chert') ? 'Needs chert. Look in the gravel by the stream' : !g.has('stone') ? 'Needs a hard stone to strike with' : null), () => { g.take('chert'); g.give('flake', 3); g.gain('carving', 0.1); g.say('Three clean flakes, sharp enough to shave with.', 'good'); g.cutHand(0.05, 'A flake bites my thumb.'); }, { ...hands, sound: 'stone', note: 'Struck off with a hard stone, which I keep' });
+  make('Stone knife', 10, 1.8, ['flake'], () => (!g.has('flake') ? 'Needs a stone flake' : !g.has('sticks') ? 'Needs a bundle of sticks for the handle' : !g.has('cord') ? 'Needs cord. Willow bark or spruce roots will do' : null), () => { g.take('flake'); g.take('sticks'); g.take('cord'); g.give('stoneknife', 1); g.gain('carving', 0.25); g.say('Bound tight. A real knife again.', 'good'); }, { ...hands, note: 'Lasts, where a loose flake snaps' });
+  make('Slate knife', 25, 2, ['slate', 'sandstone'], () => (!g.has('slate') ? 'Needs slate. Look in the gravel by the stream' : !g.has('sandstone') ? 'Needs sandstone to grind it on' : null), () => { g.take('slate'); g.give('slateknife', 1); g.gain('carving', 0.3); g.say('Gray, thin, and sharp the whole way down.', 'good'); }, { ...hands, sound: 'stone', note: 'Slow grinding. Can be sharpened again and again' });
+  make('Stone hatchet', 40, 2.6, ['stone', 'sandstone'], () => (!g.has('stone') ? 'Needs a hard stone' : !g.has('sandstone') ? 'Needs sandstone to grind it on' : !g.has('sticks') ? 'Needs a bundle of sticks for the handle' : g.count('cord') < 2 ? 'Needs two lengths of cord' : null), () => { g.take('stone'); g.take('sticks'); g.take('cord', 2); g.give('hatchet', 1); g.gain('carving', 0.5); g.say('Heavy, ugly, and mine. It will bring down a tree.', 'good'); }, { store: b, sound: 'stone', note: 'Slow, but it fells and splits. Stop and return any time' });
   make('Root cord', 6, 1.7, ['roots'], need('roots', 'Needs spruce roots. Dig them up beside a spruce'), () => { const x = g.take('roots'); g.give('cord', 1, x.wet); g.gain('knots', 0.15); }, { bare: true, rep: 'cord', note: 'Split and twisted. For lashing' });
   make('Bark container', 6, 1.8, ['bark'], () => (g.count('bark') >= 2 ? null : 'Needs two pieces of birch bark. Peel them from a birch'), () => { g.take('bark', 2); foldPot(g); }, { note: 'Carries water, and hot stones boil it' });
-  if (!g.has('bowdrill')) make('Bow drill set', 25, 2.2, ['cord', 'sticks'], () => (!g.has('cord') ? 'Needs cord. Spruce roots will do' : !g.has('sticks') ? 'Needs a bundle of sticks' : null), () => { const x = g.take('sticks'); g.take('cord'); g.give('bowdrill', 1, x.wet); g.gain('carving', 0.3); }, { note: 'Makes fire without a ferro rod, with patience' });
+  if (!g.has('bowdrill')) make('Bow drill set', 25, 2.2, ['cord', 'sticks'], () => (!g.has('cord') ? 'Needs cord. Willow bark or spruce roots will do' : !g.has('sticks') ? 'Needs a bundle of sticks' : null), () => { const x = g.take('sticks'); g.take('cord'); g.give('bowdrill', 1, x.wet); g.gain('carving', 0.3); }, { note: 'Makes fire without a ferro rod, with patience' });
   make('Small carved figure', 45, 1.8, ['split', 'sticks'], () => (wood() ? null : 'Needs split wood or sticks'), () => { g.take(wood()); g.give('figure', 1); b.mood = Math.min(100, b.mood + 14); b.fear = Math.max(0, b.fear - 15); g.gain('carving', 0.5); g.first('craft', 'It might be a bear. It is good to have made something.'); }, { store: b, note: 'Passes the evening. Stop and return any time', tick: dt => { b.mood = Math.min(100, b.mood + dt * 0.06); b.fear = Math.max(0, b.fear - dt * 0.15); } });
+  for (const q of e) if (!q.bare) { const done = q.done; q.done = () => { done(); wearFlake(g); }; }
   for (const q of e) { if (q.why === undefined) q.why = edge || q.can(); if (q.rep) q.again = () => makeEntries(g).find(n => n.rep === q.rep && !n.why) || null; }
   return e;
 }
@@ -551,7 +581,7 @@ export function itemMenu(g, s) {
   const dig = POCKETS[s.in].dig;
   const use = (label, time, met, done, more = {}) => e.push({ label, time: time + dig, met, at: null, pose: 'kneel', can: () => (g.goods().includes(s) ? null : 'It is not at hand.'), done, ...more });
   e.push({ label: 'Inspect', time: 0, at: null, instant: true, done: () => g.say(describe(s, b.skills.fire)) });
-  if (it.kill) use('Clean the kill', 4, 2.4, () => { const x = g.take(s.id, 1, s); if (x.n) { g.give(it.kill[0], it.kill[1]); g.say('Clean work. Now it needs a fire.'); } }, { why: g.edge() ? null : 'Needs a cutting edge', sound: 'carve' });
+  if (it.kill) use('Clean the kill', 4, 2.4, () => { const x = g.take(s.id, 1, s); if (x.n) { wearFlake(g); g.give(it.kill[0], it.kill[1]); g.say('Clean work. Now it needs a fire.'); } }, { why: g.edge() ? null : 'Needs a cutting edge', sound: 'carve' });
   if (it.kcal) use(it.raw ? 'Eat it raw' : 'Eat', 1, 1.3, () => { const x = g.take(s.id, 1, s); if (x.n) { if (it.raw && rnd() < 0.25) b.germs = Math.max(b.germs, 0.5); b.gut += it.kcal; b.eaten += it.kcal; b.thirst = Math.max(0, b.thirst - (it.water || 0)); b.mood = Math.min(100, b.mood + 1.5); if (b.gut > 1400) g.say('Full. More would sit like a stone.'); } }, { sound: 'eat', note: it.raw ? 'It could make me sick' : '', why: b.gut > 1600 ? 'Too full to eat more' : null });
   if (it.holds) {
     use('Drink', 0.5, 1.2, () => { const n = Math.min(0.5, s.water); s.water -= n; b.thirst = Math.max(0, b.thirst - n); if (!s.clean && rnd() < 0.07) b.germs = Math.max(b.germs, 0.4 + rnd() * 0.6); g.emit('pack'); }, { why: s.water > 0.02 ? null : 'It is empty', sound: 'water', note: s.water > 0.02 ? (s.clean ? 'Boiled' : 'Not boiled') : '' });
@@ -563,20 +593,20 @@ export function itemMenu(g, s) {
   }
   if (s.id === 'round') splitJob(g, e, s, () => g.tidy(), (n, wet) => g.drop('split', n, wet), null, null);
   for (const q of makeEntries(g)) if (q.uses.includes(s.id)) e.push(q);
-  if (s.id === 'axe' || s.id === 'knife') use('Sharpen the edge', 5, 2, () => { g.take('stone'); s.dull = 0; g.say('It shaves the hair off my arm again.'); }, { why: g.has('stone') ? null : 'Needs a stone', sound: 'strike' });
+  if (SHARPENS.has(s.id)) use('Sharpen the edge', g.has('sandstone') ? 3 : 5, 2, () => { if (!g.has('sandstone')) g.take('stone'); s.dull = 0; g.say(s.id === 'hatchet' ? 'As keen as stone gets.' : 'It shaves the hair off my arm again.'); }, { why: g.has('sandstone') || g.has('stone') ? null : 'Needs a stone, best of all sandstone', sound: 'strike' });
   if (s.id === 'tarp' || s.id === 'pole') tieEntries(g, e, null);
   if (s.id === 'lamp') e.push({ label: g.lampOn ? 'Switch it off' : 'Switch it on', time: 0, instant: true, done: () => { g.lampOn = !g.lampOn; g.emit('pose'); } });
-  const dropN = n => () => { const k = Math.min(n, s.n), wet = s.wet; if (!g.goods().includes(s)) return; s.n -= k; g.drop(s.id, k, wet, it.holds || it.gear ? bare(s) : undefined); g.tidy(); };
+  const dropN = n => () => { const k = Math.min(n, s.n), wet = s.wet; if (!g.goods().includes(s)) return; s.n -= k; g.drop(s.id, k, wet, single(s.id) ? bare(s) : undefined); g.tidy(); };
   e.push({ label: 'Move it to…', time: 0, instant: true, done: () => g.emit('move', s) });
   e.push({ label: s.n > 1 ? `Put down all ${s.n}` : 'Put it down', time: 0, instant: true, done: dropN(99) });
   const every = g.goods().filter(o => o.id === s.id), total = every.reduce((n, o) => n + o.n, 0);
-  if (every.length > 1) e.push({ label: `Put down every one I have (${total})`, time: 0, instant: true, done: () => { for (const o of every) { g.drop(o.id, o.n, o.wet, it.holds || it.gear ? bare(o) : undefined); o.n = 0; } g.tidy(); } });
+  if (every.length > 1) e.push({ label: `Put down every one I have (${total})`, time: 0, instant: true, done: () => { for (const o of every) { g.drop(o.id, o.n, o.wet, single(s.id) ? bare(o) : undefined); o.n = 0; } g.tidy(); } });
   if (s.n > 1) e.push({ label: 'Put down one', time: 0, instant: true, minor: true, done: dropN(1) });
   return { title: it.name + (s.n > 1 ? ` (${s.n})` : ''), entries: e, target: null };
 }
 
 export function emptyArms(g) {
-  for (const s of g.pack) if (s.in === 'arms') { g.drop(s.id, s.n, s.wet, ITEMS[s.id].holds || ITEMS[s.id].gear ? bare(s) : undefined); s.n = 0; }
+  for (const s of g.pack) if (s.in === 'arms') { g.drop(s.id, s.n, s.wet, single(s.id) ? bare(s) : undefined); s.n = 0; }
   g.tidy();
 }
 // Beside me, to the right.

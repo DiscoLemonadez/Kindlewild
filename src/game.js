@@ -2,7 +2,7 @@
 // No drawing happens here, so it can also be stepped by a test script.
 import { World, KINDS } from './world.js';
 import { Weather } from './weather.js';
-import { ITEMS } from './items.js';
+import { ITEMS, single } from './items.js';
 import { BUILDER, CLOTHES, newBody, stepBody, hindrance, coreF, wetness, waterShare, lostShare } from './body.js';
 import { newFire, stepFire, fireWatts, isLit, flames } from './fire.js';
 import { clamp, lerp } from './rng.js';
@@ -106,7 +106,7 @@ export class Game {
   edge() { return Math.max(0, ...this.atHand().map(i => ITEMS[i.id].edge || 0)); }
   static merge(list, id, n, wet = 0, extra) {
     if (n <= 0) return;
-    const plain = !extra && !ITEMS[id].holds && !ITEMS[id].gear;
+    const plain = !extra && !single(id);
     const s = plain && list.find(i => i.id === id);
     if (s) { s.wet = (s.wet * s.n + wet * n) / (s.n + n); s.n += n; }
     else list.push({ id, n, wet, ...(ITEMS[id].holds ? { water: 0, clean: false } : {}), ...extra });
@@ -127,7 +127,7 @@ export class Game {
     if (!held.length) return left;
     this.pack = this.pack.filter(s => s.in !== 'arms');
     held.sort((a, b) => sizeOf(b.id).w * sizeOf(b.id).h - sizeOf(a.id).w * sizeOf(a.id).h);
-    for (const s of held) for (let i = 0; i < s.n; i++) if (!this.put(s.id, s.wet || 0, bare(s))) { this.drop(s.id, 1, s.wet || 0, ITEMS[s.id].holds || ITEMS[s.id].gear ? bare(s) : undefined); left.push(ITEMS[s.id].name.toLowerCase()); }
+    for (const s of held) for (let i = 0; i < s.n; i++) if (!this.put(s.id, s.wet || 0, bare(s))) { this.drop(s.id, 1, s.wet || 0, single(s.id) ? bare(s) : undefined); left.push(ITEMS[s.id].name.toLowerCase()); }
     this.emit('pack');
     return [...new Set(left)];
   }
@@ -187,7 +187,7 @@ export class Game {
   repack() {
     const all = this.pack.sort((a, b) => sizeOf(b.id).w * sizeOf(b.id).h - sizeOf(a.id).w * sizeOf(a.id).h), left = [];
     this.pack = [];
-    for (const s of all) for (let i = 0; i < s.n; i++) if (!this.put(s.id, s.wet || 0, bare(s))) left.push([s.id, 1, s.wet || 0, ITEMS[s.id].holds || ITEMS[s.id].gear ? bare(s) : undefined]);
+    for (const s of all) for (let i = 0; i < s.n; i++) if (!this.put(s.id, s.wet || 0, bare(s))) left.push([s.id, 1, s.wet || 0, single(s.id) ? bare(s) : undefined]);
     for (const a of left) this.drop(...a);
   }
   // The pack itself comes off and goes on, with everything in it.

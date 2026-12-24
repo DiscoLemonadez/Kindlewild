@@ -6,8 +6,13 @@ import { makeEntries } from './actions.js';
 export const RECIPES = [
   { group: 'Tools', name: 'Digging stick', icon: 'digstick', needs: { sticks: 1 }, edge: true, make: 'Digging stick', text: 'A hard stick cut to a chisel point. Digs almost twice as fast as bare hands.' },
   { group: 'Tools', name: 'Wooden shovel', icon: 'shovel', needs: { split: 1 }, edge: true, make: 'Wooden shovel', text: 'Carved from one split log. The fastest way to move soil.' },
+  { group: 'Tools', name: 'Bark cord', icon: 'strips', needs: { strips: 2 }, make: 'Bark cord', text: 'Inner bark stripped from a willow by the stream, twisted into string.' },
   { group: 'Tools', name: 'Root cord', icon: 'cord', needs: { roots: 1 }, make: 'Root cord', text: 'Spruce roots, split and twisted. For lashing, snares and nets.' },
   { group: 'Tools', name: 'Bow drill set', icon: 'bowdrill', needs: { sticks: 1, cord: 1 }, edge: true, make: 'Bow drill set', text: 'Makes fire by friction, with patience.' },
+  { group: 'Stone', name: 'Stone flakes', icon: 'flake', needs: { chert: 1, stone: 1 }, make: 'Stone flakes', text: 'Struck from chert with a hard stone, which I keep. Razor sharp, but they snap.' },
+  { group: 'Stone', name: 'Stone knife', icon: 'stoneknife', needs: { flake: 1, sticks: 1, cord: 1 }, make: 'Stone knife', text: 'A flake bound into a handle. It lasts.' },
+  { group: 'Stone', name: 'Slate knife', icon: 'slateknife', needs: { slate: 1, sandstone: 1 }, make: 'Slate knife', text: 'Slate, which is hardened shale, ground to an edge. I keep the sandstone.' },
+  { group: 'Stone', name: 'Stone hatchet', icon: 'hatchet', needs: { stone: 1, sandstone: 1, sticks: 1, cord: 2 }, edge: true, make: 'Stone hatchet', text: 'A cobble ground to a bit and lashed to a handle. Slow, but it fells trees and splits logs. I keep the sandstone.' },
   { group: 'Fire', name: 'Feather sticks', icon: 'curls', needs: { split: 1 }, edge: true, make: 'Feather sticks', text: 'Tinder shaved from the dry heart of split wood. Sticks work too.', or: ['sticks'] },
   { group: 'Fire', name: 'Fire place', icon: 'twigs', needs: {}, key: 'fire', text: 'A patch scraped to bare earth. Lay tinder, then twigs, light it, then add sticks and split wood.' },
   { group: 'Fire', name: 'Fire pit', icon: 'stone', needs: {}, key: 'pit', text: 'Dig a hole, then right-click it to make it a fire pit. The wind hardly touches a fire down there.' },
