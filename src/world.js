@@ -2,11 +2,14 @@
 // streams first, then banks and hills, then what grows where.
 // Only what the player changes is saved.
 import { hash2, noise, fbm, rng, clamp, lerp, smooth } from './rng.js';
+import { Places } from './places.js';
 
 export const CHUNK = 32;            // metres along one side of a map square
-export const LAND = 2;              // goes up when the way land grows changes; a saved run keeps the land it began with. 3 was tried and taken out, so the next is 4
+export const LAND = 4;              // goes up when the way land grows changes; a saved run keeps the land it began with. 3 was tried and taken out. 4 has the places in places.js. The next is 5
 const RIVER_SPACING = 420;          // rough distance between streams
 
+// The walls of the trapper's cabin that still stand, with the gap where the door was.
+const CABIN = []; for (let u = -2.5; u <= 2.5; u += 0.5) { CABIN.push([u, 2.1, 0.3]); if (Math.abs(u) > 0.9) CABIN.push([u, -2.1, 0.3]); } for (let v = -1.6; v <= 1.6; v += 0.53) CABIN.push([-2.6, v, 0.3], [2.6, v, 0.3]);
 export const KINDS = {
   spruce:   { name: 'Spruce', solid: 0.3, tall: [14.3, 11.7, 8.7], wide: [1.95, 1.55, 1.2], tree: true },
   sapling:  { name: 'Young spruce', solid: 0.12, tall: [2.65, 4.5, 3.3], wide: [0.75, 0.85, 0.9], tree: true },
@@ -19,6 +22,19 @@ export const KINDS = {
   dwarf:    { name: 'Dwarf birch', solid: 0, tall: 0.9, wide: 0.8 },
   willow:   { name: 'Willow', solid: 0.1, tall: 2.2, wide: 1.2 },
   litter:   { name: 'Fallen sticks', solid: 0, tall: 0.1, wide: 0.7 },
+  // what belongs to a place. blocks: solid spots of something too long for one circle, as [x, z, radius] before it is turned
+  char:     { name: 'Burnt spruce', solid: 0.2, tall: [8.5, 6.6, 7.4], wide: [0.6, 0.6, 0.5], tree: true },
+  charlog:  { name: 'Charred log', solid: 0.4, tall: 0.5, wide: 2 },
+  lodge:    { name: 'Beaver lodge', solid: 2.3, tall: 1.9, wide: 2.9 },
+  dam:      { name: 'Beaver dam', solid: 0, tall: 0.7, wide: 1.2 },
+  gnawed:   { name: 'Beaver-cut stump', solid: 0.18, tall: 0.6, wide: 1.3 },
+  cranberry:{ name: 'Bog cranberry', solid: 0, tall: 0.2, wide: 0.7 },
+  cabin:    { name: 'Fallen cabin', solid: 0, tall: 2.2, wide: 3.6, blocks: CABIN },
+  stove:    { name: 'Rusted stove', solid: 0.3, tall: 0.8, wide: 0.45 },
+  bunk:     { name: 'Broken bunk', solid: 0.3, tall: 0.6, wide: 0.9 },
+  shelf:    { name: 'Fallen shelf', solid: 0, tall: 0.5, wide: 0.7 },
+  overhang: { name: 'Rock overhang', solid: 0, tall: 3, wide: 3, blocks: [[-2.3, 0.2, 0.75], [2.3, 0.2, 0.75], [-1.2, 1.3, 0.8], [0, 1.6, 0.9], [1.2, 1.3, 0.8]] },
+  seam:     { name: 'Split rock', solid: 0.7, tall: 1.2, wide: 1.1 },
 };
 
 // How tall and how wide (from the middle) one plant or stone stands, in metres.
@@ -31,6 +47,7 @@ export class World {
     this.seed = seed >>> 0;
     this.changes = changes;       // object id -> what the player did to it
     this.chunks = new Map();
+    this.places = land >= 4 ? new Places(this) : null;
   }
 
   // ---- shape of the land ----
@@ -46,6 +63,12 @@ export class World {
   // The nearest stream: how far to its edge (negative is in the water), and which side of a bend this is.
   // Inside of a bend is 1, outside is -1, a straight reach is 0.
   stream(x, z) {
+    const at = this.river(x, z); if (!this.places || !this.places.near(x, z).length) return at;
+    const q = this.places.still(x, z); if (q.d < at.d) { at.d = q.d + (noise(x / 2.2, z / 2.2, this.seed + 5) - 0.5) * 0.6; at.inside = 0; at.deep = q.deep; at.still = true; }
+    if (q.dam > at.d) { at.d = q.dam; at.inside = 0; at.still = true; }
+    return at;
+  }
+  river(x, z) {
     const k0 = Math.round(x / RIVER_SPACING);
     // Neighbouring points often share a row, so the last row's streams are kept.
     if (this._row !== z || this._k0 !== k0) {
@@ -70,24 +93,37 @@ export class World {
     return { d: best, inside };
   }
   bank(x, z) { return this.stream(x, z).d; }
+  /** Is this water with no current: a pond or a bog pool. */
+  still(x, z) { const at = this.stream(x, z); return at.d < 0 && !!at.still; }
   // How wide the bare gravel is here: a bar on the inside of a bend, almost nothing under a cut bank.
   gravel(x, z, inside = this.stream(x, z).inside) {
+    if (this.land < 2) return 1.4;
+    if (this.places) for (const p of this.places.near(x, z)) if ((p.kind === 'pond' || p.kind === 'bog') && this.places.edge(p, x, z) < 5) return 0.4;          // mud and moss to the water's edge
+    return this.bar(x, z, inside);
+  }
+  bar(x, z, inside) {
     if (this.land < 2) return 1.4;
     const base = inside > 0 ? lerp(1, 4.6, inside) : lerp(1, 0.25, -inside);
     return base * (0.45 + 1.1 * noise(x / 5, z / 5, this.seed + 9));
   }
 
   height(x, z, at = this.stream(x, z)) {
+    if (!this.places || !this.places.near(x, z).length) return this.plain(x, z, at);
+    if (at.d < 0) return at.still ? -Math.min(at.deep || 0.66, -at.d * 0.24) : this.plain(x, z, at);
+    return this.places.shape(x, z, this.plain(x, z, at, this.places.low(x, z), this.gravel(x, z, at.inside)), at.d);
+  }
+  // The land before any place has shaped it. low: something besides the stream that the hills keep away from.
+  plain(x, z, at = this.river(x, z), low = 1e9, flat = this.bar(x, z, at.inside)) {
     const { d, inside } = at, bump = (fbm(x / 9, z / 9, this.seed + 71, 3) - 0.5) * 0.75;
     const hills = d < 0 ? 0 : fbm(x / 95, z / 95, this.seed + 17, 4);
     if (this.land < 2) {
       if (d < 0) return -Math.min(0.62, 0.08 + -d * 0.3) + bump * 0.12;
-      return 0.02 + smooth(0, 3.2, d) * 0.55 + smooth(4, 150, d) * (2 + 24 * hills * hills) + bump * smooth(0.5, 6, d);
+      return 0.02 + smooth(0, 3.2, d) * 0.55 + smooth(4, 150, Math.min(d, low)) * (2 + 24 * hills * hills) + bump * smooth(0.5, 6, d);
     }
     // Shallow off a gravel bar, deep under a cut bank.
     if (d < 0) return -Math.min(0.66, -d * lerp(0.36, 0.13, inside * 0.5 + 0.5)) + bump * 0.1 * smooth(0, 1, -d);
-    const flat = this.gravel(x, z, inside), step = smooth(flat * 0.35, flat * 1.1 + 0.55, d);
-    return Math.min(d, 0.4) * 0.1 + step * lerp(0.78, 0.5, inside * 0.5 + 0.5) + smooth(4, 150, d) * (2 + 24 * hills * hills) + bump * smooth(0.5, 6, d);
+    const step = smooth(flat * 0.35, flat * 1.1 + 0.55, d);
+    return Math.min(d, 0.4) * 0.1 + step * lerp(0.78, 0.5, inside * 0.5 + 0.5) + smooth(4, 150, Math.min(d, low)) * (2 + 24 * hills * hills) + bump * smooth(0.5, 6, d);
   }
 
   slope(x, z) {
@@ -97,7 +133,10 @@ export class World {
   }
 
   // Openness: 0 is thick timber, 1 is a clearing or meadow.
-  open(x, z) { return smooth(0.52, 0.72, fbm(x / 34, z / 34, this.seed + 211, 3)); }
+  open(x, z) {
+    const o = smooth(0.52, 0.72, fbm(x / 34, z / 34, this.seed + 211, 3)); if (!this.places || !this.places.near(x, z).length) return o;
+    const g = this.places.ground(x, z); return Math.max(o, g.bog * 0.95, g.burn * 0.6);
+  }
   damp(x, z) { return clamp(1 - this.bank(x, z) / 45, 0, 1) * 0.6 + noise(x / 26, z / 26, this.seed + 77) * 0.4; }
 
   // Faint game trails: thin winding lines where animals pass between water and cover.
@@ -121,6 +160,7 @@ export class World {
     const r = rng(Math.floor(hash2(cx, cz, this.seed + 900) * 4294967296));
     const placed = [];
     const add = (kind, x, z, gap, extra = {}) => {
+      if (this.places && !extra.of && !(kind = this.places.suits(kind, x, z, hash2(Math.round(x * 8), Math.round(z * 8), this.seed + 8500)))) return null;
       if (x < cx * CHUNK || x >= (cx + 1) * CHUNK || z < cz * CHUNK || z >= (cz + 1) * CHUNK) return null;
       for (const p of placed) if (Math.hypot(p.x - x, p.z - z) < Math.max(gap, p.gap)) return null;
       const id = key + ':' + c.objects.length;
@@ -152,6 +192,7 @@ export class World {
       else if (pick < 0.72 && d < 9) add('willow', x, z, 1.5);
       else if (pick < 0.86) add('litter', x, z, 1);
     }
+    if (this.places) this.places.furnish(cx, cz, CHUNK, add);
     if (this.land >= 2) this.shore(cx, cz, r, add, X, Z);
     for (const o of c.objects) {
       const ch = this.changes[o.id];
@@ -206,7 +247,7 @@ export class World {
   windShelter(x, z) {
     let cover = 0;
     for (const o of this.near(x, z, 11)) {
-      const w = { spruce: 1, birch: 0.35, sapling: 0.5, snag: 0.12, rock: 0.25, willow: 0.4, dwarf: 0.12 }[o.kind];
+      const w = { spruce: 1, birch: 0.35, sapling: 0.5, snag: 0.12, char: 0.08, cabin: 3.2, overhang: 3, seam: 0.3, rock: 0.25, willow: 0.4, dwarf: 0.12 }[o.kind];
       if (w) cover += w * (o.kind === 'spruce' ? 1 - 0.09 * (o.left.boughs || 0) : 1) * (1 - Math.hypot(o.x - x, o.z - z) / 13);
     }
     return clamp(1 - Math.exp(-cover / 5.5), 0, 0.92);
@@ -229,6 +270,7 @@ export class World {
       const x = (r() - 0.5) * 2400, z = (r() - 0.5) * 2400;
       const d = this.bank(x, z);
       if (d < 16 || d > 70 || this.slope(x, z) > 0.16 || this.open(x, z) < 0.15 || this.open(x, z) > 0.7) continue;
+      if (this.places) { const near = this.places.around(x, z, 330).map(p => this.places.edge(p, x, z)); if (!near.length || Math.min(...near) < 60) continue; }          // somewhere to go, but not on the first evening's doorstep
       const n = {};
       for (const o of this.near(x, z, 45)) n[o.kind] = (n[o.kind] || 0) + 1;
       let crowd = 0;

@@ -1,0 +1,147 @@
+// Places worth walking to: a beaver pond, a bog, an old burn, a trapper's ruin and a cliff. One to each big square of the land,
+// in an order that keeps all five within a day's walking of anywhere. Where they are and how they lie follows from the seed alone.
+// This file only shapes the land and says what grows there. What can be done in them is in visits.js.
+import { hash2, noise, fbm, rng, clamp, lerp, smooth } from './rng.js';
+
+const SQUARE = 300, ORDER = ['pond', 'burn', 'bog', 'ruin', 'cliff'];
+// r: about how far out it reaches, in metres. room: how far from a stream it has to be.
+export const PLACES = {
+  pond:  { name: 'Beaver pond', r: 27 },
+  bog:   { name: 'Cranberry bog', r: 34, room: 62 },
+  burn:  { name: 'Old burn', r: 46, room: 40 },
+  ruin:  { name: 'Trapper’s cabin', r: 9, room: 24 },
+  cliff: { name: 'Stone cliff', r: 44, room: 70 },
+};
+const mod = (a, n) => ((a % n) + n) % n;
+
+export class Places {
+  constructor(world) { this.w = world; this.seed = world.seed; this.squares = new Map(); this.lists = new Map(); this.turn = Math.floor(hash2(1, 2, this.seed + 8101) * 5); this.flip = hash2(3, 4, this.seed + 8102) < 0.5 ? 1 : -1; }
+  kindOf(i, j) { return ORDER[mod(this.flip * i + 2 * j + this.turn, 5)]; }
+  /** The place in one big square, or null where nothing fitted. */
+  square(i, j) {
+    const key = i + ',' + j; let p = this.squares.get(key);
+    if (p === undefined) this.squares.set(key, (p = this.make(i, j, this.kindOf(i, j))));
+    return p;
+  }
+  make(i, j, kind) {
+    const w = this.w, r = rng(Math.floor(hash2(i, j, this.seed + 8200) * 4294967296)), mx = (i + 0.5) * SQUARE, mz = (j + 0.5) * SQUARE, id = `${kind}:${i},${j}`;
+    if (kind === 'pond') {                                     // always on a stream, with the dam at its lower end
+      const z = mz + (r() - 0.5) * 150, x = w.riverCentre(Math.round(mx / 420), z), size = 14 + r() * 4;
+      const dam = z + size * 1.02; return { id, kind, x, z, size, dam, damX: w.riverCentre(Math.round(mx / 420), dam), r: PLACES.pond.r, lodge: { x: x + (r() - 0.5) * 7, z: z - size * 0.35 } };
+    }
+    let best = null; const ponds = [];
+    for (let a = -2; a <= 2; a++) for (let b = -1; b <= 1; b++) if (this.kindOf(i + a, j + b) === 'pond') ponds.push(this.square(i + a, j + b));
+    for (let n = 0; n < 26; n++) {
+      const x = mx + (r() - 0.5) * 190, z = mz + (r() - 0.5) * 190, d = w.river(x, z).d; if (d < PLACES[kind].room || ponds.some(p => Math.hypot(p.x - x, p.z - z) < 70 + PLACES[kind].r)) continue;
+      const tilt = Math.abs(w.plain(x + 8, z) - w.plain(x - 8, z)) + Math.abs(w.plain(x, z + 8) - w.plain(x, z - 8)), score = -tilt + r() * 0.5;
+      if (!best || score > best.score) best = { x, z, score };
+    }
+    if (!best) return null;
+    const p = { id, kind, x: best.x, z: best.z, r: PLACES[kind].r, rot: r() * 6.283 };
+    if (kind === 'cliff') { p.rot = Math.PI / 4 + (r() - 0.5) * 1.7; p.tall = 6 + r() * 2.5; p.long = 40; p.cave = (r() - 0.5) * 22; }          // it faces the south, more or less, where the sun and the first view are
+    if (kind === 'ruin' || kind === 'cliff') p.y = w.plain(p.x, p.z);
+    return p;
+  }
+  /** Every place that shapes the land near a point. Asked for thousands of times, so the answer is kept for each small square. */
+  near(x, z) {
+    const a = Math.floor(x / 32), b = Math.floor(z / 32); if (a === this.a && b === this.b) return this.list;
+    const key = a * 65536 + b; let l = this.lists.get(key);
+    if (!l) { if (this.lists.size > 3000) this.lists.clear(); this.lists.set(key, (l = this.around((a + 0.5) * 32, (b + 0.5) * 32, 24, p => (p.kind === 'cliff' ? 95 : p.kind === 'bog' ? 175 : p.r + 14)))); }
+    this.a = a; this.b = b; return (this.list = l);
+  }
+  /** The places whose middle is within reach. */
+  around(x, z, r, more = () => 0) {
+    const out = [], ci = Math.floor(x / SQUARE), cj = Math.floor(z / SQUARE), n = Math.ceil((r + 175) / SQUARE);
+    for (let i = ci - n - 1; i <= ci + n + 1; i++) for (let j = cj - n; j <= cj + n; j++) { const p = this.square(i, j); if (p && Math.hypot(p.x - x, p.z - z) < r + more(p)) out.push(p); }
+    return out;
+  }
+
+  // ---------- how far in ----------
+  /** Metres to the edge of a place, negative inside. The edges wander. */
+  edge(p, x, z) {
+    const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz);
+    if (p.kind === 'pond') return Math.hypot(dx, dz * 0.92) - p.size * (0.86 + 0.34 * noise(x / 8 + 9, z / 8, this.seed + 8301));
+    if (p.kind === 'ruin') return d - 5.5;
+    if (p.kind === 'cliff') return d - p.r;
+    return d - p.r * (0.62 + 0.5 * noise(x / 17, z / 17 + 5, this.seed + 8302));
+  }
+  /** Standing water that is not a stream: metres to its edge, and how deep it may get. */
+  still(x, z) {
+    let d = 1e9, deep = 0.66, dam = -1e9;
+    for (const p of this.near(x, z)) {
+      if (p.kind === 'pond') {
+        const e = this.edge(p, x, z); if (e < d) { d = e; if (e < 0) deep = 1.2; }
+        const u = x - p.damX, v = z - p.dam + u * u * 0.03 + (noise(x / 3, 7, this.seed + 8303) - 0.5) * 0.8;          // the dam bows against the current
+        if (Math.abs(u) < 13) dam = Math.max(dam, 1.0 - Math.abs(v));
+      } else if (p.kind === 'bog') { const e = this.edge(p, x, z); if (e < -4) { const q = (0.63 - noise(x / 5.5, z / 5.5, this.seed + 8304)) * 11 + Math.max(0, 7 + e) * 0.7; if (q < d) { d = q; deep = 0.5; } } }
+    }
+    return { d, deep, dam };
+  }
+  /** How the hills lie back: a bog keeps its bowl as a stream keeps its valley. */
+  low(x, z) { let d = 1e9; for (const p of this.near(x, z)) if (p.kind === 'bog') d = Math.min(d, Math.max(0, this.edge(p, x, z)) + 2); return d; }
+  /** Where a point is on a cliff: s runs in from the lip of the face, t along it. */
+  static on(p, x, z) { const dx = x - p.x, dz = z - p.z, a = Math.sin(p.rot), b = Math.cos(p.rot); return { s: -(dx * a + dz * b), t: dx * b - dz * a }; }
+  /** The last word on the height of dry land. */
+  shape(x, z, h, d) {
+    for (const p of this.near(x, z)) {
+      if (p.kind === 'cliff') {
+        const { s: s0, t } = Places.on(p, x, z); if (s0 < -4 || s0 > 80 || Math.abs(t) > p.long) continue;
+        const s = s0 + (fbm(t / 9, 3, this.seed + 8305, 2) - 0.5) * 7, ledge = 1.6 + 2.6 * noise(t / 6, 9, this.seed + 8306);
+        h += p.tall * (1 - smooth(p.long * 0.5, p.long, Math.abs(t))) * (0.62 * smooth(0, 1.2, s) + 0.38 * smooth(ledge, ledge + 1.1, s)) * (1 - smooth(16, 78, s));
+      } else if (p.kind === 'bog') {
+        const k = smooth(5, -6, this.edge(p, x, z)); if (k > 0) h = lerp(h, Math.min(0.16, d * 0.14) + 0.12 * smooth(0.5, 0.75, noise(x / 1.7, z / 1.7, this.seed + 8307)) * Math.min(1, d), k);
+      } else if (p.kind === 'ruin') h = lerp(h, p.y, 1 - smooth(4, 10, Math.hypot(x - p.x, z - p.z)));
+    }
+    return h;
+  }
+  /** What the ground is like here, 0 to 1 each: burnt, and boggy. */
+  ground(x, z) {
+    let burn = 0, bog = 0;
+    for (const p of this.near(x, z)) { if (p.kind === 'burn') burn = Math.max(burn, smooth(2, -9, this.edge(p, x, z))); else if (p.kind === 'bog') bog = Math.max(bog, smooth(2, -5, this.edge(p, x, z))); }
+    return { burn, bog };
+  }
+  /** The place a point is inside, or null. */
+  at(x, z, slack = 0) { return this.near(x, z).find(p => this.edge(p, x, z) < slack) || null; }
+
+  // ---------- what grows and stands there ----------
+  /** Changes one ordinary plant before it takes root: a new kind, the same, or null for none. */
+  suits(kind, x, z, roll) {
+    for (const p of this.near(x, z)) {
+      const e = this.edge(p, x, z);
+      if (p.kind === 'bog' && e < -1) { if (kind === 'spruce' || kind === 'sapling') return roll < 0.16 ? 'sapling' : null; if (kind === 'birch' || kind === 'snag' || kind === 'log' || kind === 'rock' || kind === 'stones' || kind === 'litter' || kind === 'willow') return null; }
+      else if (p.kind === 'burn' && e < -2) { if (kind === 'spruce' || kind === 'birch' || kind === 'snag') return roll < 0.62 ? 'char' : null; if (kind === 'sapling' || kind === 'willow') return roll < 0.3 ? kind : null; if (kind === 'blueberry' && roll < 0.5) return null; }
+      else if (p.kind === 'ruin' && e < 2.5) return null;
+      else if (p.kind === 'cliff') { const { s, t } = Places.on(p, x, z); if (Math.abs(t) < p.long && s > -4.5 && s < 9 && kind !== 'stones') return null; if (Math.abs(t) < p.long * 0.8 && s <= -4.5 && s > -9 && KEEP[kind]) return null; }
+      else if (p.kind === 'pond' && Math.hypot(x - p.damX, (z - p.dam) * 2) < 11) return null;
+    }
+    return kind;
+  }
+  /** Everything that belongs to the place itself. add(kind, x, z, gap, more) drops what falls outside the square of land being built. */
+  furnish(cx, cz, size, add) {
+    for (const p of this.around((cx + 0.5) * size, (cz + 0.5) * size, size, p => p.r + 6)) {
+      const r = rng(Math.floor(hash2(Math.round(p.x), Math.round(p.z), this.seed + 8400) * 4294967296));
+      // Every number is drawn whether or not it lands in this square, so neighbours agree.
+      const put = (kind, x, z, gap, more = {}) => add(kind, x, z, gap, { rot: r() * 6.283, scale: 0.85 + r() * 0.3, variant: Math.floor(r() * 3), tint: r(), of: p.id, ...more });
+      const ring = (n, f) => { for (let i = 0; i < n; i++) { const a = r() * 6.283, d = Math.sqrt(r()) * p.r, q = r(); f(p.x + Math.sin(a) * d, p.z + Math.cos(a) * d, q); } };
+      if (p.kind === 'pond') {
+        put('lodge', p.lodge.x, p.lodge.z, 0, { scale: 1, y: -0.35 });
+        for (let u = -10.5; u <= 10.5; u += 1.25) { const x = p.damX + u + (r() - 0.5) * 0.4, z = p.dam - u * u * 0.03 - (noise(x / 3, 7, this.seed + 8303) - 0.5) * 0.8; put('dam', x, z, 0, { rot: (r() - 0.5) * 0.7, scale: 0.9 + r() * 0.25 }); }
+        ring(90, (x, z, q) => { const e = this.w.stream(x, z).d; if (e < -0.6 && e > -5 && q < 0.4) put('snag', x, z, 2.4, { scale: 0.6 + q }); else if (e > 0.8 && e < 9 && q < 0.42) put('gnawed', x, z, 1.8); else if (e > 0.6 && e < 4 && q > 0.5) put('willow', x, z, 1.3); });
+      } else if (p.kind === 'bog') ring(150, (x, z, q) => { const e = this.edge(p, x, z); if (e > -2 || this.w.stream(x, z).d < 0.5) return; if (q < 0.4) put('cranberry', x, z, 1.1); else if (q < 0.55) put('dwarf', x, z, 1.2, { scale: 0.6 }); else if (q > 0.93) put('snag', x, z, 3, { scale: 0.42 + r() * 0.15 }); });
+      else if (p.kind === 'burn') ring(120, (x, z, q) => { if (this.edge(p, x, z) > -3) return; if (q < 0.34) put('char', x, z, 1.9); else if (q < 0.48) put('charlog', x, z, 2.2); });
+      else if (p.kind === 'ruin') {
+        put('cabin', p.x, p.z, 0, { rot: p.rot, scale: 1, variant: 0 });
+        const c = Math.cos(p.rot), s = Math.sin(p.rot), spot = (kind, x, z, more) => put(kind, p.x + x * c + z * s, p.z - x * s + z * c, 0, { rot: p.rot, scale: 1, variant: 0, ...more });
+        spot('stove', -1.85, 0.9); spot('bunk', 1.7, 0.75); spot('shelf', 0.1, 1.55); spot('gnawed', 4.6, -3.4, { variant: 1, old: true });
+      } else if (p.kind === 'cliff') {
+        const c = Math.cos(p.rot), s = Math.sin(p.rot), spot = (t, u) => [p.x + t * c - u * s, p.z - t * s - u * c];          // t along the face, u in from the lip
+        put('overhang', ...spot(p.cave, -2.1), 0, { rot: p.rot, scale: 1, variant: 0 });
+        for (let t = -32; t <= 32; t += 3.1) {
+          const [x, z] = spot(t + (r() - 0.5) * 2, -2.6 - r() * 4.5), q = r(); if (Math.abs(t - p.cave) < 5) continue;
+          if (q < 0.42) put('seam', x, z, 1.7); else if (q < 0.8) put('rock', x, z, 1.7, { scale: 0.6 + r() * 0.6 }); else put('stones', x, z, 1);
+        }
+      }
+    }
+  }
+}
+const KEEP = { spruce: 1, birch: 1, snag: 1 };          // tall trees stand back from the foot of a cliff, so that it can be seen

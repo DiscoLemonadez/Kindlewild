@@ -32,6 +32,8 @@ export const playSeconds = min => Math.min(min / MINUTES_PER_SECOND, 1.1 + 2 * M
 const FAST = 45;                                 // only sleep passes this quickly
 const KIT_STACK = id => (ITEMS[id].pack ? { id, n: ITEMS[id].pack, wet: 0 } : ITEMS[id].holds ? { id, n: 1, wet: 0, water: 0, clean: false } : { id, n: 1, wet: 0 });
 
+// Something long, as a row of circles.
+const blocksOf = o => { const c = Math.cos(o.rot), s = Math.sin(o.rot); return KINDS[o.kind].blocks.map(([x, z, r]) => ({ x: o.x + x * c + z * s, z: o.z - x * s + z * c, r: r + 0.22 })); };
 const digOf = s => (s.in ? POCKETS[s.in].dig : 0);          // things on the ground are right there
 
 export const isWood = id => ['round', 'split', 'sticks', 'pole', 'twigs'].includes(id);
@@ -499,7 +501,7 @@ export class Game {
   // Everything solid nearby, as circles.
   obstacles(x, z, r) {
     const out = [];
-    for (const o of this.world.near(x, z, r)) if (KINDS[o.kind].solid) out.push({ x: o.x, z: o.z, r: KINDS[o.kind].solid * o.scale + 0.24 });
+    for (const o of this.world.near(x, z, r)) if (KINDS[o.kind].solid) out.push({ x: o.x, z: o.z, r: KINDS[o.kind].solid * o.scale + 0.24 }); else if (KINDS[o.kind].blocks) out.push(...blocksOf(o));
     for (const t of this.things) {
       if (isRoof(t) && t.side && (t.type === 'tarp' || t.ribs)) {      // the edge that meets the ground
         const v = across(t), f = footprint(t);
