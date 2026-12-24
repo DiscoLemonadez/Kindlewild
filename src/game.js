@@ -561,6 +561,7 @@ export class Game {
         if (e === 'gust' && near && !this.asleep) this.say('A gust knocks the flame down.', 'bad');
         if (e === 'caught') this.touch(t);
       }
+      if (!this.asleep && near && t.fire.everLit && !t.fire.banked) { if (t.fire.heat > 4) t.fire.low = false; else if (t.fire.heat < 2.8 && t.fire.heat > 0.5 && t.fire.low === false) { t.fire.low = true; this.say('The fire is burning low. It needs wood.', 'bad'); } }
       if (this.asleep && this.sleepMode.fire && near && t.fire.everLit && t.fire.heat < 2.6 && t.fire.heat > 0.4) this.wake('The fire is burning low. Time to feed it.');
     }
     if (this.lampOn) { const l = this.stack('lamp'); if (!l) this.lampOn = false; else { l.used = (l.used || 0) + dt / 60; if (l.used > 40) { this.lampOn = false; this.say('The headlamp dims and dies.', 'bad'); } } }
@@ -595,7 +596,7 @@ export class Game {
     if (env.weather.rain > 0.12) once('rain', 5, 'Rain. The dry wood should be under something.');
     const bag = this.bag;
     if (bag && env.weather.rain > 0.12 && this.roofAt(bag.x, bag.z).rain < 0.5) once('packrain', 5, 'My pack is out in the rain.', 'bad');
-    if (env.weather.rain <= 0.12 && env.weather.coming > 0.5) once('coming', 7, 'The birds have gone quiet, and the light has turned flat.');
+    if (env.weather.rain <= 0.12 && env.weather.coming > 0.5) once('coming', 7, 'Rain is on its way. The birds have gone quiet and the sky is turning gray. I should get the firewood under cover.');
     if (this.hour > 20.6 && this.hour < 22 && !env.dark) once('dusk', 12, 'The sun is getting low. Not much working light left.');
     if (b.shiver > 45) once('shiver', 3, 'I cannot stop shivering.', 'bad');
     if (wetness(b) > 0.35 && env.weather.rain < 0.05 && this.met > 4) once('sweat', 4, 'My shirt is soaked with sweat. That will be cold later.');

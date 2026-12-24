@@ -67,7 +67,7 @@ export const FUEL = {
   twigs:  { power: 3.4, mins: 13, need: 1.2, warm: 0.8 },
   sticks: { power: 4.8, mins: 40, need: 3, warm: 3 },
   split:  { power: 5.4, mins: 80, need: 4.6, warm: 6 },
-  round:  { power: 6.2, mins: 190, need: 11, warm: 16 },
+  round:  { power: 6.2, mins: 220, need: 6.5, warm: 14 },
 };
 
 export function wetWord(w) {

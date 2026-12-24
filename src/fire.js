@@ -2,6 +2,7 @@
 import { FUEL } from './items.js';
 import { clamp } from './rng.js';
 
+const STRONG = 8.5;
 export function newFire() {
   return { pieces: [], coals: 0, heat: 0, smoke: 0, wind: 0, banked: false, stones: 0, stoneHeat: 0, everLit: false, ring: 0, kept: 0 };
 }
@@ -32,10 +33,13 @@ export function stepFire(f, dt, air) {
     p.wet = clamp(p.wet + air.rain * 0.0035 * dt - total * 0.0016 * dt * (p.cls === 'round' ? 0.4 : 1), 0, 1);
     if (!p.lit) {
       const need = fu.need * (1 + 2 * Math.max(0, p.wet - 0.12) * (p.oily ? 0.4 : 1));
-      if (total >= need) {
+      // Wood at the edge of a fire that is already strong only dries. It catches in turn, as what is burning dies down.
+      const wait = total > STRONG && p.cls !== 'tinder' && p.cls !== 'twigs';
+      if (wait) p.warm = Math.min(0.6, p.warm + dt * 0.05);
+      else if (total >= need) {
         p.warm += dt * Math.min(2, total / need) / (fu.warm * (1 + 5 * p.wet));
         smoke += 0.3 + p.wet;
-        if (p.warm >= 1) { p.lit = true; events.push('caught'); }
+        if (p.warm >= 1) { p.lit = true; total += fu.power * (1 - 0.55 * p.wet) * 0.8; events.push('caught'); }
       } else p.warm = Math.max(0, p.warm - dt * 0.05);
       continue;
     }
@@ -69,6 +73,17 @@ export function fireWatts(f, dist) {
   return Math.min(230, Math.max(f.heat, (f.kept || 0) * 2.6) * 17 / (1 + Math.pow(dist / 1.7, 2.4)));
 }
 
+// Roughly how many hours the wood on it will last, played forward in still, dry air.
+export function lasts(f) {
+  const q = { ...f, pieces: f.pieces.map(p => ({ ...p })) }; let t = 0;
+  while (t < 960 && flames(q)) { stepFire(q, 1, { rain: 0, wind: 0 }); t++; if (q.heat < 2.6 && t > 5) break; }
+  return t / 60;
+}
+const HOURS = ['', 'an hour', 'two hours', 'three hours', 'four hours', 'five hours', 'six hours', 'seven hours', 'eight hours'];
+export function lastWords(f) {
+  const h = lasts(f);
+  return h < 0.4 ? 'It needs wood now' : h < 0.75 ? 'Wood for half an hour' : h > 8.5 ? 'Wood for more than eight hours' : `Wood for about ${HOURS[Math.min(8, Math.round(h))]}`;
+}
 export function fireWords(f) {
   const lit = f.pieces.filter(p => p.lit), un = f.pieces.filter(p => !p.lit);
   const names = { tinder: 'tinder', twigs: 'twigs', sticks: 'sticks', split: 'split wood', round: 'a log' };
@@ -80,7 +95,8 @@ export function fireWords(f) {
   else {
     s = f.heat < 2 ? 'A tiny flame. It needs thin, dry twigs.' : f.heat < 5 ? 'Small and hungry.' : f.heat < 11 ? 'Burning well.' : 'A big, hot fire.';
     s += ` Burning: ${list(lit)}.`;
-    if (un.length) s += ` Not caught yet: ${list(un)}.`;
+    if (un.length) s += ` Waiting its turn: ${list(un)}.`;
+    s += ` ${lastWords(f)}.`;
   }
   if (f.pieces.some(p => p.wet > 0.35)) s += ' Some of the wood is hissing wet.';
   return s;
