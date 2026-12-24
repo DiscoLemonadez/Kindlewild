@@ -1,7 +1,7 @@
 // Trusting the ice: trying it with a pole first, and getting out again when it breaks.
 import { THINK } from './voice.js';
 import { iceAt, HOLDS } from './season.js';
-import { depthAt, out, staff } from './ford.js';
+import { depthAt, out, staff, FATAL } from './ford.js';
 import { clamp } from './rng.js';
 
 const TOOL = ['pole', 'spear', 'axe', 'hatchet', 'digstick', 'spade', 'stone'];
@@ -28,7 +28,10 @@ function step(g, real) {
   // Left alone he still fights, but not as hard.
   q.grip += real * haul(g) * (trying ? 1 : 0.4) * (0.75 + Math.random() * 0.5);
   if (q.for > 2.5 && !q.told) { q.told = true; g.say(g.bag || g.load() < 40 ? THINK.kick : THINK.kickPack, 'bad'); }
-  if (q.grip >= 1) { g.stop(true); g.plight = { kind: 'crawl', pose: 'crawl', pts: [out(g, q.x, q.z)], speed: 1.3, back: true, end: h => { h.onThin = null; h.say(THINK.hauled, 'bad'); } }; }
+  if (q.grip >= 1) {
+    if (Math.random() < FATAL.ice * (g.bag ? 0.5 : 1)) { g.plight = null; g.end('ice'); return; }      // the pack drags him under. Without it the odds are half
+    g.stop(true); g.plight = { kind: 'crawl', pose: 'crawl', pts: [out(g, q.x, q.z)], speed: 1.3, back: true, end: h => { h.onThin = null; h.say(THINK.hauled, 'bad'); } };
+  }
 }
 // The pack weighs him down. Shoved up ahead of him it is out of the way, and waits on the bank.
 export const shove = g => (g.plight && g.plight.kind === 'hole' && !g.bag ? [{ label: 'Shove my pack up onto the ice', time: 0, instant: true, note: 'Far easier to get out without it', done: () => { const at = out(g, g.plight.x, g.plight.z); g.setPackDown(at.x, at.z); g.plight.grip += 0.15; } }] : []);

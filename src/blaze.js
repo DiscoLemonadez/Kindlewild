@@ -33,14 +33,15 @@ const unit = (t, B) => (B.unit ? B.unit(t) : 1), white = (g, t) => (t.type === '
 function roofGap(t, x, z) { const f = footprint(t), p = local(t, x, z); return Math.hypot(Math.max(0, Math.abs(p.u) - f.half), p.v < 0 ? -p.v : Math.max(0, p.v - f.to)); }
 export const alight = t => !!(t.smolder > 0);
 const dryness = (g, t, B) => clamp((1 - (t[B.wet] || 0) * 1.5) * (1 - 0.7 * smooth(0.3, 0.9, g.fuel.fine)), 0, 1) * (1 - smooth(0.02, 0.12, white(g, t))) * (1 - smooth(0.05, 0.5, g.env.weather.rain + g.env.weather.snow * 0.5));
-// The chance per hour that a spark from this fire takes hold.
+// The chance per hour that a spark from this fire takes hold. A tarp gets its holes easily. A shelter is hours of work, so it hardly ever catches: about one night in thirty beside a careless fire, and never worse than one in twenty-five.
+const RARE = 0.04, MOST = 0.005;
 export function sparkRisk(g, f, t, B = BURNS[t.type]) {
   if (!flames(f.fire)) return 0;
   const gap = B ? B.near(t, f.x, f.z) : roofGap(t, f.x, f.z); if (gap > 4.5) return 0;
   const w = g.env.weather, dx = t.x - f.x, dz = t.z - f.z, d = Math.hypot(dx, dz) || 1, still = 1 - (f.still ?? 0.5), blow = (dx * Math.sin(w.from) + dz * Math.cos(w.from)) / d * w.wind * still;
   const guard = (f.fire.ring ? 0.35 : 1) * (1 - 0.18 * Math.min(3, f.fire.wind)) * (f.pit ? 0.5 : 1), heat = f.fire.heat;
   const sparks = 0.6 * smooth(11, 19, heat) * Math.exp(-gap / (0.8 + Math.max(0, blow) * 0.12)) * clamp(1 + blow * 0.18, 0.3, 3), touch = gap < 0.45 ? 0.9 * smooth(3, 8, heat) * (1 - gap / 0.45) : 0;
-  return (sparks + touch) * guard * (B ? dryness(g, t, B) : g.env.weather.rain > 0.1 ? 0 : 0.8);
+  return B ? Math.min(MOST, (sparks + touch) * guard * dryness(g, t, B) * RARE) : (sparks + touch) * guard * (g.env.weather.rain > 0.1 ? 0 : 0.8);
 }
 export function stepBlaze(g, dt) {
   const fires = g.things.filter(t => t.type === 'fire' && t.fire.heat > 3);

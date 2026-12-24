@@ -2,7 +2,7 @@
 import { THINK } from './voice.js';
 import { KINDS } from './world.js';
 import { tear } from './hurts.js';
-import { staff } from './ford.js';
+import { staff, FATAL } from './ford.js';
 import { remember } from './journal.js';
 import { clamp, smooth } from './rng.js';
 
@@ -57,10 +57,11 @@ export function slip(g, x, z) {
   g.stop(true); g.emit('noise'); g.say(THINK.falling, 'bad'); b.fear = Math.min(100, b.fear + 10);
   g.plight = { kind: 'slide', pose: 'slide', pts: q.pts, speed: 1.5, most: q.sheer > 1.4 ? 9 : 5, back: true, end: h => land(h, q) };
 }
-// How badly it ends: by how far he came down, how sheer it was, and what stopped him. It never kills by itself.
+// How badly it ends: by how far he came down, how sheer it was, and what stopped him. Only the worst can kill, and hardly ever.
 export function land(g, q, luck = rnd()) {
   const bad = clamp((q.drop - 0.6) / 5 * (0.55 + 0.45 * Math.min(1.6, q.sheer)) + (q.hit && q.hit !== 'water' ? 0.18 : 0) + (luck - 0.5) * 0.45, 0, 1), foot = rnd() < 0.5 ? 'footL' : 'footR', side = rnd() < 0.5 ? 'L' : 'R';
   remember(g, 'close', 'fall'); g.emit('noise'); if (g.season.snow > 0.05) g.body.worn.jacket = Math.min(0.6, g.body.worn.jacket + 0.12);
+  if (bad >= 0.68 && rnd() < FATAL.fall) return g.end('fall');
   if (bad < 0.12) return g.say(THINK.slidOk);
   tear(g, 0.15 + bad * 0.3);
   if (bad < 0.38) { g.hurt('bruise', ['legL', 'legR', 'armL', 'armR'][Math.floor(rnd() * 4)], 0.25 + bad); if (rnd() < 0.4) g.hurt('cut', 'hand' + side, 0.15 + bad * 0.6); return g.say(THINK.fell, 'bad'); }
