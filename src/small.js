@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { rockGeo } from './models.js';
 import { huntSmall } from './huntart.js';
 import { eveningSmall } from './eveningart.js';
+import { wholeSmall } from './wholeart.js';
 
 export function makeSmall() {
   const cyl = new THREE.CylinderGeometry(1, 1, 1, 9), cone = new THREE.CylinderGeometry(0.25, 1, 1, 7), ball = new THREE.SphereGeometry(1, 10, 7), bead = new THREE.SphereGeometry(1, 6, 4), box = new THREE.BoxGeometry(1, 1, 1), hoop = new THREE.TorusGeometry(1, 0.13, 5, 16).rotateX(Math.PI / 2), tray = new THREE.CylinderGeometry(1, 0.78, 1, 4).rotateY(Math.PI / 4), chip = new THREE.CylinderGeometry(0.5, 1, 1, 5), rocks = [1, 2, 3].map(i => rockGeo(i, 0.7, 1));
@@ -27,6 +28,7 @@ export function makeSmall() {
 
   const fishy = k => [bit(ball, C.fish, [0, 0.045, 0], [0.22, 0.045, 0.07]), bit(ball, C.belly, [0.01, 0.036, 0.022], [0.19, 0.037, 0.055]), bit(cone, C.slate, [-0.24, 0.04, 0], [0.075, 0.1, 0.01], [Math.PI / 2, 0, -Math.PI / 2]), bit(cone, C.slate, [-0.01, 0.05, -0.07], [0.05, 0.05, 0.008], [-Math.PI / 2, 0, 0]), bit(bead, C.black, [0.16, 0.07, 0.022], [0.011, 0.011, 0.011])].map(p => ({ ...p, matrix: new THREE.Matrix4().makeScale(k, k, k).multiply(p.matrix) }));
   return {
+    ...wholeSmall({ C, hex, bit, rod, few, bunch, band, ball, bead, cone, cyl, box }),
     ...huntSmall({ C, hex, bit, rod, few, bunch, band, coil, ball, bead, cone, cyl, box, hoop, chip, rocks }),
     ...eveningSmall({ bit, rod, ball, bead, cone, cyl, box, hoop, few, bunch, band }),
     knife: () => blade(C.iron, C.dark), stoneknife: () => blade(C.chert, C.wood), slateknife: () => blade(C.slate, C.wood),

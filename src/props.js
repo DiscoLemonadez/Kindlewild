@@ -6,6 +6,7 @@ import { packShows } from './person.js';
 import { rng, clamp, lerp } from './rng.js';
 import { brushed, painted, season, snowed, snowOn } from './paint.js';
 import { makeSmall } from './small.js';
+import { wholeShapes } from './wholeart.js';
 import { campShapes } from './camp.js';
 import { roomShapes } from './roomart.js';
 import { roomAt } from './rooms.js';
@@ -223,7 +224,7 @@ export function makeProps(view) {
   const skins = brushed(mat({ side: THREE.DoubleSide }), 0.7, true), lodges = lodgeShapes({ mesh, rod, gather, stick, bark, green, rope, skins, mossy, layered, snow: snowed(new THREE.MeshLambertMaterial({ vertexColors: true, color: new THREE.Color().setRGB(0.60, 0.64, 0.70), side: THREE.DoubleSide }), { patch: 0, first: -1, hold: -1, most: 1 }), darkPit, bare, dry, roofMats, sprays: room.sprays, lit: room.lit, view });
   const B = {
     wall: room.wall, roof: room.roof, lodge: lodges.lodge,
-    rack: camp.rack, store: (t, g, r) => (t.kind === 'cache' ? lodges.cache : camp.store)(t, g, r), ...eveningShapes({ mesh, gather, plain, end, bark, stone, pebble, bare, disc, small }),
+    rack: camp.rack, store: (t, g, r) => (t.kind === 'cache' ? lodges.cache : camp.store)(t, g, r), ...eveningShapes({ mesh, gather, plain, end, bark, stone, pebble, bare, disc, small }), ...wholeShapes({ mesh, gather, plain }),
     fire(t, g, r) {
       const f = t.fire;
       g.add(bare(0.85, t));
