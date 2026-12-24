@@ -42,7 +42,7 @@ function hunter(seed, tool, days, slow = true) {
 }
 if (on('hunt')) {
   const mean = (tool, seeds, days) => seeds.reduce((s, q) => s + hunter(q, tool, days), 0) / seeds.length;
-  const st = mean('stone', [7, 3], 2), sl = mean('sling', [7, 3], 2), bo = mean('bow', [7, 3], 2);
+  const st = mean('stone', [7, 3, 12], 2), sl = mean('sling', [7, 3, 12], 2), bo = mean('bow', [7, 3, 12], 2);
   console.log(`    small animals a day, trying from dawn to dusk: stones ${st.toFixed(1)}, slingshot ${sl.toFixed(1)}, bow ${bo.toFixed(1)}`); ok(st <= 1.2 && sl <= 1.8 && bo <= 2.5 && st + sl + bo > 0, 'a treat, not a living');
 }
 

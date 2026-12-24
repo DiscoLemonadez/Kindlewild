@@ -172,7 +172,7 @@ export class Beasts {
     const m = new THREE.MeshLambertMaterial({ map: prints(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 });
     m.onBeforeCompile = s => { s.uniforms.uInk = ink; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aCell; varying vec2 vInk;').replace('#include <uv_vertex>', `#include <uv_vertex>\nvMapUv = vec2((aCell.x + uv.x) / ${CELLS}.0, 1.0 - (aCell.y + 1.0 - uv.y) / ${CELLS}.0); vInk = aCell.zw;`);
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vInk; uniform vec3 uInk;').replace('#include <map_fragment>', 'diffuseColor = vec4(mix(uInk, vec3(0.13, 0.008, 0.005), vInk.y), texture2D(map, vMapUv).a * vInk.x);'); };
-    this.marks = new THREE.InstancedMesh(g, m, MOST); this.marks.count = 0; this.marks.frustumCulled = false; this.marks.renderOrder = 1; this.marks.receiveShadow = true; view.scene.add(this.marks); this.list = []; this.alpha = new WeakMap();
+    this.marks = new THREE.InstancedMesh(g, m, MOST); this.marks.count = 0; this.marks.frustumCulled = false; this.marks.renderOrder = 1; this.marks.receiveShadow = true; view.scene.add(this.marks); this.list = []; this.alpha = new WeakMap(); this.lies = new WeakMap();
     const wood = brushed(new THREE.MeshLambertMaterial({ color: 0x9a7c50 })), stone = brushed(new THREE.MeshLambertMaterial({ color: 0x6d6e66 }));
     this.arrow = new THREE.CylinderGeometry(0.012, 0.012, 0.72, 5); this.shaft = wood; this.ball = new THREE.IcosahedronGeometry(0.06, 1); this.stone = stone; this.spear = new THREE.CylinderGeometry(0.008, 0.024, 1.8, 6);
     this.lost = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.02, 0.011, 0.5, 5).translate(0, 0.16, 0), brushed(new THREE.MeshLambertMaterial({ color: 0xa8603c })), 9); this.lost.count = 0; this.lost.castShadow = true; this.lost.frustumCulled = false; view.scene.add(this.lost);
@@ -213,16 +213,17 @@ export class Beasts {
   // The prints nearest to him, as clear as the ground and the days have left them.
   ground(dt) {
     const g = this.v.g, w = g.world, p = g.p, T = g.beasts.tracks, last = T[T.length - 1], M = new THREE.Matrix4(), snow = g.season.snow > 0.015;
-    if ((this.wait -= dt) < 0 || last !== this.last) {
+    if ((this.wait -= dt) < 0 || (last !== this.last && this.wait < 0.3)) {
       this.wait = 0.5; const near = []; for (const q of T) { const d = Math.hypot(q[1] - p.x, q[2] - p.z); if (d < 34) near.push([d, q]); } near.sort((a, b) => a[0] - b[0]);
       this.last = last; this.list = near.slice(0, MOST).map(n => n[1]); this.want = this.list.map(q => { const c = clear(g, q), was = this.alpha.get(q); if (c < 0.05) return 0; return was === undefined && (g.sees ? g.sees(q[1], q[2]) : 1) < 0.2 ? -1 : c * (q[7] ? 0.95 : snow ? 0.8 : 0.72); });
       const X1 = new THREE.Vector3(), Y1 = new THREE.Vector3(), Z1 = new THREE.Vector3();
       this.list.forEach((q, i) => {
-        const [k, x, z, dir, , , , blood] = q, size = blood ? (blood === 2 ? 0.8 : k === 7 ? 0.9 : 0.6) : WIDE[k], e = 0.35, y = w.height(x, z); Y1.set(w.height(x - e, z) - w.height(x + e, z), 2 * e, w.height(x, z - e) - w.height(x, z + e)).normalize(); Z1.set(-Math.sin(dir), 0, -Math.cos(dir)); Z1.addScaledVector(Y1, -Z1.dot(Y1)).normalize(); X1.crossVectors(Y1, Z1);
-        M.makeBasis(X1.multiplyScalar(size), Y1, Z1.multiplyScalar(size)).setPosition(x, y + 0.035, z); this.marks.setMatrixAt(i, M); const c = blood ? 7 + blood : k; this.cell.setXYZW(i, c % CELLS, Math.floor(c / CELLS), this.alpha.get(q) || 0, blood ? 1 : 0);
+        const [k, x, z, dir, , , , blood] = q, size = blood ? (blood === 2 ? 0.8 : k === 7 ? 0.9 : 0.6) : WIDE[k], e = 0.35, kept = this.lies.get(q); if (!kept) { const y = w.height(x, z); Y1.set(w.height(x - e, z) - w.height(x + e, z), 2 * e, w.height(x, z - e) - w.height(x, z + e)).normalize(); Z1.set(-Math.sin(dir), 0, -Math.cos(dir)); Z1.addScaledVector(Y1, -Z1.dot(Y1)).normalize(); X1.crossVectors(Y1, Z1);
+        M.makeBasis(X1.multiplyScalar(size), Y1, Z1.multiplyScalar(size)).setPosition(x, y + 0.035, z); this.lies.set(q, M.toArray()); } else M.fromArray(kept);      // the land never moves, so each is worked out once
+        this.marks.setMatrixAt(i, M); const c = blood ? 7 + blood : k; this.cell.setXYZW(i, c % CELLS, Math.floor(c / CELLS), this.alpha.get(q) || 0, blood ? 1 : 0);
       }); this.marks.instanceMatrix.needsUpdate = true;
     }
-    this.marks.count = this.list.length; this.ink.value.setRGB(...(snow ? [0.16, 0.2, 0.28] : [0.016, 0.011, 0.006]));
+    this.marks.count = this.list.length; this.ink.value.setRGB(...(snow ? [0.2, 0.23, 0.28] : [0.016, 0.011, 0.006]));
     this.list.forEach((q, i) => { let a = this.alpha.get(q); const t = this.want[i]; if (t < 0) { this.cell.setZ(i, 0); return; } a = (a || 0) + (t - (a || 0)) * (1 - Math.exp(-dt * 1.6)); this.alpha.set(q, a); this.cell.setZ(i, a); }); this.cell.needsUpdate = true;
     const L = g.beasts.lost || []; if (L !== this.lostAs) { this.lostAs = L; const e = new THREE.Euler(), q = new THREE.Quaternion(); L.slice(-9).forEach((l, i) => { M.compose(V(l.x, w.height(l.x, l.z) + 0.02, l.z), q.setFromEuler(e.set(-1.15, l.dir, 0, 'YXZ')), V(1, 1, 1)); this.lost.setMatrixAt(i, M); }); this.lost.count = Math.min(9, L.length); this.lost.instanceMatrix.needsUpdate = true; }
   }
@@ -248,7 +249,7 @@ export class Beasts {
 export function carcass(t) {
   const { B, geo } = model('moose'), bones = B.skeleton(), J = Object.fromEntries(bones.map(b => [b.name, b])), g = new THREE.Group();
   Object.entries({ fL: 0.5, fR: 0.15, bL: -0.35, bR: -0.1, fLk: 0.6, fRk: 0.3, bLk: 0.4, bRk: 0.2, neck: 0.35, head: 0.25 }).forEach(([n, a]) => (J[n].rotation.x = a)); bones[0].updateMatrixWorld(true);
-  const flat = geo.clone(), p = flat.attributes.position, c = flat.attributes.color, q = V(), gone = 1 - t.left / 8, red = hex(0x6b251c), rib = hex(0x9a7a62);
+  const flat = geo.clone(), p = flat.attributes.position, c = flat.attributes.color, q = V(), gone = 1 - t.left / 8, red = hex(0x47190f), rib = hex(0x6e5644);
   const all = B.bones.map((b, i) => bones[i].matrixWorld.clone().multiply(new THREE.Matrix4().makeTranslation(-b.wx, -b.wy, -b.wz)));
   for (let i = 0; i < p.count; i++) { const n = B.bones[B.b[i]].name, bodyish = n === 'body', x0 = p.getX(i), z0 = p.getZ(i); q.fromBufferAttribute(p, i).applyMatrix4(all[B.b[i]]); if (bodyish || /^[fb]/.test(n)) { const cut = gone * (bodyish ? 0.45 : 0.3); q.y = lerp(q.y, 1.3, cut * 0.6); if (x0 > (0.36 - gone * 0.5) && gone > 0.05) { const s = Math.sin(z0 * 22) > 0.2 && bodyish ? rib : red; c.setXYZ(i, ...s); } } p.setXYZ(i, q.x, q.y, q.z); }
   flat.deleteAttribute('skinIndex'); flat.deleteAttribute('skinWeight'); flat.computeVertexNormals(); const m = new THREE.Mesh(flat, brushed(new THREE.MeshLambertMaterial({ vertexColors: true }), 1.4)); m.castShadow = m.receiveShadow = true;

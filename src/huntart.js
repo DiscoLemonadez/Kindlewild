@@ -1,6 +1,6 @@
 // Pictures for what comes of hunting: the models that lie on the ground, and the drawings in the pack. Used by small.js and icons.js.
 export const huntSmall = ({ C, hex, bit, rod, few, bunch, band, coil, ball, bead, cone, cyl, box, hoop, chip, rocks }) => {
-  const bird = hex(0x4a4238), barred = hex(0x6e6456), pale = hex(0xa79a80), raw = hex(0x9c7a62), hair = hex(0x6b5642), buff = hex(0xa5845a), ivory = hex(0xb5a988), gut = hex(0x7d4a44), vein = hex(0x9a6a5a), tallow = hex(0xbfae8a);
+  const bird = hex(0x4a4238), barred = hex(0x6e6456), pale = hex(0xa79a80), raw = hex(0x745645), hair = hex(0x54432f), buff = hex(0xa5845a), ivory = hex(0x8f8468), gut = hex(0x7d4a44), vein = hex(0x9a6a5a), tallow = hex(0xbfae8a);
   const skin = (top, rim) => (i, r) => [bit(ball, rim, [0, 0.018, 0], [0.24, 0.018, 0.17]), bit(ball, top, [0.01, 0.026, 0], [0.215, 0.018, 0.15]), ...[-1, 1].flatMap(s => [-1, 1].map(q => bit(ball, rim, [s * 0.2, 0.016, q * 0.13], [0.075, 0.014, 0.045], [0, -s * q * 0.7, 0]))), bit(ball, top.map(c => c * 0.8), [0.02, 0.043, 0.02], [0.13, 0.008, 0.014], [0, r(), 0])];
   return {
     grouse: () => [bit(ball, bird, [0, 0.075, 0], [0.16, 0.08, 0.095]), bit(ball, barred, [0.03, 0.062, 0.05], [0.11, 0.06, 0.055]), bit(ball, bird, [0.2, 0.05, 0.02], [0.045, 0.04, 0.038]), rod([0.1, 0.06, 0.01], [0.2, 0.05, 0.02], 0.035, bird), bit(cone, C.black, [0.255, 0.045, 0.02], [0.012, 0.03, 0.012], [0, 0, -Math.PI / 2]), bit(ball, hex(0x8e2f22), [0.205, 0.08, 0.035], [0.018, 0.012, 0.012]),

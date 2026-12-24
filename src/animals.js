@@ -229,7 +229,7 @@ function prowl(g) {
   for (const t of g.things) { const s = smell(g, t), up = t.items ? smell(g, t, true) : s; if (up > 0.1) places.push([t, s + spots.reduce((k, q) => k + (far(q, t) < 25 ? 0.8 : 0), 0), up]); }
   for (const [t, s, up] of places) {
     const S = 1 - Math.exp(-s / 4), U = 1 - Math.exp(-up / 4), warm = g.things.some(o => o.type === 'fire' && o.fire.heat > 1 && far(o, t) < 9), d = far(g.p, t), guard = (warm ? 0.2 : 1) * (d < 9 ? (g.asleep ? 0.75 : 0.25) : d < 25 && !g.asleep ? 0.6 : 1);
-    const rate = { fox: S * (dark ? 0.09 : dusk ? 0.05 : 0.01) * guard, marten: U * (dark ? 0.04 : 0.006) * guard, wolverine: s > 30 ? (dark ? 0.03 : 0.008) * guard : 0, jay: L > 0.35 && g.env.weather.rain < 0.3 && t.type !== 'trap' && s > 0.4 ? S * 0.3 : 0 };
+    const rate = { fox: S * (dark ? 0.14 : dusk ? 0.06 : 0.01) * guard, marten: U * (dark ? 0.055 : 0.006) * guard, wolverine: s > 30 ? (dark ? 0.03 : 0.008) * guard : 0, jay: L > 0.35 && g.env.weather.rain < 0.3 && t.type !== 'trap' && s > 0.4 ? S * 0.3 : 0 };
     for (const k in rate) {
       if (Math.random() > rate[k] * h || near > 1 || t.gone || (room(g) <= 0 && t.type !== 'carcass')) continue;
       if (k === 'jay' && (b.jays = b.jays && b.jays.day === g.day ? b.jays : { day: g.day, n: 0 }).n++ > 3) continue;
@@ -256,7 +256,7 @@ function mooseDay(g, dt) {
     b.moose = { id: b.next++, x: at.x, z: at.z, since: g.t, ends: g.t + R(3, 5) * DAY, wound: 0, blood: 1, next: g.t + R(30, 300) }; return;
   }
   if (M.wound) {                                               // hurt: it bleeds, or it closes up
-    M.blood -= M.wound * 0.17 * dt / 60; if (M.wound < 0.5) M.wound = Math.max(0, M.wound - 0.09 * dt / 60);
+    M.blood -= M.wound * 0.17 * dt / 60; if (M.wound < 0.85) M.wound = Math.max(0, M.wound - 0.09 * dt / 60);
     if (M.blood <= 0) { const live = b.list.find(a => a.kind === 'moose'); if (live && live.state === 'flee') return; b.list = b.list.filter(a => a.kind !== 'moose'); b.moose = null; b.noMoose = g.t + 25 * DAY; b.down = [...(b.down || []).slice(-4), { x: M.x, z: M.z, t: g.t, kind: 'moose' }]; g.addThing({ type: 'carcass', kind: 'moose', x: M.x, z: M.z, rot: M.dir || 0, left: 8, meat: 60 }); return; }
     if (!M.wound) M.ends = Math.min(M.ends, g.t + 300);
   }
@@ -342,12 +342,12 @@ export function stepBeasts(g, dt) {
 // ---------- hunting ----------
 // p: the chance at best range for something the size of a hare in a practised hand. best, most: metres. hurt: what a hit does to a moose.
 const ARMS = {
-  stone: { p: 0.15, best: 3, most: 11, in: 5, label: 'Throw a stone', hurt: 0.03, kill: 0.5 }, stick: { p: 0.15, best: 3, most: 9, in: 4.5, label: 'Throw a stick', hurt: 0.01, kill: 0.45 },
-  sling: { p: 0.22, best: 5, most: 17, in: 8, label: 'Shoot with the slingshot', hurt: 0.02, kill: 0.6 }, bow: { p: 0.29, best: 8, most: 27, in: 13, label: 'Shoot an arrow', hurt: 0.75, kill: 0.75 }, spear: { p: 0.4, best: 1.6, most: 5, in: 2.8, label: 'Throw the spear', hurt: 0.8, kill: 0.85 },
+  stone: { p: 0.13, best: 3, most: 11, in: 5, label: 'Throw a stone', hurt: 0.03, kill: 0.5 }, stick: { p: 0.13, best: 3, most: 9, in: 4.5, label: 'Throw a stick', hurt: 0.01, kill: 0.45 },
+  sling: { p: 0.16, best: 5, most: 17, in: 8, label: 'Shoot with the slingshot', hurt: 0.02, kill: 0.6 }, bow: { p: 0.15, best: 8, most: 27, in: 13, label: 'Shoot an arrow', hurt: 0.45, kill: 0.75 }, spear: { p: 0.4, best: 1.6, most: 5, in: 2.8, label: 'Throw the spear', hurt: 0.5, kill: 0.85 },
 };
 export function odds(g, a, arm) {
   const A = ARMS[arm], b = g.body, d = Math.hypot(far(a, g.p), a.up || 0), L = Math.max(g.env.light, g.lampOn ? 0.45 : 0, Math.min(0.5, (g.env.fire || 0) / 60));
-  let k = A.p * BEASTS[a.kind].size * (1 - smooth(A.best * (a.kind === 'moose' ? 1.8 : 1), A.most * (a.kind === 'moose' ? 1.25 : 1), d)) * (a.kind === 'moose' ? 1.4 : a.state === 'tree' ? 0.45 : 1) * (0.72 + (b.skills.hunt || 1) * 0.055);
+  let k = A.p * BEASTS[a.kind].size * (1 - smooth(A.best * (a.kind === 'moose' ? 1.8 : 1), A.most * (a.kind === 'moose' ? 1.25 : 1), d)) * (a.kind === 'moose' ? 2 : a.state === 'tree' ? 0.45 : 1) * (0.72 + (b.skills.hunt || 1) * 0.055);
   k *= lerp(0.2, 1, smooth(0.08, 0.55, L)) * (1 - 0.6 * b.numb) * (b.breath < 30 ? 0.65 : 1) * (1 - (b.hand || 0) * 0.35) * (1 - (b.bruise || 0) * 0.35) * (a.speed > 2 ? 0.18 : a.speed > 0.3 ? 0.6 : 1);
   if (arm !== 'spear') k *= 1 - 0.35 * smooth(4, 12, g.env.wind); return clamp(k, 0, 0.9);
 }
