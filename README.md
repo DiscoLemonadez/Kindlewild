@@ -15,6 +15,7 @@ Then open the address it prints.
 - `src/carry.js` says where things are carried: the pockets of the pack, their grids, and how big everything is. `src/panels.js` draws the pack and body screens, and `src/icons.js` the pictures in them.
 - `src/world.js` grows the land from the run's seed. Only what the player changes is saved.
 - `src/body.js`, `fire.js`, `weather.js`, `items.js` and `actions.js` hold the rules. They know nothing about drawing.
+- `src/season.js` works out frost, snow, ice and leaves from the weather, and what they do to camp. `node tools/check-season.mjs` checks the year, `node tools/winter-camp.mjs` plays four days in camp at five dates.
 - `src/game.js` ties the rules together: moving, queued jobs, sleep, saving.
 - `src/shelter.js` holds everything about roofs: what they can be tied to, what ground they cover, and how much rain, wind and cold each one stops. `tying.js` is the picking of the two ends with the mouse.
 - `src/view.js` draws it. `models.js`, `props.js`, `person.js`, `figure.js` (the drawn look of the character) and `art.js` turn the files in `assets/` into what it draws, and `looks.js` holds the target lighting.
