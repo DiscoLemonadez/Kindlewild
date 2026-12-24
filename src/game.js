@@ -604,7 +604,7 @@ export class Game {
     if (env.weather.rain > 0.12) once('rain', 5, 'Rain. The dry wood should be under something.');
     const bag = this.bag;
     if (bag && env.weather.rain > 0.12 && this.roofAt(bag.x, bag.z).rain < 0.5) once('packrain', 5, 'My pack is out in the rain.', 'bad');
-    if (env.weather.rain <= 0.12 && env.weather.coming > 0.5) once('coming', 7, SKY[Math.floor(this.t / 420) % SKY.length]);
+    if (env.weather.rain <= 0.12 && env.weather.coming > 0.5) once('coming', 7, SKY[(this.world.seed + Math.floor(this.t / 420)) % SKY.length]);
     if (this.hour > 20.6 && this.hour < 22 && !env.dark) once('dusk', 12, 'The sun is getting low. Not much working light left.');
     if (b.shiver > 45) once('shiver', 3, 'I cannot stop shivering.', 'bad');
     if (wetness(b) > 0.35 && env.weather.rain < 0.05 && this.met > 4) once('sweat', 4, 'My shirt is soaked with sweat. That will be cold later.');
