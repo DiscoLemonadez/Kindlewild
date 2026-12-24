@@ -137,7 +137,7 @@ function objectMenu(g, o) {
     job('Pick berries', 7, 2.2, () => { take('berries'); g.give('berries', 2 + (rnd() < g.body.skills.plants / 10 ? 1 : 0)); g.gain('plants', 0.08); g.first('food', ''); if (used('berries') >= 2) g.emit('fell', { o, picked: true }); }, { rep: 'berries', why: used('berries') < 2 ? null : 'Picked clean', pose: 'kneel', sound: 'rustle' });
   } else if (o.kind === 'dwarf' || o.kind === 'willow') {
     inspect(() => o.kind === 'dwarf' ? 'Dwarf birch, already turning red. Summer is nearly done here.' : 'Willow. Where it grows, water is close.');
-    if (o.kind === 'willow') job('Strip the bark', edge ? 2 : 3.5, 2.4, () => { take('strips'); g.give('strips', 2, 0.4); g.gain('plants', 0.05); if (edge) wearFlake(g); }, { rep: 'strips', why: used('strips') < 3 ? null : 'Only thin shoots are left', pose: 'kneel', sound: 'peel', note: 'Long strips of inner bark. Two make a length of cord' });
+    if (o.kind === 'willow') job('Strip the bark', edge ? 2 : 3.5, 2.4, () => { take('strips'); g.give('strips', 2, 0.4); g.gain('plants', 0.05); }, { rep: 'strips', why: used('strips') < 3 ? null : 'Only thin shoots are left', pose: 'kneel', sound: 'peel', note: 'Long strips of inner bark. Two make a length of cord' });
     job('Break off dry sticks', 3, 2.8, () => { take('sticks'); g.give('twigs', 1, g.looseWet('twigs', 0.05)); }, { why: used('sticks') < 1 ? null : 'The rest is green', pose: 'kneel', sound: 'snap' });
   } else if (o.kind === 'stones') {
     const wet = g.world.bank(o.x, o.z) < 3;
