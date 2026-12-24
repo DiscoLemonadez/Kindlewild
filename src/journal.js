@@ -1,0 +1,98 @@
+// His journal: a few short lines for each day, worked out from small counts, so that a long run stays small in the save.
+// A day runs from sunrise to sunrise. g.journal[day] = { e: events, r: rain minutes, s: snow minutes, c: cloud minutes, m: minutes lived, n: the night }.
+import { ITEMS } from './items.js';
+import { flames } from './fire.js';
+import { warmth, coreF, waterShare } from './body.js';
+
+const SUNRISE = 345;
+// To have something new remembered, add a line here. first: g.first(key). built: a thing added to the world, by type, or by trap kind.
+export const FIRST = { fire: 'Got a fire going', food: 'Ate what the land gave me', water: 'Boiled water to drink', tree: 'Felled a tree', hut: 'Finished the debris hut', roof: 'Thatched the lean-to right to the top', craft: 'Carved a small figure' };
+export const BUILT = {
+  fire: ['Cleared a place for a fire', 'Cleared # places for a fire'], hut: ['Started a debris hut', 'Started # debris huts'], tarp: ['Strung up the tarp', 'Strung up the tarp # times'], leanto: ['Lashed up a ridgepole for a lean-to', 'Lashed up # ridgepoles'],
+  bed: ['Laid down a bed', 'Laid down # beds'], post: ['Set a post', 'Set # posts'], cairn: ['Stacked a cairn', 'Stacked # cairns'], pit: ['Dug a hole', 'Dug # holes'],
+  snare: ['Set a snare', 'Set # snares'], deadfall: ['Set a deadfall', 'Set # deadfalls'], basket: ['Set a fish trap', 'Set # fish traps'], net: ['Set a gill net', 'Set # gill nets'],
+};
+const CLOSE = { cut: 'Cut my hand', cold: 'Got dangerously cold', sick: 'Sick to my stomach', dry: 'Badly short of water', hungry: 'Weak from hunger' };
+const N = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'], num = n => N[n] || String(n);
+
+const today = g => ((g.journal ||= {})[g.day] ||= { e: [], r: 0, s: 0, c: 0, m: 0 });
+// Something worth a line. The same thing again on the same day only adds to its count.
+export function remember(g, kind, key, n = 1) {
+  if (kind === 'first' && !FIRST[key]) return;
+  const e = today(g).e, was = e.find(q => q[1] === kind && q[2] === key);
+  if (was) was[3] += n; else if (e.length < 40) e.push([Math.round((g.t - SUNRISE - (g.day - 1) * 1440) / 6) / 10, kind, key, n]);
+}
+export const built = (g, t) => { const k = t.trap || t.type; if (BUILT[k]) remember(g, 'built', k); };
+// Runs from before there was a journal at least keep the first time of each thing.
+export function fromOld(g) {
+  for (const [k, t] of Object.entries(g.stats.firsts)) if (FIRST[k] && t > 1) { const d = Math.floor((t - SUNRISE) / 1440) + 1; ((g.journal[d] ||= { e: [], r: 0, s: 0, c: 0, m: 0 }).e).push([Math.round((t - SUNRISE - (d - 1) * 1440) / 6) / 10, 'first', k, 1]); }
+}
+
+// One step of dt game minutes.
+export function stepJournal(g, dt) {
+  const d = today(g), b = g.body, env = g.env, w = env.weather;
+  d.m += dt; d.c += w.cloud * dt; if (w.rain > 0.06) d.r += dt; if (w.snow > 0.06) d.s += dt;
+  if (coreF(b) < 92 && !d.cold) { d.cold = 1; remember(g, 'close', 'cold'); }
+  if (b.sick > 0.3 && !d.sick) { d.sick = 1; remember(g, 'close', 'sick'); }
+  if (waterShare(b) > 0.045 && !d.dry) { d.dry = 1; remember(g, 'close', 'dry'); }
+  if (b.quick < 200 && !d.hungry) { d.hungry = 1; remember(g, 'close', 'hungry'); }
+  if (!env.dark) return;
+  const n = d.n ||= { d: 0, f: 0, s: 0, r: {}, c: {} }, step = warmth(b).step;
+  n.d += dt; if (g.asleep) n.s += dt;
+  if (env.fire > 9 && env.fireThing && flames(env.fireThing.fire)) n.f += dt;
+  if (env.roof.name) n.r[env.roof.name] = (n.r[env.roof.name] || 0) + dt;
+  if (step < 5) n.c[step] = (n.c[step] || 0) + dt;
+}
+
+// For the save: whole numbers are plenty.
+export const slim = j => JSON.parse(JSON.stringify(j, (k, v) => (typeof v === 'number' && k !== '0' ? Math.round(v) : v)));
+
+// ---------- in words ----------
+const hours = m => (m < 45 ? 'half an hour' : m < 90 ? 'an hour' : `${num(Math.round(m / 60))} hours`), cap = s => s[0].toUpperCase() + s.slice(1);
+// What the night was really like: the fire, the roof, the sleep and the cold. Empty if there was hardly any night.
+export function nightWords(d) {
+  const n = d && d.n; if (!n || n.d < 60) return [];
+  const f = n.f / n.d, [roof, under] = Object.entries(n.r).sort((a, b) => b[1] - a[1])[0] || ['', 0];
+  const worst = [0, 1, 2, 3, 4].find(k => (n.c[k] || 0) > (k < 2 ? 0 : 8));
+  return [
+    n.f < 15 ? 'No fire.' : f > 0.85 ? 'By a live fire all night.' : `About ${hours(n.f)} by a live fire, and ${hours(n.d - n.f)} without one.`,
+    under / n.d < 0.12 ? 'Nothing overhead but the trees.' : under / n.d > 0.8 ? `${roof} the whole night.` : `${roof} for part of it.`,
+    n.s < 20 ? 'No sleep.' : `Slept about ${hours(n.s)}.`,
+    ['So cold the shivering stopped.', 'Numb with cold at the worst of it.', 'Cold right through at the worst of it.', 'Shivered hard at the worst of it.', 'A chill now and then, nothing worse.'][worst] || 'Never got really cold.',
+  ];
+}
+export const coldest = d => (d && d.n ? [0, 1, 2, 3, 4].find(k => (d.n.c[k] || 0) > (k < 2 ? 0 : 8)) ?? 9 : 9);
+function sky(d) {
+  if (d.m < 60) return '';
+  if (d.s > 20) return d.s > d.m * 0.4 ? 'Snow most of the day.' : 'Some snow.';
+  if (d.r > 5) return d.r > d.m * 0.4 ? 'Rain most of the day.' : d.r > 60 ? 'Rain on and off.' : 'A short shower.';
+  return d.c < d.m * 0.35 ? 'Clear skies.' : d.c < d.m * 0.7 ? 'Some cloud, no rain.' : 'Gray, but dry.';
+}
+// The part of the day by the light itself. The sun stands highest near two in the afternoon here.
+function part(g, t) {
+  const h = (t % 1440) / 60, s = g.weather.sun(t), am = h < 12;
+  return s.light < 0.25 ? 'Night' : s.light < 0.7 ? (am ? 'Dawn' : 'Dusk') : h < 11.5 ? 'Morning' : h < 15 ? 'Midday' : h < 19 ? 'Afternoon' : 'Evening';
+}
+function phrase([, kind, key, n]) {
+  if (kind === 'first') return FIRST[key];
+  if (kind === 'close') return CLOSE[key];
+  if (kind === 'built') return BUILT[key] && (n > 1 ? BUILT[key][1].replace('#', num(n)) : BUILT[key][0]);
+  if (kind === 'caught' && ITEMS[key]) return `Caught ${n > 1 ? num(n) : 'a'} ${ITEMS[key].name.toLowerCase()}${n > 1 && !/fish$/.test(ITEMS[key].name) ? 's' : ''}`;
+  return null;
+}
+const heads = (d, list) => list.filter(q => !(q[1] === 'built' && q[2] === 'fire' && d.e.some(o => o[1] === 'first' && o[2] === 'fire')));      // the fire itself says it
+// One day: { day, sky, parts: [[part of day, text]], night }.
+export function dayPage(g, day) {
+  const d = g.journal[day], parts = [];
+  for (const q of heads(d, d.e)) {
+    const p = part(g, SUNRISE + (day - 1) * 1440 + q[0] * 60), text = phrase(q); if (!text) continue;
+    const last = parts.at(-1); if (last && last[0] === p) last[1].push(text); else parts.push([p, [text]]);
+  }
+  return { day: +day, sky: sky(d), parts: parts.map(([p, l]) => [p, l.map((t, i) => (i ? t[0].toLowerCase() + t.slice(1) : t)).join(', ') + '.']), night: nightWords(d).join(' ') };
+}
+export const pages = g => Object.keys(g.journal).map(Number).sort((a, b) => b - a).map(k => dayPage(g, k));
+// The run in a few lines, for the end of it: the first days, then the last ones.
+export function story(g) {
+  const all = Object.keys(g.journal).map(Number).filter(k => g.journal[k].m > 60 || g.journal[k].e.length).sort((a, b) => a - b), use = all.length > 4 ? [all[0], ...all.slice(-3)] : all;
+  return use.map(k => { const d = g.journal[k], own = heads(d, d.e).map(phrase).filter(Boolean).slice(0, 7), n = nightWords(d); return [k, [sky(d), own.length ? own.map((t, i) => (i ? t[0].toLowerCase() + t.slice(1) : t)).join(', ') + '.' : 'Nothing much to show for it.', n.length ? `The night: ${n.map(t => t[0].toLowerCase() + t.slice(1, -1)).join(', ')}.` : ''].filter(Boolean).join(' ')]; });
+}

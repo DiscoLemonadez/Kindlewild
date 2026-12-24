@@ -14,6 +14,7 @@ import { TRAPS, stepTraps } from './traps.js';
 import { newSeason, stepSeason } from './season.js';
 import { stepFood } from './food.js';
 import { newBeasts, stepBeasts, moveBeasts } from './animals.js';
+import { remember, built, fromOld, slim, stepJournal } from './journal.js';
 import { isRoof, under, quality, footprint, headroom, bedSpot, across, local } from './shelter.js';
 
 export const MINUTES_PER_SECOND = 16 / 60;      // one real minute is sixteen in the game
@@ -65,6 +66,7 @@ export class Game {
       this.over = null;
     }
     this.season ||= newSeason(); this.beasts ||= newBeasts();       // runs saved before these existed begin with them now
+    if (!this.journal) { this.journal = {}; fromOld(this); }
     this.marks = new Marks(save && save.marks);
     this.queue = [];
     this.current = null;
@@ -91,7 +93,7 @@ export class Game {
   infect(amount) { this.body.germs = Math.max(this.body.germs, amount); }
   first(key, text) {
     if (this.stats.firsts[key]) return;
-    this.stats.firsts[key] = this.t;
+    this.stats.firsts[key] = this.t; remember(this, 'first', key);
     this.body.mood = Math.min(100, this.body.mood + 5);
     if (text) this.say(text, 'good');
   }
@@ -127,6 +129,7 @@ export class Game {
   }
   // Give items, dropping whatever is too heavy at the character's feet.
   give(id, n, wet = 0) {
+    if (ITEMS[id].kill) remember(this, 'caught', id, n);
     let kept = 0;
     for (let i = 0; i < n; i++) {
       if (!this.put(id, wet)) break;
@@ -247,7 +250,8 @@ export class Game {
   }
 
   // ---- things the player has made or moved ----
-  addThing(t) {
+  addThing(t, quiet) {
+    if (!quiet) built(this, t);
     t.id = 't' + this.nextId++; t.v = 1; t.y = this.world.height(t.x, t.z);
     this.things.push(t);
     this.emit('thing', t);
@@ -284,7 +288,7 @@ export class Game {
   strike(t) {
     const at = bedSpot(t);
     this.removeThing(t);
-    if (t.bed) this.addThing({ type: 'bed', ...at, rot: t.rot, bed: t.bed, bedWet: t.bedWet });
+    if (t.bed) this.addThing({ type: 'bed', ...at, rot: t.rot, bed: t.bed, bedWet: t.bedWet }, true);
   }
   updateEnv(dt) {
     const w = this.weather.at(this.t), sun = this.weather.sun(this.t), p = this.p, b = this.body;
@@ -426,7 +430,7 @@ export class Game {
     const b = this.body;
     const c = chance * hindrance(b) * (this.env.dark && !this.env.lit ? 2.5 : 1);
     if (Math.random() < c) {
-      b.hand = clamp(0.35 + Math.random() * 0.5, 0, 1); b.bound = false;
+      b.hand = clamp(0.35 + Math.random() * 0.5, 0, 1); b.bound = false; remember(this, 'close', 'cut');
       this.say(how, 'bad'); this.emit('hurt');
       return true;
     }
@@ -580,6 +584,7 @@ export class Game {
       if (t.canopy === undefined) { t.canopy = this.world.canopy(t.x, t.z); t.still = this.world.windShelter(t.x, t.z); }
       const roof = this.roofAt(t.x, t.z), w = env.weather;
       const ev = stepFire(t.fire, dt, { rain: w.rain * (1 - t.canopy) * (1 - roof.rain), wind: w.wind * (1 - t.still) * draft(t.fire) * (1 - roof.wind) });
+      const hot = t.fire.stones >= 4 && t.fire.stoneHeat > 0.75; if (!hot && t.fire.stoneHeat < 0.5) t.fire.ticking = false;
       const far = Math.hypot(t.x - this.p.x, t.z - this.p.z), near = far < 12, seen = far < 30;     // the glow and the crackle carry
       for (const e of ev) {
         if (e === 'out') { this.touch(t); if (seen && !this.asleep) this.say(w.rain * (1 - t.canopy) * (1 - roof.rain) > 0.2 ? THINK.rainedOut : THINK.out, 'bad'); if (this.asleep && this.sleepMode.fire && near) this.wake(THINK.outAsleep, 'bad'); }
@@ -587,6 +592,7 @@ export class Game {
         if (e === 'gust' && near && !this.asleep) this.say(THINK.gust, 'bad');
         if (e === 'caught') this.touch(t);
       }
+      if (hot && near && !this.asleep && !t.fire.ticking) { t.fire.ticking = true; this.say(THINK.stonesHot, 'good'); }
       if (near && !this.asleep && t.fire.heat > 1.2 && starved(t.fire)) { if (!t.fire.starved) { t.fire.starved = true; this.say(THINK.starved, 'bad'); } } else if (t.fire.heat > 3.5) t.fire.starved = false;
       if (!this.asleep && seen && t.fire.everLit && !t.fire.banked) { const l = life(t.fire); if (l >= 1 && t.fire.heat > 3.2) t.fire.low = false; else if (flames(t.fire) && l < 0.9 && t.fire.low === false) { t.fire.low = true; this.say(THINK.low, 'bad'); } }
       if (this.asleep && this.sleepMode.fire && near && t.fire.everLit && t.fire.heat < 2.6 && t.fire.heat > 0.4) this.wake(THINK.lowAsleep);
@@ -594,7 +600,7 @@ export class Game {
     if (this.lampOn) { const l = this.stack('lamp'); if (!l) this.lampOn = false; else { l.used = (l.used || 0) + dt / 60; if (l.used > 40) { this.lampOn = false; this.say('And there goes the headlamp.', 'bad'); } } }
 
     const wasDay = this.lastDay || this.day, wasDark = this.wasDark;
-    this.flow = stepBody(b, env, met, dt, this.asleep);
+    this.flow = stepBody(b, env, met, dt, this.asleep); stepJournal(this, dt);
     if (b.dead) { this.end(b.dead); return; }
 
     if (this.asleep) {
@@ -651,12 +657,12 @@ export class Game {
       if (c.open > 0.85) seen.open = 1; else if (c.wind > 0.8) seen.still = 1;
       for (const k in seen) if (NOTICE[k] && !(this.said || {})['see ' + k]) { this.mull('see ' + k, 1, NOTICE[k]); this.sinceMuse = Math.min(this.sinceMuse, 30); return; }
     }
-    if (this.sinceMuse < (this.museGap || 60)) return;
-    this.museGap = 60 + Math.random() * 50; this.sinceMuse = 0;
+    if (this.sinceMuse < (this.museGap || 28)) return;
+    this.museGap = this.t - START_TIME < 240 ? 45 + Math.random() * 25 : 60 + Math.random() * 50; this.sinceMuse = 0;      // more on his mind in the first hours
     const m = this.mind(env, b), said = this.said || {}, heard = this.heard || {}, ways = [];
     for (const [k, v] of Object.entries(MUSE)) {
       const since = this.t - (said['muse ' + k] ?? -1e9), done = (heard['muse ' + k] || []).length >= v.lines.length;
-      if (since < (done ? 48 : v.nudge ? 4 : 1.5) * 60 || (m.trouble && !v.grim) || !v.when(m)) continue;      // a thought he has worn out rests for two days
+      if (since < (done ? 48 : v.early ? 1 : v.nudge ? 4 : 1.5) * 60 || (m.trouble && !v.grim) || !v.when(m)) continue;      // a thought he has worn out rests for two days
       ways.push(...Array(v.nudge ? 5 : v.close ? 3 : 1).fill(k));
     }
     if (ways.length) { const k = ways[Math.floor(Math.random() * ways.length)]; this.mull('muse ' + k, 0, MUSE[k].lines); }
@@ -668,6 +674,7 @@ export class Game {
     const own = [...this.pack, ...near.filter(t => t.items).flatMap(t => t.items)], vessels = own.filter(s => ITEMS[s.id].holds);
     const w = env.weather;
     return {
+      since: this.t - START_TIME, seenStream: !!(this.said || {}).stream, tinder: own.some(s => ITEMS[s.id].fuel === 'tinder'), kindling: own.some(s => s.id === 'twigs'), hasRoof: own.some(s => s.id === 'tarp'),
       hour: this.hour, day: this.day, dark: env.dark, rain: w.rain, cloud: w.cloud, wind: env.wind, temp: env.temp, sun: env.sun, moon: this.weather.moon(this.t).light,
       roof: env.roof.rain || 0, fire: env.fire, bank: this._cover.bank, everFire: this.things.some(t => t.type === 'fire' && t.fire.everLit), camp: roofs.length > 0, nearCamp: roofs.some(t => close(t, 8)),
       bed: near.some(t => t.bed > 0) || own.some(s => s.id === 'bag'), wood: own.reduce((n, s) => n + (s.id === 'round' || s.id === 'split' ? s.n : s.id === 'sticks' ? s.n * 0.5 : 0), 0),
@@ -690,8 +697,8 @@ export class Game {
   end(cause) { this.over = { cause, day: this.day, t: this.t }; this.asleep = false; this.current = null; this.queue = []; this.emit('over', this.over); }
 
   serialize() {
-    const { seed, t, p, body, pack, things, nextId, fuel, stats, log, over, said, heard, lampOn, lastDay, season, beasts } = this;
+    const { seed, t, p, body, pack, things, nextId, fuel, stats, log, over, said, heard, lampOn, lastDay, season, beasts, journal } = this;
     const here = this.back ? { ...p, x: this.back.x, z: this.back.z } : p;
-    return JSON.parse(JSON.stringify({ v: 1, land: this.world.land, state: { seed, t, p: here, body, pack, things, nextId, fuel, stats, log, over, said, heard, lampOn, lastDay, season, beasts }, changes: this.world.changes, marks: this.marks.save(), weather: this.weather.days }));
+    return JSON.parse(JSON.stringify({ v: 1, land: this.world.land, state: { seed, t, p: here, body, pack, things, nextId, fuel, stats, log, over, said, heard, lampOn, lastDay, season, beasts, journal: slim(journal) }, changes: this.world.changes, marks: this.marks.save(), weather: this.weather.days }));
   }
 }

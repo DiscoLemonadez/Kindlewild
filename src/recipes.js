@@ -2,6 +2,7 @@
 // key: a line in the ground menu, started where the player points. make: made by hand, right here. tie: strung between two trees.
 import { TRAPS, lacks } from './traps.js';
 import { makeEntries } from './actions.js';
+import { ITEMS } from './items.js';
 
 export const RECIPES = [
   { group: 'Tools', name: 'Digging stick', icon: 'digstick', needs: { sticks: 1 }, edge: true, make: 'Digging stick', text: 'A hard stick cut to a chisel point. Digs almost twice as fast as bare hands.' },
@@ -38,3 +39,14 @@ export function missing(g, r) {
   if (r.make) return makeEntries(g).find(e => e.label === r.make)?.why ?? (makeEntries(g).some(e => e.label === r.make) ? null : 'I have one');
   const l = lacks(g, r.needs); return l.length ? `Needs ${l.join(' and ')}` : null;
 }
+
+// Where to look for each thing, for a click on what is missing.
+export const WHERE = {
+  sticks: 'Off the ground under trees, or dead branches broken from a spruce or a standing dead tree.', twigs: 'Dead ones snap off low on any spruce.', split: 'Split a log length with an axe or a stone hatchet.', round: 'Cut a felled tree into lengths. Dead ones are lighter and dry.',
+  pole: 'Cut down a young spruce, or work a long branch free of a fallen log.', boughs: 'From the low branches of any spruce.', debris: 'Right-click the forest floor, then Gather, and rake it up.', stone: 'Right-click the ground near the stream, then Gather. The gravel is full of them.',
+  chert: 'In the gravel by the stream. Turn stones over, or look for tool stone.', slate: 'In the gravel by the stream. It lies flat and gray among the round ones.', sandstone: 'In the gravel by the stream. It feels gritty as a file.', flake: 'Struck from chert with a hard stone.',
+  strips: 'Strip the bark off a willow. They grow along the stream.', roots: 'Dig them up beside a spruce.', cord: 'Twist it from two willow bark strips, or from spruce roots.', bark: 'Loose bark peels off any white birch.', tarp: 'Only what I walked in with. Boughs and moss do the same job, slower.',
+  grass: 'In open ground, under Gather.', hide: 'Off a hare or anything bigger, when the kill is cleaned.', leather: 'Hide that has been scraped, greased and worked soft.', bone: 'Kept from a kill when it is cleaned.', sinew: 'From the legs and back of a kill, when it is cleaned.', guts: 'From a kill or a fish, when it is cleaned.', fat: 'From a kill, when it is cleaned.',
+  netting: 'Only what I walked in with. A net can be knotted from cord, slowly.', wire: 'Only what I walked in with. Cord makes a snare too.', rope: 'Only what I walked in with. Cord does for smaller things.', edge: 'A knife or an axe. Or strike flakes from chert, which lies in the gravel by the stream.',
+};
+export const where = id => WHERE[id] || (ITEMS[id].gear ? 'Only what I walked in with.' : ITEMS[id].info);

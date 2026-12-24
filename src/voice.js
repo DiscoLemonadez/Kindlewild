@@ -12,6 +12,7 @@ export const THINK = {
   noTinder: ['Nothing left to light. I need more tinder.', 'That was the last of the tinder. Damn.', 'Nothing fine left in there. Bark, grass, shavings, anything.', 'I’ve burned through all of it. Back to the birches.'],
   catches: ['Yes! It’s climbing into the twigs.', 'There it is. Easy now, easy.', 'Got it. Look at that.', 'Ha! Fire.', 'Look at you. Look at you go.', 'That’s it. That’s the best thing I’ve seen all day.', 'It’s crackling. Oh, that’s a good sound.', 'Still got it.'],
   catchesBare: ['It’s lit! Twigs, quick, where are my twigs?', 'Yes! No, no, don’t die, I need twigs.', 'Flame! Tiny, tiny flame. Feed it, quick.', 'It’s going! Thin stuff, now, before it isn’t.'],
+  stonesHot: ['Those stones are ticking. Hot enough.', 'The stones have gone pale and dry. They’ll boil water now.', 'I can feel the heat coming off those stones. They’re ready.'],
   // keeping one
   tooBig: ['Too much, too soon. I’m going to choke it.', 'That’s a big piece for such a little fire.', 'Smaller. It has to work up to that.', 'I’m impatient. The fire doesn’t care.'],
   embers: ['Just coals now. Lay some wood on them and it’ll come back.', 'Flames are gone, but it’s still red under there. Sticks, now.', 'Coals. Good, hot ones. I can bring that back.'],
@@ -124,6 +125,13 @@ export const NOTICE = {
 // grim: still fits when he is freezing, starving or sick. The rest wait until he is well.
 // Each has a moment that it belongs to. c is what is true right now.
 export const MUSE = {
+  // the first hours: what a person would look around for, in no hurry
+  startWater: { grim: 1, nudge: 1, early: 1, when: c => c.since < 420 && !c.dark && !c.seenStream, lines: ['Water first. I’ll want a stream before I want anything else.', 'Water runs downhill. Willows and low ground, that’s where I’d look.', 'If I stop and listen, I might hear a stream.', 'I shouldn’t camp far from water. Not right on it, either.'] },
+  startSpot: { grim: 1, nudge: 1, early: 1, when: c => c.since < 420 && !c.dark && !c.camp, lines: ['Somewhere flat, out of the wind, with trees around it. That’s what I’m after.', 'I should look over the ground before I settle. No dead trees leaning over me.', 'Not the hollows. Cold air sits in them at night.', 'Close to wood, close to water, out of the wind. Two out of three would do.'] },
+  startTinder: { grim: 1, nudge: 1, early: 1, when: c => c.since < 420 && !c.dark && !c.everFire && !c.tinder, lines: ['Find a white birch. The loose bark peels right off, and it lights even damp.', 'Something papery to catch a spark. Bark, dead grass, shavings.', 'I should fill a pocket with birch bark before it rains.'] },
+  startWood: { grim: 1, nudge: 1, early: 1, when: c => c.since < 420 && !c.dark && !c.everFire && !c.kindling, lines: ['The driest twigs are still on the tree. Low on the spruces, the dead gray ones.', 'If it snaps, it’s dry. If it bends, leave it.', 'Wood off the ground’s always damp. Dead branches still standing are better.', 'Thin stuff, then thumb-thick, then logs. A fire’s fussy about the order.'] },
+  startRoof: { grim: 1, nudge: 1, early: 1, when: c => c.since < 420 && !c.dark && !c.camp, lines: ['I want something over my head before those shadows get long.', 'Shelter goes quicker in daylight. Everything does.', 'I need two trees about four steps apart. That’s half a roof already.', 'Roof before dark. Then I can fuss about the rest.'] },
+
   // what to do next, when something is still missing
   noFire: { grim: 1, nudge: 1, when: c => c.hour > 16 && !c.dark && !c.everFire, lines: ['No fire yet. That should bother me more than it does.', 'Fire. I keep putting it off. Dry stuff first, then twigs.', 'If I want to be warm tonight, I need to start collecting now.', 'Birch bark, dead twigs, sticks. Get those three and the rest follows.'] },
   noRoof: { grim: 1, nudge: 1, when: c => c.hour > 15 && !c.dark && !c.camp, lines: ['Where am I sleeping tonight? Think about that before it’s dark.', 'I need something over my head. Two good trees and a pole would do.', 'Pick a spot. Out of the wind, not right on the water.'] },

@@ -2,7 +2,7 @@
 import { ITEMS, wetWord } from './items.js';
 import { POCKETS, PACK_LB, spanOf, sizeOf, allowed, fits, fill, inPack } from './carry.js';
 import { CLOTHES, bodyParts, feelings, heatWords, vitals } from './body.js';
-import { RECIPES, missing } from './recipes.js';
+import { RECIPES, missing, where } from './recipes.js';
 import { selfMenu, itemMenu, makeEntries, emptyArms, packDown, pickUpJob } from './actions.js';
 import { sheltered } from './shelter.js';
 import { icon } from './icons.js';
@@ -30,7 +30,7 @@ const pounds = lb => (lb < 1 ? lb.toFixed(1) : String(Math.round(lb))) + ' lb';
 
 /* ui: { menu(groups, x, y) opens a right-click menu, close(), open(name) shows another screen, build(recipe) picks a spot for it } */
 export class Panels {
-  constructor(ui) { this.ui = ui; this.tab = 'main'; this.drag = null; this.part = null; this.recipe = RECIPES[0]; }
+  constructor(ui) { this.ui = ui; this.tab = 'main'; this.drag = null; this.part = null; this.recipe = null; this.used = null; this.ask = null; }
   // The three screens, one click apart.
   screens(now) {
     return el('div', { className: 'screens', role: 'tablist' }, ...[['pack', 'Pack'], ['body', 'Body'], ['craft', 'Crafting']].map(([id, text]) => { const b = el('button', { textContent: text, onclick: () => this.ui.open(id) }); b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', id === now); return b; }), this.x());
@@ -211,24 +211,34 @@ export class Panels {
 
   // ---------- crafting ----------
   craft(p, g) {
+    const why_ = new Map(RECIPES.map(q => [q, missing(g, q)])), can = q => !why_.get(q);
+    // It opens on the last thing made, if that can be made again, or else on something that can be made now.
+    if (p.dataset.shows !== 'craft') { this.recipe = (this.used && can(this.used) && this.used) || RECIPES.find(q => can(q) && Object.keys(q.needs).length) || RECIPES.find(can) || this.used || RECIPES[0]; this.ask = null; }
     const r = this.recipe;
-    const sig = JSON.stringify(['craft', r.name, RECIPES.map(q => missing(g, q)), Object.keys({ ...r.needs, ...r.later }).map(k => g.count(k)), g.edge()]);
+    const sig = JSON.stringify(['craft', r.name, this.ask, [...why_.values()], Object.keys({ ...r.needs, ...r.later }).map(k => g.count(k)), g.edge()]);
     if (sig === this.sig && p.dataset.shows === 'craft') return;
     const was = p.dataset.shows === 'craft' && p.querySelector('.recipes'), top = was ? was.scrollTop : 0, focus = was && document.activeElement && document.activeElement.dataset.recipe;
     this.sig = sig; p.dataset.shows = 'craft'; p.className = 'wide craft';
     const list = el('div', { className: 'recipes' });
-    for (const group of [...new Set(RECIPES.map(q => q.group))]) list.append(el('h3', { textContent: group }), el('div', { className: 'cards' }, ...RECIPES.filter(q => q.group === group).map(q => {
-      const b = el('button', { className: missing(g, q) ? 'no' : '', onclick: () => { this.recipe = q; this.craft(p, g); } }, svg(icon(q.icon, sizeOf(q.icon).h > sizeOf(q.icon).w)), el('span', { textContent: q.name }));
+    const now = RECIPES.filter(can), groups = [...(now.length ? [['With what I have', now]] : []), ...[...new Set(RECIPES.map(q => q.group))].map(k => [k, RECIPES.filter(q => q.group === k && !can(q))])];
+    for (const [name, some] of groups) if (some.length) list.append(el('h3', { textContent: name }), el('div', { className: 'cards' }, ...some.map(q => {
+      const b = el('button', { className: can(q) ? '' : 'no', onclick: () => { this.recipe = q; this.ask = null; this.craft(p, g); } }, svg(icon(q.icon, sizeOf(q.icon).h > sizeOf(q.icon).w)), el('span', { textContent: q.name }));
       b.setAttribute('aria-pressed', q === r); b.dataset.recipe = q.name; return b;
     })));
-    const why = missing(g, r), have = (id, n) => { const got = g.count(id), alt = got < n && (r.or || []).some(k => g.count(k) >= n); return el('div', { className: 'need ' + (got >= n || alt ? 'ok' : 'short') }, svg(icon(id, sizeOf(id).h > sizeOf(id).w)), el('span', { textContent: ITEMS[id].name + (alt ? ', or sticks' : '') }), el('b', { textContent: alt ? 'have it' : `${Math.min(got, 99)} of ${n}` })); };
-    const go = button(r.make ? 'Make it' : r.tie ? 'Choose the two ends' : 'Choose a place', () => (r.make ? g.order(makeEntries(g).find(e => e.label === r.make)) : this.ui.build(r)), why);
+    // What is missing can be clicked, and says where to look.
+    const need = (id, pic, name, ok, word) => {
+      const inside = [svg(icon(pic, sizeOf(pic).h > sizeOf(pic).w)), el('span', { textContent: name }), el('b', { textContent: word })]; if (ok) return el('div', { className: 'need ok' }, ...inside);
+      const open = this.ask === id, b = el('button', { className: 'need short', title: 'Where to find it', onclick: () => { this.ask = open ? null : id; this.craft(p, g); } }, ...inside); b.dataset.need = id; b.setAttribute('aria-expanded', open);
+      return el('div', {}, b, ...(open ? [el('p', { className: 'where', textContent: where(id) })] : []));
+    };
+    const why = why_.get(r), have = (id, n) => { const got = g.count(id), alt = got < n && (r.or || []).some(k => g.count(k) >= n); return need(id, id, ITEMS[id].name + (alt ? ', or sticks' : ''), got >= n || alt, alt ? 'have it' : `${Math.min(got, 99)} of ${n}`); };
+    const go = button(r.make ? 'Make it' : r.tie ? 'Choose the two ends' : 'Choose a place', () => { this.used = r; if (r.make) g.order(makeEntries(g).find(e => e.label === r.make)); else this.ui.build(r); }, why);
     go.classList.add('main');
     p.replaceChildren(this.screens('craft'), el('div', { className: 'two' }, list, el('section', { className: 'recipe' },
       el('h2', { textContent: r.name }), el('p', { textContent: r.text }),
-      ...(Object.keys(r.needs).length || r.edge ? [el('h3', { textContent: 'To start' }), ...Object.keys(r.needs).map(k => have(k, r.needs[k])), ...(r.edge ? [el('div', { className: 'need ' + (g.edge() ? 'ok' : 'short') }, svg(icon('knife', true)), el('span', { textContent: 'Something sharp' }), el('b', { textContent: g.edge() ? 'have it' : 'missing' }))] : [])] : [el('h3', { textContent: 'Needs nothing but time' })]),
+      ...(Object.keys(r.needs).length || r.edge ? [el('h3', { textContent: 'To start' }), ...Object.keys(r.needs).map(k => have(k, r.needs[k])), ...(r.edge ? [need('edge', 'knife', 'Something sharp', g.edge(), g.edge() ? 'have it' : 'missing')] : [])] : [el('h3', { textContent: 'Needs nothing but time' })]),
       ...(r.later ? [el('h3', { textContent: 'To finish it' }), ...Object.keys(r.later).map(k => have(k, r.later[k]))] : []),
-      el('div', { className: 'acts' }, go), ...(why ? [el('p', { className: 'soft', textContent: why + '.' })] : []),
+      el('div', { className: 'acts' }, go), ...(why ? [el('p', { className: 'soft', textContent: /^Needs /.test(why) ? 'Click what is missing to see where it is found.' : why + '.' })] : []),
       el('p', { className: 'soft', textContent: 'What lies on the ground beside me counts too.' }))));
     p.querySelector('.recipes').scrollTop = top; if (focus) p.querySelector(`[data-recipe="${focus}"]`)?.focus({ preventScroll: true });
   }

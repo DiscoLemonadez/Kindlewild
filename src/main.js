@@ -12,6 +12,8 @@ import { sheltered, isRoof } from './shelter.js';
 import { Panels } from './panels.js';
 import { Tying } from './tying.js';
 import { Placing } from './placing.js';
+import { chooser } from './gear.js';
+import { nightWords, coldest, pages, story } from './journal.js';
 import { setCursor } from './cursor.js';
 
 const $ = id => document.getElementById(id), SAVE = 'boreal-run-v1', PREFS = 'boreal-prefs-v1';
@@ -35,7 +37,7 @@ function begin(opts) {
   if (window.__test) window.game = game;
   game.on((type, d) => {
     if (type === 'say') { showSay(d); if (d.tone === 'bad' && speed) setSpeed(1); }           // trouble brings time back to normal
-    if (type === 'sleep') { setSpeed(1); $('night').hidden = !d; $('night').firstElementChild.textContent = 'Sleeping…'; }
+    if (type === 'sleep') { setSpeed(1); if (d) { closePanel(); closeMenu(); } $('night').hidden = !d; $('night').firstElementChild.textContent = 'Sleeping…'; }
     if (type === 'pack' || type === 'queue') { if (panel === 'pack' || panel === 'craft') drawPanel(); }
     if (type === 'thing' || type === 'unthing') stale = true;
     if (type === 'open') { panel = 'pack'; drawPanel(); }
@@ -49,7 +51,7 @@ function begin(opts) {
     if (type === 'over') over(d);
   });
   $('says').replaceChildren(); setSpeed(1);
-  playing = true; $('front').hidden = true; $('hud').hidden = false; closePanel(); closeMenu();
+  $('night').hidden = true; resume(); $('hud').hidden = false; closePanel(); closeMenu();
   sound.start();
 }
 function untie() { if (tying) { tying.remove(); tying = null; } }
@@ -64,7 +66,10 @@ function showSay({ text, tone }) {
 }
 
 // ---------- screens ----------
-function front(wide, ...kids) { const f = $('front'); f.className = wide ? 'wide' : ''; f.hidden = false; f.replaceChildren(el('section', {}, ...kids)); f.scrollTop = 0; $('tag').hidden = true; view.mark(null); }
+// While a card is up, everything else on the screen is out of the way. back is what Esc does there.
+let back = null;
+function resume() { back = null; playing = true; $('front').hidden = true; document.body.classList.remove('card'); }
+function front(wide, ...kids) { const f = $('front'); back = null; keys.clear(); document.body.classList.add('card'); f.className = wide ? 'wide' : ''; f.hidden = false; f.replaceChildren(el('section', {}, ...kids)); f.scrollTop = 0; $('tag').hidden = true; view.mark(null); }
 const go = (text, fn, main) => el('button', { className: 'go' + (main ? ' main' : ''), textContent: text, onclick: fn });
 const html = s => { const t = document.createElement('template'); t.innerHTML = s; return t.content; };
 
@@ -80,42 +85,33 @@ function title() {
 }
 
 function gear() {
-  const kit = new Set(store.get('boreal-kit') || DEFAULT_KIT), left = () => BUDGET - [...kit].reduce((s, k) => s + ITEMS[k].gear, 0);
-  const box = el('div', { className: 'gear' }), pts = el('h2'), seed = el('input', { id: 'seed', placeholder: 'Random', maxLength: 24, autocomplete: 'off' });
-  const draw = () => {
-    pts.textContent = `${left()} ${left() === 1 ? 'point' : 'points'} left`;
-    box.replaceChildren(...Object.keys(ITEMS).filter(k => ITEMS[k].gear).map(k => {
-      const it = ITEMS[k], on = kit.has(k), no = !on && it.gear > left();
-      const b = el('button', { className: no ? 'no' : '', onclick: () => { if (on) kit.delete(k); else if (!no) kit.add(k); draw(); box.querySelector(`[data-k=${k}]`).focus(); } }, el('span', { textContent: it.name }), el('b', { textContent: it.gear }), el('small', { textContent: it.info }));
-      b.dataset.k = k; b.setAttribute('aria-pressed', on); return b;
-    }));
-  };
-  draw();
-  const w = BUILDER;
-  front(true, el('div', { className: 'cols' },
-    el('div', {}, el('h2', { textContent: w.name }), el('p', { textContent: `${w.back}. ${w.why}.` }),
-      html(`<dl><dt>Height</dt><dd>${w.height}</dd><dt>Weight</dt><dd>${w.weightLb} lb</dd><dt>Carries well</dt><dd>${w.workLb} lb</dd><dt>Carries slowly</dt><dd>up to ${w.heavyLb} lb</dd><dt>Best at</dt><dd>Axe work, shelter</dd><dt>Weak at</dt><dd>Tracking, fishing</dd></dl>`),
-      el('p', { className: 'soft', textContent: 'Warm layers and boots come free: wool shirt, sweater, canvas jacket.' })),
-    el('div', {}, pts, el('p', { className: 'soft', textContent: 'Everything you leave behind has to be made, found or done without.' }), box,
-      el('div', { className: 'acts' }, el('label', {}, 'Forest name or number', seed),
-        go('Walk in', () => { store.set('boreal-kit', [...kit]); store.drop(SAVE); const s = seed.value.trim(); begin({ seed: s ? seedFromText(s) : Math.floor(Math.random() * 1e6), kit: [...kit] }); save(); game.say('The sound of the plane fades. Then there is only wind in the spruce.'); }, true),
-        go('Back', title)))));
+  const pick = chooser(el, store.get('boreal-kit') || DEFAULT_KIT), seed = el('input', { id: 'seed', placeholder: 'Random', maxLength: 24, autocomplete: 'off' }), w = BUILDER;
+  // Walking in ends the run that is kept. That is said from the start, and takes a second press.
+  const kept = store.get(SAVE), day = kept && kept.state && (kept.land || 1) <= LAND ? Math.floor((kept.state.t - 345) / 1440) + 1 : 0;
+  const line = el('p', { className: 'ends', hidden: !day, textContent: `Your day ${day} run ends when you walk in.` });
+  let sure = !day;
+  const enter = go('Walk in', () => {
+    if (!sure) { sure = true; enter.textContent = `End day ${day} and walk in`; line.textContent = `Your day ${day} run ends when you walk in. Press again if that is all right, or go back and continue it.`; return; }
+    store.set('boreal-kit', pick.kit); store.drop(SAVE); const s = seed.value.trim(); begin({ seed: s ? seedFromText(s) : Math.floor(Math.random() * 1e6), kit: pick.kit }); save(); game.say('The sound of the plane fades. Then there is only wind in the spruce.');
+  }, true);
+  front(true, el('div', { className: 'choose' },
+    el('header', {}, el('h2', { textContent: 'What to carry in' }), pick.points), pick.kits, pick.box,
+    el('aside', {}, pick.tell, el('div', { className: 'who' }, el('h3', { textContent: w.name }), el('p', { textContent: `${w.back}. Good with an axe and with shelter, slow at tracking and fishing. ${w.workLb} lb on the back is comfortable, ${w.heavyLb} lb is a crawl.` }), el('p', { className: 'soft', textContent: 'Wool shirt, sweater, canvas jacket and boots come free.' })),
+      el('label', {}, 'Forest name or number', seed), line, el('div', { className: 'acts' }, enter, go('Back', title)))));
+  $('front').className = 'wide pickgear'; back = title;
 }
 
-function help(back) {
-  front(true, el('h2', { textContent: 'How to play' }), html(`
-    <ol class="steps">
-      <li><b>Moving.</b> <kbd>W A S D</kbd> or left-click the ground. <kbd>X</kbd> changes your pace. Faster burns more and soaks you in sweat. The mouse wheel zooms, and <kbd>Q</kbd> <kbd>E</kbd> turn the view.</li>
-      <li><b>Doing things.</b> Right-click any spot. The menu lists what is there, such as the tree, the ground and yourself, and each one opens its own list of actions. Most work carries on until it is done or your pack is full, and <kbd>Esc</kbd> stops it. Hold <kbd>Shift</kbd> while choosing to line up several jobs. Wood and stones lying beside you can be used without picking them up.</li>
-      <li><b>Making things.</b> <kbd>C</kbd> opens crafting, with everything you can make or build and what it takes, from beds and shelters to snares and fish traps. Pick one, then click where it should go. Without a blade, look through the stones by the stream for chert and slate, and strip willow bark for cord.</li>
-      <li><b>Your things.</b> <kbd>Tab</kbd> opens your pack and your body. Each pocket has its own tab. Drag things between pockets, press <kbd>R</kbd> to turn one while dragging, and click one to use, inspect or put it down. The main compartment is driest, the hip belt quickest to reach. You can set the whole pack down to move lighter, but what is in it stays there. <kbd>B</kbd> goes straight to your body: how warm, hungry and tired you are, and your clothes.</li>
-      <li><b>Lighting a fire.</b> Peel loose bark from a white birch for tinder, and snap dead twigs off a spruce. Right-click open ground to clear a place, then right-click that place to lay the tinder, then the twigs, and light it. Feed it sticks, and only then split wood. Damp wood smokes and sulks. Rain ruins everything left on the ground.</li>
-      <li><b>Water.</b> Right-click the stream to drink or to fill something. Raw water can make you sick, so boil it. A cooking pot or steel bottle goes right on the fire. Without one, fold a bark container from birch bark, heat four dry stones in a good fire, then right-click the fire to drop them in.</li>
-      <li><b>Shelter.</b> Right-click a tree and tie one end of the tarp there, then click the tree or post for the other end. With a long pole and cord you can build a bough lean-to the same way, or prop up a debris hut. Rest the pointer on <b>Sheltered</b>, top right, to see how much rain, wind and cold your roof keeps off.</li>
-      <li><b>Telling time.</b> There is no clock. Watch which way the shadows fall and how long they are, or right-click the ground and choose <b>Check the sky</b>.</li>
-      <li><b>The night.</b> Stay dry, keep wind off, and put something thick between you and the ground. Dark comes about half an hour after you arrive. <kbd>1</kbd> pauses, <kbd>2</kbd> is normal time, <kbd>3</kbd> and <kbd>4</kbd> run it at 2x and 5x. You get hungry, cold and tired faster too, and time slows back down when something goes wrong.</li>
-    </ol>
-    <p class="soft">Turn the music or all other sound off under <b>Menu</b>. Recordings: birds by kvgarlic, stream by gluckose, wind by Felix Blume, fire by ezwa, and rain by alex36917 (<a style="color:inherit" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, trimmed and filtered).</p>`), go('Back', back, true));
+function help(to) {
+  const card = (name, text) => `<section><h3>${name}</h3><p>${text}</p></section>`;
+  front(true, el('h2', { textContent: 'How to play' }), html(`<div class="tips">
+    ${card('Moving', '<kbd>W A S D</kbd>, or click the ground. <kbd>X</kbd> changes pace. <kbd>Q</kbd> <kbd>E</kbd> turn the view, and the wheel zooms.')}
+    ${card('Doing things', '<kbd>Right-click</kbd> anything: a tree, the ground, water, yourself. Work goes on until it is done. <kbd>Esc</kbd> stops it, and <kbd>Shift</kbd> lines up the next job.')}
+    ${card('Pack and body', '<kbd>Tab</kbd> opens both. Drag things between pockets, <kbd>R</kbd> turns one, and a click shows what it is good for.')}
+    ${card('Crafting', '<kbd>C</kbd> shows everything that can be made or built, and where to find what is missing.')}
+    ${card('Time', '<kbd>1</kbd> pauses, <kbd>2</kbd> is normal, <kbd>3</kbd> and <kbd>4</kbd> run faster. The body burns faster too.')}
+    ${card('Saving', 'The game saves by itself, and when you leave. One run at a time, and death ends it.')}</div>
+    <p>There are no meters. Watch the light, and listen to what he thinks.</p>
+    <p class="soft small">Recordings: birds by kvgarlic, stream by gluckose, wind by Felix Blume, fire by ezwa, and rain by alex36917 (<a style="color:inherit" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, trimmed and filtered).</p>`), go('Back', to, true)); back = to;
 }
 
 function pause() {
@@ -127,24 +123,24 @@ function pause() {
   s.onclick = () => { prefs.sound = prefs.sound ? 0 : 0.8; if (sound.out) sound.out.gain.value = prefs.sound; sound.level = prefs.sound; store.set(PREFS, prefs); draw(); };
   m.onclick = () => { prefs.music = !prefs.music; sound.setMusic(prefs.music); store.set(PREFS, prefs); draw(); };
   draw();
-  const resume = () => { playing = true; $('front').hidden = true; };
   front(false, el('h2', { textContent: 'Paused' }), el('p', { className: 'soft', textContent: canSave ? `Saved. This forest is number ${game.seed}.` : `This browser is not letting the game keep saves. This forest is number ${game.seed}.` }),
-    go('Keep going', resume, true), go('How to play', () => help(() => { playing = true; pause(); })), q, s, m, go('Save and leave', leave));
+    go('Keep going', resume, true), go('How to play', () => help(() => { playing = true; pause(); })), q, s, m, go('Save and leave', leave)); back = resume;
 }
 
 const facts = g => html(`<div class="facts"><div><b>${Math.round(g.body.burned).toLocaleString()}</b><span>kcal burned</span></div><div><b>${Math.round(g.body.eaten).toLocaleString()}</b><span>kcal eaten</span></div><div><b>${((g.who.weightLb / 2.2046 + 1.5 - weightKg(g.body)) * 2.2046).toFixed(1)} lb</b><span>body weight lost</span></div><div><b>${(g.stats.walked / 160.9).toFixed(1)} mi</b><span>of country walked</span></div></div>`);
 
 function dawn(day) {
   if (day !== 2) { game.say(`Day ${day}. Still here.`, 'good'); return; }
-  playing = false;
-  const b = game.body, how = coreF(b) < 95 ? 'Barely. Every part of you is shaking.' : game.stats.firsts.fire && game.stats.firsts.hut ? 'A fire, a roof, and light coming through the trees.' : game.stats.firsts.fire ? 'The fire got you here.' : 'No fire, and a long, cold dark. But it is over.';
-  front(false, el('h1', { textContent: 'Day 2' }), el('p', { textContent: `You made it through the first night. ${how}` }), facts(game),
-    go('Keep going', () => { playing = true; $('front').hidden = true; save(); }, true), go('Save and leave', () => { playing = true; leave(); }));
+  playing = false; closeMenu(); closePanel(); $('day').textContent = `Day ${day}`;
+  const last = game.journal[day - 1], n = nightWords(last), on = () => { resume(); save(); };
+  front(false, el('h1', { textContent: `Day ${day}` }), el('p', { textContent: `You made it through the first night.${n.length && coldest(last) < 3 ? ' Barely.' : ''}` }), ...(n.length ? [el('ul', { className: 'night' }, ...n.map(t => el('li', { textContent: t })))] : []), facts(game),
+    go('Keep going', on, true), go('Save and leave', () => { playing = true; leave(); })); back = on;
 }
 function over({ cause, day }) {
   untie(); store.drop(SAVE); playing = false; closeMenu(); closePanel(); $('hud').hidden = true; $('night').hidden = true;
   const why = { cold: 'The cold took you. Near the end it did not even feel cold.', thirst: 'Your body ran out of water.', hunger: 'There was nothing left to burn.' }[cause];
-  front(false, el('h1', { textContent: day === 1 ? 'Day 1' : `Day ${day}` }), el('p', { textContent: why }), facts(game), go('New run', gear, true), go('Main menu', () => { backdrop(); title(); }));
+  front(false, el('h1', { textContent: `Day ${day}` }), el('p', { textContent: why || 'It ended here.' }),
+    el('dl', { className: 'story' }, ...story(game).flatMap(([k, t]) => [el('dt', { textContent: `Day ${k}` }), el('dd', { textContent: t })])), facts(game), go('New run', gear, true), go('Main menu', () => { backdrop(); title(); }));
 }
 
 // ---------- right-click menu ----------
@@ -154,21 +150,23 @@ function closeMenu() { menu = null; clearTimeout(hoverWait); $('ctx').hidden = t
 let hoverWait = 0;
 function openMenu(groups, x, y, at) {
   closeMenu(); menu = { at }; lastMenu = { x, y };
-  // Lines of one kind share a row that opens its own column. What cannot be done now goes last.
+  // Lines of one kind share a row that opens its own column. What cannot be done now waits behind one line at the end.
+  const fold = list => { const no = list.filter(e => e.why), yes = list.filter(e => !e.why); return yes.length && no.length > 1 ? [...yes, { label: 'Not yet', later: true, sub: no }] : [...yes, ...no]; };
   const nest = list => {
     const out = [], by = {};
     for (const e of list) if (!e.in) out.push(e); else (by[e.in] || (out.push(by[e.in] = { label: e.in, sub: [] }), by[e.in])).sub.push(e);
     for (const k in by) by[k].sub.sort((a, b) => !!a.why - !!b.why);
-    return out.sort((a, b) => !!a.why - !!b.why);
+    return fold(out);
   };
   groups = groups.filter(g => g.entries.length);
   const box = $('ctx'); box.hidden = false; $('tag').hidden = true;
   // Columns always open to the right, so the first one starts far enough left for the rest to fit.
-  const plain = groups.length === 1 && !groups[0].entries.some(e => e.in && e.in !== 'Make'), nested = groups.some(g => g.entries.some(e => e.in));
-  const wide = groups.length > 1 ? 189 + 289 * (nested ? 2 : 1) : plain ? 286 : 578, left = Math.max(8, Math.min(x + 4, innerWidth - 8 - wide));
-  if (groups.length === 1) column(0, { ...groups[0], rows: plain ? groups[0].entries : nest(groups[0].entries) }, left, y + 4);
+  const plain = groups.length === 1 && !groups[0].entries.some(e => e.in && e.in !== 'Make');
+  const rows = groups.map(g => (plain ? fold(g.entries) : nest(g.entries))), deep = rows.some(r => r.some(e => e.sub));
+  const wide = (groups.length > 1 ? 189 : 0) + 289 * (deep ? 2 : 1), left = Math.max(8, Math.min(x + 4, innerWidth - 8 - wide));
+  if (groups.length === 1) column(0, { ...groups[0], rows: rows[0] }, left, y + 4);
   else {
-    const first = column(0, { rows: groups.map(g => ({ label: g.title, note: g.note, sub: nest(g.entries) })) }, left, y + 4);
+    const first = column(0, { rows: groups.map((g, i) => ({ label: g.title, note: g.note, sub: rows[i] })) }, left, y + 4);
     first.querySelector('button').open();                                      // the nearest thing is open from the start
   }
   if (at) view.mark(at, 1);
@@ -180,7 +178,7 @@ function column(level, { title, note, rows }, x, y) {
   if (title) col.append(el('h3', { textContent: title })); if (note) col.append(el('p', { textContent: note }));
   const list = el('div', { className: 'rows' }); col.append(list);
   for (const e of rows) {
-    const b = el('button', { className: (e.minor ? 'minor' : '') + (e.sub ? ' sub' : '') }, e.label);
+    const b = el('button', { className: (e.minor ? 'minor' : '') + (e.sub ? ' sub' : '') + (e.later ? ' later' : '') }, e.label);
     b.setAttribute('role', 'menuitem');
     if (e.why) { b.setAttribute('aria-disabled', 'true'); b.append(el('small', { textContent: e.why + (/[.?!]$/.test(e.why) ? '' : '.') })); }
     const tell = () => { const t = e.sub ? e.note || '' : e.why ? '' : [price(game, e), e.note].filter(Boolean).join('. '); info.textContent = t && t + (/[.?!]$/.test(t) ? '' : '.'); };
@@ -194,7 +192,7 @@ function column(level, { title, note, rows }, x, y) {
     b.onpointerenter = ev => { tell(); if (ev.pointerType === 'touch') return; clearTimeout(hoverWait); hoverWait = setTimeout(() => { if (e.sub) b.open(); else { mark(); while (box.children.length > level + 1) box.lastChild.remove(); } }, e.sub ? 70 : 220); };
     list.append(b);
   }
-  if (rows.some(e => !e.sub)) col.append(info);
+  if (rows.some(e => !e.sub && !e.why)) col.append(info);
   box.append(col);
   const r = col.getBoundingClientRect();
   col.style.left = Math.max(8, Math.min(x, innerWidth - r.width - 8)) + 'px';
@@ -222,7 +220,13 @@ const panels = new Panels({
     tying = new Placing(view, game, r, $('tie')); if (lastPick) tying.pointer = { x: lastPick.x, y: lastPick.y };
   },
 });
-function closePanel() { if (panels.stop) panels.stop(); panel = null; $('panel').dataset.shows = ''; $('panel').hidden = true; }
+function closePanel() { if (panels.stop) panels.stop(); panel = null; $('panel').dataset.shows = ''; $('panel').hidden = true; arrange(); }
+// Thoughts, the job line and the man himself keep to the part of the screen that is free.
+function arrange() {
+  const free = $('panel').hidden ? innerWidth : $('panel').getBoundingClientRect().left, tight = free < 300, hud = $('hud');
+  hud.style.setProperty('--mid', (tight ? innerWidth : free) / 2 + 'px'); hud.style.setProperty('--room', (tight ? innerWidth : free) - 28 + 'px'); hud.style.setProperty('--edge', innerWidth - free + 'px'); hud.classList.toggle('tight', tight);
+  if (view) view.slideTo = tight ? 0 : 0.5 - free / 2 / innerWidth;
+}
 function toggle(name) { if (panel === name) closePanel(); else { panel = name; drawPanel(); $('panel').scrollTop = 0; } }
 function refresh() { if (panel) drawPanel(); }
 function drawPanel() {
@@ -232,10 +236,13 @@ function drawPanel() {
   else if (panel === 'craft') panels.craft(p, g);
   else if (panel === 'body') panels.body(p, g);
   else if (panel === 'log') {
-    p.className = ''; p.dataset.shows = 'log';
-    const part = t => { const h = (t % 1440) / 60; return h < 4 ? 'Night' : h < 7 ? 'Dawn' : h < 11 ? 'Morning' : h < 14 ? 'Midday' : h < 18 ? 'Afternoon' : h < 21 ? 'Evening' : h < 23 ? 'Dusk' : 'Night'; };
-    p.replaceChildren(el('h2', { textContent: `Day ${g.day}` }), el('ol', {}, ...g.log.slice().reverse().slice(0, 30).map(l => el('li', {}, el('b', { textContent: part(l.t) + '. ' }), l.text))));
+    const all = pages(g), sig = 'log' + JSON.stringify(all) + g.log.length; if (p.dataset.sig === sig && p.dataset.shows === 'log') return;
+    p.className = 'log'; p.dataset.shows = 'log'; p.dataset.sig = sig;
+    p.replaceChildren(el('header', {}, el('h2', { textContent: 'Journal' }), panels.x()), ...all.flatMap(d => [el('h3', { textContent: `Day ${d.day}` }), ...(d.sky ? [el('p', { textContent: d.sky })] : []),
+      el('dl', {}, ...(d.parts.length ? d.parts : [['', 'Nothing done yet worth writing down.']]).concat(d.night ? [['The night', d.night]] : []).flatMap(([a, t]) => [el('dt', { textContent: a }), el('dd', { textContent: t })]))]),
+      ...(g.log.length ? [el('h3', { textContent: 'Lately on my mind' }), el('ol', {}, ...g.log.slice(-6).reverse().map(l => el('li', { textContent: l.text })))] : []));
   }
+  arrange();
 }
 
 // ---------- controls ----------
@@ -257,10 +264,10 @@ function setPace(p) { if (game) game.p.pace = p; }
 let speed = 1;
 function setSpeed(x) { speed = x; view.speed = sound.speed = x; if (game) game.speed = x; for (const b of $('speed').children) { b.classList.toggle('on', +b.dataset.x === x); b.setAttribute('aria-pressed', +b.dataset.x === x); } }
 addEventListener('keydown', e => {
-  if (e.target.tagName === 'INPUT') return;
+  if (e.target.tagName === 'INPUT' && e.key !== 'Escape') return;
   const k = e.key.toLowerCase();
   if (k === 'escape') {
-    if (panels.drag) panels.stop(); else if (menu) closeMenu(); else if (tying && tying.open) tying.close(); else if (panel) closePanel(); else if (!playing && game && !game.over && $('front').querySelector('h2')?.textContent === 'Paused') { playing = true; $('front').hidden = true; } else if (playing && (game.current || game.sitting || game.lying)) { if (game.asleep) game.wake('I sit up in the dark.'); else game.stop(); } else if (playing) pause();
+    if (panels.drag) panels.stop(); else if (menu) closeMenu(); else if (tying && tying.open) tying.close(); else if (panel) closePanel(); else if (!$('front').hidden) { if (back) back(); } else if (playing && (game.current || game.sitting || game.lying)) { if (game.asleep) game.wake('I sit up in the dark.'); else game.stop(); } else if (playing) pause();
     return;
   }
   if (!playing) return;
@@ -285,9 +292,9 @@ function bindView(c) {
     const p = view.pick(x, y), self = Math.hypot(p.at.x - game.p.x, p.at.z - game.p.z) < 0.55;
     // A roof overhead counts as being here, wherever under it the pointer is.
     for (const t of game.thingsNear(p.at.x, p.at.z, 3)) if ((isRoof(t) || t.type === 'hut') && !p.things.includes(t)) p.things.push(t);
-    const groups = menuFor(game, p.at, p.objects, p.things, true), me = selfMenu(game);
+    const groups = menuFor(game, p.at, p.objects, p.things, true, p.beasts), me = selfMenu(game);
     if (self || game.lying) groups.unshift(me); else groups.push(me);
-    const t = p.things[0] || p.objects[0];
+    const t = p.beasts[0] || p.things[0] || p.objects[0];
     openMenu(groups, x, y, t || p.at);
   };
   c.addEventListener('pointerdown', e => {
@@ -311,7 +318,7 @@ $('pace').onclick = e => e.target.dataset.p && setPace(e.target.dataset.p);
 $('speed').onclick = e => { if (e.target.dataset.x && game && !game.asleep) setSpeed(+e.target.dataset.x); if (e.detail) e.target.blur(); };
 addEventListener('visibilitychange', () => { sound.hush(document.hidden); if (document.hidden) { save(); keys.clear(); if (playing) pause(); } });
 addEventListener('pagehide', save);
-addEventListener('resize', () => view && view.size());
+addEventListener('resize', () => { if (view) { view.size(); arrange(); } });
 
 // ---------- picture quality ----------
 let auto = 1, slow = 0, shownFor = 0;
@@ -346,10 +353,11 @@ function hud(now) {
   if (show) { $('jobname').textContent = a.phase === 'walk' && a.time ? `Going to: ${a.label.toLowerCase()}` : a.label; $('jobnext').textContent = g.queue.length ? `Then: ${g.queue.map(q => q.label.toLowerCase()).join(', ')}` : ''; $('jobbar').style.width = (a.phase === 'work' ? a.spent * 100 : 0) + '%'; }
   // Keep an open screen current without pulling it out from under the pointer.
   const at = `${Math.round(g.p.x)},${Math.round(g.p.z)}`;
+  if (panel === 'log' && now - drawnAt > 1500) { drawnAt = now; drawPanel(); }
   if (panel === 'body' && now - drawnAt > 700 && !$('panel').matches(':active')) { drawnAt = now; drawPanel(); }
   if (panel === 'pack' && (stale || at !== drawnFrom || now - drawnAt > 3000) && !$('panel').matches(':active')) { drawnAt = now; drawnFrom = at; stale = false; drawPanel(); }
 }
-const hoverSize = o => o.type ? ({ fire: 1.6, hut: 2.6, tarp: 1.5, leanto: 1.5, bed: 2, trunk: 1.4, pack: 1 }[o.type] || 1.2) : KINDS[o.kind].tree ? 1.2 : Math.max(1, Math.min(2.4, wide(o) * 1.6));
+const hoverSize = o => o.type === undefined && !KINDS[o.kind] ? 1.2 : o.type ? ({ fire: 1.6, hut: 2.6, tarp: 1.5, leanto: 1.5, bed: 2, trunk: 1.4, pack: 1 }[o.type] || 1.2) : KINDS[o.kind].tree ? 1.2 : Math.max(1, Math.min(2.4, wide(o) * 1.6));
 function tick(now) {
   requestAnimationFrame(tick);
   const ms = Math.min(250, now - last || 16), dt = ms / 1000; last = now;
@@ -367,9 +375,9 @@ function tick(now) {
     } else if (lastPick && !menu && !game.asleep) {
       if (lastPick.fresh || lastPick.way !== view.right.x || game.moving || now - (lastPick.at || 0) > 250) {
         lastPick.fresh = false; lastPick.at = now; lastPick.way = view.right.x;
-        const p = view.pick(lastPick.x, lastPick.y), t = p.things[0], o = p.objects[0]; view.cursor = p.at;
-        const name = t ? { fire: 'Fire', hut: 'Debris hut', bed: t.logs ? 'Raised bed' : 'Bough bed', tarp: 'Tarp shelter', leanto: 'Bough lean-to', post: 'Post', pit: 'Hole', trap: 'Trap', pile: 'On the ground', pack: 'My pack', trunk: 'Felled tree', stump: 'Stump' }[t.type] : o ? KINDS[o.kind].name : game.world.bank(p.at.x, p.at.z) < 0.2 ? 'Stream' : '';
-        const on = t || o;
+        const p = view.pick(lastPick.x, lastPick.y), a = p.beasts[0], t = p.things[0], o = p.objects[0]; view.cursor = p.at;
+        const name = a ? a.name || 'Animal' : t ? { fire: 'Fire', hut: 'Debris hut', bed: t.logs ? 'Raised bed' : 'Bough bed', tarp: 'Tarp shelter', leanto: 'Bough lean-to', post: 'Post', pit: 'Hole', trap: 'Trap', pile: 'On the ground', pack: 'My pack', trunk: 'Felled tree', stump: 'Stump' }[t.type] : o ? KINDS[o.kind].name : game.world.bank(p.at.x, p.at.z) < 0.2 ? 'Stream' : '';
+        const on = a || t || o;
         view.hover = on ? { x: on.x, z: on.z, size: hoverSize(on) } : null;
         setCursor($('view'), name ? 'act' : 'arrow');
         $('tag').hidden = !name; $('tag').textContent = name; $('tag').style.left = lastPick.x + 'px'; $('tag').style.top = lastPick.y + 'px';
