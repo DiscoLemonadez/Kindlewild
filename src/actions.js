@@ -271,12 +271,12 @@ function thingLines(g, t) {
     return { title: 'Snow wall', entries: e, target: t };
   }
   if (t.type === 'trap' && w.bank(t.x, t.z) < 0.5 && lid(g, t.x, t.z) > 0.03) { const c = chopJob(g, at); e.push({ ...c, label: 'Chop it free of the ice', at }); return { title: 'Frozen in', entries: e, target: t }; }
+  if (t.type === 'wall' || t.type === 'roof' || t.type === 'lodge') { const burning = douseEntries(g, t, at); if (burning.length) { const blaze = t.blaze || g.things.some(q => q.type === 'roof' && q.blaze && (q.b || q.id) === t.b); return { title: blaze ? 'It’s on fire' : 'It’s smoldering', burning: true, entries: burning, target: t }; } }
   if (lodgeKind(t) && !(t.kind === 'cache' && lodgeUp(t))) return lodgeMenu(g, t, at, e, job, kit(g), () => loftEntry(g, roomAt(g, t.x, t.z), job));
   const store = foodMenu(g, t, at, e, job); if (store) return store;
   const kill = carcassMenu(g, t, at, e, job); if (kill) return kill;
   if (t.type === 'trap') return trapMenu(g, t, at, e, job);
   if (t.type === 'pit') return pitMenu(g, t, at, e, job);
-  if (t.type === 'wall' || t.type === 'roof') { const burning = douseEntries(g, t, at); if (burning.length) { const blaze = t.blaze || g.things.some(q => q.type === 'roof' && q.blaze && (q.b || q.id) === t.b); return { title: blaze ? 'It’s on fire' : 'It’s smoldering', burning: true, entries: burning, target: t }; } }
   if (t.type === 'wall' || t.type === 'roof') return buildingMenu(g, t, t.type === 'wall' ? at : { x: g.p.x, z: g.p.z }, e, job, (style, b) => g.emit('plan', { style, line: true, b }));
   if (t.type === 'hut' || t.type === 'bed' || isRoof(t)) return shelterMenu(g, t, at, e, job);
   return null;

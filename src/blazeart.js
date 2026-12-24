@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { FLAME } from './props.js';
 import { BURNS } from './blaze.js';
 import { bedSpot, isRoof } from './shelter.js';
+import { LODGES } from './lodges.js';
 import { TALL } from './rooms.js';
 import { clamp, lerp } from './rng.js';
 
@@ -22,13 +23,13 @@ export function drawBlaze(view, dt, k) {
   if (!all.length && !view.blaze) return k;
   const cards = flamesOf(view), time = performance.now() / 1000, wind = g.env.weather;
   for (const t of all) {
-    const big = t.type === 'roof', mid = isRoof(t) ? bedSpot(t) : t, top = big ? t.base + 1.7 : null, W = big ? t.w * 0.42 : 1.15, D = big ? t.d * 0.4 : 0.55, size = t.blaze ? 1 : clamp((t.smolder - 0.35) / 0.65, 0, 1) * 0.35, n = t.blaze ? MOST : 1, from = t.from || t;
+    const K = t.type === 'lodge' && LODGES[t.kind], big = t.type === 'roof' || !!K, mid = isRoof(t) ? bedSpot(t) : t, top = K ? g.world.height(t.x, t.z) + K.high : big ? t.base + 1.7 : null, W = K ? K.size[0] / 4 * 0.7 : big ? t.w * 0.42 : 1.15, D = K ? W : big ? t.d * 0.4 : 0.55, size = t.blaze ? 1 : clamp((t.smolder - 0.35) / 0.65, 0, 1) * 0.35, n = t.blaze ? MOST : 1, from = t.from || t;
     const dx = from.x - mid.x, dz = from.z - mid.z, d = Math.hypot(dx, dz) || 1, reach = Math.min(d, big ? Math.min(W, D) : 0.8), hot = { x: mid.x + dx / d * reach, z: mid.z + dz / d * reach };      // the side that faces the fire caught first
     for (let i = 0; i < n && used < MOST; i++) {
       const m = cards[used++], along = i ? (i / (n - 1) - 0.5) * 2 * W : 0, side = i ? Math.sin(i * 2.4) * D : 0, x = !i ? hot.x : big ? mid.x + along : mid.x + Math.sin(t.rot) * along + Math.cos(t.rot) * side, z = !i ? hot.z : big ? mid.z + side : mid.z + Math.cos(t.rot) * along - Math.sin(t.rot) * side;
       const tall = (t.blaze ? 1.5 + 0.5 * Math.sin(i * 3.1) : 0.6) * (0.4 + 0.6 * size) * (0.92 + 0.08 * Math.sin(time * 5 + i)); m.visible = size > 0.02;
       m.material.uniforms.uT.value = time + m.userData.at; m.material.uniforms.uH.value = 1; m.scale.set(tall * 0.8, tall, 1); m.rotation.set(0, view.yaw, 0);
-      m.position.set(x + view.back.x * (big ? 0.5 : 0.25), (big ? gable(t, x, z) : g.world.height(x, z) + (t.blaze ? 0.35 : 0.5)) + tall * 0.42, z + view.back.z * (big ? 0.5 : 0.25));
+      m.position.set(x + view.back.x * (big ? 0.5 : 0.25), (K ? g.world.height(t.x, t.z) + K.high * (K.half ? 0.35 : 1) * Math.sqrt(Math.max(0.1, 1 - (Math.hypot(x - t.x, z - t.z) / (K.size[0] / 4)) ** 2)) : big ? gable(t, x, z) : g.world.height(x, z) + (t.blaze ? 0.35 : 0.5)) + tall * 0.42, z + view.back.z * (big ? 0.5 : 0.25));
     }
     if (t.blaze && k < 2) { const L = view.fires[k++]; L.position.set(mid.x, t.y + 2, mid.z); L.intensity = lerp(L.intensity, view.look.fire * 2.6 * (0.9 + 0.1 * Math.sin(time * 9)), 1 - Math.exp(-dt * 3)); L.distance = 26; }
     if (Math.random() < dt * (t.blaze ? 14 : 3 + 6 * t.smolder)) {

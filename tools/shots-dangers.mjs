@@ -1,9 +1,9 @@
-// Pictures of rivers, ice, slopes and burning shelters. node tools/shots-dangers.mjs <folder> <set: river|ice|slope|fire|cabin>
+// Pictures of rivers, ice, slopes and burning shelters. node tools/shots-dangers.mjs <folder> <set: river|ice|slope|fire|cabin|wigwam>
 const out = process.argv[2] || '/tmp', set = process.argv[3] || 'river'; const { page, done, start, line } = await import('./ui.mjs');
 let bad = 0; const ok = (c, t) => { if (!c) bad++; console.log(c ? 'ok  ' : 'FAILED', t); };
 await start('7'); await page.evaluate(() => { view.quality = 0.12; view.size(); }); await page.setViewportSize({ width: 1280, height: 720 });
 await page.evaluate(async set => {
-  const g = game, real = g.weather.at.bind(g.weather); g.weather.at = t => ({ ...real(t), cloud: 0.2, rain: 0, snow: 0, coming: 0, wind: 2 }); g.t = (set === 'fire' || set === 'cabin' ? 21.8 : 13) * 60; g.updateEnv(0);
+  const g = game, real = g.weather.at.bind(g.weather); g.weather.at = t => ({ ...real(t), cloud: 0.2, rain: 0, snow: 0, coming: 0, wind: 2 }); g.t = (set === 'fire' || set === 'cabin' || set === 'wigwam' ? 21.8 : 13) * 60; g.updateEnv(0);
   window.F = await import('./src/ford.js'); window.B = await import('./src/blaze.js'); window.Ice = await import('./src/icefall.js'); window.Sl = await import('./src/steep.js'); window.Se = await import('./src/season.js'); window.Rm = await import('./src/rooms.js');
   window.stand = (x, z, dir) => { g.p.x = x; g.p.z = z; if (dir != null) g.p.dir = dir; g._cover = null; g.updateEnv(0); view.zoom = view.zoomTo = 11; view.focus.y = -99; };
   // The page's own clock is held still, so that the pictures show the moment asked for.
@@ -34,9 +34,10 @@ if (set === 'ice') {
 if (set === 'slope') {
   await page.evaluate(() => { const g = game, w = g.world; let best = null; for (let r = 10; r < 700 && !best; r += 6) for (let a = 0; a < 6.3; a += 0.1) { const x = g.p.x + Math.sin(a) * r, z = g.p.z + Math.cos(a) * r; if (w.bank(x, z) < 4) continue; const q = Sl.slideFrom(g, x, z); if (q.drop > 1.6 && q.pts.length > 5) { best = [x, z, q.drop, w.slope(x, z)]; break; } } console.log(JSON.stringify(best)); stand(best[0], best[1]); Sl.slip(g, best[0], best[1]); until(() => !game.plight || game.plight.pts.length < 4 , 200); }); await shot('slide'); await page.evaluate(() => { until(() => !game.plight); }); await shot('after'); console.log(await page.evaluate(() => said() + ' ' + JSON.stringify(game.body.hurts || game.hurts)));
 }
-if (set === 'fire' || set === 'cabin') {
+if (set === 'fire' || set === 'cabin' || set === 'wigwam') {
   await page.evaluate(set => { const g = game, w = g.world; let at, most = 1e9; for (let r = 0; r < 150; r += 3) for (let a = 0; a < 6.3; a += 0.3) { const x = Math.round(g.p.x + Math.sin(a) * r), z = Math.round(g.p.z + Math.cos(a) * r); if (w.bank(x, z) < 8) continue; const n = [...w.near(x, z, 8)].filter(o => !o.gone).length + w.slope(x, z) * 60 + r * 0.02; if (n < most) { most = n; at = [x, z]; } } const [x, z] = at; for (const o of [...w.near(x, z, 7)]) w.change(o, { gone: true });
     if (set === 'cabin') { const b = Rm.layOut(g, { style: 'pole', x0: x - 2, z0: z - 2, w: 4, d: 3, side: 0 }), P = Rm.parts(g, b); for (const q of P.walls) { q.done = Rm.stepsOf(q).length; g.touch(q); } for (const q of P.roofs) { q.rafters = Rm.rafters(q); q.cover = Rm.covers(q); g.touch(q); } window.S = P.roofs[0]; }
+    else if (set === 'wigwam') window.S = g.addThing({ type: 'lodge', kind: 'wigwam', x, z, rot: 0.6, done: 23, skin: Array(12).fill('bark') });
     else window.S = g.addThing({ type: 'hut', x, z, rot: 0.4, ribs: 16, debris: 5, debrisWet: 0, bed: 2, bedWet: 0 });
     const L = (cls, left) => ({ cls, wet: 0.1, left, lit: true, warm: 0 }); window.Fi = g.addThing({ type: 'fire', x: x + 1, z: z + 2.6, fire: { pieces: [L('twigs', 0.6), L('split', 0.7), L('split', 0.7), L('split', 0.7)], coals: 3, heat: 14, smoke: 1, wind: 0, ring: false, banked: false, stones: 0, stoneHeat: 0, everLit: true } }); stand(x + 2.6, z + 2.4, 3.6); view.zoom = view.zoomTo = 13; }, set);
   await page.evaluate(() => { const g = game; S.smolder = 0.05; S.from = Fi; until(() => S.told, 4000, 0.02); }); await shot('smolder');
