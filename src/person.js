@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { hunched } from './alive.js';
 import { CLOTHES } from './body.js';
-import { drawPack, flatPaint, newLight, outline } from './figure.js';
+import { WEAR, drawPack, flatPaint, newLight, outline } from './figure.js';
 
 const ease = (a, b, k) => a + (b - a) * k;
 
@@ -27,7 +27,9 @@ export class Person {
   constructor(scene, art, props) {
     this.group = new THREE.Group(); this.body = new THREE.Group(); this.group.add(this.body);
     const all = [], mats = {}, joints = {}, { nodes, roots, joints: bent } = art.builder, light = this.light = newLight();
-    const paint = p => (mats[p.mat] ||= flatPaint(p.tone, light));
+    const paint = p => (mats[p.mat] ||= flatPaint(p.tone, light, WEAR[p.mat === 'coat' ? 'jacket' : p.mat]));
+    // The hat sits a little up and back, so his eyes show from above.
+    for (const n of nodes) for (const q of n.parts) if (q.mat === 'hat' && !q.set) { q.set = true; q.geo.translate(0, 0.022, -0.012); }
     // One body that bends at its joints. The joints keep their names, and the poses below turn them.
     const bones = nodes.map(n => { const o = new THREE.Bone(); o.name = n.name; o.position.set(...n.at); return (joints[n.name] = o); });
     nodes.forEach((n, i) => n.kids.forEach(k => bones[i].add(bones[k])));
@@ -35,7 +37,7 @@ export class Person {
     const bend = (o, skeleton) => { o.frustumCulled = false; this.body.add(o); o.bind(skeleton, new THREE.Matrix4()); return o; }, skeleton = new THREE.Skeleton(bent.map(i => bones[i]));
     for (const n of nodes) for (const p of n.parts) { const o = bend(new THREE.SkinnedMesh(p.geo, paint(p)), skeleton); o.castShadow = o.receiveShadow = true; all.push(o); }
     this.worn = drawPack(art.pack, light, { straps_loose: false }); joints.pack_mount.add(this.worn.group); all.push(...this.worn.meshes);
-    this.pack = this.worn.group; this.coat = mats.coat; this.below = {}; for (const n in mats) if (/trous|pant|leg|jean/i.test(n)) this.below[n] = { m: mats[n], dry: mats[n].color.clone() }; this.mats = Object.keys(mats); this.torso = joints.torso; this.head = joints.head; this.feet = [joints.foot_L, joints.foot_R];
+    this.pack = this.worn.group; this.coat = mats.coat; this.skin = mats.skin; this.below = {}; for (const n in mats) if (/trous|pant|leg|jean/i.test(n)) this.below[n] = { m: mats[n], dry: mats[n].color.clone() }; this.mats = Object.keys(mats); this.torso = joints.torso; this.head = joints.head; this.feet = [joints.foot_L, joints.foot_R];
     this.armL = [joints.upper_arm_L, joints.forearm_L]; this.armR = [joints.upper_arm_R, joints.forearm_R];
     this.legL = [joints.thigh_L, joints.shin_L]; this.legR = [joints.thigh_R, joints.shin_R];
     // The axe model stands on its handle; in the hand it points forward with the edge down.
@@ -61,21 +63,23 @@ export class Person {
   update(g, y, dt) {
     const p = g.p, a = g.current, work = a && a.phase === 'work' && a.time > 0, off = g.body.off;
     this.phase += dt * (g.moving ? 2.1 + g.moving * 2.55 : 1);
-    this.coat.color.setRGB(...LAYERS[off.jacket ? (off.sweater ? 'shirt' : 'sweater') : 'jacket']);
+    const top = off.jacket ? (off.sweater ? 'shirt' : 'sweater') : 'jacket'; this.coat.color.setRGB(...LAYERS[top]); this.coat.userData.wear.value = WEAR[top]; this.skin.userData.wear.value = g.asleep ? WEAR.asleep : WEAR.skin;
     // Wet cloth is darker. His trousers take their water from the shirt they are worn with, and from wading.
-    const top = off.jacket ? (off.sweater ? 'shirt' : 'sweater') : 'jacket', soak = Math.min(1, g.body.worn[top] / (CLOTHES[top].hold * 0.6)), legs = Math.min(1, Math.max(soak * 0.8, g.body.feet * 0.7));
+    const soak = Math.min(1, g.body.worn[top] / (CLOTHES[top].hold * 0.6)), legs = Math.min(1, Math.max(soak * 0.8, g.body.feet * 0.7));
     this.coat.color.multiplyScalar(1 - 0.42 * soak);
     for (const n in this.below) this.below[n].m.color.copy(this.below[n].dry).multiplyScalar(1 - 0.36 * legs);
     const s = Math.sin(this.phase), c = Math.cos(this.phase), t = this.phase;
     // Joint angles for this moment. Positive swings the limb forward.
-    let q = { y: 0, lean: 0.03, roll: 0, twist: 0, head: 0, aL: 0.08, aR: 0.08, eL: 0.16, eR: 0.16, lL: 0, lR: 0, kL: 0.02, kR: 0.02, sL: 0.1, sR: -0.1 };
+    let q = { y: 0, lean: 0.03, roll: 0, twist: 0, head: 0, aL: 0.1, aR: 0.02, eL: 0.3, eR: 0.22, lL: 0, lR: 0, kL: 0.02, kR: 0.02, sL: -0.1, sR: 0.1 };
     // Lying down goes by way of sitting, and so does getting up again.
     this.down = Math.min(1, Math.max(0, (this.down ?? (g.lying ? 1 : 0)) + (g.lying ? dt / 1.6 : -dt / (g.moving ? 0.4 : 0.8))));
     const back = smooth((this.down - 0.35) / 0.65);
     const what = g.lying || back > 0.02 ? 'lie' : g.sitting ? 'sit' : g.moving ? 'walk' : work ? a.pose || 'stand' : 'stand';
     if (what === 'walk') {
       const run = Math.min(1, Math.max(0, (g.moving - 1.2) / 2.6)), k = 0.48 + run * 0.4;
-      q = { ...q, lean: 0.08 + run * 0.2, twist: s * 0.09, y: Math.abs(c) * 0.035 - 0.03 - run * 0.02, lL: s * k, lR: -s * k, kL: Math.max(0, c) * (0.75 + run * 0.7) + 0.06, kR: Math.max(0, -c) * (0.75 + run * 0.7) + 0.06, aL: -s * k * 0.85, aR: s * k * 0.85, eL: 0.35 + run * 0.9, eR: 0.35 + run * 0.9 };
+      // Each step lands: he sinks over the front foot and leans to that side, and a full pack bends him forward and slows the swing of his arms.
+      const load = Math.min(1, (g.env.load || 0) / g.who.heavyLb);
+      q = { ...q, lean: 0.08 + run * 0.2 + load * 0.16, head: -load * 0.08, roll: c * (0.035 + load * 0.03), twist: s * (0.11 - load * 0.03), y: Math.abs(c) * 0.05 - 0.045 - run * 0.02 - load * 0.015, lL: s * k, lR: -s * k, kL: Math.max(0, c) * (0.75 + run * 0.7) + 0.06, kR: Math.max(0, -c) * (0.75 + run * 0.7) + 0.06, aL: -s * k * (0.85 - load * 0.3), aR: s * k * (0.85 - load * 0.3), eL: 0.35 + run * 0.9, eR: 0.35 + run * 0.9 };
     } else if (what === 'chop') {
       const u = (t * 0.62) % 1, up = u < 0.62 ? u / 0.62 : 1 - Math.pow((u - 0.62) / 0.13, 2), h = Math.max(0, Math.min(1, up)), w = h * h * (3 - 2 * h);
       q = { ...q, lean: 0.5 - w * 0.46, twist: -0.35 + w * 0.35, y: -0.06, lL: 0.28, lR: -0.22, kL: 0.24, kR: 0.18, aL: 0.75 + w * 1.75, aR: 0.75 + w * 1.75, eL: 0.25 + w * 0.7, eR: 0.25 + w * 0.7, sL: -0.28, sR: 0.28, head: -0.2 };
@@ -99,7 +103,7 @@ export class Person {
       q = { ...q, y: -0.7, lean: 0.22 + Math.sin(t * 0.9) * 0.012, lL: 2.05, lR: 1.92, kL: 1.95, kR: 1.8, aL: 0.95, aR: 0.8, eL: 0.75, eR: 0.8, sL: -0.1, sR: 0.1, head: 0.12 };
       if (what === 'lie') for (const n in LIE) if (!/^[lk][LR]$/.test(n)) q[n] += (LIE[n] - q[n]) * back;
     }
-    else { const br = Math.sin(t * 1.5) * 0.015; q.lean += br; if (g.body.shiver > 40) q.twist = Math.sin(t * 38) * 0.025, q.aL = 0.7, q.aR = 0.7, q.eL = 1.7, q.eR = 1.7, q.sL = -0.35, q.sR = 0.35; }
+    else { const br = Math.sin(t * 1.5) * 0.015; Object.assign(q, { lL: 0.1, lR: -0.07, kL: 0.1 }); q.lean += br; if (g.body.shiver > 40) q.twist = Math.sin(t * 38) * 0.025, q.aL = 0.7, q.aR = 0.7, q.eL = 1.7, q.eR = 1.7, q.sL = -0.35, q.sR = 0.35; }
 
     if ((what === 'walk' || what === 'stand') && g.pack.some(s => s.in === 'arms')) Object.assign(q, { aL: 0.55, aR: 0.55, eL: 1.15, eR: 1.15, sL: -0.18, sR: 0.18 });
 
@@ -124,7 +128,7 @@ export class Person {
     this.group.position.set(p.x, y - (g._cover && g._cover.bank < -0.2 ? 0.12 : 0), p.z);
     this.group.rotation.y = p.dir;
     this.body.rotation.x = 0; this.body.position.set(0, P.y, 0);
-    this.torso.rotation.set(P.lean, P.twist, 0); this.head.rotation.x = P.head;
+    this.torso.rotation.set(P.lean, P.twist, P.roll); this.head.rotation.x = P.head;
     // Head and shoulders share a turn toward what he is looking at.
     const neck = what === 'stand' || what === 'sit' ? this.neck || 0 : 0; this.turned = ease(this.turned || 0, neck, Math.min(1, dt * 9)); this.head.rotation.y = Math.max(-1.1, Math.min(1.1, this.turned * 0.65)); this.torso.rotation.y += this.turned * 0.3;
     this.armL[0].rotation.set(-P.aL, 0, P.sL); this.armR[0].rotation.set(-P.aR, 0, P.sR);
