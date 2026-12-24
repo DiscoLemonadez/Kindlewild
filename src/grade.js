@@ -23,12 +23,12 @@ export class Grade {
       tIn: N(null), tDepth: N(null), tNear: N(null), tWide: N(null), tNoise: { value: noise }, uTime: N(), uPx: { value: new THREE.Vector2() },
       uAt: V3(), uBack: V3(), uRight: V3(), uUp: V3(), uHalf: { value: new THREE.Vector2() }, uRange: { value: new THREE.Vector2() }, uSun: V3(),
       uClouds: N(), uDrift: { value: new THREE.Vector2() }, uMist: N(), uMistC: C(), uLow: N(), uShaft: N(), uShaftC: C(), uGlow: N(1),
-      uExposure: N(1), uSat: N(1), uCool: C(), uWarm: C(), uContrast: N(1), uEdge: N(0.3), uAO: N(0.5),
+      uExposure: N(1), uSat: N(1), uEmber: N(0), uCool: C(), uWarm: C(), uContrast: N(1), uEdge: N(0.3), uAO: N(0.5),
       tSoft: N(null), tSee: N(null), uSee: { value: new THREE.Vector3() }, uVeilC: C(), uDim: { value: new THREE.Vector2(0.4, 0.6) },        // what he sees: 1 / size of the map, half a cell, and how strongly it shows
     };
     this.last = pass(u, `
       varying vec2 vUv; uniform sampler2D tIn, tDepth, tNear, tWide, tNoise, tSoft, tSee; uniform vec3 uSee, uVeilC; uniform vec2 uDim; uniform vec2 uPx, uHalf, uRange, uDrift; uniform vec3 uAt, uBack, uRight, uUp, uSun, uMistC, uShaftC, uCool, uWarm;
-      uniform float uTime, uClouds, uMist, uLow, uShaft, uGlow, uExposure, uSat, uContrast, uEdge, uAO;
+      uniform float uTime, uClouds, uMist, uLow, uShaft, uGlow, uExposure, uSat, uEmber, uContrast, uEdge, uAO;
       float far(vec2 p){ return mix(uRange.x, uRange.y, texture2D(tDepth, p).r); }
       vec2 sight(vec2 p){ vec2 q = p * uSee.x; float e = uSee.y;
         return texture2D(tSee, q).rg * 0.28 + (texture2D(tSee, q + vec2(e, e * 0.4)).rg + texture2D(tSee, q + vec2(-e * 0.4, e)).rg + texture2D(tSee, q - vec2(e, e * 0.4)).rg + texture2D(tSee, q - vec2(-e * 0.4, e)).rg) * 0.18; }
@@ -63,7 +63,9 @@ export class Grade {
         c = film(c);
         // Colour of the hour: one tint for the dark tones and one for the light ones.
         float l = dot(c, vec3(0.2126, 0.7152, 0.0722)), hi = smoothstep(0.0, 0.62, l);
-        c = mix(vec3(l), c, uSat) * mix(uCool, uWarm, hi);
+        // The night takes colour from the forest, never from the fire: what is lit warm keeps it, so the camp glows amber in the quiet.
+        float warm = uEmber * smoothstep(0.16, 0.52, (c.r - c.b) / (c.r + 0.02)) * smoothstep(0.012, 0.10, c.r);
+        c = mix(vec3(l), c, mix(uSat, max(uSat, 1.12), warm)); c = mix(c, c * vec3(1.06, 0.945, 0.85), warm); c = max(c, 0.0) * mix(uCool, uWarm, hi);
         c = pow(max(c, 0.0), vec3(1.0 / 2.2)); c = mix(c, c * c * (3.0 - 2.0 * c), uContrast);
         c += (fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
         gl_FragColor = vec4(c, 1.0);

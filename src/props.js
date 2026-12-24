@@ -4,7 +4,7 @@ import { logGeo, endGeo, rockGeo, shared } from './models.js';
 import { drawPack, newLight } from './figure.js';
 import { packShows } from './person.js';
 import { rng, clamp, lerp } from './rng.js';
-import { brushed, painted } from './paint.js';
+import { brushed, painted, season, snowed, snowOn } from './paint.js';
 import { makeSmall } from './small.js';
 import { across, bedSpot, footprint, headroom, lie, ridgeHeight, under } from './shelter.js';
 
@@ -20,12 +20,25 @@ const FLAME = {
       for (int i = 0; i < 3; i++) { float k = float(i), c = (k - 1.0) * 0.34, top = (i == 1 ? 0.95 : i == 0 ? 0.52 : 0.66) * (0.70 + 0.42 * n(vec2(k * 9.0, uT * (1.7 + k * 0.5))));
         float w = 0.46 * pow(max(0.0, 1.0 - y / top), 0.62) * (0.72 + 0.5 * y); a = max(a, (1.0 - smoothstep(0.25, 1.0, abs(x - c * (1.0 - y * 0.6)) / max(0.02, w))) * step(y, top)); }
       float w = n(vec2(p.x * 7.0, y * 5.0 - uT * 4.2));
-      a *= smoothstep(0.0, 0.10, y) * (0.60 + 0.55 * w);
+      // Rounded underneath, and thin there, so it rises out of the wood instead of standing on a line.
+      float belly = 0.13 * (p.x - 0.5) * (p.x - 0.5) * 16.0; a *= smoothstep(belly - 0.02, belly + 0.17, y) * (0.60 + 0.55 * w);
       float hot = a * (1.15 - y * 0.95);
       vec3 c = mix(vec3(1.0, 0.16, 0.02), vec3(1.0, 0.52, 0.10), smoothstep(0.15, 0.55, hot));
       c = mix(c, vec3(1.0, 0.88, 0.50), smoothstep(0.55, 0.95, hot));
       a = smoothstep(0.05, 0.7, a);
       gl_FragColor = vec4(c * c * vec3(2.6, 1.9, 1.3) * a, a * 0.75); }`,
+};
+
+// Coals: dark, ashy tops, and a glow between them that breathes. Cold ones are only black and grey.
+const EMBERS = {
+  vertexShader: 'varying vec3 vP, vN; void main(){ vP = position; vN = normal; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `uniform float uT, uHot, uLit; varying vec3 vP, vN;
+    void main(){ float d = length(vP.xz), n = 0.5 + 0.25 * sin(vP.x * 47.0 + 2.0 * sin(vP.z * 39.0)) + 0.25 * sin(vP.z * 61.0 + 2.0 * sin(vP.x * 33.0 + vP.y * 50.0));
+      float up = smoothstep(-0.1, 0.95, vN.y), breath = 0.80 + 0.20 * sin(uT * 1.7 + n * 7.0 + vP.x * 9.0);
+      float heat = clamp(uHot, 0.0, 1.0) * breath * (1.15 - up * 0.62) * (0.45 + 0.75 * n) * (1.0 - smoothstep(0.16, 0.36, d) * 0.75);
+      vec3 c = mix(vec3(0.020, 0.017, 0.015), vec3(0.115, 0.107, 0.097), up * smoothstep(0.45, 0.75, n)) * uLit;
+      c += mix(vec3(0.9, 0.07, 0.005), vec3(2.6, 0.95, 0.16), smoothstep(0.35, 0.95, heat)) * smoothstep(0.08, 0.75, heat);
+      gl_FragColor = vec4(c, 1.0 - smoothstep(0.24, 0.36, d + (n - 0.5) * 0.08)); }`,
 };
 
 export function makeProps(view) {
@@ -34,15 +47,18 @@ export function makeProps(view) {
   const wood = painted(new THREE.MeshLambertMaterial({ map: map.wood_cut }), 'cut'), char = brushed(mat({ color: 0x1d1917 })), stone = painted(mat({ map: map.rock }), 'stone');
   const plain = brushed(mat({})), rope = brushed(mat({ color: 0x83704e })), layered = mat({ map: map.foliage, color: 0xe6d6bc, alphaTest: 0.4, side: THREE.DoubleSide }), bedding = layered.clone(), unit = new THREE.CylinderGeometry(1, 1, 1, 5);
   bedding.depthWrite = false;
-  const cloth = brushed(mat({ color: 0x625a45, side: THREE.DoubleSide }), 0.22);
-  const bough = new THREE.MeshLambertMaterial({ map: map.foliage, alphaTest: 0.4, side: THREE.DoubleSide }), leafy = bough.clone();
+  const cloth = brushed(mat({ color: 0x625a45, side: THREE.DoubleSide }), 0.22, true);
+  const bough = snowed(new THREE.MeshLambertMaterial({ map: map.foliage, alphaTest: 0.4, side: THREE.DoubleSide })), leafy = snowed(bough.clone());
   leafy.color.setRGB(1.5, 1.0, 0.75);                      // moss and old leaves, browner than what still grows
   const darkPit = new THREE.MeshLambertMaterial({ color: 0x120c08 }), wetPit = new THREE.MeshBasicMaterial({ color: 0x35423f }), rimPit = brushed(mat({ color: 0x3b2c1e }), 0.6), clod = brushed(mat({ color: 0x46362a }));
+  const openWater = new THREE.MeshLambertMaterial({ color: 0x0a1d24 }), paleIce = brushed(mat({ color: 0x9db4c2 }), 1), shard = new THREE.CylinderGeometry(0.8, 1, 1, 5);
   const packLights = {}, tones = {};
   const thatch = mat({ map: map.foliage, alphaTest: 0.4 });
   const mound = new THREE.MeshLambertMaterial({ map: map.duff, vertexColors: true });
   const birchFlat = painted(new THREE.MeshLambertMaterial({ map: map.bark_birch, side: THREE.DoubleSide }), 'birch');
   const soil = new THREE.MeshLambertMaterial({ map: view.puff, color: 0x2b1e14, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+  // Bare earth goes under the snow. The ground itself stays clear around a burning fire.
+  soil.onBeforeCompile = s => { s.uniforms.uSnow = season.uSnow; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uSnow;').replace('#include <alphatest_fragment>', '#include <alphatest_fragment>\ndiffuseColor.a *= 1.0 - smoothstep(0.004, 0.05, uSnow);'); };
   const stick = new THREE.CylinderGeometry(0.018, 0.026, 1, 5), thin = new THREE.CylinderGeometry(0.006, 0.01, 1, 3), wedge = new THREE.CylinderGeometry(0.075, 0.075, 0.42, 3);
   const card = new THREE.PlaneGeometry(1, 1), pebble = [1, 2, 3].map(i => rockGeo(i, 0.7));
   for (const g of pebble) { const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 1.5, uv.getY(i) * 1.5); }
@@ -79,18 +95,46 @@ export function makeProps(view) {
     for (const [k, v, n] of [['position', P, 3], ['normal', N, 3], ['uv', U, 2], ['color', C, 3]]) g.setAttribute(k, new THREE.Float32BufferAttribute(v, n));
     g.setIndex(I); return g;
   };
+  // Everything a finished thing is made of, joined into one mesh for each paint, so a pile of sticks costs one draw and not a hundred. Brush marks keep the size they had.
+  const join = group => {
+    group.updateMatrixWorld(true); const sets = new Map(), home = group.matrixWorld.clone().invert();
+    group.traverse(o => { const u = group.userData;
+      if (!o.isMesh || o === u.flame || o === u.coals || o === u.halo || o.geometry.drawRange.count !== Infinity) return;
+      const key = [o.material.uuid, o.castShadow, o.receiveShadow, o.renderOrder, !!o.userData.rim].join(); if (!sets.has(key)) sets.set(key, []); sets.get(key).push(o); });
+    for (const list of sets.values()) {
+      const like = list[0], brush = !!like.material.userData.brush, P = [], N = [], U = [], C = [], Q = [], I = [], p = new THREE.Vector3(), m = new THREE.Matrix4(), nm = new THREE.Matrix3();
+      for (const o of list) {
+        const a = o.geometry.attributes, x = o.geometry.index, base = P.length / 3; m.multiplyMatrices(home, o.matrixWorld); nm.getNormalMatrix(m); const flip = m.determinant() < 0;
+        for (let i = 0; i < a.position.count; i++) {
+          p.fromBufferAttribute(a.position, i); if (brush) Q.push(p.x, p.y, p.z, 2); p.applyMatrix4(m); P.push(p.x, p.y, p.z);
+          p.fromBufferAttribute(a.normal, i).applyMatrix3(nm).normalize(); N.push(p.x, p.y, p.z);
+          U.push(a.uv ? a.uv.getX(i) : 0, a.uv ? a.uv.getY(i) : 0); if (a.color) C.push(a.color.getX(i), a.color.getY(i), a.color.getZ(i)); else C.push(1, 1, 1);
+        }
+        for (let i = 0, n = x ? x.count : a.position.count; i < n; i += 3) { const k = [0, 1, 2].map(j => base + (x ? x.getX(i + j) : i + j)); I.push(...(flip ? [k[0], k[2], k[1]] : k)); }
+      }
+      const geo = new THREE.BufferGeometry();
+      for (const [k, v, n] of [['position', P, 3], ['normal', N, 3], ['uv', U, 2], ['color', C, 3], ...(brush ? [['aBrush', Q, 4]] : [])]) geo.setAttribute(k, new THREE.Float32BufferAttribute(v, n));
+      geo.setIndex(I); geo.userData.own = true;
+      const one = new THREE.Mesh(geo, like.material); one.castShadow = like.castShadow; one.receiveShadow = like.receiveShadow; one.renderOrder = like.renderOrder; if (like.userData.rim) one.userData.rim = true;
+      for (const o of list) o.parent.remove(o); group.add(one);
+    }
+    // Groups left empty would still be walked every frame.
+    const bare = o => { for (const c of [...o.children]) bare(c); if (!o.isMesh && !o.children.length && o.parent) o.parent.remove(o); }; for (const c of [...group.children]) bare(c);
+    return group;
+  };
   // A straight piece from a to b, ready to be gathered.
   const rod = (a, b, geo, k = 1, shade = 1) => { const A = new THREE.Vector3(...a), d = new THREE.Vector3(...b).sub(A), L = d.length(); return { geo, shade, matrix: new THREE.Matrix4().compose(A.addScaledVector(d, 0.5), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()), new THREE.Vector3(k, L, k)) }; };
   const small = makeSmall();
   // Earth is never a perfect circle.
   const uneven = (geo, r) => { const p = geo.attributes.position, s = r() * 9; for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), a = Math.atan2(z, x), k = 1 + 0.07 * Math.sin(a * 3 + s) + 0.04 * Math.sin(a * 7 + s * 2); p.setX(i, x * k); p.setZ(i, z * k); } return geo; };
+  const emberBed = new THREE.CircleGeometry(0.36, 18).rotateX(-Math.PI / 2);
   const ring = new THREE.TorusGeometry(1, 0.1, 5, 14).rotateX(Math.PI / 2);
 
   // ---------- roofs that can be looked through ----------
   const roofs = new Map();                                  // thing id -> { mats, seen }, kept while the thing is rebuilt
   // Cut boughs and raked leaves dry to a warm straw brown, so a shelter never looks like another tree.
   const dry = m => {
-    m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n{ float l = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.37, 0.262, 0.120) * (0.30 + 5.2 * min(l, 0.16)), 0.86); }').replace('#include <opaque_fragment>', 'outgoingLight.g = max(outgoingLight.g, outgoingLight.r * 0.56); outgoingLight.b = min(outgoingLight.b, outgoingLight.g * 0.78);\n#include <opaque_fragment>'); };        // straw stays straw by firelight, never pink
+    m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n{ float l = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.37, 0.262, 0.120) * (0.30 + 5.2 * min(l, 0.16)), 0.86); }').replace('#include <opaque_fragment>', 'outgoingLight.g = max(outgoingLight.g, outgoingLight.r * 0.60); outgoingLight.b = min(outgoingLight.b, outgoingLight.g * 0.68);\n#include <opaque_fragment>'); snowOn(s, { patch: 0.5, first: 0.86, hold: 0.25, most: 0.84 }); };        // straw stays straw by firelight, never pink
     m.customProgramCacheKey = () => 'dry'; return m;
   };
   // Earth trodden bare around a shelter, longer than it is wide.
@@ -99,7 +143,7 @@ export function makeProps(view) {
     return o; };
   const roofMats = (t, ...base) => {
     const kept = roofs.get(t.id); if (kept) kept.mats.forEach(m => m.dispose());
-    const mats = base.map(m => { const c = m.clone(); if (m.userData.paint) painted(c, m.userData.paint); if (m.userData.brush) brushed(c, m.userData.brush); c.userData = { cut: m.alphaTest }; return c; }), roof = { mats, seen: kept ? kept.seen : 1 };
+    const mats = base.map(m => { const c = m.clone(); if (m.userData.paint) painted(c, m.userData.paint); if (m.userData.brush) brushed(c, m.userData.brush, m.userData.brushSnow); c.userData = { cut: m.alphaTest }; return c; }), roof = { mats, seen: kept ? kept.seen : 1 };
     roofs.set(t.id, roof); showRoof(roof);
     return mats;
   };
@@ -162,8 +206,13 @@ export function makeProps(view) {
       const f = t.fire;
       g.add(bare(0.85, t));
       if (t.pit) { const hole = mesh(new THREE.CircleGeometry(0.46, 18).rotateX(-Math.PI / 2), darkPit, false); hole.position.y = 0.045; g.add(hole); for (let i = 0; i < 16; i++) { const a = i / 16 * 6.283, s = mesh(pebble[i % 3], clod); s.scale.set(0.12, 0.08 + r() * 0.04, 0.1); s.position.set(Math.cos(a) * 0.55, 0.04, Math.sin(a) * 0.55); g.add(s); } }
-      const coals = mesh(new THREE.CircleGeometry(0.27, 14).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x0f0b09, emissive: 0xff3a08, emissiveIntensity: 0 }), false);
-      coals.position.y = 0.055; g.add(coals); g.userData.coals = coals;
+      // The bed of coals: lumps with ash on top and heat in the gaps, and their glow on the earth around them.
+      const lumps = [{ geo: emberBed, matrix: new THREE.Matrix4().makeTranslation(0, 0.05, 0) }], spin = new THREE.Quaternion();
+      for (let i = 0; i < 26; i++) { const a = i * 2.4, d = 0.29 * Math.sqrt((i + 0.4) / 26), k = 0.030 + r() * 0.026; lumps.push({ geo: pebble[i % 3], matrix: new THREE.Matrix4().compose(new THREE.Vector3(Math.cos(a) * d, 0.045 + 0.05 * (1 - d / 0.29), Math.sin(a) * d), spin.setFromEuler(new THREE.Euler(r() * 2, r() * 6, 0)), new THREE.Vector3(k * 1.3, k * 0.8, k)) }); }
+      const coals = new THREE.Mesh(gather(lumps), new THREE.ShaderMaterial({ ...EMBERS, uniforms: { uT: { value: 0 }, uHot: { value: 0 }, uLit: { value: 1 } }, transparent: true }));
+      const halo = new THREE.Mesh(card, new THREE.MeshBasicMaterial({ map: view.puff, color: 0x000000, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+      halo.rotation.x = -Math.PI / 2; halo.scale.setScalar(1.5); halo.position.y = 0.06; halo.renderOrder = 1; coals.visible = halo.visible = false;
+      g.add(coals, halo); g.userData.coals = coals; g.userData.halo = halo;
       let k = 0;
       for (const p of f.pieces) {
         const a = k++ * 2.4, m = p.lit && p.left < 0.8 ? char : p.cls === 'tinder' || p.cls === 'split' ? wood : bark;
@@ -308,6 +357,13 @@ export function makeProps(view) {
         for (let i = 0; i < 5; i++) { const f = mesh(pebble[i % 3], stone); f.scale.setScalar(0.07); f.position.set(-0.9 + i * 0.45, 0.6, 0); inner.add(f); }
       }
     },
+    // Dark water where he broke the ice, with the pieces lying round it.
+    icehole(t, g, r) {
+      const turn = r() * 9, R = t.r || 0.34, hole = mesh(uneven(new THREE.CircleGeometry(R, 26).rotateX(-Math.PI / 2), () => turn), openWater, false), rim = mesh(uneven(new THREE.RingGeometry(R * 0.94, R * 1.22, 26).rotateX(-Math.PI / 2), () => turn), paleIce, false);
+      rim.position.y = 0.022; hole.position.y = 0.026; rim.renderOrder = hole.renderOrder = 3; g.add(rim, hole);
+      for (let i = 0; i < 13; i++) { const a = i / 13 * 6.283 + r() * 0.4, d = R * 1.12 + r() * 0.24, s = 0.05 + r() * 0.07, o = mesh(shard, paleIce, false); o.scale.set(s, 0.03 + r() * 0.035, s * (0.6 + r() * 0.5)); o.rotation.set((r() - 0.5) * 0.6, r() * 6, (r() - 0.5) * 0.6); o.position.set(Math.cos(a) * d, 0.035, Math.sin(a) * d); g.add(o); }
+      for (let i = 0; i < 4; i++) { const a = r() * 6.283, d = R * 0.6 * r(), s = 0.05 + r() * 0.05, o = mesh(shard, paleIce, false); o.scale.set(s, 0.012, s * 0.7); o.rotation.y = r() * 6; o.position.set(Math.cos(a) * d, 0.034, Math.sin(a) * d); o.renderOrder = 4; g.add(o); }
+    },
     cairn(t, g, r) {
       for (const [n, d, y, k] of [[4, 0.17, 0.08, 0.17], [3, 0.1, 0.27, 0.15], [1, 0, 0.43, 0.14], [1, 0, 0.57, 0.1]]) for (let i = 0; i < n; i++) { const a = i / n * 6.283 + y * 9, q = mesh(pebble[(i + n) % 3], stone); q.scale.set(k, k * 0.72, k * 0.95); q.rotation.y = r() * 6; q.position.set(Math.cos(a) * d, y, Math.sin(a) * d); g.add(q); }
     },
@@ -356,7 +412,7 @@ export function makeProps(view) {
     build(t, light) {
       const g = new THREE.Group(), r = rng(parseInt(t.id.slice(1), 10) * 7919);
       B[t.type](t, g, r, light);
-      return g;
+      return t.type === 'pack' ? g : join(g);
     },
   };
 }

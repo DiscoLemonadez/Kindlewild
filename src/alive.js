@@ -43,7 +43,7 @@ export class Alive {
     const v = this.v, g = v.g, p = g.p, env = g.env, w = env.weather, ground = (x, z) => v.groundAt(x, z), day = env.light, px = v.r.domElement.width / v.zoom;
     if (g.asleep) dt = Math.min(dt, 0.05);
     // ---- leaves ----
-    const blow = w.wind * (0.6 + gust * 0.8), autumn = clamp((g.t / 1440 - 5) / 25, 0, 1), rate = clamp((blow - 1.2) * 0.75, 0.12, 9) * (0.6 + autumn) * (1 - 0.6 * smooth(0.2, 0.8, w.rain));
+    const blow = w.wind * (0.6 + gust * 0.8), autumn = clamp((g.t / 1440 - 5) / 25, 0, 1), rate = clamp((blow - 1.2) * 0.75, 0.12, 9) * (0.6 + autumn) * (1 - 0.6 * smooth(0.2, 0.8, w.rain)) * (0.06 + 0.94 * smooth(0, 0.35, (g.season || { leaves: 1 }).leaves)) * (1 - 0.8 * smooth(0, 0.08, (g.season || { snow: 0 }).snow));      // bare trees have nothing left to drop
     this.due = Math.min(5, (this.due || 0) + dt * rate); let n = 0;
     for (const l of this.leaves) {
       if (l.life <= 0) {

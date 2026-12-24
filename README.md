@@ -17,7 +17,7 @@ Then open the address it prints.
 - `src/body.js`, `fire.js`, `weather.js`, `items.js` and `actions.js` hold the rules. They know nothing about drawing.
 - `src/game.js` ties the rules together: moving, queued jobs, sleep, saving.
 - `src/shelter.js` holds everything about roofs: what they can be tied to, what ground they cover, and how much rain, wind and cold each one stops. `tying.js` is the picking of the two ends with the mouse.
-- `src/view.js` draws it. `models.js`, `props.js`, `person.js`, `figure.js` (the drawn look of the character) and `art.js` turn the files in `assets/` into what it draws, and `looks.js` holds the target lighting.
+- `src/view.js` draws it. `models.js`, `props.js`, `person.js`, `figure.js` (the drawn look of the character) and `art.js` turn the files in `assets/` into what it draws, and `looks.js` holds the target lighting, with its own set for when snow lies. The season is drawn from `game.season` alone: snow and frost are laid over every surface by `snowOn` in `paint.js`, over the land and the ice in `view.js`. `tools/shots-season.mjs` takes a picture of each stage.
 - `src/main.js` has the screens, menus and controls. `cursor.js` draws the mouse pointers.
 - `src/audio.js` mixes the recorded forest in `assets/sound/` with footsteps and tools made live. `src/music.js` plays the light music. `tools/make-sounds.py` prepares the recordings, and `assets/sound/CREDITS.md` says whose they are. `node tools/check-sound.mjs` writes what the player hears to files.
 - `art/` holds this game's own models. `node tools/pack-models.mjs` packs them into `assets/models.json`, which the game loads together with the pictures in `assets/`. `lib/` holds three.js 0.186 (MIT licence).
