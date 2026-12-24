@@ -485,6 +485,7 @@ export class Game {
     if (lb > w.workLb) k *= lerp(1, 0.55, clamp((lb - w.workLb) / (w.maxLb - w.workLb), 0, 1));
     const foot = footing(this), wading = bank < -0.2 && !foot.iced;      // deep snow and slick ice
     k *= foot.speed; if (wading) k *= 0.5;
+    if (this.current && this.current.creep && !this.input.x && !this.input.z) k *= 0.5 * PACES.walk.speed / P.speed;      // slow and quiet
     if (this.env.dark && !this.lampOn && !this.candleOn) k *= 0.75;
     return { pace, speed: P.speed * k, met: P.met * (1 + lb * 0.005) * (wading ? 1.3 : 1) * foot.met };
   }

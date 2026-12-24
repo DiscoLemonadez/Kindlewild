@@ -43,6 +43,13 @@ export const RECIPES = [
   { group: 'Food', name: 'Drying rack', icon: 'sticks', needs: { sticks: 2, cord: 2 }, key: 'rack', text: 'Thin strips of meat or fish dry on it in a few days of sun and wind, or most of a day beside a small smoky fire. Rain undoes it.' },
   { group: 'Food', name: 'Cold cache', icon: 'stone', needs: {}, later: { stone: 4 }, key: 'pit', text: 'Dig a hole knee deep, then right-click it and cover it with stones. Cold in there even in August, and hard to rob. To hang food up instead, right-click a big tree with rope or cord.' },
   { group: 'Food', name: 'Pemmican', icon: 'pemmican', needs: { drymeat: 2, tallow: 1, stone: 1 }, make: 'Pemmican', text: 'Dried meat pounded to powder and stirred into rendered fat. Render fat in a pot over the fire.' },
+  { group: 'Hunting', name: 'Wooden spear', icon: 'spear', needs: { pole: 1 }, edge: true, make: 'Wooden spear', text: 'A straight pole carved to a long point. For fish, for something close, and for keeping a thing at a distance.' },
+  { group: 'Hunting', name: 'Arrows', icon: 'arrow', needs: { sticks: 1, flake: 1, sinew: 1 }, edge: true, make: 'Arrows', text: 'Two arrows. A bone will do for the points, and cord for the binding.' },
+  { group: 'Hunting', name: 'Hooks and line', icon: 'hooks', needs: { bone: 1, sinew: 2 }, edge: true, make: 'Bone hooks and line', text: 'Slivers of bone, sharpened at both ends, on a sinew line.' },
+  { group: 'Hides', name: 'Needles and thread', icon: 'sewing', needs: { bone: 1, sinew: 1 }, edge: true, make: 'Bone needles and thread', text: 'For mending clothes and joining hides.' },
+  { group: 'Hides', name: 'Sinew cord', icon: 'sinew', needs: { sinew: 2 }, make: 'Sinew cord', text: 'Stronger than bark or root, and it tightens as it dries.' },
+  { group: 'Hides', name: 'Scraped hide', icon: 'scraped', needs: { hide: 1 }, edge: true, make: 'Scrape the hide', text: 'Fat and flesh scraped off. It has to dry before it can be worked.' },
+  { group: 'Hides', name: 'Soft hide', icon: 'leather', needs: { scraped: 1, fat: 1 }, make: 'Work the hide soft', text: 'A dry, scraped hide, greased and pulled until it stays soft.' },
   { group: 'Pastime', name: 'Carved figure', icon: 'figure', needs: { split: 1 }, edge: true, make: 'Small carved figure', or: ['sticks'], text: 'Good company, and good for the spirits.' },
 ];
 // What still stands in the way, in words, or null.

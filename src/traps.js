@@ -4,6 +4,7 @@ import { ITEMS } from './items.js';
 import { clamp, lerp, smooth, hash2 } from './rng.js';
 import { ageStack, streamTemp } from './food.js';
 import { useUp, wearNet } from './gear.js';
+import { hareUse } from './animals.js';
 
 // rate: chance of a catch in one full day and night, by how good the place is. Hunger stays the hard part.
 // In the stream it is the rate in the best pool there is, before anything has been taken out of it.
@@ -24,8 +25,8 @@ export const needWhy = (g, needs) => { const l = lacks(g, needs); return l.lengt
 // How much small game uses a place, 0 to 2: paths worn through the moss, and brush to feed on and hide in.
 export function sign(g, x, z) {
   const w = g.world, brush = [...w.near(x, z, 7)].filter(o => !o.gone && ['blueberry', 'dwarf', 'willow'].includes(o.kind)).length;
-  const s = w.trail(x, z) * 1.2 + Math.min(1, brush / 5) - w.open(x, z) * 0.4;
-  return s > 0.85 ? 2 : s > 0.4 ? 1 : 0;
+  const u = hareUse(g, x, z), s = w.trail(x, z) * 0.7 + Math.min(1, brush / 5) * 0.4 - w.open(x, z) * 0.3 + u * 0.9;      // the hares themselves count most
+  return u > 0.25 && s > 0.8 ? 2 : s > 0.4 ? 1 : 0;
 }
 export const signWords = n => ['No tracks. Nothing comes through here often.', 'A few old droppings, and a stem bitten off at an angle. Hares pass now and then.', 'Fresh droppings, and a path worn through the moss. This is where a snare belongs.'][n];
 

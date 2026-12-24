@@ -54,6 +54,21 @@ export class Sound {
 
   owl() { for (const [d, l] of [[0, 0.28], [0.42, 0.12], [0.6, 0.12], [0.95, 0.4], [1.5, 0.45]]) this.tone({ from: 345, to: 318, len: l, vol: 0.05, delay: d, out: this.far }); }
   flutter() { for (let i = 0; i < 22; i++) this.burst({ freq: 900 + Math.random() * 900, q: 0.8, len: 0.045, vol: 0.075 * (1 - i / 26), delay: i * 0.055 + Math.random() * 0.03, soft: 0.008, to: this.far }); }
+  // Animals, near and far. d.d: how far off. What is far goes through the trees first.
+  beast(d) {
+    if (!this.on) return; const far = d.d || 0, v = Math.max(0.12, 1 - far / 45), to = far > 14 ? this.far : this.out, r = Math.random;
+    if (d.what === 'flush') { for (let i = 0; i < 20; i++) this.burst({ type: 'lowpass', freq: 420 + r() * 260, q: 0.9, len: 0.05, vol: 0.42 * v * (1 - i / 24), delay: i * 0.041, soft: 0.006, to }); this.burst({ freq: 2600, q: 0.6, len: 0.5, vol: 0.09 * v, slide: 0.6, to }); }
+    else if (d.what === 'scold') { const n = 9 + Math.floor(r() * 12); for (let i = 0; i < n; i++) this.burst({ freq: 3300 + r() * 500 - i * 35, q: 7, len: 0.032, vol: 0.3 * v * (0.6 + r() * 0.4), delay: i * 0.068, to }); }
+    else if (d.what === 'jay') { const n = r() < 0.5 ? 1 : 3; for (let i = 0; i < n; i++) this.tone({ from: 1500 + r() * 200, to: 1050, len: 0.2, vol: 0.05 * v, delay: i * 0.26, type: 'triangle', out: to }); }
+    else if (d.what === 'thump') { this.burst({ type: 'lowpass', freq: 190, len: 0.09, vol: 0.4 * v, to }); this.burst({ freq: 1900, q: 0.6, len: 0.35, vol: 0.09 * v, slide: 0.6, delay: 0.05, soft: 0.03, to }); }
+    else if (d.what === 'rustle') for (let i = 0; i < 5; i++) this.burst({ freq: 2200 + r() * 1400, q: 0.8, len: 0.16, vol: 0.13 * v, delay: i * 0.33 + r() * 0.15, soft: 0.02, to });
+    else if (d.what === 'moose') { const k = Math.max(0.35, 1 - far / 260); this.tone({ from: 118, to: 92, len: 1.5, vol: 0.2 * k, type: 'sawtooth', out: this.far }); this.tone({ from: 236, to: 180, len: 1.4, vol: 0.05 * k, delay: 0.04, out: this.far }); for (let i = 0; i < 3; i++) this.burst({ freq: 700 + r() * 500, q: 1, len: 0.1, vol: 0.22 * k, slide: 0.5, delay: 2.4 + i * 0.5 + r() * 0.3, to: this.far }); }
+    else if (d.what === 'snort') this.burst({ freq: 520, q: 0.7, len: 0.55, vol: 0.4 * v, slide: 0.6, soft: 0.06, to });
+    else if (d.what === 'crash') for (let i = 0; i < 9; i++) { this.burst({ type: 'lowpass', freq: 170, len: 0.16, vol: 0.5 * v, delay: i * 0.2 + r() * 0.05, to }); this.burst({ freq: 1200 + r() * 900, len: 0.08, vol: 0.2 * v, slide: 0.4, delay: i * 0.2 + r() * 0.12, to }); }
+    else if (d.what === 'hit') this.burst({ type: 'lowpass', freq: 330, len: 0.1, vol: 0.5 * v, slide: 0.5, delay: 0.12, to });
+  }
+  shot({ arm }) { if (arm === 'bow') { this.tone({ from: 190, to: 120, len: 0.16, vol: 0.12, type: 'triangle' }); this.burst({ freq: 2600, q: 0.8, len: 0.22, vol: 0.07, slide: 0.5 }); } else if (arm === 'sling') this.burst({ freq: 1500, q: 2, len: 0.06, vol: 0.2 }); else this.burst({ freq: 900, q: 0.6, len: 0.22, vol: 0.1, slide: 1.6, soft: 0.05 }); if (arm !== 'bow') this.burst({ type: 'lowpass', freq: 360, len: 0.12, vol: 0.3, delay: 0.38 }); }
+  shout() { for (const [f, k] of [[210, 0], [250, 0.02], [420, 0]]) this.tone({ from: f, to: f * 0.8, len: 0.38, vol: 0.09, delay: k, type: 'sawtooth' }); this.burst({ freq: 900, q: 1, len: 0.3, vol: 0.12, soft: 0.04 }); }
   snap() { this.burst({ freq: 1500, len: 0.05, vol: 0.35, slide: 0.4 }); this.burst({ freq: 600, len: 0.09, vol: 0.2, delay: 0.03 }); }
   thud() { this.burst({ type: 'lowpass', freq: 260, len: 0.7, vol: 0.9, slide: 0.3 }); this.burst({ freq: 2200, len: 0.9, vol: 0.22, slide: 0.5 }); }
 
@@ -122,7 +137,7 @@ export class Sound {
     // Birds sing by day, most at dawn, and stop when the weather is about to turn. They come and go.
     every('flock', 18, 55, () => (this.flock = Math.random() < 0.3 ? 0.08 : 0.35 + Math.random() * 0.65));
     const sing = g.env.light > 0.3 && w.rain < 0.1 && w.coming < 0.45 && !g.asleep ? (g.hour < 9 ? 1 : this.flock ?? 0.6) : 0;
-    this.set(this.birds, sing * 0.42 * lerp(0.6, 1, near), 3);
+    this.set(this.birds, sing * (1 - (g.hushed || 0)) * 0.42 * lerp(0.6, 1, near), 3);
     this.player.update(!!g.env.dark);
     if (g.asleep) return;
     if (g.env.dark) { every('owl', 60, 200, () => this.owl()); every('night', 45, 160, () => this.burst({ freq: 1100, len: 0.07, vol: 0.1, soft: 0.006, to: this.far })); }

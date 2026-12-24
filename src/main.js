@@ -8,6 +8,7 @@ import { ITEMS, BUDGET, DEFAULT_KIT } from './items.js';
 import { BUILDER, coreF, feelings, weightKg } from './body.js';
 import { KINDS, wide, LAND } from './world.js';
 import { seedFromText } from './rng.js';
+import { BEASTS } from './animals.js';
 import { sheltered, isRoof } from './shelter.js';
 import { Panels } from './panels.js';
 import { Tying } from './tying.js';
@@ -44,6 +45,9 @@ function begin(opts) {
     if (type === 'tie') { untie(); closePanel(); tying = new Tying(view, game, d, $('tie')); if (lastPick) tying.pointer = { x: lastPick.x, y: lastPick.y }; }
     if (type === 'sleep' && d && tying) tying.close();
     if (type === 'noise') sound.snap();
+    if (type === 'beast') sound.beast(d, view.right);
+    if (type === 'shot') { sound.shot(d); view.beasts.shot(d); }
+    if (type === 'shout') sound.shout();
     if (type === 'dawn') dawn(d);
     if (type === 'save') save();
     if (type === 'over') over(d);
@@ -285,10 +289,10 @@ function bindView(c) {
     const p = view.pick(x, y), self = Math.hypot(p.at.x - game.p.x, p.at.z - game.p.z) < 0.55;
     // A roof overhead counts as being here, wherever under it the pointer is.
     for (const t of game.thingsNear(p.at.x, p.at.z, 3)) if ((isRoof(t) || t.type === 'hut') && !p.things.includes(t)) p.things.push(t);
-    const groups = menuFor(game, p.at, p.objects, p.things, true), me = selfMenu(game);
+    const groups = menuFor(game, p.at, p.objects, p.things, true, p.beasts), me = selfMenu(game);
     if (self || game.lying) groups.unshift(me); else groups.push(me);
     const t = p.things[0] || p.objects[0];
-    openMenu(groups, x, y, t || p.at);
+    const a = p.beasts && p.beasts[0]; openMenu(groups, x, y, a && !Array.isArray(a) ? a : t || p.at);
   };
   c.addEventListener('pointerdown', e => {
     if (!playing || !game) return;
@@ -367,10 +371,10 @@ function tick(now) {
     } else if (lastPick && !menu && !game.asleep) {
       if (lastPick.fresh || lastPick.way !== view.right.x || game.moving || now - (lastPick.at || 0) > 250) {
         lastPick.fresh = false; lastPick.at = now; lastPick.way = view.right.x;
-        const p = view.pick(lastPick.x, lastPick.y), t = p.things[0], o = p.objects[0]; view.cursor = p.at;
-        const name = t ? { fire: 'Fire', hut: 'Debris hut', bed: t.logs ? 'Raised bed' : 'Bough bed', tarp: 'Tarp shelter', leanto: 'Bough lean-to', post: 'Post', pit: 'Hole', trap: 'Trap', pile: 'On the ground', pack: 'My pack', trunk: 'Felled tree', stump: 'Stump', rack: 'Drying rack', store: t.kind === 'hoist' ? 'Hung food' : 'Food cache' }[t.type] : o ? KINDS[o.kind].name : game.world.bank(p.at.x, p.at.z) < 0.2 ? 'Stream' : '';
+        const p = view.pick(lastPick.x, lastPick.y), t = p.things[0], o = p.objects[0], q = p.beasts[0]; view.cursor = p.at;
+        const name = q ? (Array.isArray(q) ? (q[7] ? 'Blood' : 'Tracks') : BEASTS[q.kind].name) : t ? { fire: 'Fire', hut: 'Debris hut', bed: t.logs ? 'Raised bed' : 'Bough bed', tarp: 'Tarp shelter', leanto: 'Bough lean-to', post: 'Post', pit: 'Hole', trap: 'Trap', pile: 'On the ground', pack: 'My pack', trunk: 'Felled tree', carcass: 'Dead moose', stump: 'Stump', rack: 'Drying rack', store: t.kind === 'hoist' ? 'Hung food' : 'Food cache' }[t.type] : o ? KINDS[o.kind].name : game.world.bank(p.at.x, p.at.z) < 0.2 ? 'Stream' : '';
         const on = t || o;
-        view.hover = on ? { x: on.x, z: on.z, size: hoverSize(on) } : null;
+        view.hover = q ? { x: q.x ?? q[1], z: q.z ?? q[2], size: q.kind === 'moose' ? 2.6 : 0.9 } : on ? { x: on.x, z: on.z, size: hoverSize(on) } : null;
         setCursor($('view'), name ? 'act' : 'arrow');
         $('tag').hidden = !name; $('tag').textContent = name; $('tag').style.left = lastPick.x + 'px'; $('tag').style.top = lastPick.y + 'px';
       }

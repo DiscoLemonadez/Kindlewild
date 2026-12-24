@@ -47,7 +47,6 @@ export function gearMakes(g, make) {
   const hands = { bare: true };
   if (g.has('rope')) make('Cord from the rope', 4, 1.7, ['rope'], () => null, () => { useUp(g, 'rope', 0.25); g.give('cord', 2); g.mull('unlaid', 4, THINK.unlaid); }, { note: 'Cut off a length and untwist it. What is left gets too short to hang food high' });
   make('Pemmican', 15, 2, ['drymeat', 'tallow'], () => (g.count('drymeat') < 2 ? 'Needs two pieces of dried meat' : !g.has('tallow') ? 'Needs rendered fat' : !g.has('stone') ? 'Needs a stone to pound it' : null), () => { g.take('drymeat', 2); g.take('tallow'); g.give('pemmican', 3); g.say(THINK.pemmican, 'good'); }, { ...hands, sound: 'stone', note: 'Dried meat pounded to powder and stirred into fat. Keeps for a year' });
-  if (g.has('hide')) make('Soft hide', 45, 2.6, ['hide'], () => (g.has('hide') ? (g.has('fat') || g.has('tallow') ? null : 'Needs fat to work into it') : 'Needs a raw hide'), () => { g.take('hide'); g.take(g.has('fat') ? 'fat' : 'tallow'); g.give('leather', 1); g.gain('carving', 0.3); g.say(THINK.softhide); }, { store: g.body, note: 'Scraped, greased, and pulled over a pole until it gives. Slow' });
   if (g.has('leather') || g.has('sewing')) make('Hide mitts and cap', 40, 1.7, ['leather', 'sewing'], () => (g.count('leather') < 2 ? 'Needs two soft hides' : needle(g) ? null : NEEDLE), () => { g.take('leather', 2); stitch(g, 0.2); g.give('mitts', 1); g.gain('knots', 0.3); g.say(THINK.mitts, 'good'); }, { store: g.body, note: 'Cut, folded and stitched' });
 }
 

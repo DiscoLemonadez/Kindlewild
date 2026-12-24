@@ -85,7 +85,7 @@ export class Alive {
     }
 
     // ---- the squirrel ----
-    const q = this.squirrel; if (!q.on && fine) this.sqWait -= dt;
+    const q = this.squirrel; if (!q.on && fine && !g.beasts) this.sqWait -= dt;      // real ones live in animals.js now
     if (!q.on && this.sqWait < 0) { const a = this.tree(null, 5, 14), b = a && this.tree(a, 2.5, 9, a.x, a.z); this.sqWait = b ? R(80, 200) : 5; if (b) this.dash(a, b); }
     if (q.on) this.scurry(q, dt, ground);
 
