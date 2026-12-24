@@ -1,0 +1,84 @@
+// The last step of every picture. The forest is drawn into a buffer first, then the air and the mood are laid over it:
+// cloud shadows drifting across the land, mist lying in the low ground, slanting light, the glow of a fire, and the colour of the hour.
+import * as THREE from 'three';
+
+const quad = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
+const pass = (uniforms, fragmentShader) => new THREE.ShaderMaterial({ uniforms, vertexShader: quad, fragmentShader, depthTest: false, depthWrite: false, toneMapped: false });
+const V3 = () => ({ value: new THREE.Vector3() }), C = () => ({ value: new THREE.Color() }), N = (v = 0) => ({ value: v });
+
+export class Grade {
+  constructor(renderer, noise) {
+    this.r = renderer;
+    const depth = new THREE.DepthTexture(4, 4, THREE.UnsignedInt248Type); depth.format = THREE.DepthStencilFormat;
+    this.full = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4, stencilBuffer: true, depthTexture: depth });
+    const small = () => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false });
+    this.near = [small(), small()]; this.wide = [small(), small()];
+    this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); this.mesh.frustumCulled = false;
+    this.scene = new THREE.Scene(); this.scene.add(this.mesh);
+    // What is brighter than paper glows. At night that is only the fire, the lamp and the sparks.
+    this.bright = pass({ tIn: N(null), uFrom: N(1) }, 'varying vec2 vUv; uniform sampler2D tIn; uniform float uFrom; void main(){ vec3 c = min(texture2D(tIn, vUv).rgb, vec3(12.0)); float l = max(c.r, max(c.g, c.b)); gl_FragColor = vec4(c * smoothstep(uFrom, uFrom * 2.2, l), 1.0); }');
+    this.blur = pass({ tIn: N(null), uStep: { value: new THREE.Vector2() } }, `varying vec2 vUv; uniform sampler2D tIn; uniform vec2 uStep;
+      void main(){ vec3 c = texture2D(tIn, vUv).rgb * 0.227; c += (texture2D(tIn, vUv + uStep * 1.385).rgb + texture2D(tIn, vUv - uStep * 1.385).rgb) * 0.316; c += (texture2D(tIn, vUv + uStep * 3.231).rgb + texture2D(tIn, vUv - uStep * 3.231).rgb) * 0.0703; gl_FragColor = vec4(c, 1.0); }`);
+    const u = this.u = {
+      tIn: N(null), tDepth: N(null), tNear: N(null), tWide: N(null), tNoise: { value: noise }, uTime: N(), uPx: { value: new THREE.Vector2() },
+      uAt: V3(), uBack: V3(), uRight: V3(), uUp: V3(), uHalf: { value: new THREE.Vector2() }, uRange: { value: new THREE.Vector2() }, uSun: V3(),
+      uClouds: N(), uDrift: { value: new THREE.Vector2() }, uMist: N(), uMistC: C(), uLow: N(), uShaft: N(), uShaftC: C(), uGlow: N(1),
+      uExposure: N(1), uSat: N(1), uCool: C(), uWarm: C(), uContrast: N(1), uEdge: N(0.3), uAO: N(0.5),
+    };
+    this.last = pass(u, `
+      varying vec2 vUv; uniform sampler2D tIn, tDepth, tNear, tWide, tNoise; uniform vec2 uPx, uHalf, uRange, uDrift; uniform vec3 uAt, uBack, uRight, uUp, uSun, uMistC, uShaftC, uCool, uWarm;
+      uniform float uTime, uClouds, uMist, uLow, uShaft, uGlow, uExposure, uSat, uContrast, uEdge, uAO;
+      float far(vec2 p){ return mix(uRange.x, uRange.y, texture2D(tDepth, p).r); }
+      vec3 fit(vec3 v){ return (v * (v + 0.0245786) - 0.000090537) / (v * (0.983729 * v + 0.4329510) + 0.238081); }
+      vec3 film(vec3 c){ c *= uExposure / 0.6;
+        c = mat3(0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777) * c; c = fit(c);
+        return clamp(mat3(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602) * c, 0.0, 1.0); }
+      void main(){
+        vec3 c = texture2D(tIn, vUv).rgb; float z = far(vUv);
+        vec2 s = (vUv * 2.0 - 1.0) * uHalf; vec3 w = uAt + uRight * s.x + uUp * s.y - uBack * z;
+        // Things sit in the land: a soft dark where they meet it.
+        float dark = 0.0;
+        for (int i = 0; i < 12; i++) { float a = float(i) * 2.399963, r = (0.10 + 0.62 * sqrt((float(i) + 0.5) / 12.0)); vec2 o = vec2(cos(a), sin(a)) * r / (uHalf * 2.0); float d = z - far(vUv + o); dark += smoothstep(0.10, 0.45, d) * (1.0 - smoothstep(0.9, 2.2, d)); }
+        c *= 1.0 - uAO * dark / 12.0;
+        // Clouds pass over, and their shadows cross the land.
+        vec2 q = w.xz * 0.0085 + uDrift; float n = texture2D(tNoise, q).r * 0.7 + texture2D(tNoise, q * 2.3 + 0.37).g * 0.3;
+        c *= mix(vec3(1.0), vec3(0.60, 0.65, 0.74), uClouds * smoothstep(0.50, 0.64, n));
+        // Mist fills the low ground and leaves the tops of the trees clear.
+        float drift = texture2D(tNoise, w.xz * 0.016 + uDrift * 1.7 + vec2(uTime * 0.0016, 0.0)).b * 0.6 + texture2D(tNoise, w.xz * 0.043 - uDrift + vec2(0.0, uTime * 0.0021)).a * 0.4;
+        float mist = uMist * exp(-max(0.0, w.y - uLow) * 0.42) * (0.30 + 1.25 * smoothstep(0.36, 0.66, drift));
+        c = mix(c, uMistC, clamp(mist, 0.0, 0.85));
+        // Low sun comes in slanting bars between the trees.
+        if (uShaft > 0.003) { vec2 d = normalize(vec2(dot(uSun, uRight), dot(uSun, uUp)) + 1e-4), g = vec2(dot(w, uRight), dot(w, uUp)); float p = g.x * d.y - g.y * d.x, along = dot(s / uHalf, d);
+          float bars = smoothstep(0.50, 0.66, texture2D(tNoise, vec2(p * 0.030, uTime * 0.0009)).r * 0.65 + texture2D(tNoise, vec2(p * 0.075, 0.4 - uTime * 0.0013)).g * 0.35);
+          c += uShaftC * uShaft * bars * smoothstep(-1.1, 1.1, along); }
+        c += (texture2D(tNear, vUv).rgb * 0.45 + texture2D(tWide, vUv).rgb * 0.75) * uGlow;
+        vec2 e = (vUv - 0.5) * vec2(1.0, 0.86); c *= 1.0 - uEdge * smoothstep(0.16, 0.62, length(e) * length(e) * 1.9);
+        c = film(c);
+        // Colour of the hour: one tint for the dark tones and one for the light ones.
+        float l = dot(c, vec3(0.2126, 0.7152, 0.0722)), hi = smoothstep(0.0, 0.62, l);
+        c = mix(vec3(l), c, uSat) * mix(uCool, uWarm, hi);
+        c = pow(max(c, 0.0), vec3(1.0 / 2.2)); c = mix(c, c * c * (3.0 - 2.0 * c), uContrast);
+        c += (fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
+        gl_FragColor = vec4(c, 1.0);
+      }`);
+  }
+  static works(r) { return !!(r.extensions.get('EXT_color_buffer_float') || r.extensions.get('EXT_color_buffer_half_float')); }
+  size(w, h) {
+    this.full.setSize(w, h); this.u.uPx.value.set(1 / w, 1 / h);
+    for (const t of this.near) t.setSize(Math.max(1, w >> 2), Math.max(1, h >> 2));
+    for (const t of this.wide) t.setSize(Math.max(1, w >> 4), Math.max(1, h >> 4));
+  }
+  draw(mat, to) { this.mesh.material = mat; this.r.setRenderTarget(to); this.r.render(this.scene, this.cam); }
+  soften(from, [a, b], times) {
+    const s = this.blur.uniforms; let src = from;
+    for (let i = 0; i < times; i++) { s.tIn.value = src.texture; s.uStep.value.set((1 + i) / a.width, 0); this.draw(this.blur, a); s.tIn.value = a.texture; s.uStep.value.set(0, (1 + i) / a.height); this.draw(this.blur, b); src = b; }
+  }
+  render(scene, cam) {
+    const r = this.r, u = this.u;
+    r.setRenderTarget(this.full); r.clear(); r.render(scene, cam);
+    this.bright.uniforms.tIn.value = this.full.texture; this.draw(this.bright, this.near[1]);
+    this.soften(this.near[1], this.near, 2); this.soften(this.near[1], this.wide, 3);
+    Object.assign(u.tIn, { value: this.full.texture }); u.tDepth.value = this.full.depthTexture; u.tNear.value = this.near[1].texture; u.tWide.value = this.wide[1].texture;
+    this.draw(this.last, null);
+  }
+}

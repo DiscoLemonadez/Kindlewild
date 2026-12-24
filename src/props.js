@@ -23,7 +23,7 @@ const FLAME = {
       vec3 c = mix(vec3(1.0, 0.16, 0.02), vec3(1.0, 0.52, 0.10), smoothstep(0.15, 0.55, hot));
       c = mix(c, vec3(1.0, 0.88, 0.50), smoothstep(0.55, 0.95, hot));
       a = smoothstep(0.05, 0.7, a);
-      gl_FragColor = vec4(c * 1.35 * a, a * 0.5); }`,
+      gl_FragColor = vec4(c * c * vec3(2.6, 1.9, 1.3) * a, a * 0.75); }`,
 };
 
 export function makeProps(view) {
@@ -32,7 +32,7 @@ export function makeProps(view) {
   const wood = new THREE.MeshLambertMaterial({ map: map.wood_cut }), char = new THREE.MeshLambertMaterial({ color: 0x1d1917 }), stone = mat({ map: map.rock });
   const rope = mat({ color: 0x8d7a56 }), layered = mat({ map: map.foliage, color: 0xe6d6bc, alphaTest: 0.4, side: THREE.DoubleSide }), bedding = layered.clone(), unit = new THREE.CylinderGeometry(1, 1, 1, 5);
   bedding.depthWrite = false;
-  const cloth = new THREE.MeshLambertMaterial({ color: 0x9a8c69, side: THREE.DoubleSide, vertexColors: true });
+  const cloth = new THREE.MeshLambertMaterial({ color: 0xb8a67c, side: THREE.DoubleSide, vertexColors: true });
   const bough = new THREE.MeshLambertMaterial({ map: map.foliage, alphaTest: 0.4, side: THREE.DoubleSide }), leafy = bough.clone();
   leafy.color.setRGB(1.5, 1.0, 0.75);                      // moss and old leaves, browner than what still grows
   const darkPit = new THREE.MeshLambertMaterial({ color: 0x120c08 }), wetPit = new THREE.MeshLambertMaterial({ color: 0x23404a }), rimPit = new THREE.MeshLambertMaterial({ color: 0x3f2c1c, side: THREE.DoubleSide }), clod = new THREE.MeshLambertMaterial({ color: 0x35261a });
@@ -83,6 +83,15 @@ export function makeProps(view) {
 
   // ---------- roofs that can be looked through ----------
   const roofs = new Map();                                  // thing id -> { mats, seen }, kept while the thing is rebuilt
+  // Cut boughs and raked leaves dry to a warm straw brown, so a shelter never looks like another tree.
+  const dry = m => {
+    m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n{ float l = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.37, 0.262, 0.120) * (0.30 + 5.2 * min(l, 0.16)), 0.86); }').replace('#include <opaque_fragment>', 'outgoingLight.g = max(outgoingLight.g, outgoingLight.r * 0.56); outgoingLight.b = min(outgoingLight.b, outgoingLight.g * 0.78);\n#include <opaque_fragment>'); };        // straw stays straw by firelight, never pink
+    m.customProgramCacheKey = () => 'dry'; return m;
+  };
+  // Earth trodden bare around a shelter, longer than it is wide.
+  const trodden = (t, wide, long) => { const o = bare(1, t), p = o.geometry.attributes.position, c = Math.cos(t.rot || 0), q = Math.sin(t.rot || 0), w = view.g.world, base = w.height(t.x, t.z);
+    for (let i = 0; i < p.count; i++) { const x = p.getX(i) * wide, z = p.getZ(i) * long, X = x * c + z * q, Z = z * c - x * q; p.setXYZ(i, X, w.height(t.x + X, t.z + Z) - base + 0.03, Z); }
+    return o; };
   const roofMats = (t, ...base) => {
     const kept = roofs.get(t.id); if (kept) kept.mats.forEach(m => m.dispose());
     const mats = base.map(m => { const c = m.clone(); c.userData = { cut: m.alphaTest }; return c; }), roof = { mats, seen: kept ? kept.seen : 1 };
@@ -168,11 +177,12 @@ export function makeProps(view) {
     hut(t, g, r) {
       const inner = new THREE.Group(); inner.rotation.y = t.rot; g.add(inner);
       const hut = new THREE.Group(); hut.rotation.y = Math.PI; hut.position.z = -1.15; inner.add(hut);
-      const [leaves] = roofMats(t, thatch);
+      const [leaves] = roofMats(t, thatch); dry(leaves);
+      g.add(trodden(t, 1.7, 2.3));
       const stage = (name, share, shadow = true) => {
         for (const p of view.art.stages[name]) {
           const geo = p.geo.clone(), n = p.geo.index.count; geo.setDrawRange(0, Math.floor(n / 6 * share) * 6);
-          hut.add(mesh(geo, p.mat === 'foliage' ? leaves : bark, shadow));
+          const o = mesh(geo, p.mat === 'foliage' ? leaves : bark, shadow); o.userData.rim = p.mat === 'foliage'; hut.add(o);
         }
       };
       stage('ridge', 1);
@@ -228,6 +238,7 @@ export function makeProps(view) {
     },
     // A pole lashed between two trees, ribs down one side, and boughs laid like shingles from the ground up.
     leanto(t, g, r) {
+      if (t.ribs) g.add(trodden(t, 1.6, t.span * 0.62));
       bedUnder(t, g, r);
       const inner = inside(t, g), [A, Z] = ends(t, inner), low = land(t), s = t.side || 1, foot = 1.62, H = t.span / 2, [frame, boughMat, line] = roofMats(t, bark, layered, rope);
       const front = (A.thick + Z.thick) / 2 + 0.03, ridge = z => lerp(A.y, Z.y, z / t.span + 0.5);      // the pole rests against the open side of the trunks
@@ -260,7 +271,7 @@ export function makeProps(view) {
         // Lit mostly from above, like the living branches, so the wall never turns into a black hole on its shaded side.
         const wall = gather(cards), q = wall.attributes.normal;
         for (let i = 0; i < q.count; i++) { n.fromBufferAttribute(q, i).multiplyScalar(0.55); n.y += 0.75; n.normalize(); q.setXYZ(i, n.x, n.y, n.z); }
-        inner.add(mesh(wall, boughMat));
+        const o = mesh(wall, dry(boughMat)); o.userData.rim = true; inner.add(o);
       }
     },
     // A dark hole with the soil thrown up around it.

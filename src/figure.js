@@ -78,7 +78,21 @@ function outward(geo) {
   for (let i = 0; i < p.count; i++) sum.get(key(i)).clone().normalize().toArray(out, i * 3);
   geo.setAttribute('aOut', new THREE.BufferAttribute(out, 3));
 }
+// Leafy walls have no solid edge to push out, so theirs is a slightly larger dark copy, drawn just behind.
+const rims = new Map(), middle = new THREE.Vector3();
+function rimOf(map) {
+  if (!rims.has(map)) {
+    const m = new THREE.MeshBasicMaterial({ map, alphaTest: 0.4, side: THREE.DoubleSide });
+    m.onBeforeCompile = s => { s.uniforms.uInk = thingInk;
+      s.vertexShader = s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\ngl_Position.z += 0.0035;');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uInk;').replace('#include <opaque_fragment>', 'outgoingLight = uInk;\n#include <opaque_fragment>'); };
+    rims.set(map, m);
+  }
+  return rims.get(map);
+}
 export function outlineThing(group) {
-  const list = [], lines = group.userData.lines = []; group.traverse(o => { if (o.isMesh && o.castShadow && !o.material.isMeshBasicMaterial && !o.material.transparent && !o.material.alphaTest && o.material.side !== THREE.DoubleSide) list.push(o); });
+  const leafy = [], list = [], lines = group.userData.lines = []; group.traverse(o => { if (o.isMesh && o.castShadow && !o.material.isMeshBasicMaterial && !o.material.transparent && !o.material.alphaTest && o.material.side !== THREE.DoubleSide) list.push(o); });
   for (const o of list) { outward(o.geometry); const l = new THREE.Mesh(o.geometry, thing); l.raycast = () => {}; o.add(l); lines.push(l); }
+  group.traverse(o => { if (o.userData.rim) leafy.push(o); });
+  for (const o of leafy) { o.geometry.computeBoundingBox(); o.geometry.boundingBox.getCenter(middle); const l = new THREE.Mesh(o.geometry, rimOf(o.material.map)); l.scale.setScalar(1.035); l.position.copy(middle).multiplyScalar(-0.035); l.raycast = () => {}; o.add(l); lines.push(l); }
 }

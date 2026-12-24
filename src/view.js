@@ -6,6 +6,7 @@ import { makeProps } from './props.js';
 import { Person } from './person.js';
 import { lightFigure, outlineThing, thingLine } from './figure.js';
 import { look, blend } from './looks.js';
+import { Grade } from './grade.js';
 import * as T from './textures.js';
 import { isRoof, under, bedSpot, lie } from './shelter.js';
 import './shadows.js';
@@ -41,7 +42,7 @@ export class View {
     this.sun.shadow.bias = -0.0006; this.sun.shadow.normalBias = 0.05; this.sun.shadow.radius = 3.4;
     this.sky = new THREE.HemisphereLight(0xffffff, 0x444422, 1);
     this.lamp = new THREE.PointLight(0xfff2d8, 0, 13, 1.6);
-    this.fires = [0, 1].map(() => new THREE.PointLight(0xff7a2a, 0, 16, 1.7));
+    this.fires = [0, 1].map(() => new THREE.PointLight(0xff6a1c, 0, 16, 1.3));
     this.scene.add(this.sun, this.sun.target, this.sky, this.lamp, ...this.fires);
 
     const M = this.M = makeModels(art);
@@ -54,6 +55,7 @@ export class View {
     this.thingMeshes = new Map();
     this.person = new Person(this.scene, art, this.props);
     this.makeRain(); this.makeSmoke(); this.makeHighlight();
+    this.grading = Grade.works(this.r) ? new Grade(this.r, this.noiseTex) : null;      // without it, the plain picture is shown
     this.falling = [];
     this.lastFill = null;
     this.size();
@@ -63,6 +65,7 @@ export class View {
     const w = innerWidth, h = innerHeight;
     this.r.setPixelRatio(Math.min(devicePixelRatio || 1, 1.75) * this.quality);
     this.r.setSize(w, h, false);
+    if (this.grading) { const q = this.r.getDrawingBufferSize(new THREE.Vector2()); this.grading.size(q.x, q.y); }
     this.aspect = w / h;
   }
 
@@ -198,8 +201,9 @@ export class View {
       else if (b < wide * 0.8) kind = roll < 0.2 ? 'cPebble' : roll < 0.2 + 0.25 * smooth(0.5, 0.75, sedge) ? 'cSedge' : roll > 0.985 ? 'cTwig' : null;
       else if (b < wide + 2 && roll < smooth(0.3, 0.7, sedge) * 0.55) { kind = 'cSedge'; scale *= 0.85; }
       else if (roll < 0.10 + (open * 0.62 + 0.12) * smooth(0.35, 0.65, sedge)) { kind = 'cGrass'; scale *= 0.75 + open * 0.35; }
-      else if (roll < 0.95 && heath > 0.56 && r() < smooth(0.54, 0.74, heath)) kind = roll < 0.45 ? 'cRed' : roll < 0.62 ? 'cBush' : 'cLow';
-      else if (berry > 0.5 && r() < smooth(0.48, 0.75, berry) * 0.8) kind = 'cLow';
+      // low bushes: thick in the middle of a patch, smaller and looser at its rim, and mostly under the trees
+      else if (roll < 0.95 && heath > 0.52 && r() < smooth(0.52, 0.66, heath) * (0.95 - open * 0.6)) { kind = N(9, 307) > 0.6 ? 'cRed' : roll > 0.86 ? 'cBush' : 'cLow'; scale = Math.max(0.6, scale * (0.62 + 0.6 * smooth(0.52, 0.72, heath))); }
+      else if (berry > 0.6 && r() < smooth(0.58, 0.72, berry) * (0.75 - open * 0.5)) { kind = 'cLow'; scale = Math.max(0.55, scale * (0.6 + 0.5 * smooth(0.58, 0.75, berry))); }
       else if (fern > 0.6 && open < 0.5 && r() < 0.35) { kind = 'cFern'; scale *= 0.62; }
       else if (open > 0.4 && N(4, 306) > 0.74 && r() < 0.3) { kind = 'cWeed'; scale = 0.7 + size * 0.5; }
       else if (roll > 0.972) kind = 'cTwig';
@@ -209,7 +213,7 @@ export class View {
       if (!kind || (bare > 0.66 && roll < 0.7)) continue;
       if (trail > 0.25 && kind !== 'cTwig' && kind !== 'cPebble') { if (r() < trail * 0.8) continue; scale *= 1 - trail * 0.45; }
       // Fewer, larger tufts, so the ground reads as calm patches.
-      const keep = { cGrass: 0.5, cSedge: 0.55, cTwig: 0.4, cPebble: 0.5, cLeaf: 0.5, cLow: 0.6, cRed: 0.6 }[kind];
+      const keep = { cGrass: 0.5, cSedge: 0.55, cTwig: 0.4, cPebble: 0.5, cLeaf: 0.5, cLow: 0.8, cRed: 0.8 }[kind];
       if (keep) { if (hash2(i, cx * 31 + cz, 77) > keep) continue; scale *= 1.2; }
       out.push({ kind, x, z, y: w.height(x, z) - 0.02, rot, scale, tint });
     }
@@ -275,7 +279,9 @@ export class View {
         let r = k, g = k, b = k;
         if (o.kind === 'birch') { const y = clamp(o.tint * 1.2 - 0.35 + autumn, 0, 1); r = k * lerp(0.95, 2.3, y * y); g = k * lerp(1, 1.25, y); b = k * lerp(0.9, 0.5, y); }
         else if (o.kind === 'spruce' || o.kind === 'sapling') { r = k * (0.9 + 0.2 * o.tint); b = k * 0.95; }
-        else if (o.kind === 'dwarf' || o.kind === 'cRed') { const y = o.tint; const deep = o.kind === 'dwarf' ? 1 : 0.35; r = lerp(1, lerp(1.05, 2.4, y * y), deep); g = lerp(1, lerp(1.05, 0.62, y), deep); b = lerp(1, 0.6, deep); }
+        else if (o.kind === 'cLow') { r = k * lerp(0.72, 0.95, o.tint); g = k * 1.04; b = k * 0.8; }
+        else if (o.kind === 'cRed') { const y = clamp(o.tint * 0.8 + autumn, 0, 1); r = k * lerp(0.92, 1.3, y); g = k * lerp(0.86, 0.60, y); b = k * 0.66; }
+        else if (o.kind === 'dwarf') { const y = o.tint; const deep = 1; r = lerp(1, lerp(1.05, 2.4, y * y), deep); g = lerp(1, lerp(1.05, 0.62, y), deep); b = lerp(1, 0.6, deep); }
         else if (o.kind === 'blueberry') { r = k * (0.85 + autumn); }
         else if (o.kind === 'cGrass' || o.kind === 'cSedge') { r = k * lerp(0.85, 1.12, o.tint); g = k; b = k * 0.75; }
         p.color.setXYZ(i, r, g, b);
@@ -294,7 +300,7 @@ export class View {
   fadeTrees(dt) {
     const p = this.person.group.position, targets = [[p.x, p.y + 0.9, p.z, 1.1, 0.5]];
     if (this.cursor) targets.push([this.cursor.x, this.cursor.y, this.cursor.z, 0.7, 2.6]);
-    for (const m of this.g.things) if ((m.type === 'hut' || m.type === 'fire') && Math.hypot(m.x - p.x, m.z - p.z) < 5) targets.push([m.x, m.y + 0.5, m.z, 1, 1]);
+    for (const m of this.g.things) if ((m.type === 'hut' || m.type === 'fire' || m.type === 'leanto' || m.type === 'tarp') && Math.hypot(m.x - p.x, m.z - p.z) < 16) targets.push([m.x, m.y + 0.6, m.z, m.type === 'fire' ? 1 : 1.9, 1]);
     for (const o of this.shownTrees || []) {
       const H = tall(o), W = wide(o);
       let want = 0;
@@ -355,7 +361,7 @@ export class View {
       Object.assign(s.uniforms, shared, { uMoss: { value: this.art.tex.moss }, uDuff: { value: this.art.tex.duff }, uGravel: { value: this.art.tex.gravel }, uNoise: { value: this.noiseTex } });
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aMix; varying vec4 vMix; varying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvMix = aMix; vW = position;');
       s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec4 vMix; varying vec3 vW; uniform sampler2D uMoss, uDuff, uGravel, uNoise; uniform float uWet; float gRough;')
+        .replace('#include <common>', '#include <common>\nvarying vec4 vMix; varying vec3 vW; uniform sampler2D uMoss, uDuff, uGravel, uNoise; uniform float uWet, uRain, uTime; uniform vec3 uSky; float gRough, gPool;')
         .replace('#include <color_fragment>', `
           // Broad painted patches: a few flat colours that meet in soft, uneven edges.
           vec4 big = texture2D(uNoise, vW.xz * 0.021), mid = texture2D(uNoise, vW.zx * 0.060 + 0.3), fine = texture2D(uNoise, vW.xz * 0.19 + 0.6);
@@ -384,10 +390,18 @@ export class View {
           float soak = max(uWet * (0.55 + 0.45 * mid.g), shore);
           c *= 1.0 - uWet * 0.38;
           gRough = mix(0.97, 0.5, soak * 0.75);
+          // Rain gathers in the low spots, holds the sky, and rings where drops land.
+          float hollow = big.a * 0.35 + mid.r * 0.40 + texture2D(uNoise, vW.xz * 0.13 + 0.17).b * 0.25 - vMix.w * 0.03;
+          gPool = smoothstep(0.592, 0.622, hollow + (uWet - 1.0) * 0.10) * smoothstep(0.25, 0.8, uWet) * step(1.2, bank);
+          float rings = 0.0;
+          if (uRain > 0.01) for (int k = 0; k < 2; k++) { vec2 r = vW.xz * (1.7 + float(k) * 0.9) + float(k) * 7.3, at = floor(r); vec2 h = fract(sin(vec2(dot(at, vec2(127.1, 311.7)), dot(at, vec2(269.5, 183.3)))) * 43758.5);
+            float age = fract(uTime * 0.9 + h.x * 7.0), d = length(fract(r) - 0.3 - h * 0.4); rings += smoothstep(0.035, 0.0, abs(d - age * 0.26)) * (1.0 - age) * step(h.y, 0.25 + uRain * 0.75); }
+          c = mix(c, c * 0.40 + mix(vec3(dot(uSky, vec3(0.33))), uSky, 0.4) * 0.11, gPool * 0.85) + uSky * rings * uRain * (0.05 + 0.20 * gPool);
+          gRough = mix(gRough, 0.46, gPool);
           diffuseColor.rgb = c;`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gRough;')
         // Low firelight showed every fold of the land as a hard line and turned bare earth bright red. The land is lit as if smoother, and its red is held in.
-        .replace('#include <opaque_fragment>', 'outgoingLight.g = max(outgoingLight.g, outgoingLight.r * 0.52); outgoingLight.b = max(outgoingLight.b, outgoingLight.r * 0.16);\n#include <opaque_fragment>')
+        .replace('#include <opaque_fragment>', 'outgoingLight.g = max(outgoingLight.g, outgoingLight.r * 0.44); outgoingLight.b = max(outgoingLight.b, outgoingLight.r * 0.11);\n#include <opaque_fragment>')
         .replace('#include <normal_fragment_maps>', `
           normal = normalize(mix(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), 0.55));`);
     };
@@ -396,7 +410,7 @@ export class View {
   makeWater() {
     const m = new THREE.MeshPhysicalMaterial({ roughness: 0.4, specularIntensity: 0.3, transparent: true, depthWrite: false });
     m.onBeforeCompile = s => {
-      Object.assign(s.uniforms, shared, { uNoise: { value: this.noiseTex }, uSky: this.uSky = { value: new THREE.Color() } });
+      Object.assign(s.uniforms, shared, { uNoise: { value: this.noiseTex },  });
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aDepth; varying float vD; varying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvD = aDepth; vW = position;');
       s.fragmentShader = s.fragmentShader
         .replace('#include <common>', '#include <common>\nvarying float vD; varying vec3 vW; uniform sampler2D uNoise; uniform float uTime; uniform vec3 uSky; float rip;')
@@ -405,11 +419,11 @@ export class View {
           float a = texture2D(uNoise, vW.xz * vec2(0.50, 0.21) + flow).r, b = texture2D(uNoise, vW.xz * vec2(1.15, 0.52) + flow * 1.7 + 0.4).g;
           rip = a * 0.6 + b * 0.4;
           if (vD < 0.005) discard;
-          float deep = smoothstep(0.05, 0.6, vD);
-          vec3 c = mix(vec3(0.105, 0.115, 0.072), vec3(0.016, 0.050, 0.046), deep);
+          float deep = smoothstep(0.03, 0.42, vD);
+          vec3 c = mix(vec3(0.062, 0.082, 0.058), vec3(0.008, 0.036, 0.040), deep);
           float foam = smoothstep(0.60, 0.70, rip + (0.09 - vD) * 1.3) * smoothstep(0.24, 0.02, vD);
-          c = mix(c + uSky * (0.035 + 0.13 * smoothstep(0.50, 0.70, rip)), vec3(0.62, 0.68, 0.66), foam * 0.6);
-          diffuseColor.rgb = c; diffuseColor.a = mix(0.42, 0.9, deep) * smoothstep(0.0, 0.05, vD);`)
+          c = mix(c + uSky * (0.030 + 0.16 * smoothstep(0.54, 0.70, rip)), vec3(0.62, 0.68, 0.66), foam * 0.6);
+          diffuseColor.rgb = c; diffuseColor.a = mix(0.58, 0.95, deep) * smoothstep(0.0, 0.05, vD);`)
         .replace('#include <normal_fragment_maps>', `
           { float h = rip * 0.5; vec2 e = vec2(dFdx(h), dFdy(h)); vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition);
             vec3 r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1);
@@ -420,13 +434,13 @@ export class View {
 
   // ---------- rain, smoke, pointer ----------
   makeRain() {
-    const n = 1500, r = rng(3), p = new Float32Array(n * 6), e = new Float32Array(n * 2);
+    const n = 2600, r = rng(3), p = new Float32Array(n * 6), e = new Float32Array(n * 2);
     for (let i = 0; i < n; i++) { const x = r() - 0.5, y = r(), z = r() - 0.5; p.set([x, y, z, x, y, z], i * 6); e[i * 2 + 1] = 1; }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('aEnd', new THREE.BufferAttribute(e, 1));
     this.rainU = { uT: shared.uTime, uC: { value: new THREE.Vector3() }, uS: { value: 40 }, uA: { value: 0 }, uL: { value: new THREE.Color() }, uSl: { value: 0.1 } };
     this.rain = new THREE.LineSegments(g, new THREE.ShaderMaterial({
       uniforms: this.rainU, transparent: true, depthWrite: false,
-      vertexShader: 'attribute float aEnd; uniform float uT, uS, uSl; uniform vec3 uC; varying float vA; void main(){ vec3 q = position; float y = fract(q.y - uT * 1.05 - uC.y * 0.0); vec3 w = vec3((fract(q.x - uC.x / uS + 0.5) - 0.5) * uS, y * 17.0, (fract(q.z - uC.z / uS + 0.5) - 0.5) * uS); w.x += uC.x + (y - 1.0) * uSl * 17.0; w.z += uC.z; w.y += uC.y + aEnd * 0.55; w.x += aEnd * uSl * 0.55; vA = 1.0 - aEnd * 0.8; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); }',
+      vertexShader: 'attribute float aEnd; uniform float uT, uS, uSl; uniform vec3 uC; varying float vA; void main(){ vec3 q = position; float y = fract(q.y - uT * 1.05 - uC.y * 0.0); vec3 w = vec3((fract(q.x - uC.x / uS + 0.5) - 0.5) * uS, y * 17.0, (fract(q.z - uC.z / uS + 0.5) - 0.5) * uS); w.x += uC.x + (y - 1.0) * uSl * 17.0; w.z += uC.z; w.y += uC.y + aEnd * 1.15; w.x += aEnd * uSl * 1.15; vA = 1.0 - aEnd * 0.85; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); }',
       fragmentShader: 'uniform vec3 uL; uniform float uA; varying float vA; void main(){ gl_FragColor = vec4(uL, uA * vA); }',
     }));
     this.rain.frustumCulled = false; this.rain.renderOrder = 9; this.rain.visible = false;
@@ -525,7 +539,7 @@ export class View {
     const day = s.light, storm = smooth(0.3, 0.9, w.rain) * smooth(0.6, 1, w.cloud), low = 1 - smooth(0.08, 0.5, s.alt), down = 1 - smooth(-0.04, 0.11, s.alt);
     const moon = m.light * (1 - w.cloud * 0.92) * smooth(0, 0.15, m.alt);
     const q = look('clear');
-    blend(q, look('golden'), low * 0.6); blend(q, look('overcast'), smooth(0.4, 0.95, w.cloud)); blend(q, look('storm'), storm);
+    const morning = (g.t % 1440) < 720; blend(q, look(morning ? 'dawn' : 'golden'), low * 0.85); blend(q, look('overcast'), smooth(0.4, 0.95, w.cloud)); blend(q, look('storm'), storm);
     blend(q, look('dusk'), down * (1 - w.cloud * 0.5));
     // The sun has to be gone before the moon can throw a shadow, so one fades out before the other fades in.
     const dark = look('dark'); dark.ambient *= 1.7;         // eyes get used to the dark
@@ -548,15 +562,16 @@ export class View {
     this.r.toneMappingExposure = now.exposure;
     this.scene.fog.color.copy(now.haze); this.scene.fog.near = now.near; this.scene.fog.far = now.far;
     const grade = `saturate(${now.saturation.toFixed(3)})`;
-    if (this.grade !== grade) this.r.domElement.style.filter = this.grade = grade;
+    if (!this.grading && this.grade !== grade) this.r.domElement.style.filter = this.grade = grade;
     this.scene.background = this.sky.color.clone().multiplyScalar(0.1);
-    if (this.uSky) this.uSky.value.copy(this.sky.color).multiplyScalar(this.sky.intensity * 0.3);
+    shared.uSky.value.copy(this.sky.color).multiplyScalar(this.sky.intensity * 0.3);
+    shared.uRain.value = smooth(0.02, 0.5, w.rain);
     // The ground stays dark for a while after rain.
     shared.uWet.value = clamp((g.fuel.fine - 0.2) * 1.6, 0, 1);
     shared.uWind.value = clamp(w.wind / 14, 0.08, 1.4);
     this.rain.visible = w.rain > 0.02;
-    this.rainU.uA.value = clamp(w.rain * 0.6, 0.12, 0.5); this.rainU.uSl.value = clamp(w.wind / 60, 0.03, 0.35);
-    this.rainU.uL.value.copy(this.sky.color).multiplyScalar(0.25 + 0.65 * day);
+    this.rainU.uA.value = clamp(w.rain * 0.9, 0.16, 0.62); this.rainU.uSl.value = clamp(w.wind / 60, 0.03, 0.35);
+    this.rainU.uL.value.copy(this.sky.color).multiplyScalar(0.12 + 1.1 * day);
   }
 
   frame(dt, menuOpen) {
@@ -607,7 +622,22 @@ export class View {
     this.falling = this.falling.filter(f => !f.done);
     this.rainU.uC.value.set(this.focus.x, this.focus.y - 4, this.focus.z); this.rainU.uS.value = this.zoom * 1.5 + 8;
     this.lightPeople(dt); thingLine(this.person.light, innerWidth, innerHeight, 1.3);
-    this.r.render(this.scene, this.cam);
+    if (this.grading) { this.air(dt); this.grading.render(this.scene, this.cam); } else this.r.render(this.scene, this.cam);
+  }
+
+  // What hangs in the air: cloud shadows, mist, slanting light, and the colour of the hour.
+  air(dt) {
+    const u = this.grading.u, now = this.look, w = this.g.env.weather, hw = this.zoom / 2, up = this.sunAim.bySun;
+    u.uTime.value = shared.uTime.value; u.uAt.value.copy(this.cam.position); u.uBack.value.copy(this.back); u.uRight.value.copy(this.right); u.uUp.value.copy(this.up);
+    u.uHalf.value.set(hw, hw / this.aspect); u.uRange.value.set(this.cam.near, this.cam.far); u.uSun.value.copy(this.sunDir);
+    // Broken cloud throws the most shadow. A clear sky still has a few, and a closed one has none.
+    const broken = 0.42 + 0.58 * smooth(0.05, 0.35, w.cloud) - smooth(0.6, 0.9, w.cloud), lit = up ? smooth(0.6, 3.5, this.sun.intensity) : 0.5 * smooth(0.8, 3, this.sun.intensity);
+    u.uClouds.value = clamp(broken, 0, 1) * lit;
+    const pace = (0.35 + w.wind * 0.12) * 0.0085 * dt; u.uDrift.value.x += Math.sin(w.from || 0) * pace; u.uDrift.value.y += Math.cos(w.from || 0) * pace;
+    u.uMist.value = now.mist * (1 - 0.75 * smooth(3, 11, w.wind)); u.uLow.value = this.focus.y - 1.2;
+    u.uMistC.value.copy(now.mistC); u.uShaftC.value.copy(this.sun.color); u.uShaft.value = now.shaft * (up ? 1 : 0) * (1 - smooth(0.4, 0.8, w.cloud));
+    u.uExposure.value = now.exposure; u.uSat.value = now.saturation; u.uCool.value.copy(now.cool); u.uWarm.value.copy(now.warm); u.uContrast.value = now.contrast; u.uEdge.value = now.edge;
+    this.grading.bright.uniforms.uFrom.value = lerp(0.75, 1.9, this.g.env.light);
   }
 
   // The drawn figure and a pack set down each take the light of the spot they are in.
@@ -637,7 +667,7 @@ export class View {
       group.userData.coals.material.emissiveIntensity = clamp(f.coals * (f.banked ? 0.08 : 0.7) + (lit ? 1.5 : 0), 0, 4) * (0.85 + 0.15 * Math.sin(t * 5));
       if (k < 2 && (lit || f.coals > 0.4)) {
         const L = this.fires[k++], breath = (noise(t * 2.1, 3.7, 1) - 0.5) * 0.2 + (noise(t * 5.3, 9.1, 2) - 0.5) * 0.12, flick = 1 + breath;
-        L.position.set(th.x, th.y + 0.75 + size * 0.3, th.z); group.userData.glow = lerp(group.userData.glow ?? 0, this.look.fire * (lit ? 0.3 + clamp(shown / 9, 0, 1.6) * 1.2 : f.coals * 0.04), 1 - Math.exp(-dt * 3)); L.intensity = group.userData.glow * flick; L.distance = 9 + size * 9;
+        L.position.set(th.x, th.y + 0.75 + size * 0.3, th.z); group.userData.glow = lerp(group.userData.glow ?? 0, this.look.fire * (lit ? 0.3 + clamp(shown / 9, 0, 1.6) * 1.2 : f.coals * 0.04), 1 - Math.exp(-dt * 3)); L.intensity = group.userData.glow * flick; L.distance = 11 + size * 10;
       }
       if (f.smoke > 0.15 && Math.random() < dt * (2 + f.smoke * 3)) {
         const s = this.smoke.find(q => q.life <= 0);

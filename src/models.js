@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { combine } from './art.js';
 import { rng } from './rng.js';
 
-export const shared = { uTime: { value: 0 }, uWind: { value: 0.3 }, uWet: { value: 0 } };
+export const shared = { uTime: { value: 0 }, uWind: { value: 0.3 }, uWet: { value: 0 }, uRain: { value: 0 }, uSky: { value: new THREE.Color() } };
 
 // Material for anything instanced: sways in the wind, and can turn partly see-through.
 // aFade holds how see-through this one is, and how far it has appeared (used when near and far models change places).
@@ -94,6 +94,23 @@ function berries() {
   }
   return b.build();
 }
+// A knee-high bush: leafy fans leaning out from the middle, drawn on the leaf picture's fourth row.
+function lowBush(seed) {
+  const b = new Builder(), r = rng(seed), n = 7;
+  for (let k = 0; k < n; k++) {
+    const a = k / n * Math.PI * 2 + r() * 0.5, out = V(Math.cos(a), 0, Math.sin(a)), side = V(-out.z, 0, out.x), lean = k ? 0.35 + r() * 0.35 : 0.05, d = k ? 0.05 + r() * 0.08 : 0, h = (k ? 0.36 : 0.46) * (0.85 + r() * 0.3), w = 0.29;
+    const root = out.clone().multiplyScalar(d), tip = root.clone().addScaledVector(out, Math.sin(lean) * h).add(V(0, Math.cos(lean) * h, 0));
+    const up = out.clone().multiplyScalar(0.45).add(V(0, 0.9, 0)).normalize(), at = (p, s, u, v, c) => b.vert(p.clone().addScaledVector(side, s * w), up.clone().addScaledVector(side, s * 0.35).normalize(), [(0.008 + u * 0.57) / 4, (3.42 + v * 0.575) / 4], c);
+    b.quad(at(root, -1, 0, 1, 0.5), at(root, 1, 1, 1, 0.5), at(tip, 1, 1, 0, 1.15), at(tip, -1, 0, 0, 1.15));
+    const q = b.p.length / 3 - 4; b.quad(q, q + 3, q + 2, q + 1);
+  }
+  // Seen from above, the leaves close over the stems.
+  for (let k = 0; k < 3; k++) {
+    const a = k * 2.1 + r(), s = 0.27 - k * 0.05, c = V(Math.cos(a) * 0.1, 0.27 + k * 0.05, Math.sin(a) * 0.1), at = (x, z, u, v) => b.vert(c.clone().add(V((x * Math.cos(a) - z * Math.sin(a)) * s, -0.10 * (x * x + z * z) * (k ? 0.6 : 1) + 0.05 * x, (x * Math.sin(a) + z * Math.cos(a)) * s)), V(x * 0.4, 0.9, z * 0.4).normalize(), [(0.588 + u * 0.41) / 4, (3.002 + v * 0.41) / 4], 0.85 + k * 0.12);
+    b.quad(at(-1, -1, 0, 0), at(-1, 1, 0, 1), at(1, 1, 1, 1), at(1, -1, 1, 0));
+  }
+  return b.build();
+}
 function pebbles(seed) {
   const r = rng(seed), b = new Builder();
   for (let k = 0; k < 7; k++) {
@@ -121,7 +138,7 @@ export function makeModels(art) {
     const tree = kind === 'tree';
     M[name] = combine(art, pieces).map(p => p.mat === 'foliage'
       ? { geo: p.geo, mat: leaves[kind], shadow }
-      : { geo: p.geo, mat: surface(kind === 'litter' ? 'litter' : p.mat, p.tone, tree ? 0.0014 : 0, tree ? 0.45 : 0.14), shadow, trunk: true });
+      : { geo: p.geo, mat: surface(kind === 'litter' ? 'litter' : p.mat, p.tone, tree ? 0.0014 : 0, tree ? 0.2 : 0.14), shadow, trunk: true });
   };
   const trees = { spruce: [['spruce_a'], ['spruce_b'], ['spruce_c']], sapling: [['spruce_e'], ['spruce_d', { size: 0.8 }], ['spruce_e', { size: 1.25 }]], birch: [['birch_a'], ['birch_b'], ['birch_c']] };
   for (const kind in trees) trees[kind].forEach(([file, how], i) => { add(kind + i, [[file, how]], 'tree', kind === 'birch'); if (kind !== 'birch') add(kind + i + 'F', [[file + '_far', how]], 'tree'); });
@@ -139,8 +156,9 @@ export function makeModels(art) {
     add('litter' + i, [['sticks', spot(0.1, 1.3)], ['sticks', spot(0.3, 1.1)]], 'litter');
   }
   // Ground cover: only scenery, never something to use.
-  const cover = { cGrass: ['grass_b', 'grass'], cSedge: ['grass_a', 'grass'], cFern: ['fern_a', 'low'], cLow: ['berries_b', 'low'], cRed: ['berries_a', 'low'], cBush: ['blueberry_b', 'bush'], cMoss: ['moss_patch', 'flat'], cLeaf: ['leaf_litter', 'flat'], cWeed: ['fireweed_a', 'grass'], cTwig: ['sticks', 'litter'], cShroom: ['mushroom_brown', 'flat'] };
+  const cover = { cGrass: ['grass_b', 'grass'], cSedge: ['grass_a', 'grass'], cFern: ['fern_a', 'low'], cBush: ['blueberry_b', 'bush'], cMoss: ['moss_patch', 'flat'], cLeaf: ['leaf_litter', 'flat'], cWeed: ['fireweed_a', 'grass'], cTwig: ['sticks', 'litter'], cShroom: ['mushroom_brown', 'flat'] };
   for (const k in cover) add(k, [[cover[k][0]]], cover[k][1], k === 'cBush' || k === 'cWeed');
+  M.cLow = [{ geo: lowBush(41), mat: leaves.low, shadow: true }]; M.cRed = [{ geo: lowBush(42), mat: leaves.low, shadow: true }];
   M.cPebble = [{ geo: pebbles(163), mat: surface('rock', null, 0, 0.14), trunk: true }];
   return M;
 }
