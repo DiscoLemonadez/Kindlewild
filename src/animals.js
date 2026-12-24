@@ -287,7 +287,7 @@ function moose(g, a, dt, d) {
   if (a.alarm > 0.35) {
     a.dir += bend(way(a, g.p) - a.dir) * Math.min(1, dt * 2.2);
     if (a.alarm > 0.6 && a.state !== 'warn') { a.state = 'warn'; a.warned = 0; cry(g, 'snort', a); if (!g.asleep) g.mull('moosewarn', 0.2, THINK.mooseWarn, 'bad'); }
-    if (a.state === 'warn') { a.warned += dt; if (a.warned > 3.2 && (a.alarm > 1.15 || d < 6)) { if (d < 13) { a.state = 'charge'; a.left = Math.min(4, d / 6.2 + 1.2); a.near = undefined; a.past = false; cry(g, 'crash', a); } else { a.state = 'flee'; a.dir = way(g.p, a); a.left = R(50, 80); } } }
+    if (a.state === 'warn') { a.warned += dt; if (a.warned > 5 && (a.alarm > 1.15 || d < 6)) { if (d < 13) { a.state = 'charge'; a.left = Math.min(4, d / 6.2 + 1.2); a.near = undefined; a.past = false; cry(g, 'crash', a); } else { a.state = 'flee'; a.dir = way(g.p, a); a.left = R(50, 80); } } }
     else a.state = 'stare'; return;
   }
   a.state = 'feed'; if ((a.wait -= dt) > 0) return;

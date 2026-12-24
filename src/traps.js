@@ -16,7 +16,7 @@ export const TRAPS = {
   deadfall: { name: 'Deadfall trap', needs: { stone: 2, sticks: 1 }, time: 4, water: false, prey: 'squirrel', rate: [0.05, 0.12, 0.22], set: 'Build a deadfall trap', done: 'One nudge and the stones come down.', note: 'For squirrels. Stones propped on a notched stick. It wants bait' },
   basket:   { name: 'Fish trap', needs: { twigs: 3, cord: 1 }, time: 12, water: true, prey: 'fish', rate: 0.5, room: 2, wear: 0.045, set: 'Weave and set a fish trap', done: 'The mouth faces downstream. Easy to swim into, hard to leave.', note: 'A woven basket set in the stream' },
   net:      { name: 'Knotted net', needs: { cord: 4, stone: 2 }, time: 14, water: true, prey: 'fish', rate: 0.9, room: 3, wear: 0.055, mesh: true, set: 'Knot and set a gill net', done: 'Stones hold the bottom, and the current hangs it open.', note: 'Slow to knot. It wants a pool, and somebody to look after it' },
-  gillnet:  { name: 'Gill net', needs: { gillnet: 1 }, time: 6, water: true, prey: 'fish', rate: 1.5, room: 4, wear: 0.03, mesh: true, set: 'Set the gill net', done: 'Corks up, weights down. I can hardly see it in the water.', note: 'Across a deep, slow pool. It can be taken up and moved' },
+  gillnet:  { name: 'Gill net', needs: { gillnet: 1 }, time: 6, water: true, prey: 'fish', rate: 2.1, room: 4, wear: 0.03, mesh: true, set: 'Set the gill net', done: 'Corks up, weights down. I can hardly see it in the water.', note: 'Across a deep, slow pool. It can be taken up and moved' },
   line:     { name: 'Set line', needs: { hooks: 1 }, time: 3, water: true, prey: 'fish', rate: 0.42, room: 1, set: 'Set a baited line', done: 'Tied off to the bank. Now it fishes without me.', note: 'A baited hook left in the water' },
   weir:     { name: 'Fish weir', needs: { stone: 6 }, time: 20, water: true, prey: 'fish', rate: 1, room: 6, wear: 0.025, alive: true, set: 'Start a fish weir', done: 'The first stones are in. It has to reach from bank to bank, with one gap.', note: 'A wall of stones across a narrow stream that leads fish into a pen. A few hours of cold, wet work' },
 };
@@ -44,7 +44,7 @@ export function water(g, x, z) {
 const REFILL = 12 * 1440;                         // others move in from up and down the stream, over weeks
 export function stock(g, key) { const s = g.stats.spots && g.stats.spots[key]; return s ? 1 - (1 - s.left) * Math.exp(-(g.t - s.t) / REFILL) : 1; }
 export function fishOut(g, key, share) { (g.stats.spots ||= {})[key] = { left: Math.max(0.03, stock(g, key) - share), t: g.t }; }
-const TAKEN = 0.13;
+const TAKEN = 0.11;
 // How well a place fishes for something left in the water, 0 to about 1.2.
 const fishy = (g, q) => (0.1 + 0.9 * q.pool) * q.rich * stock(g, q.key);
 // They feed when the light is low.

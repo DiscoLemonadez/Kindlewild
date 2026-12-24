@@ -89,14 +89,14 @@ export function onFoot(g, min, pace) {
   if (risk && rnd() < risk * min) { hurt(g, 'sprain', rnd() < 0.5 ? 'footL' : 'footR', 0.3 + rnd() * 0.4, THINK.sprain); g.stop(true); }
   // An hour on soaked boots raises a blister. Dry ones take most of a day of walking.
   const bad = (b.hurts || []).find(q => q.kind === 'blister');
-  b.rub = Math.max(0, (b.rub || 0) + min / 60 * (0.12 + 0.95 * b.feet) * (pace === 'walk' ? 1 : 1.5) * (1 + g.load() / 200) * (bad && bad.cover > 0 ? 0.4 : 1));
-  if (b.rub > 1) { b.rub = 0.5; if (bad) bad.size = Math.min(0.8, bad.size + 0.12); else hurt(g, 'blister', rnd() < 0.5 ? 'footL' : 'footR', 0.3, THINK.blister); }
+  b.rub = Math.max(0, (b.rub || 0) + min / 60 * (0.07 + 0.8 * b.feet) * (pace === 'walk' ? 1 : 1.5) * (1 + g.load() / 200) * (bad && bad.cover > 0 ? 0.4 : 1));
+  if (b.rub > 1) { b.rub = 0; if (bad) bad.size = Math.min(0.8, bad.size + 0.12); else hurt(g, 'blister', rnd() < 0.5 ? 'footL' : 'footR', 0.3, THINK.blister); }
 }
 // Hands close to a lit fire. Rare, and likelier when they are numb or he is half asleep.
 export function nearFire(g, a) {
   if (!a.at || !(a.time > 0) || a.pose !== 'kneel') return;
   const f = g.nearestFire(a.at.x, a.at.z, 0.6);
-  if (f && f.fire.heat > 3 && rnd() < 0.0025 * hindrance(g.body) * (1 + g.body.numb)) hurt(g, 'burn', rnd() < 0.5 ? 'handL' : 'handR', 0.2 + rnd() * 0.3, THINK.burn);
+  if (f && f.fire.heat > 3 && rnd() < 0.001 * hindrance(g.body) * (1 + g.body.numb)) hurt(g, 'burn', rnd() < 0.5 ? 'handL' : 'handR', 0.2 + rnd() * 0.3, THINK.burn);
 }
 
 // ---------- bad water and bad food ----------

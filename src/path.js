@@ -1,7 +1,9 @@
 // Finds a walking route around trees, rocks and camp.
-const CELL = 0.5;
+const COARSE = 0.5;
 
-export function findPath(g, to, reach) {
+// fine: a second look with small steps, for getting out of a tight place such as the gap between a hut, its fire and a tree.
+export function findPath(g, to, reach, fine = false) {
+  const CELL = fine ? 0.2 : COARSE;
   const from = g.p, dist = Math.hypot(to.x - from.x, to.z - from.z);
   // Long trips are planned one stretch at a time.
   const far = dist > 38, k = far ? 34 / dist : 1;
@@ -27,7 +29,7 @@ export function findPath(g, to, reach) {
     let b = blocked.get(n);
     if (b === undefined) {
       const x = ox + i * CELL, z = oz + j * CELL;
-      b = obs.some(o => Math.hypot(o.x - x, o.z - z) < o.r + 0.08);
+      b = obs.some(o => Math.hypot(o.x - x, o.z - z) < o.r + (fine ? 0.02 : 0.08));
       blocked.set(n, b);
     }
     return b;
@@ -54,6 +56,7 @@ export function findPath(g, to, reach) {
       open.push({ i, j, c, f: c + h(i, j) * 1.05, p: cur });
     }
   }
+  if (!found && !fine && !open.length && n < 800) return findPath(g, to, reach, true);
   const pts = [];
   for (let q = found || closest; q && q.p; q = q.p) pts.unshift({ x: ox + q.i * CELL, z: oz + q.j * CELL });
   // Pull the path tight, dropping points that can be walked straight past.

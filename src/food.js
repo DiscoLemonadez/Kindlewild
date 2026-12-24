@@ -59,7 +59,7 @@ export function foodSafe(g, t) {
 // ---------- eating and drinking ----------
 export function bite(g, id, x) {
   const a = x.age || 0, b = g.body;
-  if (id === 'berries' && (b.fruit = (b.fruit || 0) + 1) > 9) { b.thirst += 0.15; g.infect(0.08, 'food'); g.cheer('sick', -5); g.say(THINK.berrySore, 'bad'); }
+  if (id === 'berries' && (b.fruit = (b.fruit || 0) + 1) > 9) { b.thirst += 0.15; if (b.fruit > 11) g.infect(0.08, 'food'); g.cheer('sick', -5); g.say(THINK.berrySore, 'bad'); }
   if (x.salt > 0.4) b.thirst += 0.04;
   if (id === 'grubs') g.mull('ategrub', 5, THINK.ateGrub);
   if (a > 0.55 && SPOIL[id]) {
