@@ -8,7 +8,7 @@ export const GARMENTS = {
   mitts:    { name: 'hat and mitts', clo: 0.12, hands: 1, rain: 0.8, wool: true },
   furmitts: { name: 'hide mittens', clo: 0.06, hands: 1.2, rain: 0.8, tag: 'Hide mittens' },
   hood:     { name: 'fur hood', clo: 0.2, rain: 0.8, tag: 'A fur hood' },
-  vest:     { name: 'fur vest', clo: 0.55, rain: 0.2, tag: 'Fur against my chest' },
+  vest:     { name: 'fur vest', clo: 0.55, rain: 0.6, tag: 'Fur against my chest' },
   liners:   { name: 'fur boot liners', clo: 0.07, rain: 0, tag: 'Fur in my boots' },
 };
 const FURS = new Set(['furmitts', 'hood', 'vest', 'liners', 'robe']);

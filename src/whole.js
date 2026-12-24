@@ -21,7 +21,7 @@ const SEWN = [
   ['furmitts', 'Hide mittens', 45, 2, true, 0.12, 'Fur inside, if I have it. Warmer than wool, and the wind stays out', 'mittsSewn'],
   ['hood', 'Fur hood', 50, 2, false, 0.12, 'Most of the cold gets in at the neck and ears', 'hoodSewn'],
   ['liners', 'Fur boot liners', 35, 2, false, 0.1, 'Fur against the feet. Toes are the first thing to freeze', 'linersSewn'],
-  ['vest', 'Fur vest', 80, 4, false, 0.22, 'Worn under the jacket', 'vestSewn'],
+  ['vest', 'Fur vest', 80, 4, false, 0.22, 'Worn over the jacket, fur side in', 'vestSewn'],
   ['robe', 'Fur robe', 150, 8, false, 0.4, 'Eight furs, edge to edge. A winter bed. Stop and return any time', 'robeSewn'],
 ];
 

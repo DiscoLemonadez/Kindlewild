@@ -99,7 +99,7 @@ export const ITEMS = {
   fur:     { name: 'Soft fur', lb: 0.45, info: 'Nothing woven is this warm for its weight.' },
   furmitts:{ name: 'Hide mittens', lb: 0.4, tool: true, info: 'No good for knots. Good for keeping fingers.' },
   hood:    { name: 'Fur hood', lb: 0.5, tool: true, info: 'Deep enough that the wind can’t find my ears.' },
-  vest:    { name: 'Fur vest', lb: 1.6, tool: true, info: 'Goes under the jacket. As good as another sweater, and better than that when it’s still.' },
+  vest:    { name: 'Fur vest', lb: 1.6, tool: true, info: 'Goes over the jacket, fur side in. As good as another sweater, and better than that when it’s still.' },
   liners:  { name: 'Fur boot liners', lb: 0.4, tool: true, info: 'Fur stockings for inside my boots.' },
   robe:    { name: 'Fur robe', lb: 3.6, tool: true, info: 'Covers me when I lie down, and goes round my shoulders when I sit.' },
   awl:     { name: 'Bone awl', lb: 0.05, tool: true, info: 'A splinter of bone ground to a point. It makes the holes, and sinew does the rest.' },

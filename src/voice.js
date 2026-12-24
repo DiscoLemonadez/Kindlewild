@@ -395,7 +395,7 @@ export const THINK = {
   mittsSewn: ['Crooked stitches, warm hands.', 'Mine. Made from start to finish.'],
   hoodSewn: ['It’s so quiet in here.', 'I can’t feel the wind on my neck. Finally.'],
   linersSewn: ['Little fur boots inside my boots.', 'My toes don’t deserve this.'],
-  vestSewn: ['I must look like an animal. A warm one.', 'That goes under the jacket and stays there.'],
+  vestSewn: ['I must look like an animal. A warm one.', 'That goes over the jacket and stays there.'],
   robeSewn: ['That’s a bed. That’s a real winter bed.', 'All those animals, and all those nights. Thank you.'],
   rawhide: ['One long strip, round and round.', 'It’ll shrink as it dries, and hold like wire.'],
   awl: ['Sharp enough to go through hide. And me.', 'Bone makes a good point.'],
