@@ -7,7 +7,7 @@ export const EVENING = {
   basketPoor: ['It leans. So do I, by this time of night. It’s a basket, though.', 'Lopsided, and I can see my hand through it. First ones always are.'],
   basketFair: ['Not bad. It’ll hold berries, and it nearly stands straight.', 'A real basket. A bit drunk, but real.'],
   basketGood: ['Even all the way round. I could look at that for a while.', 'Tight enough to carry sand. Well, gravel.'],
-  basketFull: ['That’s all it’ll hold.', 'Any more and it goes over the side.'],
+  basketFull: ['Basket’s full.', 'Any more and it goes over the side.'],
   basketDown: ['There. Everything in one place for once.', 'A place to put things. That’s half of what a home is.'],
   blank: ['If I squint, there’s a guitar in there.', 'Half a log, shaped like a pear. Now to get the inside out.'],
   hollow: ['Blow, scrape, blow, scrape. It’s getting deeper.', 'It smells like burnt toast. The coals do the hard part.', 'Not too thin. Not too thin.'],

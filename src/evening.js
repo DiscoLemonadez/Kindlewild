@@ -37,7 +37,7 @@ export function streamSoak(g, e, at) { if (g.has('withes')) e.push({ ...soak(g, 
 // ---------- everything made by hand ----------
 export function eveningMakes(g, make, e) {
   const hands = { ...SEATED, bare: true }, has = id => g.has(id), first = id => g.stack(id);
-  const work = (label, time, uses, needs, done, more = {}) => make(label, time, 1.6, uses, needs, done, { ...SEATED, store: g.body, ...more });
+  const work = (label, time, uses, needs, done, more = {}) => make(label, time, 1.6, uses, needs, done, { ...SEATED, store: g.body, start: () => { const f = g.env.fireThing; if (f && Math.hypot(f.x - g.p.x, f.z - g.p.z) < 4) g.p.dir = Math.atan2(f.x - g.p.x, f.z - g.p.z); }, ...more });
   // A basket: ribs, sides, rim.
   work('Start a basket', 25, ['withes'], () => supple(g, 2), () => { useShoots(g, 2); g.give('weave', 1, 0.5, { work: 0, q: craft(g, 'knots') }); g.gain('knots', 0.12); g.say(THINK.ribsSet); }, { ...hands, sound: 'rustle', note: 'Ribs crossed and tied in the middle, then bent up. A whole one takes eight bundles of shoots', tick: soothe(g, 'weaving') });
   const w = first('weave');

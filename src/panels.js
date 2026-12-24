@@ -3,8 +3,8 @@ import { ITEMS, wetWord } from './items.js';
 import { POCKETS, PACK_LB, spanOf, sizeOf, allowed, fits, fill, inPack } from './carry.js';
 import { wearEntries } from './hurts.js';
 import { CLOTHES, bodyParts, feelings, heatWords, vitals } from './body.js';
-import { RECIPES, missing, where } from './recipes.js';
-import { selfMenu, itemMenu, makeEntries, emptyArms, packDown, pickUpJob } from './actions.js';
+import { RECIPES, missing, where, stepOf } from './recipes.js';
+import { selfMenu, itemMenu, emptyArms, packDown, pickUpJob } from './actions.js';
 import { sheltered } from './shelter.js';
 import { icon } from './icons.js';
 
@@ -217,8 +217,8 @@ export class Panels {
     const why_ = new Map(RECIPES.map(q => [q, missing(g, q)])), can = q => !why_.get(q);
     // It opens on the last thing made, if that can be made again, or else on something that can be made now.
     if (p.dataset.shows !== 'craft') { this.recipe = (this.used && can(this.used) && this.used) || RECIPES.find(q => can(q) && Object.keys(q.needs).length) || RECIPES.find(can) || this.used || RECIPES[0]; this.ask = null; }
-    const r = this.recipe;
-    const sig = JSON.stringify(['craft', r.name, this.ask, [...why_.values()], Object.keys({ ...r.needs, ...r.later }).map(k => g.count(k)), g.edge()]);
+    const r = this.recipe, step = r.then && stepOf(g, r), begun = step && r.then.includes(step.label);
+    const sig = JSON.stringify(['craft', r.name, begun && step.label, this.ask, [...why_.values()], Object.keys({ ...r.needs, ...r.later }).map(k => g.count(k)), g.edge()]);
     if (sig === this.sig && p.dataset.shows === 'craft') return;
     const was = p.dataset.shows === 'craft' && p.querySelector('.recipes'), top = was ? was.scrollTop : 0, focus = was && document.activeElement && document.activeElement.dataset.recipe;
     this.sig = sig; p.dataset.shows = 'craft'; p.className = 'wide craft';
@@ -235,11 +235,11 @@ export class Panels {
       return el('div', {}, b, ...(open ? [el('p', { className: 'where', textContent: where(id) })] : []));
     };
     const why = why_.get(r), have = (id, n) => { const got = g.count(id), alt = got < n && (r.or || []).some(k => g.count(k) >= n); return need(id, id, ITEMS[id].name + (alt ? ', or sticks' : ''), got >= n || alt, alt ? 'have it' : `${Math.min(got, 99)} of ${n}`); };
-    const go = button(r.make ? 'Make it' : r.tie ? 'Choose the two ends' : 'Choose a place', () => { this.used = r; if (r.make) g.order(makeEntries(g).find(e => e.label === r.make)); else this.ui.build(r); }, why);
+    const go = button(begun ? step.label : r.make ? 'Make it' : r.tie ? 'Choose the two ends' : 'Choose a place', () => { this.used = r; if (r.make) g.order(stepOf(g, r)); else this.ui.build(r); }, why);
     go.classList.add('main');
     p.replaceChildren(this.screens('craft'), el('div', { className: 'two' }, list, el('section', { className: 'recipe' },
       el('h2', { textContent: r.name }), el('p', { textContent: r.text }),
-      ...(Object.keys(r.needs).length || r.edge ? [el('h3', { textContent: 'To start' }), ...Object.keys(r.needs).map(k => have(k, r.needs[k])), ...(r.edge ? [need('edge', 'knife', 'Something sharp', g.edge(), g.edge() ? 'have it' : 'missing')] : [])] : [el('h3', { textContent: 'Needs nothing but time' })]),
+      ...(begun ? [el('h3', { textContent: 'Already begun' }), el('p', { textContent: step.note })] : Object.keys(r.needs).length || r.edge ? [el('h3', { textContent: 'To start' }), ...Object.keys(r.needs).map(k => have(k, r.needs[k])), ...(r.edge ? [need('edge', 'knife', 'Something sharp', g.edge(), g.edge() ? 'have it' : 'missing')] : [])] : [el('h3', { textContent: 'Needs nothing but time' })]),
       ...(r.later ? [el('h3', { textContent: 'To finish it' }), ...Object.keys(r.later).map(k => have(k, r.later[k]))] : []),
       el('div', { className: 'acts' }, go), ...(why ? [el('p', { className: 'soft', textContent: /^Needs /.test(why) ? 'Click what is missing to see where it is found.' : why + '.' })] : []),
       el('p', { className: 'soft', textContent: 'What lies on the ground beside me counts too.' }))));

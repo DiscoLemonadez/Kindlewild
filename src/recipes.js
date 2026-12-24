@@ -56,8 +56,8 @@ export const RECIPES = [
   { group: 'Hides', name: 'Sinew cord', icon: 'sinew', needs: { sinew: 2 }, make: 'Sinew cord', text: 'Stronger than bark or root, and it tightens as it dries.' },
   { group: 'Hides', name: 'Scraped hide', icon: 'scraped', needs: { hide: 1 }, edge: true, make: 'Scrape the hide', text: 'Fat and flesh scraped off. It has to dry before it can be worked.' },
   { group: 'Hides', name: 'Soft hide', icon: 'leather', needs: { scraped: 1, fat: 1 }, make: 'Work the hide soft', text: 'A dry, scraped hide, greased and pulled until it stays soft.' },
-  { group: 'Long evenings', name: 'Willow basket', icon: 'basket', needs: { withes: 2 }, later: { withes: 6, roots: 1 }, make: 'Start a basket', text: 'Cut long shoots from a willow and keep them wet. Set the ribs, weave the sides in three rounds, then bind the rim. Berries go straight into it, or it can stand in camp and hold small things.' },
-  { group: 'Long evenings', name: 'Guitar body', icon: 'gbody', needs: { round: 1 }, edge: true, make: 'Rough out a guitar body', text: 'Cut half a log to shape, then hollow it with coals from the fire and scrape out the black. Three evenings of a guitar are in this part.' },
+  { group: 'Long evenings', name: 'Willow basket', icon: 'basket', needs: { withes: 2 }, later: { withes: 6, roots: 1 }, make: 'Start a basket', then: ['Weave the first rows', 'Weave the sides up', 'Weave the last rows', 'Bind the rim'], text: 'Cut long shoots from a willow and keep them wet. Set the ribs, weave the sides in three rounds, then bind the rim. Berries go straight into it, or it can stand in camp and hold small things.' },
+  { group: 'Long evenings', name: 'Guitar body', icon: 'gbody', needs: { round: 1 }, edge: true, make: 'Rough out a guitar body', then: ['Burn and scrape the body hollow'], text: 'Cut half a log to shape, then hollow it with coals from the fire and scrape out the black. Three evenings of a guitar are in this part.' },
   { group: 'Long evenings', name: 'Guitar top', icon: 'gtop', needs: { split: 1 }, edge: true, make: 'Shave a thin top for a guitar', text: 'A board of spruce, shaved until the light comes through.' },
   { group: 'Long evenings', name: 'Guitar neck and pegs', icon: 'gneck', needs: { split: 1 }, edge: true, make: 'Carve a neck and pegs', text: 'Straight wood, and four pegs that hold.' },
   { group: 'Long evenings', name: 'Guitar strings', icon: 'gstrings', needs: { guts: 2 }, or: ['sinew'], make: 'Twist guitar strings', text: 'Guts from two kills, or four lengths of sinew, twisted and stretched. They have to dry before they hold a note.' },
@@ -69,9 +69,11 @@ export const RECIPES = [
   { group: 'Long evenings', name: 'Day stick', icon: 'tally', needs: { sticks: 1 }, edge: true, make: 'Day stick', text: 'A notch for every day out here.' },
   { group: 'Long evenings', name: 'Carved figure', icon: 'figure', needs: { split: 1 }, edge: true, make: 'Small carved figure', or: ['sticks'], text: 'Good company, and good for the spirits.' },
 ];
+// The job to do now for something made by hand: the next step of one already begun, or else the first.
+export function stepOf(g, r) { const all = makeEntries(g); return all.find(e => (r.then || []).includes(e.label)) || all.find(e => e.label === r.make); }
 // What still stands in the way, in words, or null.
 export function missing(g, r) {
-  if (r.make) return makeEntries(g).find(e => e.label === r.make)?.why ?? (makeEntries(g).some(e => e.label === r.make) ? null : 'I have one');
+  if (r.make) { const e = stepOf(g, r); return e ? e.why ?? null : 'I have one'; }
   const l = lacks(g, r.needs); return l.length ? `Needs ${l.join(' and ')}` : null;
 }
 

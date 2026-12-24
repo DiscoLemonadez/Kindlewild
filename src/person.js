@@ -74,7 +74,7 @@ export class Person {
     // Lying down goes by way of sitting, and so does getting up again.
     this.down = Math.min(1, Math.max(0, (this.down ?? (g.lying ? 1 : 0)) + (g.lying ? dt / 1.6 : -dt / (g.moving ? 0.4 : 0.8))));
     const back = smooth((this.down - 0.35) / 0.65);
-    const seat = work && !g.lying && (a.pose === 'craft' || a.pose === 'strum');      // evening work is done sitting down
+    const seat = a && a.time > 0 && (work || !a.at) && !g.lying && (a.pose === 'craft' || a.pose === 'strum');      // evening work is done sitting down
     const what = g.lying || back > 0.02 ? 'lie' : g.sitting || seat ? 'sit' : g.moving ? 'walk' : work ? a.pose || 'stand' : 'stand';
     if (what === 'walk') {
       const run = Math.min(1, Math.max(0, (g.moving - 1.2) / 2.6)), k = 0.48 + run * 0.4;
@@ -188,7 +188,9 @@ export class Person {
     const s = id && g.stack(id), as = s ? id + (s.work || 0) + !!s.broke : ''; if (as === this.busyAs) return;
     this.busyAs = as; if (this.making) this.making.removeFromParent(); this.making = null; if (!s) return;
     const o = this.making = this.props.build({ type: 'inhand', id: 't1', item: id, of: s }), play = id === 'guitar';
-    if (play) { o.rotation.set(Math.PI / 2 - 0.15, 0, 0.32, 'ZXY'); o.position.set(-0.02, 0.17, 0.2); } else { o.position.set(0, 0.06, 0.36); o.rotation.set(id === 'gblank' ? 0.5 : 0.15, id === 'gblank' ? 0.6 : 0, 0); }
+    if (play) { o.rotation.set(Math.PI / 2 - 0.5, 0, 0.3, 'ZXY'); o.position.set(-0.03, 0.27, 0.31); } else { o.position.set(0, 0.17, 0.42); o.rotation.set(id === 'gblank' ? 0.5 : 0.15, id === 'gblank' ? 0.6 : 0, 0); }
+    // It counts as part of him, so his see-through outline is not drawn over it.
+    o.traverse(m => { if (!m.isMesh) return; const was = m.material, own = m.material = was.clone(); own.onBeforeCompile = was.onBeforeCompile; own.customProgramCacheKey = was.customProgramCacheKey; own.stencilWrite = true; own.stencilRef = 1; own.stencilZPass = THREE.ReplaceStencilOp; });
     this.torso.add(o);
   }
 

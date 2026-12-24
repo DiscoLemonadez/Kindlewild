@@ -149,7 +149,7 @@ export class Sound {
     const sing = g.env.light > 0.3 && w.rain < 0.1 && w.coming < 0.45 && !g.asleep ? (g.hour < 9 ? 1 : this.flock ?? 0.6) : 0;
     this.set(this.birds, sing * (1 - (g.hushed || 0)) * 0.42 * lerp(0.6, 1, near), 3);
     // While he makes music himself, the other music waits.
-    const own = !g.asleep && g.current && g.current.phase === 'work' && g.current.play ? g.current : null;
+    const own = !g.asleep && g.current && g.current.play ? g.current : null;
     if (!!own !== !!this.owned) { this.owned = !!own; this.part.music.gain.setTargetAtTime(own ? 0 : loud(this.mix.music), now, own ? 0.8 : 3); }
     this.strings.update(own && own.play);
     this.player.update(!!g.env.dark);
