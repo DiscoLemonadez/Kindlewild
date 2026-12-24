@@ -149,6 +149,7 @@ function sink(g) {
 /** dt game minutes. Burnt trees stand on burnt roots, and a good wind brings one down now and then, awake or asleep. */
 export function stepVisits(g, dt) {
   const p = placeAt(g, 8); if (!p) return;
+  if (!g.asleep && !g.stats.firsts['at_' + p.kind] && g.env.light > 0.15) g.first('at_' + p.kind, '');
   const wind = g.env.weather.wind;
   if (p.kind === 'burn' && wind > 9) {
     if (!g.asleep) g.mull('creak', 5, THINK.creak, 'bad');

@@ -6,7 +6,7 @@ import { warmth, coreF, waterShare } from './body.js';
 
 const SUNRISE = 345;
 // To have something new remembered, add a line here. first: g.first(key). built: a thing added to the world, by type, or by trap kind.
-export const FIRST = { fire: 'Got a fire going', food: 'Ate what the land gave me', water: 'Boiled water to drink', tree: 'Felled a tree', hut: 'Finished the debris hut', roof: 'Thatched the lean-to right to the top', craft: 'Carved a small figure' };
+export const FIRST = { at_pond: 'Found a beaver pond', at_bog: 'Found a cranberry bog', at_burn: 'Found an old burn', at_ruin: 'Found a trapper’s cabin, fallen in', at_cliff: 'Found a cliff with good stone', fire: 'Got a fire going', food: 'Ate what the land gave me', water: 'Boiled water to drink', tree: 'Felled a tree', hut: 'Finished the debris hut', roof: 'Thatched the lean-to right to the top', craft: 'Carved a small figure' };
 export const BUILT = {
   fire: ['Cleared a place for a fire', 'Cleared # places for a fire'], hut: ['Started a debris hut', 'Started # debris huts'], tarp: ['Strung up the tarp', 'Strung up the tarp # times'], leanto: ['Lashed up a ridgepole for a lean-to', 'Lashed up # ridgepoles'],
   bed: ['Laid down a bed', 'Laid down # beds'], post: ['Set a post', 'Set # posts'], cairn: ['Stacked a cairn', 'Stacked # cairns'], blaze: ['Blazed a tree', 'Blazed # trees'], pit: ['Dug a hole', 'Dug # holes'],
