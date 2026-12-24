@@ -24,7 +24,7 @@ export function remember(g, kind, key, n = 1) {
   const e = today(g).e, was = e.find(q => q[1] === kind && q[2] === key);
   if (was) was[3] += n; else if (e.length < 40) e.push([Math.round((g.t - SUNRISE - (g.day - 1) * 1440) / 6) / 10, kind, key, n]);
 }
-export const built = (g, t) => { const k = t.trap || (t.type === 'store' ? t.kind : t.type); if (BUILT[k]) remember(g, 'built', k); };
+export const built = (g, t) => { const k = t.trap || (t.type === 'store' ? (t.kind === 'pit' ? 'cache' : t.kind) : t.type); if (BUILT[k]) remember(g, 'built', k); };
 // Runs from before there was a journal at least keep the first time of each thing.
 export function fromOld(g) {
   for (const [k, t] of Object.entries(g.stats.firsts)) if (FIRST[k] && t > 1) { const d = Math.floor((t - SUNRISE) / 1440) + 1; ((g.journal[d] ||= { e: [], r: 0, s: 0, c: 0, m: 0 }).e).push([Math.round((t - SUNRISE - (d - 1) * 1440) / 6) / 10, 'first', k, 1]); }

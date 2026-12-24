@@ -14,5 +14,8 @@ if(which==='sun')console.log(await run('sun crossing',day+'g.t=19*60;g.updateEnv
 if(which==='night')console.log(await run('sunset to moonrise',day+'g.weather.moon=()=>({light:1,alt:.7,az:.6});g.t=22.2*60;g.updateEnv(0)','g.t+=4;g.updateEnv(0);v.frame(.8)',24));
 if(which==='zoom')console.log(await run('tree models changing',day+'g.t=14*60;g.updateEnv(0);v.reachOut=()=>37;v.zoom=v.zoomTo=37','v.farWanted=1;v.frame(.05)',18));
 if(which==='walk')console.log(await run('walking',day+'g.t=20*60;g.updateEnv(0)','g.p.x+=.12;v.frame(.05)',18));
+const year="v.seasons=(s=>function(dt){s.call(this,99)})(v.seasons);";
+if(which==='snow')console.log(await run('snow deepening',day+year+'g.t=14*60;g.updateEnv(0);Object.assign(g.season,{leaves:0,bloom:0})','g.season.snow+=.008;v.frame(.8)',24));
+if(which==='leaves')console.log(await run('leaves falling',day+year+'g.t=14*60;g.updateEnv(0)','g.season.leaves=g.season.bloom=1-(i+1)/24;v.frame(.8)',24));
 if(which==='turn'){console.log(await run('turning',day+'g.t=20*60;g.updateEnv(0)','if(!i)v.turn(1);v.frame(.033)',30));console.log(await run('turned a steady degree at a time',day+'g.t=20*60;g.updateEnv(0)','v.face(v.yaw+.0175);v.frame(.033)',24));}
 await done();

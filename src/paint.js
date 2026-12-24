@@ -1,3 +1,5 @@
+import * as THREE from 'three';
+
 // Wood and stone painted like the trees: three flat tones that follow the grain, lit from above in clear steps instead of a smooth, plastic shine.
 // lo and hi are how dark and light the grain picture is; deep, mid and top are the paints.
 export const PAINTS = {
@@ -9,7 +11,36 @@ export const PAINTS = {
   birch: { lo: 0.20, hi: 0.60, deep: [0.085, 0.076, 0.062], mid: [0.270, 0.250, 0.208], top: [0.410, 0.385, 0.325] },
   litter: { lo: 0.10, hi: 0.27, deep: [0.032, 0.021, 0.013], mid: [0.070, 0.047, 0.028], top: [0.120, 0.083, 0.050] },
 };
+// The season, shared by everything that is drawn: snow depth in metres, frost, leaves and flowers left (1 to 0), ice in metres, and up to four fires that keep the ground bare (x, z, how far).
+export const season = { uSnow: { value: 0 }, uFrost: { value: 0 }, uLeaves: { value: 1 }, uBloom: { value: 1 }, uIce: { value: 0 }, uHearth: { value: [0, 0, 0, 0].map(() => new THREE.Vector4()) } };
+export const LAND = `uniform float uSnow, uFrost; uniform vec4 uHearth[4]; varying vec4 vLand;
+  float lump(vec3 p){ vec3 q = vec3(p.x * 0.8 + p.z * 0.6, p.y, p.z * 0.8 - p.x * 0.6); return 0.5 + 0.20 * sin(p.x * 5.1 + 2.3 * sin(p.z * 3.3 + p.y * 2.1)) + 0.17 * sin(q.z * 8.9 + p.y * 4.3 + 2.6 * sin(q.x * 6.1)) + 0.13 * sin(q.x * 17.0 + 3.0 * sin(q.z * 13.0 + p.y * 9.0)); }
+  float thaw(vec2 p, float ragged){ float m = 0.0; for (int i = 0; i < 4; i++) if (uHearth[i].z > 0.0) m = max(m, 1.0 - smoothstep(uHearth[i].z * 0.62, uHearth[i].z, distance(p, uHearth[i].xy) + ragged)); return m; }`;
+export const SNOW = 'vec3(0.60, 0.64, 0.70)';
+// Turns what is there into snow, under the same light. The fire warms it to peach, never to raw orange, and red light over blue shade never turns it violet.
+export const whiten = (amount, white = SNOW) => `{ vec3 k = (reflectedLight.directDiffuse + reflectedLight.indirectDiffuse) / max(diffuseColor.rgb, vec3(0.004)); k.b = max(k.b, k.r * 0.34); k.g = max(k.g, max(k.r * 0.60, (k.r + k.b) * 0.465)); outgoingLight = mix(outgoingLight, k * ${white}, ${amount}); }`;
+/** Snow lying on whatever faces up, and frost on low things. patch: how broken up it lies. first and hold: how flat a face must be to keep the first snow, and deep snow. low: frost only reaches this far up. */
+export function snowOn(s, { patch = 0.7, first = 0.96, hold = 0.52, low = 1.6, most = 0.90 } = {}) {
+  Object.assign(s.uniforms, season);
+  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec4 vLand;\n#ifndef USE_INSTANCING\n attribute float aSnow;\n#endif').replace('#include <begin_vertex>', `#include <begin_vertex>
+    #ifdef USE_INSTANCING
+      vLand = vec4((instanceMatrix * vec4(position, 1.0)).xyz, position.y * length(instanceMatrix[1].xyz));
+    #else
+      vLand = vec4((modelMatrix * vec4(position, 1.0)).xyz, aSnow > 0.5 ? 0.3 : 99.0);
+    #endif`);
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + LAND).replace('#include <opaque_fragment>', `
+    if (uSnow + uFrost > 0.001 && vLand.w < 90.0) { float rise = dot(normalize(vNormal), normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz)), bit = lump(vLand.xyz * 1.3), clear = 1.0 - thaw(vLand.xz, 0.0) * step(vLand.w, 1.5);
+      float edge = mix(${first.toFixed(3)}, ${hold.toFixed(3)}, smoothstep(0.0, 0.22, uSnow)), lies = smoothstep(edge - 0.055, edge + 0.055, rise + (bit - 0.5) * ${patch.toFixed(3)}) * smoothstep(0.0, 0.025, uSnow) * clear;
+      float sunny = dot(reflectedLight.directDiffuse, vec3(0.33)) / max(dot(diffuseColor.rgb, vec3(0.33)), 0.004);
+      float rime = uFrost * (1.0 - smoothstep(${(low * 0.4).toFixed(2)}, ${low.toFixed(2)}, vLand.w)) * smoothstep(-0.2, 0.7, rise + (bit - 0.5) * 0.5) * (1.0 - smoothstep(0.25, 1.1, sunny) * 0.8) * clear;
+      ${whiten('rime * 0.26')} ${whiten(`lies * ${most.toFixed(2)}`, SNOW + ' * (0.88 + 0.22 * bit)')} }
+#include <opaque_fragment>`);
+}
+/** Snow alone, for a material without paint. */
+export function snowed(m, o) { m.onBeforeCompile = s => snowOn(s, o); m.customProgramCacheKey = () => 'snowed'; return m; }
 const v = a => `vec3(${a.map(x => x.toFixed(4)).join(', ')})`;
+// Red and blue without green is pink or purple, so green always keeps up with them. Cold light may stay a little bluer.
+const GREEN = c => `${c}.g = max(${c}.g, max(${c}.r, ${c}.b) * 0.57); ${c}.b = min(${c}.b, ${c}.g * mix(0.95, 0.84, smoothstep(0.9, 1.15, ${c}.r / max(${c}.g, 0.0001))));`;
 /** Rewrites one shader. Needs a map and normals. */
 export function paintShader(s, name) {
   const p = PAINTS[name];
@@ -21,14 +52,14 @@ export function paintShader(s, name) {
         t = t * 0.62 + 0.19 + 0.30 * smoothstep(0.42, 0.56, up) - 0.34 * (1.0 - smoothstep(-0.16, 0.02, up));
         vec3 c = mix(${v(p.deep)}, ${v(p.mid)}, smoothstep(0.24, 0.36, t)); c = mix(c, ${v(p.top)}, smoothstep(0.60, 0.74, t)); diffuseColor.rgb = c; }`)
     // The evening sky must not turn wood and stone purple, nor the fire turn them pink.
-    .replace('#include <opaque_fragment>', `{ float l = dot(outgoingLight, vec3(0.3, 0.6, 0.1)); outgoingLight.b = min(outgoingLight.b, l * 0.92); outgoingLight.r = min(outgoingLight.r, l * 1.55); }
+    .replace('#include <opaque_fragment>', `{ float l = dot(outgoingLight, vec3(0.3, 0.6, 0.1)); outgoingLight.b = min(outgoingLight.b, l * 0.92); outgoingLight.r = min(outgoingLight.r, l * 1.55); ${GREEN('outgoingLight')} }
 #include <opaque_fragment>`);
 }
-export function painted(m, name) { m.onBeforeCompile = s => paintShader(s, name); m.customProgramCacheKey = () => 'paint ' + name; m.userData.paint = name; return m; }
-/** The same paint for things without a picture: their own flat colour, a dark one below and a light one above, with a brushed edge between. fine: size of the brush marks. */
-export function brushed(m, fine = 1) {
+export function painted(m, name) { m.onBeforeCompile = s => { paintShader(s, name); snowOn(s); }; m.customProgramCacheKey = () => 'paint ' + name; m.userData.paint = name; return m; }
+/** The same paint for things without a picture: their own flat colour, a dark one below and a light one above, with a brushed edge between. Joined shapes bring their own place for the brush (aBrush). fine: size of the brush marks. */
+export function brushed(m, fine = 1, snow = false) {
   m.onBeforeCompile = s => {
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vBrush;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBrush = position;');
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aBrush; varying vec3 vBrush;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBrush = aBrush.w > 1.5 ? aBrush.xyz : position;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vBrush;').replace('#include <color_fragment>', `#include <color_fragment>
       { vec3 q = vBrush * ${fine.toFixed(3)}; float up = dot(normalize(vNormal), normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
         #ifdef DOUBLE_SIDED
@@ -37,8 +68,9 @@ export function brushed(m, fine = 1) {
         up += 0.15 * sin(q.x * 23.0 + 2.2 * sin(q.z * 17.0 + q.y * 9.0)) + 0.09 * sin(q.z * 61.0 + q.y * 47.0 + 2.0 * sin(q.x * 31.0));
         diffuseColor.rgb *= mix(mix(0.42, 0.86, smoothstep(-0.10, 0.02, up)), 1.28, smoothstep(0.66, 0.76, up)); }`)
       // Sky and fire may tint it only a little.
-      .replace('#include <opaque_fragment>', `{ vec3 k = outgoingLight / max(diffuseColor.rgb, vec3(0.002)); float l = dot(k, vec3(0.3, 0.6, 0.1)); k.b = min(k.b, l * 0.92); k.r = min(k.r, l * 1.55); outgoingLight = k * diffuseColor.rgb; }
+      .replace('#include <opaque_fragment>', `{ vec3 k = outgoingLight / max(diffuseColor.rgb, vec3(0.002)); float l = dot(k, vec3(0.3, 0.6, 0.1)); k.b = min(k.b, l * 0.92); k.r = min(k.r, l * 1.55); ${GREEN('k')} outgoingLight = k * diffuseColor.rgb; }
 #include <opaque_fragment>`);
+    if (snow) snowOn(s, { patch: 0.35 });
   };
-  m.customProgramCacheKey = () => 'brush ' + fine; m.userData.brush = fine; return m;
+  m.customProgramCacheKey = () => 'brush ' + fine + snow; m.userData.brush = fine; m.userData.brushSnow = snow; return m;
 }

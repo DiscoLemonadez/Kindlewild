@@ -13,7 +13,23 @@ export const LOOKS = {
   moon: { sun: 0xa4beff, power: 6, sky: 0x4c69b8, bounce: 0x232d4a, ambient: 4.0, haze: 0x1b2947, near: 87, far: 299, exposure: 1.35, saturation: 0.72, fire: 15, cool: 0xdce8ff, warm: 0xf4f6ff, contrast: 0.12, edge: 0.24, mist: 0.34, mistC: 0x33456e, shaft: 0 },
 };
 
+// The same hours with snow on the land. White ground gives light back, so the eye closes a little, shade turns blue, and the low sun stays warm.
+const WINTER = {
+  clear: { sun: 0xffdfb8, power: 5.6, sky: 0x9cc0f8, bounce: 0x92a3bd, ambient: 2.5, haze: 0xb8cbe4, exposure: 0.98, saturation: 1.04, cool: 0xe6eeff, warm: 0xfffaf2, contrast: 0.14 },
+  dawn: { sun: 0xffb48c, power: 5.0, sky: 0xa0b8ee, bounce: 0x7780ac, ambient: 2.6, haze: 0xd4bcc8, exposure: 1.04, saturation: 1.08, mist: 0.14, mistC: 0xb9b6d2, shaft: 0.05 },
+  golden: { sun: 0xffa866, power: 7.4, sky: 0x94b2ea, bounce: 0x7c7ba4, ambient: 2.6, haze: 0xdcb09c, exposure: 1.0, saturation: 1.02, shaft: 0.04 },
+  overcast: { sun: 0xe8eef8, power: 0.9, sky: 0xc4d4ee, bounce: 0x7d8aa6, ambient: 3.7, haze: 0xb7c4d6, exposure: 0.96, saturation: 0.96, cool: 0xe8effc, warm: 0xfbfcff, contrast: 0.14, mist: 0.04, mistC: 0xaebccf },
+  storm: { sun: 0xc4d2e6, power: 1.2, sky: 0xb4c8e8, bounce: 0x6f7f9c, ambient: 3.9, haze: 0xa6b5ca, exposure: 1.0, saturation: 0.92, contrast: 0.16, mist: 0.05, mistC: 0x9fb0c8 },
+  dusk: { sun: 0xff8a70, power: 1.8, sky: 0x5c86ec, bounce: 0x484f8c, ambient: 3.6, haze: 0x6d72a8, exposure: 1.08, fire: 11, saturation: 1.04, mist: 0.05, mistC: 0x5c6cae },
+  dark: { sky: 0x3f66ac, bounce: 0x243a5c, ambient: 2.2, exposure: 1.15, fire: 12, saturation: 0.86, mist: 0.02 },
+  moon: { sky: 0x4470c4, bounce: 0x2c426c, power: 3.6, ambient: 2.2, exposure: 1.08, fire: 11, saturation: 0.88, mist: 0.06, mistC: 0x3b5186 },
+};
+
 const COLOURS = ['sun', 'sky', 'bounce', 'haze', 'cool', 'warm', 'mistC'];
-export function look(name) { const q = { ...LOOKS[name] }; for (const c of COLOURS) q[c] = new THREE.Color(q[c]); return q; }
+// white: how much snow lies, from 0 to 1.
+export function look(name, white = 0) {
+  const q = { ...LOOKS[name] }; for (const c of COLOURS) q[c] = new THREE.Color(q[c]); if (!white) return q;
+  const w = { ...LOOKS[name], ...WINTER[name] }; for (const c of COLOURS) w[c] = new THREE.Color(w[c]); return blend(q, w, white);
+}
 // Move look a towards look b by k, from 0 to 1.
 export function blend(a, b, k) { for (const n in a) if (COLOURS.includes(n)) a[n].lerp(b[n], k); else a[n] += (b[n] - a[n]) * k; return a; }

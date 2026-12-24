@@ -3,23 +3,44 @@
 import * as THREE from 'three';
 import { combine } from './art.js';
 import { rng } from './rng.js';
-import { paintShader } from './paint.js';
+import { paintShader, season, snowOn } from './paint.js';
 
-export const shared = { uTime: { value: 0 }, uWind: { value: 0.3 }, uWet: { value: 0 }, uRain: { value: 0 }, uSky: { value: new THREE.Color() }, uGust: { value: new THREE.Vector4(0, 1, 0, 0) } };           // uGust: which way the wind blows, how hard, and how far its waves have travelled
+export const shared = { uTime: { value: 0 }, uWind: { value: 0.3 }, uWet: { value: 0 }, uRain: { value: 0 }, uSky: { value: new THREE.Color() }, uGust: { value: new THREE.Vector4(0, 1, 0, 0) }, ...season };           // uGust: which way the wind blows, how hard, and how far its waves have travelled
+
+// Leaves let go one card at a time, each going thin from its edges first.
+const LEAVES = fall => `{ float left = mix(${fall.toFixed(2)}, 1.0, uLeaves), bite = 0.5 + 0.25 * sin(vMapUv.x * 210.0 + 2.0 * sin(vMapUv.y * 160.0)) + 0.25 * sin(vMapUv.y * 240.0 + 2.0 * sin(vMapUv.x * 130.0)); if (left < 0.999 && vCard * 0.8 + bite * 0.2 > left) discard; }`;
+// Give every separate leaf card its own number from 0 to 1.
+function cards(geo) {
+  const n = geo.attributes.position.count, up = Array.from({ length: n }, (_, i) => i), root = i => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; }, x = geo.index.array;
+  for (let i = 0; i < x.length; i += 3) { up[root(x[i])] = root(x[i + 1]); up[root(x[i])] = root(x[i + 2]); }
+  geo.setAttribute('aCard', new THREE.Float32BufferAttribute(up.map((_, i) => { const k = Math.sin(root(i) * 127.1 + 3.7) * 43758.5453; return k - Math.floor(k); }), 1)); return geo;
+}
+// The same for their shadows, or a bare birch would still throw the shade of a full one.
+function fallShadow(map, fall) {
+  const m = new THREE.MeshDepthMaterial({ map, alphaTest: 0.4 });
+  m.onBeforeCompile = s => { s.uniforms.uLeaves = season.uLeaves;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aCard; varying float vCard;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvCard = aCard;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vCard; uniform float uLeaves;').replace('#include <alphatest_fragment>', '#include <alphatest_fragment>\n' + LEAVES(fall)); };
+  m.customProgramCacheKey = () => 'fall' + fall; return m;
+}
 
 // Material for anything instanced: sways in the wind, and can turn partly see-through.
+// fall: its leaves drop in autumn, down to this share. sink: how far snow buries it, as a share of the depth, or in metres when negative.
 // aFade holds how see-through this one is, and how far it has appeared (used when near and far models change places).
-export function plantMaterial({ paint, ...opts }, { sway = 0, leaf = false, faded = 0.08 } = {}) {
+export function plantMaterial({ paint, ...opts }, { sway = 0, leaf = false, fall = null, sink = 0, tree = false } = {}) {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, alphaToCoverage: true, ...(leaf ? { alphaTest: 0.4 } : {}), ...opts });
   m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, shared); if (paint) paintShader(s, paint);
+    Object.assign(s.uniforms, shared); if (paint) paintShader(s, paint); snowOn(s, leaf ? { patch: tree ? 0.9 : 0.8, first: tree ? 0.96 : 1.12, hold: tree ? 0.80 : 0.62, most: tree ? 0.94 : 0.75 } : undefined);
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>
-        attribute vec2 aFade; varying vec2 vFade; uniform float uTime, uWind; uniform vec4 uGust;`)
+        attribute vec2 aFade; varying vec3 vFade; ${fall !== null ? 'attribute float aCard; varying float vCard;' : ''} uniform float uTime, uWind, uSnow; uniform vec4 uGust;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-        vFade = aFade;
+        ${fall !== null ? 'vCard = aCard;' : ''}
+        vFade = vec3(aFade, 0.0);
         #ifdef USE_INSTANCING
-        { vec3 o = instanceMatrix[3].xyz; float k = pow(max(transformed.y, 0.0), 1.4) * ${sway.toFixed(4)} * (0.35 + uWind);
+        { float tallness = length(instanceMatrix[1].xyz); vFade.z = position.y * tallness;
+          ${sink ? `transformed.y -= ${sink > 0 ? `min(uSnow * 1.7, 0.5) * ${sink.toFixed(3)}` : `min(uSnow, ${(-sink).toFixed(3)})`} / tallness;` : ''}
+          vec3 o = instanceMatrix[3].xyz; float k = pow(max(transformed.y, 0.0), 1.4) * ${sway.toFixed(4)} * (0.35 + uWind);
           float ph = uTime * 1.3 + o.x * 0.35 + o.z * 0.27;
           transformed.x += (sin(ph) + 0.5 * sin(ph * 2.3 + transformed.y)) * k;
           transformed.z += cos(ph * 0.83) * k * 0.7;
@@ -29,19 +50,21 @@ export function plantMaterial({ paint, ...opts }, { sway = 0, leaf = false, fade
           float cr = instanceMatrix[0].x, sr = instanceMatrix[2].x, big = max(0.2, length(vec2(cr, sr))); transformed.xz += vec2(push.x * cr - push.y * sr, push.x * sr + push.y * cr) / big; }
         #endif`);
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vFade; uniform float uWet;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vFade; uniform float uWet; ' + (fall !== null ? 'varying float vCard; uniform float uLeaves;' : ''))
       // How much of each pixel to cover. The screen's own edge smoothing blends it, and a fine grain fills the steps between.
       .replace('#include <alphatest_fragment>', `
         #ifdef USE_ALPHATEST
           if (diffuseColor.a < alphaTest) discard;
         #endif
-        float cover = mix(1.0, ${faded.toFixed(2)}, vFade.x) * vFade.y;
+        ${fall !== null ? LEAVES(fall) : ''}
+        // A faded tree goes as a whole and leaves only a soft stub, so there are never see-through dots standing in the air.
+        float cover = mix(1.0, 1.0 - smoothstep(0.02, ${leaf ? '0.80' : '0.42'}, vFade.z), vFade.x) * vFade.y;
         if (cover < 0.995) { float n = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))); cover = clamp(cover + (n - 0.5) * 0.26, 0.0, 1.0); if (cover < 0.13) discard; }
         diffuseColor.a = cover;`)
       .replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb *= 1.0 - uWet * 0.22;');
     if (leaf) s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;');
   };
-  m.customProgramCacheKey = () => `plant${sway}${leaf}${faded}${paint || ''}`; if (paint) m.userData.paint = paint;
+  m.customProgramCacheKey = () => `plant${sway}${leaf}${tree}${fall}${sink}${paint || ''}`; if (paint) m.userData.paint = paint;
   return m;
 }
 
@@ -126,27 +149,27 @@ function pebbles(seed) {
 }
 
 export function makeModels(art) {
-  const map = art.tex, leaf = sway => plantMaterial({ map: map.foliage }, { sway, leaf: true }), kept = new Map();
-  const leaves = { tree: leaf(0.0014), bush: leaf(0.03), low: leaf(0.05), grass: leaf(0.1), flat: leaf(0) };
+  const map = art.tex, leaf = (sway, how) => { const m = plantMaterial({ map: map.foliage }, { sway, leaf: true, ...how }); if (how && how.fall !== undefined) m.userData.depth = fallShadow(map.foliage, how.fall); return m; }, kept = new Map();
+  const leaves = { tree: leaf(0.0014, { tree: true }), birch: leaf(0.0014, { tree: true, fall: 0 }), bush: leaf(0.03, { fall: 0, sink: 0.6 }), low: leaf(0.05, { sink: 0.8 }), heath: leaf(0.05, { fall: 0.72, sink: 0.7 }), dwarf: leaf(0.05, { fall: 0.34, sink: 0.7 }), grass: leaf(0.1, { sink: 0.8 }), flat: leaf(0, { sink: -0.035 }) };
   const solid = {
     bark_spruce: { map: map.bark_spruce, paint: 'green' }, bark_birch: { map: map.bark_birch }, wood_dead: { map: map.wood_dead, paint: 'dead' }, wood_cut: { map: map.wood_cut, paint: 'cut' }, rock: { map: map.rock, paint: 'stone' },
     litter: { map: map.wood_dead, paint: 'litter' },                // sticks on the ground, darker than standing dead wood
   };
   // One material per kind of surface. Trees sway as a whole, so bark moves with the leaves.
-  const surface = (name, tone, sway, faded) => {
-    const key = name + sway + faded;
-    if (!kept.has(key)) kept.set(key, plantMaterial(solid[name] || { color: new THREE.Color().setRGB(tone[0], tone[1], tone[2]) }, { sway, faded }));
+  const surface = (name, tone, sway, tree, sink = 0) => {
+    const key = name + sway + tree + sink;
+    if (!kept.has(key)) kept.set(key, plantMaterial(solid[name] || { color: new THREE.Color().setRGB(tone[0], tone[1], tone[2]) }, { sway, tree, sink }));
     return kept.get(key);
   };
   const M = {};
   const add = (name, pieces, kind, shadow = true) => {
-    const tree = kind === 'tree';
+    const tree = kind === 'tree' || kind === 'birch', sink = { bush: 0.6, grass: 0.8, low: 0.8 }[kind] || (tree ? 0 : -0.035);
     M[name] = combine(art, pieces).map(p => p.mat === 'foliage'
-      ? { geo: p.geo, mat: leaves[kind], shadow }
-      : { geo: p.geo, mat: surface(kind === 'litter' ? 'litter' : p.mat, p.tone, tree ? 0.0014 : 0, tree ? 0.2 : 0.14), shadow, trunk: true });
+      ? { geo: leaves[kind].userData.depth ? cards(p.geo) : p.geo, mat: leaves[kind], shadow }
+      : { geo: p.geo, mat: surface(kind === 'litter' ? 'litter' : p.mat, p.tone, tree ? 0.0014 : 0, tree, sink), shadow, trunk: true });
   };
   const trees = { spruce: [['spruce_a'], ['spruce_b'], ['spruce_c']], sapling: [['spruce_e'], ['spruce_d', { size: 0.8 }], ['spruce_e', { size: 1.25 }]], birch: [['birch_a'], ['birch_b'], ['birch_c']] };
-  for (const kind in trees) trees[kind].forEach(([file, how], i) => { add(kind + i, [[file, how]], 'tree', kind === 'birch'); if (kind !== 'birch') add(kind + i + 'F', [[file + '_far', how]], 'tree'); });
+  for (const kind in trees) trees[kind].forEach(([file, how], i) => { add(kind + i, [[file, how]], kind === 'birch' ? 'birch' : 'tree', kind === 'birch'); if (kind !== 'birch') add(kind + i + 'F', [[file + '_far', how]], 'tree'); });
   [['dead_a', 1], ['dead_b', 1.3], ['dead_a', 0.88]].forEach(([f, size], i) => add('snag' + i, [[f, { size }]], 'tree'));
   [['log_mossy_b', 1], ['log_dry', 1.4], ['log_mossy_a', 0.72]].forEach(([f, size], i) => add('log' + i, [[f, { size }]], 'flat'));
   [['rock_c', 2.1], ['rock_b', 1.4], ['rock_c', 1.7]].forEach(([f, size], i) => add('rock' + i, [[f, { size }]], 'flat'));
@@ -155,7 +178,7 @@ export function makeModels(art) {
     const r = rng(300 + i), spot = (d, size) => { const a = r() * 6.28; return { x: Math.cos(a) * d, z: Math.sin(a) * d, turn: r() * 6.28, size: size * (0.85 + r() * 0.3) }; };
     add('stones' + i, [['rock_d', spot(0.1, 0.9)], ['rock_e', spot(0.35, 1.1)], ['rock_e', spot(0.4, 0.9)], ['rock_d', spot(0.45, 0.6)]], 'flat');
     add('blueberry' + i, [['blueberry_a', spot(0.1, 1)], ['blueberry_b', spot(0.42, 1)], ['blueberry_a', spot(0.45, 0.8)]], 'bush');
-    M['blueberry' + i].push({ geo: berryGeo, mat: surface('berry', [0.045, 0.075, 0.24], 0, 0.14), berries: true });
+    M['blueberry' + i].push({ geo: berryGeo, mat: surface('berry', [0.045, 0.075, 0.24], 0, false, 0.6), berries: true });
     add('dwarf' + i, [['blueberry_a', spot(0.12, 1.6)], ['blueberry_b', spot(0.4, 1.5)]], 'bush');
     add('willow' + i, [[i === 1 ? 'alder_b' : 'alder_a', { size: [1, 1.4, 0.8][i] }]], 'bush');
     add('litter' + i, [['sticks', spot(0.1, 1.3)], ['sticks', spot(0.3, 1.1)]], 'litter');
@@ -163,7 +186,7 @@ export function makeModels(art) {
   // Ground cover: only scenery, never something to use.
   const cover = { cGrass: ['grass_b', 'grass'], cSedge: ['grass_a', 'grass'], cFern: ['fern_a', 'low'], cBush: ['blueberry_b', 'bush'], cMoss: ['moss_patch', 'flat'], cLeaf: ['leaf_litter', 'flat'], cWeed: ['fireweed_a', 'grass'], cTwig: ['sticks', 'litter'], cShroom: ['mushroom_brown', 'flat'] };
   for (const k in cover) add(k, [[cover[k][0]]], cover[k][1], k === 'cBush' || k === 'cWeed');
-  M.cLow = [{ geo: lowBush(41), mat: leaves.low, shadow: true }]; M.cRed = [{ geo: lowBush(42), mat: leaves.low, shadow: true }];
-  M.cPebble = [{ geo: pebbles(163), mat: surface('rock', null, 0, 0.14), trunk: true }];
+  M.cLow = [{ geo: cards(lowBush(41)), mat: leaves.heath, shadow: true }]; M.cRed = [{ geo: cards(lowBush(42)), mat: leaves.dwarf, shadow: true }];
+  M.cPebble = [{ geo: pebbles(163), mat: surface('rock', null, 0, false, -0.035), trunk: true }];
   return M;
 }
