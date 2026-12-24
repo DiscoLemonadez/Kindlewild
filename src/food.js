@@ -145,7 +145,7 @@ function rackMenu(g, t, at, e, job) {
   for (const id in HANGS) if (g.has(id)) job(`Cut the ${ITEMS[id].name.toLowerCase()} thin and hang it (${g.count(id)})`, 1.6, 1.9, () => { hang(g, t, id); g.mull('hung', 6, THINK.hung); }, { ...by, rep: 'hang ' + id, uses: [id], why: edge || (n >= RACK ? 'The rack is full' : null), note: 'Sun and wind take a few dry days. Over a small smoky fire it takes most of one' });
   if (!g.has('meat') && !g.has('fillet') && !n) e.push({ label: 'Hang meat or fish to dry', at, why: 'I have none that’s raw and cleaned' });
   for (const s of t.items) job(`Take down the ${ITEMS[s.id].name.toLowerCase()}${s.n > 1 ? ` (all ${s.n})` : ''}${foodWord(s) ? ', ' + foodWord(s) : ''}`, 0.3 + s.n * 0.15, 1.9, takeOut(g, t, s), by);
-  for (const [id, label, note] of [['netting', 'Cover it with netting', 'Keeps birds from helping themselves'], ['poncho', 'Spread the poncho over it', 'Keeps the rain off. I get wet instead']]) if (!t.cover && g.has(id)) job(label, 1.5, 2, () => { const s = g.stack(id); t.keep = { ...bare(s) }; t.keepWet = s.wet; g.take(id, 1, s); t.cover = id; g.touch(t); }, { ...by, uses: [id], note });
+  for (const [id, label, note] of [['netting', 'Cover it with netting', 'Keeps birds from helping themselves'], ['poncho', 'Spread the poncho over it', 'Keeps the rain off. I get wet instead']]) if (!t.cover && g.has(id)) job(label, 1.5, 2, () => { const s = g.stack(id); if (!s) return; t.keep = { ...bare(s) }; t.keepWet = s.wet; g.take(id, 1, s); t.cover = id; g.touch(t); }, { ...by, uses: [id], note });
   if (t.cover) job(`Take the ${t.cover} off it`, 1, 1.9, () => uncover(g, t), by);
   job('Take the rack apart', 2, 2.6, () => { spill(g, t); uncover(g, t); g.removeThing(t); g.drop('sticks', 2, 0.2, undefined, t.x, t.z); g.give('cord', 1, 0.2); }, by);
   return { title: 'Drying rack', entries: e, target: t };
@@ -219,7 +219,7 @@ export function hoistEntries(g, e, o) {
   e.push({ label: 'Hang food from a high limb', time: long ? 4 : 6, met: 3.2, at: { x: o.x, z: o.z }, reach: 1.3, pose: 'reach', sound: 'rustle', uses: ['rope', 'cord', 'netbag'], key: 'hoist',
     why: !food ? 'I have no food to hang' : long || cord ? null : rope ? 'What is left of the rope is too short. Two lengths of cord would do' : 'Needs rope, or two lengths of cord',
     note: long ? 'Rope goes high, and lifts heavy loads' : 'Cord hangs it lower, and holds only a small bundle',
-    can: () => (g.goods().some(eatable) ? null : 'I have no food to hang.'),
+    can: () => (!g.goods().some(eatable) ? 'I have no food to hang.' : (long ? g.has('rope') : g.count('cord') >= 2) ? null : 'I left the rope behind.'),
     done: () => {
       const a = Math.atan2(g.p.x - o.x, g.p.z - o.z), t = { type: 'store', kind: 'hoist', tree: o.id, x: o.x + Math.sin(a) * 1.05, z: o.z + Math.cos(a) * 1.05, rot: a, items: [] };
       if (long) { const s = g.stack('rope'); t.rope = { used: s.used || 0 }; g.take('rope', 1, s); } else { g.take('cord', 2); if (g.has('netbag')) { g.take('netbag'); t.bag = 1; } }
@@ -239,7 +239,7 @@ export function foodPit(g, t, at, job, by) {
 export function foodEntries(g, put, at, inWater) {
   const needs = (id, n, what) => (g.count(id) >= n ? null : what);
   if (inWater) {
-    if (g.has('netbag')) put('Fish', 'Sink food in the stream in the net bag', 1.5, 2, g.season.ice > 0.02 ? 'The stream has frozen over' : g.goods().some(eatable) ? null : 'I have no food to keep cold', () => { g.take('netbag'); const t = g.addThing({ type: 'store', kind: 'stream', x: at.x, z: at.z, rot: g.p.dir, items: [] }); putIn(g, t, s => eatable(s) && !/^dry|pemmican|trailmix|tallow|berries/.test(s.id)); g.say(THINK.sunk); }, { key: 'sink', sound: 'water', uses: ['netbag'], note: 'The water is as cold as a cellar. Meat and fish keep for days longer' });
+    if (g.has('netbag')) put('Fish', 'Sink food in the stream in the net bag', 1.5, 2, g.season.ice > 0.02 ? 'The stream has frozen over' : g.goods().some(eatable) ? null : 'I have no food to keep cold', () => { if (!g.take('netbag').n) return; const t = g.addThing({ type: 'store', kind: 'stream', x: at.x, z: at.z, rot: g.p.dir, items: [] }); putIn(g, t, s => eatable(s) && !/^dry|pemmican|trailmix|tallow|berries/.test(s.id)); g.say(THINK.sunk); }, { key: 'sink', sound: 'water', uses: ['netbag'], note: 'The water is as cold as a cellar. Meat and fish keep for days longer' });
     return;
   }
   const w = g.world, solid = [...w.near(at.x, at.z, 0.9)].some(o => KINDS[o.kind].solid), close = g.thingsNear(at.x, at.z, 1.5).some(t => !['pile', 'pack', 'fire', 'tarp', 'leanto'].includes(t.type)) || g.thingsNear(at.x, at.z, 0.95, 'fire').length > 0;
@@ -247,7 +247,7 @@ export function foodEntries(g, put, at, inWater) {
   put('Build', 'Lash up a drying rack', 9, 3, spot || needs('sticks', 2, 'Needs two bundles of sticks') || needs('cord', 2, 'Needs two lengths of cord'), () => {
     g.take('sticks', 2); g.take('cord', 2); const f = g.nearestFire(at.x, at.z, 3);
     g.addThing({ type: 'rack', x: at.x, z: at.z, rot: f ? Math.atan2(f.x - at.x, f.z - at.z) + Math.PI / 2 : g.p.dir, items: [] }); g.gain('knots', 0.15); g.say(THINK.rack);
-  }, { key: 'rack', sound: 'wood', note: 'For drying meat and fish. Close beside a small fire it works far better' });
+  }, { key: 'rack', sound: 'wood', can: () => (g.count('sticks') >= 2 && g.count('cord') >= 2 ? null : 'I don’t have what it takes any more.'), note: 'For drying meat and fish. Close beside a small fire it works far better' });
   if (g.season.snow > 0.18 && g.goods().some(eatable)) put('Build', 'Bury food in the snow', 2 / (g.has('spade') ? 1.6 : 1), 3, spot, () => { const t = g.addThing({ type: 'store', kind: 'snow', x: at.x, z: at.z, items: [] }); putIn(g, t, eatable); g.say(THINK.snowed); }, { key: 'snow', sound: 'dig', uses: ['spade'], note: 'It freezes and stays frozen, but a fox can smell through snow' });
 }
 export function foodMenu(g, t, at, e, job) { return t.type === 'rack' ? rackMenu(g, t, at, e, job) : t.type === 'store' ? storeMenu(g, t, at, e, job) : null; }

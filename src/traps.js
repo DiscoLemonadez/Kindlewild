@@ -79,7 +79,7 @@ export function trapEntries(g, put, at, inWater) {
       if (kind === 'weir') { t.rot = streamDir(g, at.x, at.z); t.wide = q.width; }
       g.addThing(t); g.gain('knots', 0.1); g.say(T.done);
       if (inWater && q.pool < 0.3 && kind !== 'weir') g.mull('shallow', 3, THINK.shallow);
-    }, { key: kind, note: T.note, sound: kind === 'weir' ? 'stone' : inWater ? 'water' : 'carve', uses: Object.keys(T.needs) });
+    }, { key: kind, note: T.note, can: () => (needWhy(g, T.needs) || (kind === 'line' && !bait(g)) ? 'I don’t have what it takes any more.' : null), sound: kind === 'weir' ? 'stone' : inWater ? 'water' : 'carve', uses: Object.keys(T.needs) });
   }
   if (inWater) fishEntries(g, put, at, q, frozen);
 }
@@ -95,7 +95,8 @@ function fishEntries(g, put, at, q, frozen) {
   const hand = () => {
     const why = !g.has('hooks') ? 'Needs hooks and line' : hooksIn(g) < 1 ? 'All my hooks are out already' : !bait(g) ? NOBAIT : frozen && !breaker(g) ? 'Needs an axe or a stone to open the ice' : null; let bit = false;
     return ['Fish', 'Fish with a hand line', 12, 1.35, why, () => {
-      const id = bait(g), rate = 0.62 * fishy(g, q) * BAIT[id] * feeding(g.env.light) * (g.env.weather.rain > 0.8 ? 0.6 : 1) * (0.9 + b.skills.knots * 0.03);
+      const id = bait(g); if (!id) { bit = true; return; }
+      const rate = 0.62 * fishy(g, q) * BAIT[id] * feeding(g.env.light) * (g.env.weather.rain > 0.8 ? 0.6 : 1) * (0.9 + b.skills.knots * 0.03);
       if (Math.random() < 1 - Math.exp(-rate * 0.2)) { bit = true; g.take(id); return gotOne(g, q, 1, THINK.lineGot); }
       if (Math.random() < 0.3) { g.take(id); if (!bait(g)) { bit = true; g.say(THINK.baitGone); return; } }
       if (Math.random() < 0.012) { hookOut(g); bit = true; g.say(THINK.snagged, 'bad'); return; }
