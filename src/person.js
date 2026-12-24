@@ -1,6 +1,7 @@
 // The character: a jointed figure, moved by what they are doing.
 import * as THREE from 'three';
 import { hunched } from './alive.js';
+import { overhead, clearance, bendUnder, roomBeside } from './stoop.js';
 import { CLOTHES } from './body.js';
 import { wornClothes } from './worn.js';
 import { WEAR, drawPack, flatPaint, newLight, outline } from './figure.js';
@@ -135,11 +136,9 @@ export class Person {
       q.twist += Math.sin(t * 34) * 0.022 * smooth((h - 0.45) / 0.4);
     }
 
-    // Under a low roof, bend enough that the head stays below it.
-    if (!g.lying && !g.sitting && !g.plight && what !== 'kneel') {
-      const k = Math.min(1.15, Math.max(0, (2 - (g.env.roof ? g.env.roof.head : 9)) / 0.85));
-      q.lean += 0.74 * k; q.head -= 0.4 * k; q.y -= 0.1 * k; q.lL += 0.62 * k; q.lR += 0.5 * k; q.kL += 1.15 * k; q.kR += 1.05 * k;
-    }
+    // Under a low roof his arms stay down too.
+    const over = g.plight ? [] : overhead(g, p.x, p.z), free = over.length ? clearance(g, over, p.x + Math.sin(p.dir) * 0.3, p.z + Math.cos(p.dir) * 0.3) - y : 9;
+    if (free < 2.7) { const most = Math.max(0.9, 1.25 + (free - 1.9) * 1.1); q.aL = Math.min(q.aL, most); q.aR = Math.min(q.aR, most); if (what === 'chop' || what === 'throw') q.eL = Math.min(q.eL, 0.5), q.eR = Math.min(q.eR, 0.5); }
 
     // Getting down and getting up both start gently.
     const low = what === 'sit' || what === 'lie'; this.since = low === this.low ? this.since + dt : 0; this.low = low;
@@ -154,12 +153,33 @@ export class Person {
     this.armL[0].rotation.set(-P.aL, 0, P.sL); this.armR[0].rotation.set(-P.aR, 0, P.sR);
     this.armL[1].rotation.x = -P.eL; this.armR[1].rotation.x = -P.eR;
     this.legL[0].rotation.x = -P.lL; this.legR[0].rotation.x = -P.lR; this.legL[1].rotation.x = P.kL; this.legR[1].rotation.x = P.kR;
+    this.duck(g, over, low ? 'low' : what === 'kneel' ? 'kneel' : 'up', back, dt);
     this.plant(g, y); if (back) this.recline(back);
     this.axe.visible = what === 'chop' && (g.has('axe') || g.has('hatchet'));
     const worn = !g.bag, rest = g.lying || g.sitting || seat || back > 0.02;
     this.pack.visible = worn && !rest; { const s = this.worn.parts.straps_worn, k = on.vest ? 1.17 : 1; if (s) { s.scale.set(k, 1 + (k - 1) * 0.3, k); s.position.set(0, (1 - k) * 0.04, 0.14 * (1 - k)); } }          // straps lie over the vest
     const robe = g.has('robe') && g.stack('robe'); this.dress('shawl', !!robe && !g.moving && low && back < 0.12 && this.down < 0.3 && this.since > 0.25, robe ? robe.wet : 0); this.dress('cover', !!robe && back > 0.6, robe ? robe.wet : 0);
     this.carry(g, worn, rest, what); this.busy(g, seat && a.prop);
+  }
+
+  // Bend until head and pack are clear of the roof, wherever they really are. Kneeling or sitting he only leans; on his feet his knees give as well.
+  duck(g, over, how, back, dt) {
+    const B = this.body, lean = this.torso.rotation.x, nod = this.head.rotation.x, y = B.position.y, legs = [this.legL, this.legR], was = legs.map(([a, b]) => [a.rotation.x, b.rotation.x]);
+    if (!this.crown) {          // the top of his hat, and the top of the pack, each in the space of its own joint
+      const top = (list, o, n) => { const v = new THREE.Vector3(), inv = o.matrixWorld.clone().invert(), all = []; for (const m of list) { const a = m.geometry.attributes.position; for (let i = 0; i < a.count; i++) all.push((m.isSkinnedMesh ? m.getVertexPosition(i, v) : v.fromBufferAttribute(a, i)).clone().applyMatrix4(m.matrixWorld).applyMatrix4(inv)); } const box = new THREE.Box3().setFromPoints(all), c = box.getCenter(new THREE.Vector3()), e = box.max; return n.map(([x, h, z]) => new THREE.Vector3(c.x + x * (e.x - c.x), c.y + h * (e.y - c.y), c.z + z * (e.z - c.z))); };
+      this.group.updateMatrixWorld(true); this.crown = top(this.hatParts.filter(o => o.renderOrder === 3), this.head, [[0, 1.06, 0], [0, 0.8, 0.75], [0, 0.8, -0.85], [0.75, 0.75, 0], [-0.75, 0.75, 0]]);
+      this.lid = top(this.worn.meshes, this.pack, [[0, 1, -0.9], [0, 1, 0.5]]);
+    }
+    // Where the roof comes down in front of him he squats instead of bowing into it.
+    const px = g.p.x, pz = g.p.z, sx = Math.sin(g.p.dir) * 0.55, sz = Math.cos(g.p.dir) * 0.55, slope = over.length ? clearance(g, over, px - sx * 0.3, pz - sz * 0.3) - clearance(g, over, px + sx, pz + sz) : 0;
+    const w = this.squat = ease(this.squat || 0, smooth((slope - 0.1) / 0.4), 1 - Math.exp(-dt * 9));
+    const set = k => {
+      const give = how === 'up' ? k : 0; this.torso.rotation.x = lean + ((how === 'low' ? 0.5 : 0.62) * (1 - w) - (how === 'up' ? 0.06 : 0.35) * w) * k; this.head.rotation.x = nod - (how === 'low' ? -0.1 : 0.3) * k * (1 - w) + 0.25 * k * w; B.position.y = y - (0.2 + 0.25 * w) * give - 0.3 * Math.max(0, give - 0.5) * (1 - w);
+      legs.forEach(([a, b], i) => { a.rotation.x = was[i][0] - (0.62 + 0.3 * w - i * 0.1) * give; b.rotation.x = was[i][1] + (1.15 + 0.35 * w - i * 0.1) * give; });
+    };
+    const points = k => { set(k); this.group.updateWorldMatrix(true, false); B.updateWorldMatrix(true, false); this.head.updateWorldMatrix(true, false); const out = this.crown.map(q => q.clone().applyMatrix4(this.head.matrixWorld)); if (this.pack.visible && how !== 'low') { this.pack.updateWorldMatrix(true, false); out.push(...this.lid.map(q => q.clone().applyMatrix4(this.pack.matrixWorld))); } return out; };
+    const want = back > 0.5 ? 0 : bendUnder(g, over, points, how === 'up' ? 1.6 : 1.1);
+    this.bent = ease(this.bent || 0, want, 1 - Math.exp(-dt * (want > (this.bent || 0) ? 16 : 7))); set(Math.abs(this.bent - want) < 0.01 ? want : this.bent);
   }
 
   // Lean back from sitting. He turns about his seat, which stays near the ground, and his legs stretch out as he goes.
@@ -225,8 +245,10 @@ export class Person {
     if (pk !== this.packAs) {
       this.packAs = pk; if (this.beside) this.group.remove(this.beside);
       this.beside = pk ? this.props.build({ type: 'pack', id: 't1', items: g.pack }, this.light) : null;
-      if (this.beside) { this.beside.position.set(-0.85, 0, 0.1); this.group.add(this.beside); }
+      if (this.beside) { this.group.add(this.beside); this.besideAt = ''; }
     }
+    // The pack goes where there is room for it: at his side, or behind him, but not through a wall or under a low edge.
+    const here = this.beside && `${g.p.x.toFixed(1)},${g.p.z.toFixed(1)},${g.p.dir.toFixed(1)}`; if (this.beside && here !== this.besideAt) { this.besideAt = here; const [x, z] = roomBeside(g, [[-0.85, 0.1], [0.85, 0.1], [-0.6, -0.55], [0.6, -0.55], [0, -0.75], [-0.6, 0.6], [0.6, 0.6]]); this.beside.position.set(x, 0, z); }
     if (this.beside) { const at = this.beside.localToWorld(AT.set(0, 0, 0)); this.beside.position.y += g.world.height(at.x, at.z) - at.y; }
   }
 }

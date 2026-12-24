@@ -1,0 +1,58 @@
+// How low the roof hangs at any point, and how far he has to bend so that neither his head nor his pack goes through it.
+import { isRoof, under, local, footprint, ridgeHeight } from './shelter.js';
+import { LODGES, stageOf, stageShare } from './lodges.js';
+import { TALL, rafters, isUp, roomAt } from './rooms.js';
+import { clamp, lerp } from './rng.js';
+
+const HIGH = 99, GAP = 0.05;
+const turned = (t, x, z) => { const dx = x - t.x, dz = z - t.z, c = Math.cos(t.rot || 0), s = Math.sin(t.rot || 0); return [dx * c - dz * s, dx * s + dz * c]; };          // into the thing's own space, door towards +z
+
+const LODGE = {
+  // The door of a wigwam reaches two thirds of the way up its side.
+  wigwam(K, u, v) { const q = clamp(1 - (Math.hypot(u, v) / K.round) ** 2.3, 0, 1) ** (1 / 2.3), door = Math.abs(Math.atan2(u, v)) < K.doors; return Math.hypot(u, v) > K.round + 0.3 ? HIGH : (door ? Math.max(q, 0.635) : q) * K.high - 0.08; },
+  aframe(K, u, v) { return Math.abs(v) > 1.55 || Math.abs(u) > 1.4 ? HIGH : K.high * (1 - Math.abs(u) / 1.36) - 0.06; },
+  pithouse(K, u, v) {
+    if (Math.abs(u) < 0.62 && v > 0.8) return v < 2.05 ? 1.22 : HIGH; const R = (u ** 4 + v ** 4) ** 0.25; if (R > 2.1) return HIGH;
+    return Math.min(R > 0.68 && R < 0.96 ? 1.2 : HIGH, 0.06 + 1.7 * clamp((2.1 - R) / 1.68, 0, 1) ** 0.78 - 0.14);
+  },
+  snowhut(K, u, v, t) { const R = K.round + 0.26, d = Math.hypot(u, v), q = clamp(1 - (d / R) ** 2.3, 0, 1) ** (1 / 2.3), door = Math.abs(Math.atan2(u, v)) < 0.36; return d > R + 0.35 ? HIGH : (door ? Math.max(q, 0.5) : q) * K.high * 1.12 * (1 - 0.4 * (t.melt || 0)) - 0.06; },
+};
+
+/** The underside of one roof over a spot, as a height in the world. HIGH where it does not reach. */
+function underside(g, t, x, z) {
+  const w = g.world;
+  if (isRoof(t)) {
+    if (t.type === 'leanto' && !t.ribs) return HIGH; if (!under(t, x, z, 0.06)) return HIGH;
+    const p = local(t, x, z), f = footprint(t), at = clamp(p.u / t.span + 0.5, 0, 1), top = lerp(w.height(t.a.x, t.a.z), w.height(t.b.x, t.b.z), at) + ridgeHeight(t), out = clamp(p.v / f.to, 0, 1);
+    if (!t.side) { const k = Math.min(1, Math.abs(p.v) / f.to); return top - Math.abs(p.v) * 0.6 - 0.12 - 0.09 * k * k - 0.3 * (t.sag || 0); }
+    return lerp(top, w.height(x, z), out) - (t.type === 'tarp' ? 0.12 : 0.14) - 0.3 * (t.sag || 0) * (1 - out);
+  }
+  if (t.type === 'lodge') { const K = LODGES[t.kind]; if (stageOf(t).i < K.room || !stageShare(t, K.cover)) return HIGH; return w.height(t.x, t.z) + LODGE[t.kind](K, ...turned(t, x, z), t); }
+  if (t.type === 'roof') {
+    if (!t.rafters || Math.abs(x - t.x) > t.w / 2 + 0.26 || Math.abs(z - t.z) > t.d / 2 + 0.26) return HIGH;
+    const S = Math.min(t.w, t.d) / 2, v = Math.abs(t.d > t.w ? x - t.x : z - t.z); return t.base + TALL + (0.24 + S * 0.42) * (1 - v / S) - 0.07 - (t.rafters < rafters(t) ? 0 : 0.01);
+  }
+  const [u, v] = turned(t, x, z); return Math.abs(u) < 0.55 && Math.abs(v) < 0.12 && t.done ? t.base + 1.49 : HIGH;          // the lintel of a door
+}
+/** Every roof and doorway close enough to matter. */
+export const overhead = (g, x, z) => g.things.filter(t => (isRoof(t) || t.type === 'lodge' || t.type === 'roof' || (t.type === 'wall' && t.door && isUp(t))) && Math.hypot(t.x - x, t.z - z) < 5);
+/** The height that is free over a spot. He sees an edge coming, so it starts to count a little before he reaches it. */
+export function clearance(g, list, x, z) {
+  let low = HIGH; for (const t of list) {
+    low = Math.min(low, underside(g, t, x, z));
+    for (const [d, n] of [[0.18, 4], [0.38, 6]]) for (let i = 0; i < n; i++) low = Math.min(low, underside(g, t, x + Math.sin(i / n * 6.283) * d, z + Math.cos(i / n * 6.283) * d) + d * 1.7);
+  }
+  return low;
+}
+/** The least bend, 0 to `most`, at which every point stays clear. points(k) gives them for a bend of k. */
+export function bendUnder(g, list, points, most = 1.6) {
+  const by = k => points(k).reduce((n, q) => Math.max(n, q.y + GAP - clearance(g, list, q.x, q.z)), -9), over = k => by(k) > 0;
+  if (!list.length || !over(0)) return 0;
+  if (over(most)) { let best = most, least = by(most); for (let k = 0; k < most; k += most / 8) { const n = by(k); if (n < least) { least = n; best = k; } } return best; }          // nowhere is high enough, so as good as it gets
+  let a = 0, b = most; for (let i = 0; i < 6; i++) { const m = (a + b) / 2; if (over(m)) a = m; else b = m; } return b;
+}
+/** The first of these spots, each to his side and ahead of him, with room for something as tall as his pack. */
+export function roomBeside(g, spots) {
+  const s = Math.sin(g.p.dir), c = Math.cos(g.p.dir), home = roomAt(g, g.p.x, g.p.z), list = overhead(g, g.p.x, g.p.z), near = list.length || home;
+  return (near && spots.find(([a, b]) => [[0, 0], [0.24, 0], [-0.24, 0], [0, 0.24], [0, -0.24]].every(([i, k]) => { const x = g.p.x + c * a + s * b + i, z = g.p.z - s * a + c * b + k; return roomAt(g, x, z) === home && clearance(g, list, x, z) - g.world.height(x, z) > 0.7; }))) || spots[0];
+}

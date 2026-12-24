@@ -522,7 +522,7 @@ export class Game {
       if (t.type === 'lodge' || t.kind === 'cache') { lodgeCircles(t, out, x, z, r); continue; }
       if (isRoof(t) && t.side && (t.type === 'tarp' || t.ribs)) {      // the edge that meets the ground
         const v = across(t), f = footprint(t);
-        for (let u = -f.half + 0.2; u <= f.half; u += 0.5) { const o = { x: t.x + Math.sin(t.rot) * u + v.x * t.side * f.to, z: t.z + Math.cos(t.rot) * u + v.z * t.side * f.to, r: 0.42 }; if (Math.hypot(o.x - x, o.z - z) < r + 0.42) out.push(o); }
+        for (const to of [f.to, 0.9]) for (let u = -f.half + 0.2; u <= f.half; u += 0.5) { const o = { x: t.x + Math.sin(t.rot) * u + v.x * t.side * to, z: t.z + Math.cos(t.rot) * u + v.z * t.side * to, r: 0.42 }; if (Math.hypot(o.x - x, o.z - z) < r + 0.42) out.push(o); }
         continue;
       }
       const size = t.type === 'post' ? 0.3 : t.type === 'cairn' ? 0.4 : t.type === 'fire' ? 0.62 : t.type === 'pit' && t.depth > 1 ? 0.5 : t.type === 'hut' && t.ribs ? 1.05 : t.stack ? 0.62 : 0;

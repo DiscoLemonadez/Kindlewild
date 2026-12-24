@@ -52,7 +52,9 @@ export function lodgeCircles(t, out, x, z, r) {
   if (t.kind === 'pithouse' && st.i < 1) return;
   if (K.round) { for (let a = 0; a < 6.28; a += 0.24) if (Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) > K.doors) put(Math.sin(a) * K.round, Math.cos(a) * K.round, 0.27); return; }
   const h = K.half || 1.35;
-  for (let k = -h; k <= h + 0.01; k += 0.27) { put(-h, k, 0.27); put(h, k, 0.27); put(k, -h, 0.27); if (!K.open && Math.abs(k) > 0.62) put(k, h, 0.27); }
+  // Close to the wall the roof comes down too low to stand. Inside, that is where he stops.
+  const low = stageOf(t).i >= K.room ? K.open ? 1.0 : 1.5 : h;
+  for (let k = -h; k <= h + 0.01; k += 0.27) { put(-h, k, 0.27); put(h, k, 0.27); put(k, -h, 0.27); if (!K.open && Math.abs(k) > 0.62) put(k, h, 0.27); if (low < h && Math.abs(k) <= low + 0.2) { put(-low, k, 0.27); put(low, k, 0.27); if (!K.open) put(k, -low, 0.27); } }
 }
 
 // ---------- building ----------
