@@ -3,7 +3,7 @@ import { FUEL } from './items.js';
 import { clamp } from './rng.js';
 
 export function newFire() {
-  return { pieces: [], coals: 0, heat: 0, smoke: 0, wind: 0, banked: false, stones: 0, stoneHeat: 0, everLit: false };
+  return { pieces: [], coals: 0, heat: 0, smoke: 0, wind: 0, banked: false, stones: 0, stoneHeat: 0, everLit: false, ring: 0, kept: 0 };
 }
 export const isLit = f => f.pieces.some(p => p.lit) || f.coals > 0.35;
 export const flames = f => f.pieces.some(p => p.lit);
@@ -55,14 +55,18 @@ export function stepFire(f, dt, air) {
   f.heat += (total - f.heat) * Math.min(1, dt / 1.2);
   f.smoke += (smoke - f.smoke) * Math.min(1, dt / 1.5);
   if (f.stones) f.stoneHeat = clamp(f.stoneHeat + (f.heat > 4 ? dt / 22 : -dt / 25), 0, 1);
+  if (f.ring) f.kept = clamp((f.kept || 0) + (f.heat > 3 ? dt / 70 : -dt / 360 * (1 + air.rain * 3)), 0, 1);
   if (was > 0.4 && f.heat <= 0.4 && !isLit(f)) events.push('out');
   if (flames(f)) f.everLit = true;
   return events;
 }
 
 // Radiant watts reaching someone at this distance.
+// How much of the wind a stone wall and a ring of stones let through.
+export const draft = f => Math.max(0, 1 - f.wind * 0.25 - (f.ring ? 0.15 : 0));
+// A ring of hearth stones soaks up heat and gives it back for hours after the flames are gone.
 export function fireWatts(f, dist) {
-  return Math.min(230, f.heat * 17 / (1 + Math.pow(dist / 1.7, 2.4)));
+  return Math.min(230, Math.max(f.heat, (f.kept || 0) * 2.6) * 17 / (1 + Math.pow(dist / 1.7, 2.4)));
 }
 
 export function fireWords(f) {

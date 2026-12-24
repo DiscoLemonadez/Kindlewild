@@ -70,4 +70,15 @@ if(part==='5'){
   await act(w,'Strip the bark');ok(await run(()=>game.count('strips'))>=6,'willow bark stripped');
   await run(async()=>{for(const i of ['chert','slate','sandstone','flake','hatchet'])game.drop(i,2,.1,undefined,game.p.x-.8,game.p.z+.4);view.zoom=view.zoomTo=8;await frames(12)});await snap('cs3');
 }
+// One rock, many uses: from its own menu, and how it all looks.
+if(part==='6'){
+  const at=await run(async()=>{const S=await import('./src/shelter.js'),{menuFor}=await import('./src/actions.js');for(const d of [0,1])game.weather.day(d).spells=[];let hit;const A=S.anchorsNear(game,game.p.x,game.p.z,45);
+    for(const a of A)for(const b of A)if(!hit&&a.id<b.id&&!S.whyNot(game,'tarp',a,b)){const t=S.between('tarp',a,b),v=S.across(t),x=t.x-v.x*2.4,z=t.z-v.z*2.4;const e=menuFor(game,{x,z},[],[]).at(-1).entries.find(e=>/Clear a place/.test(e.label));if(e&&!e.why&&!S.blockedBy(game,t,-1.6,1.6))hit={a,b,x,z,v:[v.x,v.z]}}
+    game.p.x=hit.x-hit.v[0]*1.3;game.p.z=hit.z-hit.v[1]*1.3;game.order(S.hang(game,'tarp',hit.a,hit.b));idle();const t=game.things.find(t=>t.type==='tarp');t.side=1;game.touch(t);
+    const f=await import('./src/fire.js');game.addThing({type:'fire',x:hit.x,z:hit.z,fire:{...f.newFire(),pieces:[1,2,3].map(()=>({cls:'split',wet:.05,left:1,lit:true,warm:0})),coals:3,heat:7}});game.p.x=hit.x-hit.v[0]*1.3;game.p.z=hit.z-hit.v[1]*1.3;game._cover=null;for(let i=0;i<9;i++)game.give('stone',1,0);view.zoom=view.zoomTo=11;await frames(6);return [hit.x,hit.z,hit.v]});
+  await page.keyboard.press('i');await page.click('button:has-text("Front")').catch(()=>{});await page.waitForTimeout(300);const tile=page.locator('[data-grid] .tile[aria-label*="Stone" i]').first();await tile.click();await page.waitForTimeout(200);
+  await page.locator('#ctx button.sub',{hasText:'Use it for'}).click();await page.waitForTimeout(300);await snap('cu1');
+  await page.locator('#ctx button',{hasText:'Ring the fire with stones'}).first().click();await page.keyboard.press('Escape');await run(()=>idle());ok(await run(()=>game.things.find(t=>t.type==='fire').fire.ring===1),'hearth ringed from the stone itself');
+  await run(async()=>{const t=game.things.find(t=>t.type==='tarp');const {menuFor}=await import('./src/actions.js');let e=menuFor(game,t,[],[t]).flatMap(m=>m.entries).find(e=>/Weigh the tarp/.test(e.label));game.order(e);idle();const f=game.things.find(t=>t.type==='fire');game.addThing({type:'cairn',x:f.x+1.6,z:f.z+.9});if(document.getElementById('panel').hidden===false)document.querySelector('#panel header button:last-child')?.click();view.zoom=view.zoomTo=11;view.focus.set(f.x,game.world.height(f.x,f.z),f.z);await frames(20)});await page.waitForTimeout(500);await snap('cu2');
+}
 console.log(bad?`${bad} FAILED`:'all good');await done();process.exit(bad?1:0);

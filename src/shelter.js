@@ -43,7 +43,7 @@ export function bedSpot(t) {
    warm is degrees F kept in at night; back is how much of a fire's heat the wall throws back. */
 export function quality(t, skill = 5, windX = 0, windZ = 0) {
   const v = across(t), s = t.side || 0, facing = Math.max(0, -(windX * v.x + windZ * v.z) * s);      // 1 when the wind hits the closed side
-  if (t.type === 'tarp') return s ? { rain: 0.92, wind: lerp(0.18, 0.62, facing), warm: 1.5, back: 0.12 } : { rain: 0.9, wind: 0.12, warm: 1, back: 0 };
+  if (t.type === 'tarp') { const w = t.weights ? 0.14 : 0; return s ? { rain: 0.92 + w * 0.3, wind: lerp(0.18, 0.62, facing) + w, warm: 1.5 + w * 4, back: 0.12 } : { rain: 0.9 + w * 0.2, wind: 0.12 + w * 0.6, warm: 1, back: 0 }; }
   const full = t.thatch / 8, dry = 1 - 0.4 * (t.thatchWet || 0);
   return { rain: clamp(Math.pow(full, 0.8) * (0.88 + skill * 0.01), 0, 0.96), wind: full * lerp(0.25, 0.85, facing), warm: 4 * full * dry, back: 0.3 * full };
 }

@@ -4,7 +4,7 @@ import { World, KINDS } from './world.js';
 import { Weather } from './weather.js';
 import { ITEMS, single } from './items.js';
 import { BUILDER, CLOTHES, newBody, stepBody, hindrance, coreF, wetness, waterShare, lostShare } from './body.js';
-import { newFire, stepFire, fireWatts, isLit, flames } from './fire.js';
+import { newFire, stepFire, fireWatts, isLit, flames, draft } from './fire.js';
 import { clamp, lerp } from './rng.js';
 import { findPath } from './path.js';
 import { POCKETS, PACK_LB, inPack, sizeOf, findRoom, fits, allowed, tryOrder, spanOf, bare, shuffle } from './carry.js';
@@ -225,6 +225,7 @@ export class Game {
     return p;
   }
   drop(id, n, wet, extra, x = this.p.x + Math.sin(this.p.dir) * 0.7, z = this.p.z + Math.cos(this.p.dir) * 0.7) {
+    if (n <= 0) return null;
     const p = this.pileAt(x, z);
     Game.merge(p.items, id, n, wet, extra);
     this.touch(p);
@@ -286,6 +287,7 @@ export class Game {
       if (f > fire) { fire = f; fireThing = t; }
     }
     const lying = !!this.lying;
+    if (inn && lying && inn.hot > 0) cover += 1.4 * inn.hot;                 // stones from the fire, tucked in
     if (inn && inn.type === 'hut') {
       const q = this.hutQuality(inn);
       wind *= 1 - q.wind; rain *= 1 - q.rain; temp += q.warm; cover += q.cover; bed = q.bed;
@@ -339,6 +341,7 @@ export class Game {
       const inside = s => (t.type === 'pack' ? POCKETS[s.in].rain : 1);
       for (const s of t.items) this.wetItem(s, rain * inside(s), heat * (t.type === 'pack' ? 0.5 : 1), dt);
     } else if (t.type === 'hut' || t.type === 'bed' || isRoof(t)) {
+      if (t.hot > 0 && (t.hot -= dt / 420) <= 0) { t.hot = 0; this.drop('stone', 4, 0, undefined, t.x, t.z); this.touch(t); }      // cold by morning
       const r = w.rain * (1 - (t.type === 'hut' ? 0 : t.canopy ??= this.world.canopy(t.x, t.z)));
       const soak = (key, rain, dry) => { t[key] = clamp((t[key] || 0) + (rain - (r < 0.05 ? dry : 0)) * dt / 60, 0, 1); }, at = bedSpot(t);
       if (t.type === 'hut') soak('debrisWet', r * 0.1, 0.015);
@@ -455,7 +458,7 @@ export class Game {
         for (let u = -f.half + 0.2; u <= f.half; u += 0.5) { const o = { x: t.x + Math.sin(t.rot) * u + v.x * t.side * f.to, z: t.z + Math.cos(t.rot) * u + v.z * t.side * f.to, r: 0.42 }; if (Math.hypot(o.x - x, o.z - z) < r + 0.42) out.push(o); }
         continue;
       }
-      const size = t.type === 'post' ? 0.3 : t.type === 'fire' ? 0.62 : t.type === 'pit' && t.depth > 1 ? 0.5 : t.type === 'hut' && t.ribs ? 1.05 : 0;
+      const size = t.type === 'post' ? 0.3 : t.type === 'cairn' ? 0.4 : t.type === 'fire' ? 0.62 : t.type === 'pit' && t.depth > 1 ? 0.5 : t.type === 'hut' && t.ribs ? 1.05 : 0;
       if (size && Math.hypot(t.x - x, t.z - z) < r + size) out.push({ x: t.x, z: t.z, r: size });
     }
     return out;
@@ -551,7 +554,7 @@ export class Game {
     for (const t of this.things) if (t.type === 'fire') {
       if (t.canopy === undefined) { t.canopy = this.world.canopy(t.x, t.z); t.still = this.world.windShelter(t.x, t.z); }
       const roof = this.roofAt(t.x, t.z), w = env.weather;
-      const ev = stepFire(t.fire, dt, { rain: w.rain * (1 - t.canopy) * (1 - roof.rain), wind: w.wind * (1 - t.still) * (1 - t.fire.wind * 0.25) * (1 - roof.wind) });
+      const ev = stepFire(t.fire, dt, { rain: w.rain * (1 - t.canopy) * (1 - roof.rain), wind: w.wind * (1 - t.still) * draft(t.fire) * (1 - roof.wind) });
       const near = Math.hypot(t.x - this.p.x, t.z - this.p.z) < 12;
       for (const e of ev) {
         if (e === 'out') { this.touch(t); if (near && !this.asleep) this.say('The fire is out.', 'bad'); if (this.asleep && this.sleepMode.fire && near) this.wake('I wake up cold. The fire has died.', 'bad'); }

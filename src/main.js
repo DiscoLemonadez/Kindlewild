@@ -40,6 +40,7 @@ function begin(opts) {
     if (type === 'thing' || type === 'unthing') stale = true;
     if (type === 'open') { panel = 'pack'; drawPanel(); }
     if (type === 'move') { moving = [moveMenu(game, d), lastMenu.x, lastMenu.y]; }
+    if (type === 'build') panels.ui.build(d);
     if (type === 'tie') { untie(); closePanel(); tying = new Tying(view, game, d, $('tie')); if (lastPick) tying.pointer = { x: lastPick.x, y: lastPick.y }; }
     if (type === 'sleep' && d && tying) tying.close();
     if (type === 'noise') sound.snap();

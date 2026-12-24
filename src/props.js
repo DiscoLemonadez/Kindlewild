@@ -159,6 +159,7 @@ export function makeProps(view) {
         else { const thick = p.cls === 'round' ? 0.1 : 0.062, o = p.cls === 'round' ? mesh(new THREE.CylinderGeometry(thick, thick, 0.75, 8), m) : mesh(wedge, m); o.rotation.set(1.25 + r() * 0.2, 0, 0); const h = new THREE.Group(); h.rotation.y = a; o.position.set(0, 0.13 + (k % 3) * 0.05, 0.17); h.add(o); g.add(h); }
       }
       for (let i = 0; i < (f.wind - (t.pit ? 2 : 0)) * 3; i++) { const a = (view.g ? 0 : 0) + 2.2 + i * 0.42, s = mesh(pebble[i % 3], stone); s.scale.set(0.15, 0.14 + (i % 2) * 0.03, 0.15); s.position.set(Math.cos(a) * 0.6, 0.05, Math.sin(a) * 0.6); g.add(s); }
+      if (f.ring) for (let i = 0; i < 11; i++) { const a = i / 11 * 6.283, s = mesh(pebble[i % 3], stone); s.scale.set(0.12, 0.1 + (i % 3) * 0.015, 0.1); s.rotation.y = i * 1.3; s.position.set(Math.cos(a) * 0.43, 0.04, Math.sin(a) * 0.43); g.add(s); }
       for (let i = 0; i < f.stones; i++) { const a = i * 1.5 + 0.6, s = mesh(pebble[i % 3], stone); s.scale.setScalar(0.085); s.position.set(Math.cos(a) * 0.22, 0.09, Math.sin(a) * 0.22); g.add(s); }
       const flame = new THREE.Mesh(card, new THREE.ShaderMaterial({ ...FLAME, uniforms: { uT: { value: 0 }, uH: { value: 1 } }, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }));
       flame.renderOrder = 6; flame.visible = false; g.add(flame); g.userData.flame = flame;
@@ -223,6 +224,7 @@ export function makeProps(view) {
       }
       if (t.side) { const c = spot(0, 1); pegs.push(rod([c[0] - 0.05 * s, c[1] - 0.12, 0], [c[0] + 0.05 * s, c[1] + 0.13, 0], stick, 0.75)); }
       inner.add(mesh(gather(cords), line), mesh(gather(pegs), bark));
+      if (t.weights) for (const u of [-0.95, -0.35, 0.35, 0.95]) for (const k of t.side ? [1] : [0, 1]) { const c = spot(u, k), x = c[0] + (t.side ? 0.05 * s : Math.sign(c[0]) * 0.72), z = c[2] + (t.side ? 0 : u * 0.25); if (!t.side && Math.abs(u) < 0.9) continue; const o = mesh(pebble[Math.abs(Math.round(u * 3)) % 3], stone); o.scale.set(0.13, 0.1, 0.12); o.position.set(x, low(x, z) + 0.05, z); inner.add(o); }
     },
     // A pole lashed between two trees, ribs down one side, and boughs laid like shingles from the ground up.
     leanto(t, g, r) {
@@ -287,6 +289,9 @@ export function makeProps(view) {
         inner.add(mesh(gather(cords), rope));
         for (let i = 0; i < 5; i++) { const f = mesh(pebble[i % 3], stone); f.scale.setScalar(0.07); f.position.set(-0.9 + i * 0.45, 0.6, 0); inner.add(f); }
       }
+    },
+    cairn(t, g, r) {
+      for (const [n, d, y, k] of [[4, 0.17, 0.08, 0.17], [3, 0.1, 0.27, 0.15], [1, 0, 0.43, 0.14], [1, 0, 0.57, 0.1]]) for (let i = 0; i < n; i++) { const a = i / n * 6.283 + y * 9, q = mesh(pebble[(i + n) % 3], stone); q.scale.set(k, k * 0.72, k * 0.95); q.rotation.y = r() * 6; q.position.set(Math.cos(a) * d, y, Math.sin(a) * d); g.add(q); }
     },
     post(t, g, r) {
       const lean = (r() - 0.5) * 0.06;
