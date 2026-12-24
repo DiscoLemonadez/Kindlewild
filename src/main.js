@@ -368,7 +368,7 @@ function tick(now) {
       if (lastPick.fresh || lastPick.way !== view.right.x || game.moving || now - (lastPick.at || 0) > 250) {
         lastPick.fresh = false; lastPick.at = now; lastPick.way = view.right.x;
         const p = view.pick(lastPick.x, lastPick.y), t = p.things[0], o = p.objects[0]; view.cursor = p.at;
-        const name = t ? { fire: 'Fire', hut: 'Debris hut', bed: t.logs ? 'Raised bed' : 'Bough bed', tarp: 'Tarp shelter', leanto: 'Bough lean-to', post: 'Post', pit: 'Hole', trap: 'Trap', pile: 'On the ground', pack: 'My pack', trunk: 'Felled tree', stump: 'Stump' }[t.type] : o ? KINDS[o.kind].name : game.world.bank(p.at.x, p.at.z) < 0.2 ? 'Stream' : '';
+        const name = t ? { fire: 'Fire', hut: 'Debris hut', bed: t.logs ? 'Raised bed' : 'Bough bed', tarp: 'Tarp shelter', leanto: 'Bough lean-to', post: 'Post', pit: 'Hole', trap: 'Trap', pile: 'On the ground', pack: 'My pack', trunk: 'Felled tree', stump: 'Stump', rack: 'Drying rack', store: t.kind === 'hoist' ? 'Hung food' : 'Food cache' }[t.type] : o ? KINDS[o.kind].name : game.world.bank(p.at.x, p.at.z) < 0.2 ? 'Stream' : '';
         const on = t || o;
         view.hover = on ? { x: on.x, z: on.z, size: hoverSize(on) } : null;
         setCursor($('view'), name ? 'act' : 'arrow');

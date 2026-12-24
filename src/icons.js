@@ -11,6 +11,11 @@ const many = (n, f) => Array.from({ length: n }, (_, i) => f(i)).join('');
 const WOOD = '#a97b4c', PALE = '#d9b581', BARK = '#5f4a38', STEEL = '#b9c2c0', DARK = '#6f7a79', LEAF = '#5f7f45';
 
 const DRAW = {
+  tallow: () => P('M4 9 Q12 4 20 9 L19 19 Q12 23 5 19 Z', '#e4d9b6') + P('M4 9 Q12 4 20 9 Q12 14 4 9 Z', '#f3ecd2') + L('M8 15 L10 18', '#c9bb92', 1.3),
+  grubs: () => [[7, 9, 20], [15, 12, -30], [9, 17, 60]].map(([x, y, a]) => E(x, y, 5, 2.6, '#e8dcc0', a) + E(x + 3, y + a / 30, 1.5, 1.5, '#8a5a34')).join(''),
+  netbag: () => P('M5 8 Q12 3 19 8 Q22 20 12 22 Q2 20 5 8 Z', '#6d6448') + L('M6 10 L17 20 M10 7 L19 16 M18 10 L7 20 M14 7 L4 16', '#c8b685', 1.1) + L('M8 7 Q12 -1 16 7', '#c8b685', 1.8),
+  dipnet: () => L('M12 46 L12 116', '#8a6c50', 3.4) + `<ellipse cx="12" cy="24" rx="9" ry="20" fill="#6d644866" stroke="#a98a68" stroke-width="2.6"/>` + L('M5 14 L19 34 M4 24 L16 42 M9 6 L20 22 M19 14 L5 34 M20 24 L8 42 M15 6 L4 22', '#c8b685', 1),
+  seine: () => R(5, 6, 5, 60, 2, '#8a6c50') + R(38, 6, 5, 60, 2, '#8a6c50') + P('M10 14 L38 14 L38 56 L10 56 Z', '#6d644888') + L('M10 14 L38 42 M10 28 L38 56 M10 42 L24 56 M24 14 L38 28 M38 14 L10 42 M38 28 L10 56 M38 42 L24 56 M24 14 L10 28', '#c8b685', 1.1) + many(4, i => C(13 + i * 7, 59, 2.4, '#80857f')),
   axe: () => P('M20 12 L26 11 L30 66 L23 67 Z', WOOD) + L('M23 14 L26.5 64', PALE, 1.4) + P('M17 8 L30 7 L31 21 L19 22 Q12 28 5 27 Q8 15 5 5 Q12 4 17 8 Z', DARK) + P('M5 5 Q8 15 5 27 L8.5 26 Q11 15 8 5 Z', '#e3e9e6') + R(24, 9, 8, 11, 1.5, '#87918f'),
   saw: () => P('M8 36 Q5 52 8 68 Q12 71 16 68 Q15 52 16 36 Z', '#b5532f') + L('M10 43 L10 62', '#dd8157', 1.5) + P('M9 36 L15 36 L15 6 Q12 3 9 8 Z', STEEL) + many(7, i => P(`M9 ${10 + i * 3.7} L6.3 ${11.8 + i * 3.7} L9 ${13.7 + i * 3.7} Z`, STEEL)),
   knife: () => P('M9 27 L15 27 L16 44 Q12 47 8 44 Z', '#74492c') + L('M11 31 L11.4 42', '#a9764d', 1.4) + R(7.5, 25, 9, 2.6, 1, DARK) + P('M9 25 L15 25 L15 9 Q14 4 11 2 Q9 9 9 25 Z', STEEL) + L('M13.6 8 L13.6 24', '#eef2ef', 1.2),
@@ -59,7 +64,9 @@ const DRAW = {
   berries: () => [[7, 14], [12, 16], [17, 14], [9.6, 9.6], [15, 9.6], [12, 20]].map(([x, y], i) => C(x, y, 3.7, i % 2 ? '#3f4f85' : '#51639c') + C(x - 1, y - 1.2, 1, '#93a3d1')).join('') + E(18, 5, 4, 1.9, LEAF, -30) + E(7, 5, 4, 1.9, '#74934f', 28),
 };
 
+// Anything without a drawing of its own shows as a wrapped bundle.
+const bundle = id => () => { const z = sizeOf(id), w = z.w * 24, h = z.h * 24; return R(4, 5, w - 8, h - 10, 5, '#7d7350') + L(`M${w / 2} 5 L${w / 2} ${h - 5} M4 ${h / 2} L${w - 4} ${h / 2}`, '#c9a566', 2); };
 export function icon(id, turn) {
   const z = sizeOf(id), w = z.w * 24, h = z.h * 24;
-  return turn ? `<svg viewBox="0 0 ${h} ${w}" aria-hidden="true"><g transform="translate(${h} 0) rotate(90)">${DRAW[id]()}</g></svg>` : `<svg viewBox="0 0 ${w} ${h}" aria-hidden="true">${DRAW[id]()}</svg>`;
+  return turn ? `<svg viewBox="0 0 ${h} ${w}" aria-hidden="true"><g transform="translate(${h} 0) rotate(90)">${(DRAW[id] || bundle(id))()}</g></svg>` : `<svg viewBox="0 0 ${w} ${h}" aria-hidden="true">${(DRAW[id] || bundle(id))()}</svg>`;
 }

@@ -78,7 +78,7 @@ export function blockedBy(g, t, lo, hi) {
 }
 // Why these two will not do, or null if they will.
 export function whyNot(g, type, a, b) {
-  const [lo, hi] = SPAN[type], d = Math.hypot(a.x - b.x, a.z - b.z);
+  const [lo, most] = SPAN[type], hi = most + (type === 'tarp' && g.has('rope') ? 2.5 : 0), d = Math.hypot(a.x - b.x, a.z - b.z);
   if (a.id === b.id) return 'Pick a second one';
   if (d < lo) return 'Too close together';
   if (d > hi) return type === 'tarp' ? 'Too far for the ropes' : 'Too far for one pole';
@@ -95,6 +95,7 @@ export function hang(g, type, a, b) {
     can: () => (tarp ? (g.has('tarp') ? null : 'I no longer have the tarp.') : g.has('pole') && g.has('cord') ? null : 'I need a long pole and cord for that.') || whyNot(g, type, a, b),
     done: () => {
       if (tarp) g.take('tarp'); else { g.take('pole'); g.take('cord'); }
+      const long = tarp && t.span > SPAN.tarp[1] && g.stack('rope'); if (long) { t.rope = { used: long.used || 0 }; g.take('rope', 1, long); }      // a rope makes a longer ridge line
       g.addThing({ ...t, bed: 0, bedWet: 0, ...(tarp ? {} : { ribs: 0, thatch: 0, thatchWet: 0 }) });
       g.gain('shelter', tarp ? 0.05 : 0.12);
       g.say(tarp ? THINK.tarpUp : THINK.poleUp);

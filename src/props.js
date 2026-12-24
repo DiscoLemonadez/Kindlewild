@@ -6,6 +6,7 @@ import { packShows } from './person.js';
 import { rng, clamp, lerp } from './rng.js';
 import { brushed, painted } from './paint.js';
 import { makeSmall } from './small.js';
+import { campShapes } from './camp.js';
 import { across, bedSpot, footprint, headroom, lie, ridgeHeight, under } from './shelter.js';
 
 const FLAME = {
@@ -157,7 +158,9 @@ export function makeProps(view) {
   };
   const knot = (e, wraps) => Array.from({ length: wraps }, (_, i) => ({ geo: ring, shade: 0.8 + (i % 2) * 0.2, matrix: new THREE.Matrix4().compose(new THREE.Vector3(0, e.y + (i - (wraps - 1) / 2) * 0.026, e.z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0.05 * (i % 2 ? 1 : -1), i, 0)), new THREE.Vector3(e.thick + 0.005, 0.15, e.thick + 0.005)) }));
 
+  const camp = campShapes({ mesh, pole, rod, gather, stick, thin, unit, pebble, bark, rope, plain, stone, cloth, darkPit, bare, view, clump });
   const B = {
+    rack: camp.rack, store: camp.store,
     fire(t, g, r) {
       const f = t.fire;
       g.add(bare(0.85, t));
@@ -289,11 +292,12 @@ export function makeProps(view) {
       for (let i = 0; i < 4 + t.depth * 5; i++) { const a = 0.5 + r() * 2.4, d = R + 0.16 + r() * 0.24, s = mesh(pebble[i % 3], clod); s.scale.set(0.07 + r() * 0.07, 0.05 + r() * 0.03 * t.depth, 0.07 + r() * 0.06); s.position.set(Math.cos(a) * d, 0.05, Math.sin(a) * d); g.add(s); }
     },
     trap(t, g, r) {
+      if (camp.trap(t, g, r)) return;
       const inner = new THREE.Group(); inner.rotation.y = t.rot || 0; g.add(inner);
       if (t.trap === 'snare') {
         for (const s of [-1, 1]) inner.add(pole([s * 0.2, -0.05, 0], [s * 0.18, 0.5, 0], stick, bark, 0.7));
         inner.add(pole([-0.26, 0.47, 0], [0.26, 0.49, 0], stick, bark, 0.6));
-        const loop = mesh(new THREE.TorusGeometry(0.1, 0.008, 5, 16), rope); loop.position.y = 0.24; inner.add(loop, pole([0, 0.34, 0], [0, 0.48, 0], unit, rope, 0.007));
+        const loop = mesh(new THREE.TorusGeometry(0.1, 0.008, 5, 16), rope); loop.position.y = t.broken ? 0.09 : 0.24; if (t.broken) loop.scale.set(0.5, 0.6, 1); inner.add(loop, pole([0, 0.34, 0], [0, 0.48, 0], unit, rope, 0.007));
       } else if (t.trap === 'deadfall') {
         const slab = mesh(pebble[0], stone); slab.scale.set(0.34, 0.09, 0.28); slab.position.set(0, t.n ? 0.08 : 0.2, 0); slab.rotation.z = t.n ? 0 : 0.5; inner.add(slab);
         if (!t.n) inner.add(pole([0.2, 0, 0], [0.17, 0.32, 0], stick, bark, 0.7));

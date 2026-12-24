@@ -16,6 +16,7 @@ Then open the address it prints.
 - `src/world.js` grows the land from the run's seed. Only what the player changes is saved.
 - `src/body.js`, `fire.js`, `weather.js`, `items.js` and `actions.js` hold the rules. They know nothing about drawing.
 - `src/game.js` ties the rules together: moving, queued jobs, sleep, saving.
+- `src/food.js` holds what happens to food: spoiling, drying, smoking, cooking in a pot, and the places to store it. `traps.js` holds snares, nets, lines, weirs and where the fish are, `gear.js` what the smaller gear can do, and `camp.js` draws the racks, stores and nets. `node tools/check-food.mjs 10` also plays ten days of fishing and prints what was eaten.
 - `src/shelter.js` holds everything about roofs: what they can be tied to, what ground they cover, and how much rain, wind and cold each one stops. `tying.js` is the picking of the two ends with the mouse.
 - `src/view.js` draws it. `models.js`, `props.js`, `person.js`, `figure.js` (the drawn look of the character) and `art.js` turn the files in `assets/` into what it draws, and `looks.js` holds the target lighting.
 - `src/main.js` has the screens, menus and controls. `cursor.js` draws the mouse pointers.
