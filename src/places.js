@@ -70,10 +70,10 @@ export class Places {
     let d = 1e9, deep = 0.66, dam = -1e9;
     for (const p of this.near(x, z)) {
       if (p.kind === 'pond') {
-        const e = this.edge(p, x, z); if (e < d) { d = e; if (e < 0) deep = 1.2; }
-        const u = x - p.damX, v = z - p.dam + u * u * 0.03 + (noise(x / 3, 7, this.seed + 8303) - 0.5) * 0.8;          // the dam bows against the current
+        const u = x - p.damX, v = z - p.dam + u * u * 0.03 + (noise(x / 3, 7, this.seed + 8303) - 0.5) * 0.8;          // the dam bows against the current, and holds the pond back on its upper side
+        const e = Math.max(this.edge(p, x, z), v); if (e < d) { d = e; if (e < 0) deep = 1.2; }
         if (Math.abs(u) < 13) dam = Math.max(dam, 1.0 - Math.abs(v));
-      } else if (p.kind === 'bog') { const e = this.edge(p, x, z); if (e < -4) { const q = (0.63 - noise(x / 5.5, z / 5.5, this.seed + 8304)) * 11 + Math.max(0, 7 + e) * 0.7; if (q < d) { d = q; deep = 0.5; } } }
+      } else if (p.kind === 'bog') { const e = this.edge(p, x, z); if (e < -4) { const q = (0.65 - noise(x / 4.4, z / 4.4, this.seed + 8304)) * 9 + Math.max(0, 7 + e) * 0.7; if (q < d) { d = q; deep = 0.5; } } }
     }
     return { d, deep, dam };
   }
@@ -86,7 +86,7 @@ export class Places {
     for (const p of this.near(x, z)) {
       if (p.kind === 'cliff') {
         const { s: s0, t } = Places.on(p, x, z); if (s0 < -4 || s0 > 80 || Math.abs(t) > p.long) continue;
-        const s = s0 + (fbm(t / 9, 3, this.seed + 8305, 2) - 0.5) * 7, ledge = 1.6 + 2.6 * noise(t / 6, 9, this.seed + 8306);
+        const s = s0 + (fbm(t / 9, 3, this.seed + 8305, 2) - 0.5) * 7 * smooth(3, 9, Math.abs(t - p.cave)), ledge = 1.6 + 2.6 * noise(t / 6, 9, this.seed + 8306);
         h += p.tall * (1 - smooth(p.long * 0.5, p.long, Math.abs(t))) * (0.62 * smooth(0, 1.2, s) + 0.38 * smooth(ledge, ledge + 1.1, s)) * (1 - smooth(16, 78, s));
       } else if (p.kind === 'bog') {
         const k = smooth(5, -6, this.edge(p, x, z)); if (k > 0) h = lerp(h, Math.min(0.16, d * 0.14) + 0.12 * smooth(0.5, 0.75, noise(x / 1.7, z / 1.7, this.seed + 8307)) * Math.min(1, d), k);
@@ -94,11 +94,14 @@ export class Places {
     }
     return h;
   }
-  /** What the ground is like here, 0 to 1 each: burnt, and boggy. */
+  /** What the ground is like here, 0 to 1 each: burnt, boggy, bare rock where it is steep, and a floor where nothing grows. */
   ground(x, z) {
-    let burn = 0, bog = 0;
-    for (const p of this.near(x, z)) { if (p.kind === 'burn') burn = Math.max(burn, smooth(2, -9, this.edge(p, x, z))); else if (p.kind === 'bog') bog = Math.max(bog, smooth(2, -5, this.edge(p, x, z))); }
-    return { burn, bog };
+    let burn = 0, bog = 0, rock = 0, floor = 0, mud = 0;
+    for (const p of this.near(x, z)) { if (p.kind === 'burn') burn = Math.max(burn, smooth(2, -9, this.edge(p, x, z))); else if (p.kind === 'bog') bog = Math.max(bog, smooth(2, -5, this.edge(p, x, z)));
+      else if (p.kind === 'pond') mud = Math.max(mud, smooth(7, 2, this.edge(p, x, z)));
+      else if (p.kind === 'cliff') { const { s, t } = Places.on(p, x, z); if (s > -9 && s < 16 && Math.abs(t) < p.long) rock = Math.max(rock, smooth(-9, -5, s) * smooth(16, 11, s) * smooth(p.long, p.long * 0.8, Math.abs(t))); if (Math.abs(t - p.cave) < 2.6 && s < -0.6 && s > -4) floor = 1; }
+      else if (p.kind === 'ruin') { const dx = x - p.x, dz = z - p.z, c = Math.cos(p.rot), q = Math.sin(p.rot); if (Math.abs(dx * c - dz * q) < 2.6 && Math.abs(dx * q + dz * c) < 2.1) floor = 1; } }
+    return { burn, bog, rock, floor, mud: Math.max(mud, bog) };
   }
   /** The place a point is inside, or null. */
   at(x, z, slack = 0) { return this.near(x, z).find(p => this.edge(p, x, z) < slack) || null; }
@@ -112,7 +115,7 @@ export class Places {
       else if (p.kind === 'burn' && e < -2) { if (kind === 'spruce' || kind === 'birch' || kind === 'snag') return roll < 0.62 ? 'char' : null; if (kind === 'sapling' || kind === 'willow') return roll < 0.3 ? kind : null; if (kind === 'blueberry' && roll < 0.5) return null; }
       else if (p.kind === 'ruin' && e < 2.5) return null;
       else if (p.kind === 'cliff') { const { s, t } = Places.on(p, x, z); if (Math.abs(t) < p.long && s > -4.5 && s < 9 && kind !== 'stones') return null; if (Math.abs(t) < p.long * 0.8 && s <= -4.5 && s > -9 && KEEP[kind]) return null; }
-      else if (p.kind === 'pond' && Math.hypot(x - p.damX, (z - p.dam) * 2) < 11) return null;
+      else if (p.kind === 'pond' && (Math.hypot(x - p.damX, (z - p.dam) * 2) < 11 || (KEEP[kind] && roll < smooth(15, 4, e) * 0.85))) return null;          // the beaver has had the trees nearest the water
     }
     return kind;
   }
@@ -125,8 +128,8 @@ export class Places {
       const ring = (n, f) => { for (let i = 0; i < n; i++) { const a = r() * 6.283, d = Math.sqrt(r()) * p.r, q = r(); f(p.x + Math.sin(a) * d, p.z + Math.cos(a) * d, q); } };
       if (p.kind === 'pond') {
         put('lodge', p.lodge.x, p.lodge.z, 0, { scale: 1, y: -0.35 });
-        for (let u = -10.5; u <= 10.5; u += 1.25) { const x = p.damX + u + (r() - 0.5) * 0.4, z = p.dam - u * u * 0.03 - (noise(x / 3, 7, this.seed + 8303) - 0.5) * 0.8; put('dam', x, z, 0, { rot: (r() - 0.5) * 0.7, scale: 0.9 + r() * 0.25 }); }
-        ring(90, (x, z, q) => { const e = this.w.stream(x, z).d; if (e < -0.6 && e > -5 && q < 0.4) put('snag', x, z, 2.4, { scale: 0.6 + q }); else if (e > 0.8 && e < 9 && q < 0.42) put('gnawed', x, z, 1.8); else if (e > 0.6 && e < 4 && q > 0.5) put('willow', x, z, 1.3); });
+        for (let u = -11.8; u <= 11.8; u += 1.18) { const x = p.damX + u + (r() - 0.5) * 0.4, z = p.dam - u * u * 0.03 - (noise(x / 3, 7, this.seed + 8303) - 0.5) * 0.8; if (this.w.stream(x, z - 1.7).d < 0.8) put('dam', x, z, 0, { rot: (r() - 0.5) * 0.7, scale: 0.9 + r() * 0.25 }); }
+        ring(90, (x, z, q) => { const e = this.w.stream(x, z).d; if (e < -0.6 && e > -5 && q < 0.4) put('snag', x, z, 2.4, { scale: 0.6 + q }); else if (e > 0.8 && e < 9 && q < 0.42) put('gnawed', x, z, 1.8, { variant: q < 0.21 ? 0 : 2 }); else if (e > 0.6 && e < 4 && q > 0.5) put('willow', x, z, 1.3); });
       } else if (p.kind === 'bog') ring(150, (x, z, q) => { const e = this.edge(p, x, z); if (e > -2 || this.w.stream(x, z).d < 0.5) return; if (q < 0.4) put('cranberry', x, z, 1.1); else if (q < 0.55) put('dwarf', x, z, 1.2, { scale: 0.6 }); else if (q > 0.93) put('snag', x, z, 3, { scale: 0.42 + r() * 0.15 }); });
       else if (p.kind === 'burn') ring(120, (x, z, q) => { if (this.edge(p, x, z) > -3) return; if (q < 0.34) put('char', x, z, 1.9); else if (q < 0.48) put('charlog', x, z, 2.2); });
       else if (p.kind === 'ruin') {

@@ -33,7 +33,7 @@ export const KINDS = {
   stove:    { name: 'Rusted stove', solid: 0.3, tall: 0.8, wide: 0.45 },
   bunk:     { name: 'Broken bunk', solid: 0.3, tall: 0.6, wide: 0.9 },
   shelf:    { name: 'Fallen shelf', solid: 0, tall: 0.5, wide: 0.7 },
-  overhang: { name: 'Rock overhang', solid: 0, tall: 3, wide: 3, blocks: [[-2.3, 0.2, 0.75], [2.3, 0.2, 0.75], [-1.2, 1.3, 0.8], [0, 1.6, 0.9], [1.2, 1.3, 0.8]] },
+  overhang: { name: 'Rock overhang', solid: 0, tall: 3, wide: 3, blocks: [[-2.5, 0, 0.75], [2.5, 0, 0.75], [-2.5, -1.2, 0.8], [2.5, -1.2, 0.8], [-1.4, -2, 0.7], [0, -2, 0.7], [1.4, -2, 0.7]] },
   seam:     { name: 'Split rock', solid: 0.7, tall: 1.2, wide: 1.1 },
 };
 

@@ -29,7 +29,28 @@ export const ZOOM = { near: 15, start: 25, far: 54 };  // metres across the scre
 const CELLS = 56;
 
 const SPOT = new THREE.Vector3(), PALE = new THREE.Color(0xffffff);
-const FLAT = { cLeaf: 1, cMoss: 1, cPebble: 1, cTwig: 1, cShroom: 1 }, WILTS = { cWeed: 1, cFern: 1, cShroom: 1 }, c1 = o => o.fallen !== undefined;
+const FLAT = { cLeaf: 1, cMoss: 1, cPebble: 1, cTwig: 1, cShroom: 1 }, WILTS = { cWeed: 1, cCotton: 1, cFern: 1, cShroom: 1 }, c1 = o => o.fallen !== undefined;
+
+// What covers the ground in one of the places: null leaves it to the ordinary forest, no kind means bare.
+function placeCover(w, { burn, bog, rock, floor }, x, z, b, roll, size, N) {
+  if (floor) return {};
+  if (rock > 0.3) {
+    const steep = w.slope(x, z); if (steep > 1.15) return roll < 0.09 ? { kind: ['cLedge', 'cLedgeB', 'cLedgeC'][Math.floor(roll * 33.3)], scale: 0.65 + size * 1.15, rot: Math.atan2(w.height(x - 1, z) - w.height(x + 1, z), w.height(x, z - 1) - w.height(x, z + 1)) + (roll * 11 - 0.5) * 0.9 } : {};
+    if (roll > 0.955 && steep > 0.35) return { kind: 'cScree', scale: 0.8 + size * 0.8 };
+  }
+  if (burn > 0.45) {                       // fireweed in drifts, a little grass, and ash between
+    if (roll < smooth(0.46, 0.66, N(6, 311)) * 0.26 * burn) return { kind: 'cWeed', scale: 0.75 + size * 0.6 };
+    if (roll > 0.30 && roll < 0.30 + 0.09 * smooth(0.4, 0.7, N(4, 312))) return { kind: 'cGrass', scale: 0.55 + size * 0.45 };
+    return roll > 0.985 ? { kind: 'cTwig', scale: 1 } : {};
+  }
+  if (bog > 0.45 && b > -0.3) {            // sedge at the pools, cotton grass in loose flocks, low red heath on the drier humps
+    if (b < 0.7) return roll < 0.16 ? { kind: 'cSedge', scale: 0.6 + size * 0.5 } : {};
+    if (roll < smooth(0.5, 0.7, N(6, 313)) * 0.12) return { kind: 'cCotton', scale: 0.75 + size * 0.55 };
+    if (roll > 0.2 && roll < 0.2 + 0.10 * smooth(0.45, 0.65, N(5, 314))) return { kind: 'cSedge', scale: 0.5 + size * 0.4 };
+    return roll > 0.4 && roll < 0.4 + 0.10 * smooth(0.52, 0.68, N(5, 315)) ? { kind: roll * 100 % 1 < 0.6 ? 'cRed' : 'cLow', scale: 0.5 + size * 0.3 } : {};
+  }
+  return null;
+}
 
 const BRUSH = { cBush: 1, cLow: 1, cRed: 1 };          // ground cover that counts as bushes
 export class View {
@@ -164,38 +185,38 @@ export class View {
   // ---------- land ----------
   buildTile(cx, cz) {
     const w = this.g.world, n = CELLS, s = CHUNK / n, x0 = cx * CHUNK, z0 = cz * CHUNK, row = n + 3;
-    const H = new Float32Array(row * row), B = new Float32Array(row * row);
+    const H = new Float32Array(row * row), B = new Float32Array(row * row), still = new Uint8Array(row * row);
     for (let j = 0; j < row; j++) for (let i = 0; i < row; i++) {
       const x = x0 + (i - 1) * s, z = z0 + (j - 1) * s;
       const at = w.stream(x, z), d = at.d;
-      H[j * row + i] = w.height(x, z, at);
+      H[j * row + i] = w.height(x, z, at); still[j * row + i] = at.still ? 1 : 0;
       B[j * row + i] = d > 0 && d < 12 ? d * 1.4 / w.gravel(x, z, at.inside) : d;      // stretched, so the gravel is as wide as it is here
     }
-    const pos = new Float32Array((n + 1) ** 2 * 3), nor = new Float32Array(pos.length), mix = new Float32Array((n + 1) ** 2 * 4), idx = [];
-    const wet = [], wpos = [], widx = [];
+    const pos = new Float32Array((n + 1) ** 2 * 3), nor = new Float32Array(pos.length), mix = new Float32Array((n + 1) ** 2 * 4), lie = new Float32Array((n + 1) ** 2 * 4), idx = [], places = w.places;
+    const wet = [], calm = [], wpos = [], widx = [];
     const lookup = new Int32Array((n + 1) ** 2).fill(-1);
     for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) {
       const k = j * (n + 1) + i, q = (j + 1) * row + i + 1, x = x0 + i * s, z = z0 + j * s;
       pos.set([x, H[q], z], k * 3);
       const nx = H[q - 1] - H[q + 1], nz = H[q - row] - H[q + row], l = Math.hypot(nx, 2 * s, nz);
       nor.set([nx / l, 2 * s / l, nz / l], k * 3);
-      mix.set([w.open(x, z), w.damp(x, z), B[q], w.trail(x, z)], k * 4);
+      mix.set([w.open(x, z), w.damp(x, z), B[q], w.trail(x, z)], k * 4); if (places) { const q = places.ground(x, z); lie.set([q.burn, q.bog, q.rock, q.mud], k * 4); }
       if (i < n && j < n) { const a = k, b = k + 1, c = k + n + 2, d = k + n + 1; idx.push(a, d, b, b, d, c); }
     }
     // Water covers only the cells that are wet.
-    const vert = (i, j) => { const k = j * (n + 1) + i; if (lookup[k] < 0) { lookup[k] = wpos.length / 3; wpos.push(x0 + i * s, 0, z0 + j * s); wet.push(-H[(j + 1) * row + i + 1]); } return lookup[k]; };
+    const vert = (i, j) => { const k = j * (n + 1) + i; if (lookup[k] < 0) { lookup[k] = wpos.length / 3; wpos.push(x0 + i * s, 0, z0 + j * s); wet.push(-H[(j + 1) * row + i + 1]); calm.push(still[(j + 1) * row + i + 1]); } return lookup[k]; };
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
       const q = (j + 1) * row + i + 1;
       if (Math.min(H[q], H[q + 1], H[q + row], H[q + row + 1]) < 0.02) { const a = vert(i, j), b = vert(i + 1, j), c = vert(i + 1, j + 1), d = vert(i, j + 1); widx.push(a, d, b, b, d, c); }
     }
     const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); geo.setAttribute('aMix', new THREE.BufferAttribute(mix, 4)); geo.setAttribute('aLid', new THREE.BufferAttribute(this.lids(cx, cz), 1)); geo.setIndex(idx);
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); geo.setAttribute('aMix', new THREE.BufferAttribute(mix, 4)); geo.setAttribute('aLie', new THREE.BufferAttribute(lie, 4)); geo.setAttribute('aLid', new THREE.BufferAttribute(this.lids(cx, cz), 1)); geo.setIndex(idx);
     const mesh = new THREE.Mesh(geo, this.groundMat); mesh.receiveShadow = true;
     const tile = { mesh, cx, cz, water: null, cover: this.groundCover(cx, cz) };
     this.scene.add(mesh);
     if (widx.length) {
       const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(wpos, 3)); g.setAttribute('aDepth', new THREE.Float32BufferAttribute(wet, 1));
+      g.setAttribute('position', new THREE.Float32BufferAttribute(wpos, 3)); g.setAttribute('aDepth', new THREE.Float32BufferAttribute(wet, 1)); g.setAttribute('aCalm', new THREE.Float32BufferAttribute(calm, 1));
       g.setAttribute('normal', new THREE.Float32BufferAttribute(wpos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3)); g.setIndex(widx);
       tile.water = new THREE.Mesh(g, this.waterMat); tile.water.receiveShadow = true; tile.water.renderOrder = 2;
       this.scene.add(tile.water);
@@ -225,6 +246,8 @@ export class View {
       const open = w.open(x, z), trail = w.trail(x, z), N = (f, k) => noise(x / f, z / f, w.seed + k);
       const heath = N(5.5, 301), sedge = N(4, 302), berry = N(6.5, 303), fern = N(7, 304), bare = N(9, 305);
       let kind, scale = 0.55 + size * 0.75;
+      const lies = w.places && w.places.near(x, z).length ? placeCover(w, w.places.ground(x, z), x, z, b, roll, size, N) : null;
+      if (lies) { if (lies.kind) out.push({ x, z, y: w.height(x, z) - 0.02, rot, tint, ...lies }); continue; }
       if (b < 0.35 && sedge > 0.55 && roll < 0.5) { kind = 'cSedge'; scale *= 0.9; }                // tufts standing in the shallows
       else if (b < wide * 0.8) kind = roll < 0.2 ? 'cPebble' : roll < 0.2 + 0.25 * smooth(0.5, 0.75, sedge) ? 'cSedge' : roll > 0.985 ? 'cTwig' : null;
       else if (b < wide + 2 && roll < smooth(0.3, 0.7, sedge) * 0.55) { kind = 'cSedge'; scale *= 0.85; }
@@ -297,7 +320,7 @@ export class View {
         if (K.tree) this.shownTrees.push(o);
       }
       const thin = this.quality > 0.55 ? 1 : 3;               // slower computers get a third of the ground plants
-      for (let i = 0; i < t.cover.length; i += thin) { const c = t.cover[i]; if (see(c.x, c.y, c.z, 1, 0.5, 1.2) && !cleared.some(k => Math.abs(c.x - k[0]) < k[2] && Math.hypot(c.x - k[0], c.z - k[1]) < k[2])) { if (c.kind !== 'cPebble' && c.kind !== 'cTwig' && this.g.marks.wear(c.x, c.z) > 0.34 + 0.4 * c.tint) continue; if (pulled.length && BRUSH[c.kind] && pulled.some(k => Math.hypot(c.x - k[0], c.z - k[1]) < k[2])) continue; if (c.fallen && c.fallen > 1 - year.leaves) continue; if (under > 0.97 && FLAT[c.kind]) continue; (lists[c.kind] = lists[c.kind] || []).push(c); } }
+      for (let i = 0; i < t.cover.length; i += thin) { const c = t.cover[i]; if (see(c.x, c.y, c.z, 1, 0.5, 1.2) && !cleared.some(k => Math.abs(c.x - k[0]) < k[2] && Math.hypot(c.x - k[0], c.z - k[1]) < k[2])) { if (c.kind !== 'cPebble' && c.kind !== 'cTwig' && this.g.marks.wear(c.x, c.z) > 0.34 + 0.4 * c.tint) continue; if (pulled.length && BRUSH[c.kind] && pulled.some(k => Math.hypot(c.x - k[0], c.z - k[1]) < k[2])) continue; if (c.fallen && c.fallen > 1 - year.leaves) continue; if (under > 0.97 && FLAT[c.kind]) continue; if (WILTS[c.kind] && (1 - dead) * 1.6 <= c.tint * 0.6) continue; (lists[c.kind] = lists[c.kind] || []).push(c); } }
     }
     const autumn = clamp((this.g.t / 1440 - 5) / 25, 0, 1);
     for (const name in this.pools) {
@@ -406,9 +429,9 @@ export class View {
     const m = new THREE.MeshStandardMaterial({ roughness: 0.95 });
     m.onBeforeCompile = s => {
       Object.assign(s.uniforms, shared, { uMoss: { value: this.art.tex.moss }, uDuff: { value: this.art.tex.duff }, uGravel: { value: this.art.tex.gravel }, uNoise: { value: this.noiseTex }, uMarks: { value: this.marks.tex }, uSunAt: this.sunAt });
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aMix; attribute float aLid; varying vec4 vMix; varying vec3 vW; varying float vLid;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvMix = aMix; vW = position; vLid = aLid; vLand = vec4(position, 0.0);').replace('void main() {', 'varying vec4 vLand;\nvoid main() {');
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aMix; attribute vec4 aLie; varying vec4 vLie; varying float vSteep; attribute float aLid; varying vec4 vMix; varying vec3 vW; varying float vLid;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvMix = aMix; vLie = aLie; vSteep = length(normal.xz) / max(normal.y, 0.05); vW = position; vLid = aLid; vLand = vec4(position, 0.0);').replace('void main() {', 'varying vec4 vLand;\nvoid main() {');
       s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', `#include <common>\n#define MARKS ${this.marks.scale.toFixed(8)}\nvarying vec4 vMix; varying vec3 vW; uniform sampler2D uMoss, uDuff, uGravel, uNoise, uMarks; uniform float uWet, uRain, uTime; uniform vec3 uSky; float gRough, gPool; varying float vLid; uniform float uLeaves, uBloom; uniform vec2 uSunAt; ${LAND}
+        .replace('#include <common>', `#include <common>\n#define MARKS ${this.marks.scale.toFixed(8)}\nvarying vec4 vMix, vLie; varying vec3 vW; uniform sampler2D uMoss, uDuff, uGravel, uNoise, uMarks; uniform float uWet, uRain, uTime; uniform vec3 uSky; float gRough, gPool; varying float vLid, vSteep; uniform float uLeaves, uBloom; uniform vec2 uSunAt; ${LAND}
           vec2 hash22(vec2 p){ return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5); }
           // One brush stroke in each cell of a grid: x is how much of it covers this point, y a number of its own.
           vec2 stroke(vec2 w, float turn, float grid, vec2 half_, float swing, float way){ vec2 p = mat2(cos(turn), -sin(turn), sin(turn), cos(turn)) * w * grid, at = floor(p), h = hash22(at), f = fract(p) - 0.5 - (h - 0.5) * 0.44; float a = (h.x - 0.5) * swing + way, aa = length(fwidth(p)) * 0.6;
@@ -437,11 +460,26 @@ export class View {
           vec3 c = mix(needles, mossy, moss); c *= 1.0 - 0.24 * (1.0 - moss) * smoothstep(-0.045, 0.0, mossAt); c *= 1.0 + 0.16 * moss * (1.0 - smoothstep(0.0, 0.022, mossAt));
           float turfAt = (big.g * 0.45 + mid.b * 0.55 + edge * 0.7 - 0.495) - 0.12 * (1.0 - smoothstep(0.1, 0.5, open)) + (max(bladeA.x, bladeB.x) - 0.4) * 0.030, grassy = smoothstep(-crisp, crisp, turfAt);
           c *= 1.0 - 0.20 * (1.0 - grassy) * smoothstep(-0.05, 0.0, turfAt); c = mix(c, turf, grassy); c *= 1.0 + 0.14 * grassy * (1.0 - smoothstep(0.0, 0.022, turfAt));
-          float trod = vMix.w * smoothstep(0.36, 0.52, mid.g + edge);
+          float crag = 0.0;
+          if (vLie.x > 0.001) {                                                                     // an old burn: black duff and pale ash, with green coming back in pads
+            float at = vLie.x + edge * 1.6 + (mid.r - 0.5) * 0.7, on = smoothstep(0.42 - crisp, 0.42 + crisp * 4.0, at), pale = smoothstep(0.50, 0.58, mid.a * 0.6 + fine.b * 0.4), back = smoothstep(-crisp, crisp, mid.b * 0.6 + big.r * 0.4 + edge - 0.55);
+            vec3 ash = mix(vec3(0.027, 0.024, 0.020), vec3(0.052, 0.047, 0.039), pale); vec2 a = stroke(vW.xz, 1.1, 3.4, vec2(0.050, 0.40), 6.0, 0.0); ash = mix(ash, mix(vec3(0.014, 0.012, 0.011), vec3(0.092, 0.084, 0.070), step(0.55, a.y)), a.x * 0.65);
+            c = mix(c, mix(ash, mix(mossy, turf, 0.5) * 0.92, back * 0.85), on); }
+          if (vLie.y > 0.001) {                                                                     // peat moss: wine red, ochre and wet green cushions
+            float at = vLie.y + edge * 1.6 + (mid.r - 0.5) * 0.6, on = smoothstep(0.42 - crisp, 0.42 + crisp * 4.0, at), hue = mid.b * 0.6 + fine.r * 0.4 + edge * 0.6;
+            vec3 peat = mix(vec3(0.074, 0.088, 0.026), vec3(0.118, 0.102, 0.034), smoothstep(0.45, 0.50, hue)); peat = mix(peat, vec3(0.100, 0.050, 0.030), smoothstep(0.550, 0.585, hue)); vec2 a = stroke(vW.xz, 0.9, 3.0, vec2(0.34, 0.36), 6.0, way), d = stroke(vW.xz + vec2(0.06, 0.08), 0.9, 3.0, vec2(0.34, 0.36), 6.0, way);
+            peat = mix(peat, peat * 0.62, d.x * 0.5 * step(0.3, d.y)); peat = mix(peat, peat * 1.30, a.x * 0.5 * step(0.3, a.y)); peat *= 1.0 - 0.45 * (1.0 - smoothstep(0.0, 1.4, bank)); peat = mix(peat, vec3(0.088, 0.064, 0.034), (1.0 - uBloom) * 0.45); c = mix(c, peat, on); }
+          if (vLie.z > 0.001) {                                                                     // bare rock where it is too steep to hold soil: level beds, cracked across, moss on the lips
+            crag = smoothstep(0.0, 0.10, vSteep - 1.02 + edge * 2.2 + (mid.g - 0.5) * 0.7) * smoothstep(0.15, 0.45, vLie.z);
+            float lay = vW.y * 1.15 + 0.42 * sin(vW.y * 2.9 + 1.7) + (mid.r - 0.5) * 2.6 + (fine.g - 0.5) * 0.7 + (grit.r - 0.5) * 0.22, bed = floor(lay), f = fract(lay); vec2 h = hash22(vec2(bed, 3.0)); float across = (vW.x - vW.z) * (0.16 + 0.22 * h.y) + h.x * 9.0 + (fine.b - 0.5) * 0.55 + (mid.a - 0.5) * 1.4 + f * (h.x - 0.5) * 0.5, g = fract(across); vec2 h2 = hash22(vec2(bed, floor(across)));
+            vec3 stone = mix(vec3(0.086, 0.090, 0.081), vec3(0.124, 0.127, 0.113), clamp(h2.x * 0.5 + 0.9 * smoothstep(0.42, 0.56, fine.b * 0.5 + mid.g * 0.5) - 0.2, 0.0, 1.0)); stone = mix(stone, stone * 0.72, smoothstep(0.55, 0.60, grit.b * 0.5 + fine.r * 0.5));
+            stone *= 1.0 + 0.22 * smoothstep(0.80, 0.88, f); stone = mix(stone, vec3(0.034, 0.033, 0.028), max((1.0 - smoothstep(0.03 + 0.07 * h2.y, 0.07 + 0.09 * h2.y, f)) * step(0.22, h2.x), (1.0 - smoothstep(0.010, 0.026, g)) * step(0.45, h.x)) * 0.8);
+            stone = mix(stone, mossy, smoothstep(0.56, 0.62, fine.a * 0.5 + mid.a * 0.5 + 0.10 * smoothstep(0.7, 0.95, f)) * 0.7); c = mix(c, stone, crag); }
+          float trod = (1.0 - crag) * vMix.w * smoothstep(0.36, 0.52, mid.g + edge);
           c = mix(c, needles * 1.1, trod * 0.6);
           // Fallen leaves: loose drifts of gold that brown as the year goes on.
           if (uLeaves < 0.995) { vec2 p = mat2(0.7, -0.714, 0.714, 0.7) * vW.xz * vec2(4.6, 5.8), at = floor(p), h = fract(sin(vec2(dot(at, vec2(127.1, 311.7)), dot(at, vec2(269.5, 183.3)))) * 43758.5), f = fract(p) - 0.5 + (h - 0.5) * 0.45; float t = h.x * 6.3, soft = length(fwidth(p)) * 0.5;
-            f = mat2(cos(t), -sin(t), sin(t), cos(t)) * f; float leaf = 1.0 - smoothstep(0.26 - soft, 0.26 + soft, length(f * vec2(1.0, 1.7))), much = (1.0 - uLeaves) * (0.85 - 0.50 * open) * smoothstep(0.34, 0.56, mid.a * 0.6 + big.g * 0.4 + edge) * smoothstep(1.2, 1.9, bank);
+            f = mat2(cos(t), -sin(t), sin(t), cos(t)) * f; float leaf = 1.0 - smoothstep(0.26 - soft, 0.26 + soft, length(f * vec2(1.0, 1.7))), much = (1.0 - crag) * (1.0 - uLeaves) * (0.85 - 0.50 * open) * smoothstep(0.34, 0.56, mid.a * 0.6 + big.g * 0.4 + edge) * smoothstep(1.2, 1.9, bank);
             vec3 tone = mix(mix(vec3(0.34, 0.215, 0.045), vec3(0.245, 0.115, 0.035), h.y), vec3(0.120, 0.078, 0.042), (1.0 - uBloom) * 0.55); c = mix(c, tone, much * 0.38); c = mix(c, tone * (0.8 + 0.5 * h.x), leaf * step(fract(h.y * 7.7), much) * 0.85); }
           // Where he walks the plants wear away, chips lie where he cut, and old fires leave ash.
           vec4 left = texture2D(uMarks, (vW.xz + (fine.rg - 0.5) * 0.9) * MARKS);
@@ -461,7 +499,8 @@ export class View {
             // only some cells hold a stone, each its own size, so it reads as a loose bar and not as paving
             float size = 0.16 + 0.26 * fract(id * 5.7), on = step(0.42, fract(id * 7.3)), round = 1.0 - smoothstep(size - aa, size + aa, d1 + (fine.g - 0.5) * 0.3);
             stony *= mix(0.92, 1.02 + 0.13 * floor(id * 3.0), round * on); }
-          c = mix(stony, c, smoothstep(0.9, 1.2, bank));
+          stony = mix(stony, mix(vec3(0.044, 0.035, 0.021), vec3(0.064, 0.052, 0.031), smoothstep(0.46, 0.54, fine.b * 0.6 + mid.r * 0.4)), smoothstep(0.35, 0.60, vLie.w));          // mud, not gravel, round still water
+          c = mix(stony, c, smoothstep(0.9, 1.2, bank + vLie.w * 0.65));
           vec2 k = mat2(0.6, -0.8, 0.8, 0.6) * vW.xz * vec2(8.0, 11.0); float a2 = length(fwidth(k)) * 0.5, heap = texture2D(uNoise, vW.xz * 0.31).b;
           if (left.g > 0.02) { vec2 at = floor(k), f = fract(k) - 0.5; vec2 h = fract(sin(vec2(dot(at, vec2(127.1, 311.7)), dot(at, vec2(269.5, 183.3)))) * 43758.5);
             f = mat2(cos(h.x * 6.3), -sin(h.x * 6.3), sin(h.x * 6.3), cos(h.x * 6.3)) * (f + (h - 0.5) * 0.4); float chip = (1.0 - smoothstep(0.30 - a2, 0.30 + a2, abs(f.x))) * (1.0 - smoothstep(0.13 - a2, 0.13 + a2, abs(f.y))) * step(h.y, left.g * (0.06 + 0.62 * smoothstep(0.44, 0.62, heap)));
@@ -488,7 +527,7 @@ export class View {
             float dry = smoothstep(-0.07, -0.01, vW.y), clear = 1.0 - thaw(vW.xz, (mid.g - 0.5) * 1.3 + (fine.r - 0.5) * 1.1 + (dab.g - 0.5) * 0.5), rough = smoothstep(0.30, 0.70, big.b * 0.25 + mid.a * 0.40 + fine.b * 0.35);
             // Frost: thick on the open ground, thin under trees, gone where the sun has reached or a fire warms it.
             float sunny = dot(reflectedLight.directDiffuse, vec3(0.33)) / max(dot(diffuseColor.rgb, vec3(0.33)), 0.004), rime = uFrost * mix(0.45, 1.0, open) * (1.0 - vLid * 0.85) * (1.0 - smoothstep(0.22, 0.8, sunny) * 0.9) * dry * clear * (0.45 + 0.55 * smoothstep(0.36, 0.62, fine.g * 0.6 + dab.r * 0.4));
-            ${whiten('rime * 0.36')}
+            ${whiten('rime * 0.36 * (1.0 - crag * 0.7)')}
             // Snow: first a dusting in the hollows of the open, then soft cover. The spruces keep the ground under them thin.
             float deep = uSnow * (1.0 - 0.62 * clamp(vLid + (fine.g - 0.5) * 0.5, 0.0, 1.0) * step(0.001, vLid)) * mix(0.85, 1.12, open), lies = max(smoothstep(rough * 0.045, rough * 0.045 + 0.022, deep), 0.45 * smoothstep(0.0, 0.012, deep) * smoothstep(0.42, 0.58, fine.a * 0.5 + dab.g * 0.5));
             // His tracks: a pressed, blue trough at first, and where he goes often the earth comes through.
@@ -496,11 +535,12 @@ export class View {
             lies *= (1.0 - press * mix(0.72, 0.0, smoothstep(0.03, 0.16, deep))) * (1.0 - smoothstep(0.45, 0.95, path + (fine.b - 0.5) * 0.3) * mix(0.95, 0.45, smoothstep(0.1, 0.5, deep)));
             vec2 far = uSunAt * 1.1; float swell = texture2D(uNoise, (vW.xz + far) * 0.047).g - texture2D(uNoise, (vW.xz - far) * 0.047).g + 0.5 * (texture2D(uNoise, (vW.xz + far * 0.3) * 0.13).r - texture2D(uNoise, (vW.xz - far * 0.3) * 0.13).r);
             vec3 white = ${SNOW} * (1.0 + clamp(-swell * 0.9, -0.13, 0.10)) * (1.0 - clamp(wall * 2.2, -0.10, 0.26)) * mix(vec3(1.0), vec3(0.76, 0.82, 0.90), press) * (0.97 + 0.06 * fine.r);
+            lies *= 1.0 - crag * (0.97 - 0.75 * smoothstep(0.60, 0.68, fine.g * 0.4 + grit.r * 0.35 + big.b * 0.25));          // a rock face holds only a dusting
             ${whiten('clamp(lies * dry * clear, 0.0, 1.0)', 'white')}
           }
 #include <opaque_fragment>`)
         .replace('#include <normal_fragment_maps>', `
-          normal = normalize(mix(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), 0.55));`);
+          normal = normalize(mix(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), 0.55 * (1.0 - crag * 0.75)));`);
     };
     return m;
   }
@@ -508,19 +548,21 @@ export class View {
     const m = new THREE.MeshPhysicalMaterial({ roughness: 0.4, specularIntensity: 0.3, transparent: true, depthWrite: false });
     m.onBeforeCompile = s => {
       Object.assign(s.uniforms, shared, { uNoise: { value: this.noiseTex },  });
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aDepth; varying float vD; varying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvD = aDepth; vW = position;');
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aDepth, aCalm; varying float vD, vCalm; varying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvD = aDepth; vCalm = aCalm; vW = position;');
       s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying float vD; varying vec3 vW; uniform sampler2D uNoise; uniform float uTime, uIce, uSnow; uniform vec3 uSky; float rip, gIce, gSnow = 0.0;')
+        .replace('#include <common>', '#include <common>\nvarying float vD, vCalm; varying vec3 vW; uniform sampler2D uNoise; uniform float uTime, uIce, uSnow; uniform vec3 uSky; float rip, gIce, gSnow = 0.0;')
         .replace('#include <color_fragment>', `
           vec2 flow = vec2(0.02, -0.11) * uTime;
           float a = texture2D(uNoise, vW.xz * vec2(0.50, 0.21) + flow).r, b = texture2D(uNoise, vW.xz * vec2(1.15, 0.52) + flow * 1.7 + 0.4).g;
           rip = a * 0.6 + b * 0.4;
+          // A pond has no current: slow, faint breaths of wind on dark water.
+          float calm = smoothstep(0.2, 0.8, vCalm); rip = mix(rip, 0.5 + 0.30 * (texture2D(uNoise, vW.xz * 0.16 + vec2(0.010, 0.007) * uTime).b * 0.6 + texture2D(uNoise, vW.zx * 0.37 - vec2(0.009, 0.012) * uTime).r * 0.4 - 0.5), calm);
           if (vD < 0.005) discard;
           float deep = smoothstep(0.03, 0.42, vD);
-          vec3 c = mix(vec3(0.062, 0.082, 0.058), vec3(0.008, 0.036, 0.040), deep);
-          float foam = smoothstep(0.60, 0.70, rip + (0.09 - vD) * 1.3) * smoothstep(0.24, 0.02, vD);
+          vec3 c = mix(vec3(0.062, 0.082, 0.058), vec3(0.008, 0.036, 0.040), deep); c = mix(c, mix(vec3(0.040, 0.034, 0.020), vec3(0.010, 0.017, 0.016), smoothstep(0.05, 0.75, vD)), calm);
+          float foam = smoothstep(0.60, 0.70, rip + (0.09 - vD) * 1.3) * smoothstep(0.24, 0.02, vD) * (1.0 - calm);
           c = mix(c + uSky * (0.030 + 0.16 * smoothstep(0.54, 0.70, rip)), vec3(0.62, 0.68, 0.66), foam * 0.6);
-          gIce = 0.0; float clearness = mix(0.58, 0.95, deep) * smoothstep(0.0, 0.05, vD);
+          gIce = 0.0; float clearness = mix(mix(0.58, 0.95, deep), mix(0.72, 0.97, smoothstep(0.05, 0.6, vD)), calm) * smoothstep(0.0, 0.05, vD);
           // Ice grows out from the shallows. A dark lead stays open over the deepest water until it is thick.
           if (uIce > 0.0002) { vec4 slow = texture2D(uNoise, vW.xz * 0.09), quick = texture2D(uNoise, vW.xz * 0.41); float reach = uIce * 3.6 + smoothstep(0.03, 0.09, uIce), over = reach - vD - 0.012 + ((slow.r - 0.5) * 0.55 + (quick.g - 0.5) * 0.22) * min(1.0, reach * 2.2);
             gIce = smoothstep(0.0, 0.022, over);

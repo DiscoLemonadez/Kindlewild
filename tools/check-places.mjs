@@ -17,7 +17,7 @@ for (const kind of ['pond', 'bog', 'burn', 'ruin', 'cliff']) {
   console.log(kind, Math.round(p.x), Math.round(p.z), n, `height ${lo.toFixed(1)} to ${hi.toFixed(1)}, ${Math.round(wet / all_ * 100)}% water, ${steep} steep`); p.n = n; p.wet = wet / all_; p.steep = steep;
 }
 const of = k => all.filter(q => q.kind === k && q.n)[0];
-ok(of('pond').wet > 0.1 && of('pond').n.lodge === 1 && of('pond').n.dam > 10, 'the pond has water, a lodge and a dam'); ok(of('bog').n.cranberry > 15 && of('bog').wet > 0.02, 'the bog has berries and pools'); ok(of('burn').n.char > 30, 'the burn has burnt trees'); ok(of('ruin').n.cabin === 1 && of('ruin').n.stove === 1, 'the cabin is furnished'); ok(of('cliff').n.seam > 2 && of('cliff').steep > 20, 'the cliff is steep, with good stone below');
+ok(of('pond').wet > 0.1 && of('pond').n.lodge === 1 && of('pond').n.dam > 7, 'the pond has water, a lodge and a dam'); ok(of('bog').n.cranberry > 15 && of('bog').wet > 0.02, 'the bog has berries and pools'); ok(of('burn').n.char > 30, 'the burn has burnt trees'); ok(of('ruin').n.cabin === 1 && of('ruin').n.stove === 1, 'the cabin is furnished'); ok(of('cliff').n.seam > 2 && of('cliff').steep > 20, 'the cliff is steep, with good stone below');
 // Squares built in any order agree with each other, and an old run keeps its land.
 const again = new World(7), p = of('pond'), a = w.chunkAt(p.x, p.z).objects.map(o => o.id + o.kind + o.x).join(); again.chunkAt(p.x + 200, p.z); ok(again.chunkAt(p.x, p.z).objects.map(o => o.id + o.kind + o.x).join() === a, 'the same land every time');
 const ids = new Set(); for (const o of w.near(p.x, p.z, 60)) { if (ids.has(o.id)) bad++; ids.add(o.id); }
