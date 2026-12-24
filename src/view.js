@@ -7,6 +7,10 @@ import { Person } from './person.js';
 import { lightFigure, outlineThing, thingLine } from './figure.js';
 import { look, blend } from './looks.js';
 import { Grade } from './grade.js';
+import { painted } from './paint.js';
+import { Sight } from './sight.js';
+import { Alive } from './alive.js';
+import { MarkMap } from './marks.js';
 import * as T from './textures.js';
 import { isRoof, under, bedSpot, lie } from './shelter.js';
 import './shadows.js';
@@ -49,6 +53,7 @@ export class View {
     this.pools = {};
     for (const name in M) this.pools[name] = this.makePool(M[name], 64);
     this.noiseTex = T.softNoise(); this.puff = T.puff();
+    this.marks = new MarkMap();
     this.groundMat = this.makeGround(); this.waterMat = this.makeWater();
     this.tiles = new Map();
     this.props = makeProps(this);
@@ -56,6 +61,7 @@ export class View {
     this.person = new Person(this.scene, art, this.props);
     this.makeRain(); this.makeSmoke(); this.makeHighlight();
     this.grading = Grade.works(this.r) ? new Grade(this.r, this.noiseTex) : null;      // without it, the plain picture is shown
+    this.sight = new Sight(); this.alive = new Alive(this); this.time = 0;
     this.falling = [];
     this.lastFill = null;
     this.size();
@@ -99,12 +105,13 @@ export class View {
     this.thingMeshes.clear();
     for (const f of this.falling) this.scene.remove(f.group);
     this.falling = [];
-    this.g = g;
+    this.g = g; this.sight.forget(); this.alive.forget(); this.vista = 0;
     this.lastFill = null;
     this.focus.set(g.p.x, g.world.height(g.p.x, g.p.z), g.p.z);
     for (const t of g.things) this.syncThing(t);
     g.on((type, d) => {
       if (this.g !== g) return;
+      if (type === 'thing' || type === 'unthing' || type === 'fell') { if (this.sight.list) this.sight.list.stale = true; }
       if (type === 'thing') this.syncThing(d);
       if (type === 'unthing') { const m = this.thingMeshes.get(d.id); if (m) { this.scene.remove(m.group); this.thingMeshes.delete(d.id); } }
       if (type === 'fell') { this.lastFill = null; if (d.t) this.startFall(d); }
@@ -264,7 +271,7 @@ export class View {
         if (K.tree) this.shownTrees.push(o);
       }
       const thin = this.quality > 0.55 ? 1 : 3;               // slower computers get a third of the ground plants
-      for (let i = 0; i < t.cover.length; i += thin) { const c = t.cover[i]; if (see(c.x, c.y, c.z, 1, 0.5, 1.2) && !cleared.some(k => Math.abs(c.x - k[0]) < k[2] && Math.hypot(c.x - k[0], c.z - k[1]) < k[2])) (lists[c.kind] = lists[c.kind] || []).push(c); }
+      for (let i = 0; i < t.cover.length; i += thin) { const c = t.cover[i]; if (see(c.x, c.y, c.z, 1, 0.5, 1.2) && !cleared.some(k => Math.abs(c.x - k[0]) < k[2] && Math.hypot(c.x - k[0], c.z - k[1]) < k[2])) { if (c.kind !== 'cPebble' && c.kind !== 'cTwig' && this.g.marks.wear(c.x, c.z) > 0.34 + 0.4 * c.tint) continue; (lists[c.kind] = lists[c.kind] || []).push(c); } }
     }
     const autumn = clamp((this.g.t / 1440 - 5) / 25, 0, 1);
     for (const name in this.pools) {
@@ -344,7 +351,7 @@ export class View {
   startFall({ o, t }) {
     const parts = this.M[o.kind + o.variant], pivot = new THREE.Group(), tree = new THREE.Group();
     for (const p of parts) {
-      const mat = p.mat.clone(); mat.onBeforeCompile = () => {}; mat.customProgramCacheKey = () => 'plain';
+      const mat = p.mat.clone(); mat.onBeforeCompile = () => {}; mat.customProgramCacheKey = () => 'plain'; if (p.mat.userData.paint) painted(mat, p.mat.userData.paint);
       const m = new THREE.Mesh(p.geo, mat); m.castShadow = true; tree.add(m);
     }
     tree.rotation.y = o.rot; tree.scale.setScalar(o.scale);
@@ -358,10 +365,10 @@ export class View {
   makeGround() {
     const m = new THREE.MeshStandardMaterial({ roughness: 0.95 });
     m.onBeforeCompile = s => {
-      Object.assign(s.uniforms, shared, { uMoss: { value: this.art.tex.moss }, uDuff: { value: this.art.tex.duff }, uGravel: { value: this.art.tex.gravel }, uNoise: { value: this.noiseTex } });
+      Object.assign(s.uniforms, shared, { uMoss: { value: this.art.tex.moss }, uDuff: { value: this.art.tex.duff }, uGravel: { value: this.art.tex.gravel }, uNoise: { value: this.noiseTex }, uMarks: { value: this.marks.tex } });
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aMix; varying vec4 vMix; varying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvMix = aMix; vW = position;');
       s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec4 vMix; varying vec3 vW; uniform sampler2D uMoss, uDuff, uGravel, uNoise; uniform float uWet, uRain, uTime; uniform vec3 uSky; float gRough, gPool;')
+        .replace('#include <common>', `#include <common>\n#define MARKS ${this.marks.scale.toFixed(8)}\nvarying vec4 vMix; varying vec3 vW; uniform sampler2D uMoss, uDuff, uGravel, uNoise, uMarks; uniform float uWet, uRain, uTime; uniform vec3 uSky; float gRough, gPool;`)
         .replace('#include <color_fragment>', `
           // Broad painted patches: a few flat colours that meet in soft, uneven edges.
           vec4 big = texture2D(uNoise, vW.xz * 0.021), mid = texture2D(uNoise, vW.zx * 0.060 + 0.3), fine = texture2D(uNoise, vW.xz * 0.19 + 0.6);
@@ -374,6 +381,10 @@ export class View {
           c = mix(c, turf, smoothstep(0.46, 0.53, big.g * 0.45 + mid.b * 0.55 + edge * 0.7) * smoothstep(0.1, 0.5, open) * 0.95);
           float trod = vMix.w * smoothstep(0.36, 0.52, mid.g + edge);
           c = mix(c, needles * 1.1, trod * 0.6);
+          // Where he walks the plants wear away, chips lie where he cut, and old fires leave ash.
+          vec4 left = texture2D(uMarks, (vW.xz + (fine.rg - 0.5) * 0.9) * MARKS);
+          float worn = smoothstep(0.14, 0.50, left.r + (mid.g - 0.5) * 0.3 + edge * 0.5);
+          c = mix(c, mix(vec3(0.070, 0.050, 0.030), vec3(0.108, 0.080, 0.049), smoothstep(0.44, 0.56, fine.b)), worn * 0.9);
           vec4 dab = texture2D(uNoise, mat2(0.8, -0.6, 0.6, 0.8) * vW.xz * vec2(0.55, 0.30));
           c *= 0.90 + big.b * 0.14 + 0.055 * smoothstep(0.50, 0.56, dab.r) + 0.05 * smoothstep(0.50, 0.56, dab.g);
           vec3 stony = mix(vec3(0.128, 0.120, 0.098), vec3(0.160, 0.150, 0.122), smoothstep(0.47, 0.53, mid.r + edge));
@@ -385,6 +396,10 @@ export class View {
             float size = 0.16 + 0.26 * fract(id * 5.7), on = step(0.42, fract(id * 7.3)), round = 1.0 - smoothstep(size - aa, size + aa, d1 + (fine.g - 0.5) * 0.3);
             stony *= mix(0.92, 1.02 + 0.13 * floor(id * 3.0), round * on); }
           c = mix(stony, c, smoothstep(0.9, 1.2, bank));
+          if (left.g > 0.02) { vec2 k = mat2(0.6, -0.8, 0.8, 0.6) * vW.xz * vec2(8.0, 11.0), at = floor(k), f = fract(k) - 0.5; vec2 h = fract(sin(vec2(dot(at, vec2(127.1, 311.7)), dot(at, vec2(269.5, 183.3)))) * 43758.5);
+            f = mat2(cos(h.x * 6.3), -sin(h.x * 6.3), sin(h.x * 6.3), cos(h.x * 6.3)) * (f + (h - 0.5) * 0.4); float a2 = length(fwidth(k)) * 0.5; float chip = (1.0 - smoothstep(0.30 - a2, 0.30 + a2, abs(f.x))) * (1.0 - smoothstep(0.13 - a2, 0.13 + a2, abs(f.y))) * step(h.y, left.g * (0.06 + 0.62 * smoothstep(0.44, 0.62, texture2D(uNoise, vW.xz * 0.31).b)));
+            c = mix(c, vec3(0.30, 0.225, 0.125), smoothstep(0.1, 0.8, left.g) * 0.22); c = mix(c, vec3(0.43, 0.33, 0.19) * (0.8 + 0.4 * h.x), chip * 0.85); }
+          float ashy = smoothstep(0.12, 0.7, left.b + edge); c = mix(c, mix(vec3(0.052, 0.045, 0.038), vec3(0.165, 0.152, 0.134), smoothstep(0.40, 0.56, dab.r * 0.5 + fine.b * 0.5)), ashy * 0.8);
           float shore = 1.0 - smoothstep(0.05, 0.30, bank);
           c *= 1.0 - shore * 0.4;
           float soak = max(uWet * (0.55 + 0.45 * mid.g), shore);
@@ -568,16 +583,24 @@ export class View {
     shared.uRain.value = smooth(0.02, 0.5, w.rain);
     // The ground stays dark for a while after rain.
     shared.uWet.value = clamp((g.fuel.fine - 0.2) * 1.6, 0, 1);
-    shared.uWind.value = clamp(w.wind / 14, 0.08, 1.4);
+    this.moveAir(dt, w);
     this.rain.visible = w.rain > 0.02;
     this.rainU.uA.value = clamp(w.rain * 0.9, 0.16, 0.62); this.rainU.uSl.value = clamp(w.wind / 60, 0.03, 0.35);
     this.rainU.uL.value.copy(this.sky.color).multiplyScalar(0.12 + 1.1 * day);
   }
 
+  // The wind as it is seen. It rises before the weather turns, and its gusts travel across the land.
+  moveAir(dt, w) {
+    const k = this.windShown === undefined ? 1 : 1 - Math.exp(-dt * 0.7), strong = clamp(w.wind / 12, 0.05, 1.5) * (1 + 0.7 * w.coming);
+    this.windShown = lerp(this.windShown ?? 0, Math.min(1.7, strong), k); shared.uWind.value = this.windShown;
+    const x = Math.sin(w.from || 0), z = Math.cos(w.from || 0), u = shared.uGust.value; u.w = (u.w + dt * (0.55 + this.windShown * 0.9)) % 5983.9860; u.x = lerp(u.x, x, k); u.y = lerp(u.y, z, k); u.z = this.windShown;
+    const wave = 0.5 + 0.5 * Math.sin((this.focus.x * u.x + this.focus.z * u.y) * 0.16 - u.w); this.gust = wave * wave;
+  }
+
   frame(dt, menuOpen) {
     const g = this.g, p = g.p, w = g.world;
-    shared.uTime.value += dt;
-    this.zoom += (this.zoomTo - this.zoom) * Math.min(1, dt * 8);
+    shared.uTime.value += dt; this.time = shared.uTime.value;
+    this.zoom += (this.reachOut(dt) - this.zoom) * Math.min(1, dt * 8);
     this.glide(dt);
     const y = w.height(p.x, p.z);
     this.focus.lerp(new THREE.Vector3(p.x, y + 0.6, p.z), Math.min(1, dt * 7 * (this.speed || 1)));
@@ -603,6 +626,7 @@ export class View {
     c.addScaledVector(sx, Math.round(a / tex) * tex - a).addScaledVector(sy, Math.round(b / tex) * tex - b);
     this.sun.target.position.copy(c); this.sun.position.copy(c).addScaledVector(q, 95);
 
+    this.person.neck = this.neck;
     this.person.update(g, y + (g.lying && g.inside && g.inside.logs ? 0.24 : 0), dt * (this.speed || 1));
     // The headlamp's pool of light swings after the head instead of jumping with it.
     const ease = 1 - Math.exp(-dt * 6), beam = new THREE.Vector3(p.x + Math.sin(p.dir) * 1.2, y + 2.1, p.z + Math.cos(p.dir) * 1.2);
@@ -614,6 +638,8 @@ export class View {
     for (const { group } of this.thingMeshes.values()) for (const l of group.userData.lines || []) l.visible = !(l.parent.material.transparent && l.parent.material.opacity < 0.95);
     this.moveSpot(dt);
     this.updateFires(dt);
+    { const u = shared.uGust.value; this.alive.frame(dt, u.x, u.y, this.gust || 0); }
+    this.marks.update(g.marks, p.x, p.z);
     for (const f of this.falling) {
       f.v += Math.sin(f.a) * 3.4 * dt; f.a += f.v * dt;
       if (f.a > f.stop) { f.done = true; this.scene.remove(f.group); const m = this.thingMeshes.get(f.id); if (m) m.group.visible = true; this.onThud && this.onThud(); }
@@ -622,7 +648,36 @@ export class View {
     this.falling = this.falling.filter(f => !f.done);
     this.rainU.uC.value.set(this.focus.x, this.focus.y - 4, this.focus.z); this.rainU.uS.value = this.zoom * 1.5 + 8;
     this.lightPeople(dt); thingLine(this.person.light, innerWidth, innerHeight, 1.3);
-    if (this.grading) { this.air(dt); this.grading.render(this.scene, this.cam); } else this.r.render(this.scene, this.cam);
+    if (this.grading) { this.air(dt); this.see(dt); this.grading.render(this.scene, this.cam); } else this.r.render(this.scene, this.cam);
+  }
+
+  // Height of the ground as drawn, read from the pieces of land already built. Much quicker than working it out again.
+  groundAt(x, z) {
+    const cx = Math.floor(x / CHUNK), cz = Math.floor(z / CHUNK), L = this._tile, t = L && L.cx === cx && L.cz === cz && this.tiles.has(L.key) ? L : (this._tile = this.tiles.get(cx + ',' + cz));
+    if (!t) return this.focus.y;
+    t.key ||= cx + ',' + cz;
+    return t.mesh.geometry.attributes.position.array[(Math.round((z / CHUNK - cz) * CELLS) * (CELLS + 1) + Math.round((x / CHUNK - cx) * CELLS)) * 3 + 1];
+  }
+
+  // Where he looks. Walking and working he looks ahead. Standing still his head follows the mouse, as far as a neck and shoulders turn.
+  lookWay(dt) {
+    const g = this.g, p = g.p, c = this.cursor; let turn = 0;
+    if (c && !g.moving && !g.asleep && !g.lying && !(g.current && g.current.phase === 'work') && Math.hypot(c.x - p.x, c.z - p.z) > 1.2) { const a = Math.atan2(c.x - p.x, c.z - p.z) - p.dir; turn = clamp(Math.atan2(Math.sin(a), Math.cos(a)), -1.9, 1.9); }
+    this.neck = (this.neck || 0) + (turn - (this.neck || 0)) * (1 - Math.exp(-dt * 6));
+    return p.dir + this.neck;
+  }
+  see(dt) {
+    const g = this.g, u = this.grading.u, on = this.backdrop !== g, lights = [];
+    for (const { t, group } of this.thingMeshes.values()) if (t.type === 'fire' && group.userData.glow > 0.05) lights.push([t.x, t.z, 4 + 7 * Math.min(1.4, Math.sqrt((group.userData.heat || 0) / 9))]);
+    if (this.lamp.intensity > 0.5) lights.push([this.lamp.position.x, this.lamp.position.z, 13 * Math.min(1, this.lamp.intensity / 15)]);
+    if (on) this.sight.update(g, dt, { look: this.lookWay(dt), ground: (x, z) => this.groundAt(x, z), mist: u.uMist.value, lights });
+    u.tSee.value = this.sight.tex; u.uSee.value.set(this.sight.scale, this.sight.px * 0.8, on ? 1 : 0); u.uVeilC.value.copy(this.look.cool); u.uDim.value.set(lerp(0.5, 0.62, g.env.light), lerp(0.7, 0.85, g.env.light));
+  }
+  // From a ridge, a meadow or a lake shore the view slowly widens a little, and closes in again under the trees.
+  reachOut(dt) {
+    const want = this.backdrop === this.g || !this.grading ? 0 : smooth(0.16, 0.5, this.sight.open);
+    this.vista = (this.vista || 0) + (want - (this.vista || 0)) * (1 - Math.exp(-dt * 0.6));
+    return Math.max(this.zoomTo, Math.min(62, this.zoomTo * (1 + 0.34 * this.vista)));
   }
 
   // What hangs in the air: cloud shadows, mist, slanting light, and the colour of the hour.
@@ -671,14 +726,15 @@ export class View {
       }
       if (f.smoke > 0.15 && Math.random() < dt * (2 + f.smoke * 3)) {
         const s = this.smoke.find(q => q.life <= 0);
-        if (s) { s.life = s.max = 3.2 + Math.random() * 1.6; s.s.visible = true; s.s.position.set(th.x + (Math.random() - 0.5) * 0.2, th.y + 0.6 + size * 0.7, th.z); s.thick = clamp(0.1 + f.smoke * 0.09, 0, 0.42); s.v = [Math.sin(wind.from) * wind.wind * 0.05, Math.cos(wind.from) * wind.wind * 0.05]; }
+        if (s) { s.life = s.max = 3.2 + Math.random() * 1.6; s.s.visible = true; s.s.position.set(th.x + (Math.random() - 0.5) * 0.2, th.y + 0.6 + size * 0.7, th.z); s.thick = clamp(0.1 + f.smoke * 0.09, 0, 0.42); s.v = [shared.uGust.value.x * wind.wind * 0.13, shared.uGust.value.y * wind.wind * 0.13]; s.ph = Math.random() * 6; }
       }
     }
     for (; k < 2; k++) this.fires[k].intensity = 0;
     const shade = 0.12 + 0.62 * this.g.env.light;
     for (const s of this.smoke) if (s.life > 0) {
       s.life -= dt; const u = 1 - s.life / s.max;
-      s.s.position.x += s.v[0] * dt; s.s.position.z += s.v[1] * dt; s.s.position.y += dt * (1.15 - u * 0.5);
+      // It goes straight up on a still day, and leans over and tears away when the wind gets up.
+      const drag = (0.35 + 1.1 * u) * (0.7 + 0.7 * (this.gust || 0)), curl = Math.sin(t * 1.9 + s.ph) * 0.16; s.s.position.x += (s.v[0] * drag + curl) * dt; s.s.position.z += (s.v[1] * drag - curl * 0.6) * dt; s.s.position.y += dt * (1.15 - u * 0.5) * (1 - 0.45 * smooth(2, 10, wind.wind));
       s.s.scale.setScalar(0.35 + u * 1.9); s.s.material.opacity = s.thick * Math.sin(Math.PI * Math.min(1, u * 1.05 + 0.05)); s.s.material.color.setScalar(shade);
       if (s.life <= 0) s.s.visible = false;
     }

@@ -1,5 +1,6 @@
 // The run: one person, one clock, and everything they have changed.
 // No drawing happens here, so it can also be stepped by a test script.
+import { Marks } from './marks.js';
 import { THINK, NOTICE, MUSE, pick } from './voice.js';
 import { World, KINDS } from './world.js';
 import { Weather } from './weather.js';
@@ -60,6 +61,7 @@ export class Game {
       this.log = [];
       this.over = null;
     }
+    this.marks = new Marks(save && save.marks);
     this.queue = [];
     this.current = null;
     this.asleep = false;
@@ -395,10 +397,18 @@ export class Game {
     this.current = null;
     this.full = false;
     a.done && a.done();
+    this.litter(a);
     // Work that comes in rounds goes on until it is done, the hands are full, or the player stops it.
     if (a.again && !this.current && !this.lying && !this.over && !this.full && this.body.breath > 6) { const next = a.again(); if (next) this.queue.unshift(next); }
     if (!this.current && !this.lying) this.nextAction();
     this.emit('queue');
+  }
+  // Work leaves its traces: chips and dust where wood was cut, trodden ground where he knelt or stood.
+  litter(a) {
+    const p = this.p, at = a.at || p, much = { chop: 0.3, saw: 0.2, wood: 0.05, carve: 0.1 }[a.sound];
+    if (!(a.time > 0)) return;
+    if (much) this.marks.chips((at.x + p.x) / 2, (at.z + p.z) / 2, much, a.sound === 'carve' ? 0.55 : 0.95);
+    if (a.pose) this.marks.add(0, p.x, p.z, 0.6, Math.min(0.06, a.time * 0.01));
   }
   gain(skill, amount) {
     const s = this.body.skills, k = { axe: 1.25, shelter: 1.25 }[skill] || 1;
@@ -485,7 +495,7 @@ export class Game {
     turn = Math.atan2(Math.sin(turn), Math.cos(turn));
     this.p.dir += turn * Math.min(1, dt * 11);
     this.p.x = nx; this.p.z = nz;
-    this.stats.walked += moved;
+    this.stats.walked += moved; this.marks.tread(nx, nz, moved);
     this.moving = s.speed; this.movePace = s.pace;
     const bank = this.world.bank(nx, nz);
     if (bank < -0.25) {
@@ -557,6 +567,7 @@ export class Game {
     const b = this.body, env = this.updateEnv(dt);
     this.weatherWood(dt); stepTraps(this, dt);
     for (const t of this.things) if (t.type === 'fire') {
+      if (t.fire.heat > 1) this.marks.ash(t.x, t.z, dt / 150);
       if (t.canopy === undefined) { t.canopy = this.world.canopy(t.x, t.z); t.still = this.world.windShelter(t.x, t.z); }
       const roof = this.roofAt(t.x, t.z), w = env.weather;
       const ev = stepFire(t.fire, dt, { rain: w.rain * (1 - t.canopy) * (1 - roof.rain), wind: w.wind * (1 - t.still) * draft(t.fire) * (1 - roof.wind) });
@@ -656,7 +667,7 @@ export class Game {
   }
 
   dawn() {
-    const b = this.body;
+    const b = this.body; this.marks.heal();
     if (this.day === 2) {
       b.mood = Math.min(100, b.mood + 12);
       this.stats.night = { core: coreF(b), burned: Math.round(b.burned) };
@@ -670,6 +681,6 @@ export class Game {
   serialize() {
     const { seed, t, p, body, pack, things, nextId, fuel, stats, log, over, said, heard, lampOn, lastDay } = this;
     const here = this.back ? { ...p, x: this.back.x, z: this.back.z } : p;
-    return JSON.parse(JSON.stringify({ v: 1, land: this.world.land, state: { seed, t, p: here, body, pack, things, nextId, fuel, stats, log, over, said, heard, lampOn, lastDay }, changes: this.world.changes, weather: this.weather.days }));
+    return JSON.parse(JSON.stringify({ v: 1, land: this.world.land, state: { seed, t, p: here, body, pack, things, nextId, fuel, stats, log, over, said, heard, lampOn, lastDay }, changes: this.world.changes, marks: this.marks.save(), weather: this.weather.days }));
   }
 }

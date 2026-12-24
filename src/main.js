@@ -385,6 +385,7 @@ try {
   const wait = $('front').firstElementChild;
   view = new View($('view'), await loadArt('assets/', k => { wait.textContent = `Growing the forest… ${Math.round(k * 100)}%`; }));
   view.onThud = () => sound.thud();
+  view.onBirds = () => sound.flutter();
   bindView($('view'));
   setQuality();
   backdrop();

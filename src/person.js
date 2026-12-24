@@ -1,5 +1,7 @@
 // The character: a jointed figure, moved by what they are doing.
 import * as THREE from 'three';
+import { hunched } from './alive.js';
+import { CLOTHES } from './body.js';
 import { drawPack, flatPaint, newLight, outline } from './figure.js';
 
 const ease = (a, b, k) => a + (b - a) * k;
@@ -33,7 +35,7 @@ export class Person {
     const bend = (o, skeleton) => { o.frustumCulled = false; this.body.add(o); o.bind(skeleton, new THREE.Matrix4()); return o; }, skeleton = new THREE.Skeleton(bent.map(i => bones[i]));
     for (const n of nodes) for (const p of n.parts) { const o = bend(new THREE.SkinnedMesh(p.geo, paint(p)), skeleton); o.castShadow = o.receiveShadow = true; all.push(o); }
     this.worn = drawPack(art.pack, light, { straps_loose: false }); joints.pack_mount.add(this.worn.group); all.push(...this.worn.meshes);
-    this.pack = this.worn.group; this.coat = mats.coat; this.torso = joints.torso; this.head = joints.head; this.feet = [joints.foot_L, joints.foot_R];
+    this.pack = this.worn.group; this.coat = mats.coat; this.below = {}; for (const n in mats) if (/trous|pant|leg|jean/i.test(n)) this.below[n] = { m: mats[n], dry: mats[n].color.clone() }; this.mats = Object.keys(mats); this.torso = joints.torso; this.head = joints.head; this.feet = [joints.foot_L, joints.foot_R];
     this.armL = [joints.upper_arm_L, joints.forearm_L]; this.armR = [joints.upper_arm_R, joints.forearm_R];
     this.legL = [joints.thigh_L, joints.shin_L]; this.legR = [joints.thigh_R, joints.shin_R];
     // The axe model stands on its handle; in the hand it points forward with the edge down.
@@ -60,6 +62,10 @@ export class Person {
     const p = g.p, a = g.current, work = a && a.phase === 'work' && a.time > 0, off = g.body.off;
     this.phase += dt * (g.moving ? 2.1 + g.moving * 2.55 : 1);
     this.coat.color.setRGB(...LAYERS[off.jacket ? (off.sweater ? 'shirt' : 'sweater') : 'jacket']);
+    // Wet cloth is darker. His trousers take their water from the shirt they are worn with, and from wading.
+    const top = off.jacket ? (off.sweater ? 'shirt' : 'sweater') : 'jacket', soak = Math.min(1, g.body.worn[top] / (CLOTHES[top].hold * 0.6)), legs = Math.min(1, Math.max(soak * 0.8, g.body.feet * 0.7));
+    this.coat.color.multiplyScalar(1 - 0.42 * soak);
+    for (const n in this.below) this.below[n].m.color.copy(this.below[n].dry).multiplyScalar(1 - 0.36 * legs);
     const s = Math.sin(this.phase), c = Math.cos(this.phase), t = this.phase;
     // Joint angles for this moment. Positive swings the limb forward.
     let q = { y: 0, lean: 0.03, roll: 0, twist: 0, head: 0, aL: 0.08, aR: 0.08, eL: 0.16, eR: 0.16, lL: 0, lR: 0, kL: 0.02, kR: 0.02, sL: 0.1, sR: -0.1 };
@@ -92,6 +98,14 @@ export class Person {
 
     if ((what === 'walk' || what === 'stand') && g.pack.some(s => s.in === 'arms')) Object.assign(q, { aL: 0.55, aR: 0.55, eL: 1.15, eR: 1.15, sL: -0.18, sR: 0.18 });
 
+    // The cold shows: shoulders up, head down, arms drawn in, and shaking when it is bad.
+    this.cold = ease(this.cold ?? hunched(g.body), hunched(g.body), Math.min(1, dt * 0.8));
+    if (this.cold > 0.02 && what !== 'lie') {
+      const h = this.cold, idle = what === 'stand' || what === 'sit'; q.lean += 0.2 * h; q.head += 0.24 * h; q.y -= 0.03 * h;
+      if (idle || what === 'walk') { const k = h * (idle ? 1 : 0.7), arms = { aL: 0.62, aR: 0.62, eL: 1.75, eR: 1.75, sL: -0.34, sR: 0.34 }; for (const n in arms) q[n] = ease(q[n], arms[n], k); }
+      q.twist += Math.sin(t * 34) * 0.022 * smooth((h - 0.45) / 0.4);
+    }
+
     // Under a low roof, bend enough that the head stays below it.
     if (!g.lying && !g.sitting && what !== 'kneel') {
       const k = Math.min(1.15, Math.max(0, (2 - (g.env.roof ? g.env.roof.head : 9)) / 0.85));
@@ -106,6 +120,8 @@ export class Person {
     this.group.rotation.y = p.dir;
     this.body.rotation.x = 0; this.body.position.set(0, P.y, 0);
     this.torso.rotation.set(P.lean, P.twist, 0); this.head.rotation.x = P.head;
+    // Head and shoulders share a turn toward what he is looking at.
+    const neck = what === 'stand' || what === 'sit' ? this.neck || 0 : 0; this.turned = ease(this.turned || 0, neck, Math.min(1, dt * 9)); this.head.rotation.y = Math.max(-1.1, Math.min(1.1, this.turned * 0.65)); this.torso.rotation.y += this.turned * 0.3;
     this.armL[0].rotation.set(-P.aL, 0, P.sL); this.armR[0].rotation.set(-P.aR, 0, P.sR);
     this.armL[1].rotation.x = -P.eL; this.armR[1].rotation.x = -P.eR;
     this.legL[0].rotation.x = -P.lL; this.legR[0].rotation.x = -P.lR; this.legL[1].rotation.x = P.kL; this.legR[1].rotation.x = P.kR;

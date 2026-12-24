@@ -4,6 +4,7 @@ import { logGeo, endGeo, rockGeo, shared } from './models.js';
 import { drawPack, newLight } from './figure.js';
 import { packShows } from './person.js';
 import { rng, clamp, lerp } from './rng.js';
+import { painted } from './paint.js';
 import { across, bedSpot, footprint, headroom, lie, ridgeHeight, under } from './shelter.js';
 
 const FLAME = {
@@ -28,8 +29,8 @@ const FLAME = {
 
 export function makeProps(view) {
   const map = view.art.tex, mat = o => new THREE.MeshLambertMaterial({ vertexColors: true, ...o });
-  const bark = mat({ map: map.wood_dead }), green = mat({ map: map.bark_spruce }), birch = mat({ map: map.bark_birch }), end = mat({ map: map.wood_cut });
-  const wood = new THREE.MeshLambertMaterial({ map: map.wood_cut }), char = new THREE.MeshLambertMaterial({ color: 0x1d1917 }), stone = mat({ map: map.rock });
+  const bark = painted(mat({ map: map.wood_dead }), 'log'), green = painted(mat({ map: map.bark_spruce }), 'green'), birch = mat({ map: map.bark_birch }), end = painted(mat({ map: map.wood_cut }), 'cut');
+  const wood = painted(new THREE.MeshLambertMaterial({ map: map.wood_cut }), 'cut'), char = new THREE.MeshLambertMaterial({ color: 0x1d1917 }), stone = painted(mat({ map: map.rock }), 'stone');
   const rope = mat({ color: 0x8d7a56 }), layered = mat({ map: map.foliage, color: 0xe6d6bc, alphaTest: 0.4, side: THREE.DoubleSide }), bedding = layered.clone(), unit = new THREE.CylinderGeometry(1, 1, 1, 5);
   bedding.depthWrite = false;
   const cloth = new THREE.MeshLambertMaterial({ color: 0xb8a67c, side: THREE.DoubleSide, vertexColors: true });
@@ -94,7 +95,7 @@ export function makeProps(view) {
     return o; };
   const roofMats = (t, ...base) => {
     const kept = roofs.get(t.id); if (kept) kept.mats.forEach(m => m.dispose());
-    const mats = base.map(m => { const c = m.clone(); c.userData = { cut: m.alphaTest }; return c; }), roof = { mats, seen: kept ? kept.seen : 1 };
+    const mats = base.map(m => { const c = m.clone(); if (m.userData.paint) painted(c, m.userData.paint); c.userData = { cut: m.alphaTest }; return c; }), roof = { mats, seen: kept ? kept.seen : 1 };
     roofs.set(t.id, roof); showRoof(roof);
     return mats;
   };

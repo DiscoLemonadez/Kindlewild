@@ -50,6 +50,7 @@ export class Sound {
   }
 
   owl() { for (const [d, l] of [[0, 0.28], [0.42, 0.12], [0.6, 0.12], [0.95, 0.4], [1.5, 0.45]]) this.tone({ from: 345, to: 318, len: l, vol: 0.05, delay: d, out: this.far }); }
+  flutter() { for (let i = 0; i < 22; i++) this.burst({ freq: 900 + Math.random() * 900, q: 0.8, len: 0.045, vol: 0.075 * (1 - i / 26), delay: i * 0.055 + Math.random() * 0.03, soft: 0.008, to: this.far }); }
   snap() { this.burst({ freq: 1500, len: 0.05, vol: 0.35, slide: 0.4 }); this.burst({ freq: 600, len: 0.09, vol: 0.2, delay: 0.03 }); }
   thud() { this.burst({ type: 'lowpass', freq: 260, len: 0.7, vol: 0.9, slide: 0.3 }); this.burst({ freq: 2200, len: 0.9, vol: 0.22, slide: 0.5 }); }
 

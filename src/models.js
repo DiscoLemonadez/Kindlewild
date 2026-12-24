@@ -3,25 +3,30 @@
 import * as THREE from 'three';
 import { combine } from './art.js';
 import { rng } from './rng.js';
+import { paintShader } from './paint.js';
 
-export const shared = { uTime: { value: 0 }, uWind: { value: 0.3 }, uWet: { value: 0 }, uRain: { value: 0 }, uSky: { value: new THREE.Color() } };
+export const shared = { uTime: { value: 0 }, uWind: { value: 0.3 }, uWet: { value: 0 }, uRain: { value: 0 }, uSky: { value: new THREE.Color() }, uGust: { value: new THREE.Vector4(0, 1, 0, 0) } };           // uGust: which way the wind blows, how hard, and how far its waves have travelled
 
 // Material for anything instanced: sways in the wind, and can turn partly see-through.
 // aFade holds how see-through this one is, and how far it has appeared (used when near and far models change places).
-export function plantMaterial(opts, { sway = 0, leaf = false, faded = 0.08 } = {}) {
+export function plantMaterial({ paint, ...opts }, { sway = 0, leaf = false, faded = 0.08 } = {}) {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, alphaToCoverage: true, ...(leaf ? { alphaTest: 0.4 } : {}), ...opts });
   m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, shared);
+    Object.assign(s.uniforms, shared); if (paint) paintShader(s, paint);
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>
-        attribute vec2 aFade; varying vec2 vFade; uniform float uTime, uWind;`)
+        attribute vec2 aFade; varying vec2 vFade; uniform float uTime, uWind; uniform vec4 uGust;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vFade = aFade;
         #ifdef USE_INSTANCING
         { vec3 o = instanceMatrix[3].xyz; float k = pow(max(transformed.y, 0.0), 1.4) * ${sway.toFixed(4)} * (0.35 + uWind);
           float ph = uTime * 1.3 + o.x * 0.35 + o.z * 0.27;
           transformed.x += (sin(ph) + 0.5 * sin(ph * 2.3 + transformed.y)) * k;
-          transformed.z += cos(ph * 0.83) * k * 0.7; }
+          transformed.z += cos(ph * 0.83) * k * 0.7;
+          // Gusts cross the land in slow, uneven waves. Everything they reach leans with them, then comes back.
+          float along = dot(o.xz, uGust.xy), over = dot(o.xz, vec2(-uGust.y, uGust.x)), wave = 0.5 + 0.5 * sin(along * 0.16 - uGust.w + 1.6 * sin(over * 0.07 + uGust.w * 0.21)); wave *= wave;
+          vec2 push = uGust.xy * uGust.z * (0.25 + 1.75 * wave) * pow(max(transformed.y, 0.0), 1.4) * ${(sway * 1.9).toFixed(4)};
+          float cr = instanceMatrix[0].x, sr = instanceMatrix[2].x, big = max(0.2, length(vec2(cr, sr))); transformed.xz += vec2(push.x * cr - push.y * sr, push.x * sr + push.y * cr) / big; }
         #endif`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vFade; uniform float uWet;')
@@ -36,7 +41,7 @@ export function plantMaterial(opts, { sway = 0, leaf = false, faded = 0.08 } = {
       .replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb *= 1.0 - uWet * 0.22;');
     if (leaf) s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;');
   };
-  m.customProgramCacheKey = () => `plant${sway}${leaf}${faded}`;
+  m.customProgramCacheKey = () => `plant${sway}${leaf}${faded}${paint || ''}`; if (paint) m.userData.paint = paint;
   return m;
 }
 
@@ -124,8 +129,8 @@ export function makeModels(art) {
   const map = art.tex, leaf = sway => plantMaterial({ map: map.foliage }, { sway, leaf: true }), kept = new Map();
   const leaves = { tree: leaf(0.0014), bush: leaf(0.03), low: leaf(0.05), grass: leaf(0.1), flat: leaf(0) };
   const solid = {
-    bark_spruce: { map: map.bark_spruce }, bark_birch: { map: map.bark_birch }, wood_dead: { map: map.wood_dead }, wood_cut: { map: map.wood_cut }, rock: { map: map.rock },
-    litter: { map: map.wood_dead, color: 0x8c8074 },                // sticks on the ground, darker than standing dead wood
+    bark_spruce: { map: map.bark_spruce, paint: 'green' }, bark_birch: { map: map.bark_birch }, wood_dead: { map: map.wood_dead, paint: 'dead' }, wood_cut: { map: map.wood_cut, paint: 'cut' }, rock: { map: map.rock, paint: 'stone' },
+    litter: { map: map.wood_dead, paint: 'litter' },                // sticks on the ground, darker than standing dead wood
   };
   // One material per kind of surface. Trees sway as a whole, so bark moves with the leaves.
   const surface = (name, tone, sway, faded) => {
