@@ -6,12 +6,12 @@ import { warmth, coreF, waterShare } from './body.js';
 
 const SUNRISE = 345;
 // To have something new remembered, add a line here. first: g.first(key). built: a thing added to the world, by type, or by trap kind.
-export const FIRST = { fire: 'Got a fire going', food: 'Ate what the land gave me', water: 'Boiled water to drink', tree: 'Felled a tree', hut: 'Finished the debris hut', roof: 'Thatched the lean-to right to the top', craft: 'Carved a small figure' };
+export const FIRST = { fire: 'Got a fire going', food: 'Ate what the land gave me', water: 'Boiled water to drink', tree: 'Felled a tree', hut: 'Finished the debris hut', roof: 'Thatched the lean-to right to the top', craft: 'Carved a small figure', basket: 'Wove a basket', guitar: 'Made a guitar', played: 'Played the first tune', statue: 'Finished a big carving' };
 export const BUILT = {
   fire: ['Cleared a place for a fire', 'Cleared # places for a fire'], hut: ['Started a debris hut', 'Started # debris huts'], tarp: ['Strung up the tarp', 'Strung up the tarp # times'], leanto: ['Lashed up a ridgepole for a lean-to', 'Lashed up # ridgepoles'],
   wigwam: ['Started a wigwam', 'Started # wigwams'], aframe: ['Started an A-frame', 'Started # A-frames'], pithouse: ['Started digging a pit house', 'Started # pit houses'], snowhut: ['Heaped up a snow hut', 'Heaped up # snow huts'], raised: ['Started a raised cache', 'Started # raised caches'],
   roof: ['Laid out a building', 'Laid out # buildings'],
-  bed: ['Laid down a bed', 'Laid down # beds'], post: ['Set a post', 'Set # posts'], cairn: ['Stacked a cairn', 'Stacked # cairns'], pit: ['Dug a hole', 'Dug # holes'],
+  bed: ['Laid down a bed', 'Laid down # beds'], post: ['Set a post', 'Set # posts'], carving: ['Stood a log up to carve', 'Stood # logs up to carve'], cairn: ['Stacked a cairn', 'Stacked # cairns'], pit: ['Dug a hole', 'Dug # holes'],
   rack: ['Put up a drying rack', 'Put up # drying racks'], hoist: ['Hung food high in a tree', 'Hung food up # times'], cache: ['Made a cold cache', 'Made # cold caches'], snowwall: ['Built a snow wall', 'Built # snow walls'], icehole: ['Chopped a hole in the ice', 'Chopped # holes in the ice'],
   gillnet: ['Set the gill net', 'Set the gill net # times'], line: ['Set a line', 'Set # lines'], weir: ['Started a fish weir', 'Started # fish weirs'], wiresnare: ['Set a wire snare', 'Set # wire snares'], mesh: ['Hung a net snare', 'Hung # net snares'],
   snare: ['Set a snare', 'Set # snares'], deadfall: ['Set a deadfall', 'Set # deadfalls'], basket: ['Set a fish trap', 'Set # fish traps'], net: ['Set a gill net', 'Set # gill nets'],

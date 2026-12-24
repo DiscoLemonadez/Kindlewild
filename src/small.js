@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { rockGeo } from './models.js';
 import { huntSmall } from './huntart.js';
+import { eveningSmall } from './eveningart.js';
 import { wholeSmall } from './wholeart.js';
 
 export function makeSmall() {
@@ -29,6 +30,7 @@ export function makeSmall() {
   return {
     ...wholeSmall({ C, hex, bit, rod, few, bunch, band, ball, bead, cone, cyl, box }),
     ...huntSmall({ C, hex, bit, rod, few, bunch, band, coil, ball, bead, cone, cyl, box, hoop, chip, rocks }),
+    ...eveningSmall({ bit, rod, ball, bead, cone, cyl, box, hoop, few, bunch, band }),
     knife: () => blade(C.iron, C.dark), stoneknife: () => blade(C.chert, C.wood), slateknife: () => blade(C.slate, C.wood),
     saw: () => [bit(box, C.wool, [-0.14, 0.03, 0], [0.26, 0.036, 0.05], [0, 0.12, 0]), bit(box, C.iron, [0.13, 0.03, -0.01], [0.3, 0.012, 0.045]), bit(cyl, C.black, [-0.01, 0.034, 0], [0.018, 0.045, 0.018])],
     ferro: () => [rod([-0.16, 0.026, 0], [-0.03, 0.026, 0], 0.024, C.wood), rod([-0.03, 0.026, 0], [0.13, 0.026, 0], 0.013, C.black), bit(box, C.iron, [0.02, 0.012, 0.09], [0.15, 0.01, 0.03], [0, 0.4, 0]), rod([-0.15, 0.012, 0.01], [-0.05, 0.012, 0.09], 0.007, C.cord)],

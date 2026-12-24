@@ -17,6 +17,7 @@ import { Laying } from './laying.js';
 import { LODGES } from './lodges.js';
 import { STYLES } from './rooms.js';
 import { RECIPES } from './recipes.js';
+import { statueName } from './evening.js';
 import { chooser } from './kits.js';
 import { nightWords, coldest, pages, story } from './journal.js';
 import { setCursor } from './cursor.js';
@@ -373,7 +374,7 @@ function hud(now) {
   for (const b of $('pace').children) b.classList.toggle('on', b.dataset.p === g.p.pace);
   const a = g.current, show = a && (a.time > 0 || g.queue.length);
   $('job').hidden = !show;
-  if (show) { $('jobname').textContent = a.phase === 'walk' && a.time ? `Going to: ${a.label.toLowerCase()}` : a.label; $('jobnext').textContent = g.queue.length ? `Then: ${g.queue.map(q => q.label.toLowerCase()).join(', ')}` : ''; $('jobbar').style.width = (a.phase === 'work' ? a.spent * 100 : 0) + '%'; }
+  if (show) { $('jobname').textContent = a.phase === 'walk' && a.time && a.at ? `Going to: ${a.label.toLowerCase()}` : a.label; $('jobnext').textContent = g.queue.length ? `Then: ${g.queue.map(q => q.label.toLowerCase()).join(', ')}` : ''; $('jobbar').style.width = (a.phase === 'work' ? a.spent * 100 : 0) + '%'; }
   // Keep an open screen current without pulling it out from under the pointer.
   const at = `${Math.round(g.p.x)},${Math.round(g.p.z)}`;
   if (panel === 'log' && now - drawnAt > 1500) { drawnAt = now; drawPanel(); }
@@ -398,7 +399,7 @@ function tick(now) {
       if (lastPick.fresh || lastPick.way !== view.right.x || game.moving || now - (lastPick.at || 0) > 250) {
         lastPick.fresh = false; lastPick.at = now; lastPick.way = view.right.x;
         const p = view.pick(lastPick.x, lastPick.y), t = p.things[0], o = p.objects[0], q = p.beasts[0]; view.cursor = p.at;
-        const name = q ? (Array.isArray(q) ? (q[7] ? 'Blood' : 'Tracks') : BEASTS[q.kind].name) : t ? { wall: t.style && STYLES[t.style].name, roof: t.style && STYLES[t.style].name, fire: 'Fire', hut: 'Debris hut', bed: t.logs ? 'Raised bed' : 'Bough bed', tarp: 'Tarp shelter', leanto: 'Bough lean-to', post: 'Post', pit: 'Hole', trap: 'Trap', pile: t.items && t.items.length === 1 && ITEMS[t.items[0].id] ? (t.items[0].id === 'round' && t.items[0].n > 1 ? 'Log lengths' : ITEMS[t.items[0].id].name) : 'Pile of things', pack: 'My pack', trunk: 'Felled tree', carcass: 'Dead moose', stump: 'Stump', rack: t.loft ? 'Drying poles' : 'Drying rack', lodge: LODGES[t.kind] && LODGES[t.kind].name, store: t.kind === 'cache' ? 'Raised cache' : t.kind === 'hoist' ? 'Hung food' : 'Food cache' }[t.type] : o ? KINDS[o.kind].name : game.world.bank(p.at.x, p.at.z) < 0.2 ? 'Stream' : '';
+        const name = q ? (Array.isArray(q) ? (q[7] ? 'Blood' : 'Tracks') : BEASTS[q.kind].name) : t ? { wall: t.style && STYLES[t.style].name, roof: t.style && STYLES[t.style].name, fire: 'Fire', hut: 'Debris hut', bed: t.logs ? 'Raised bed' : 'Bough bed', tarp: 'Tarp shelter', leanto: 'Bough lean-to', post: 'Post', pit: 'Hole', trap: 'Trap', pile: t.items && t.items.length === 1 && ITEMS[t.items[0].id] ? (t.items[0].id === 'round' && t.items[0].n > 1 ? 'Log lengths' : ITEMS[t.items[0].id].name) : 'Pile of things', pack: 'My pack', trunk: 'Felled tree', carcass: 'Dead moose', stump: 'Stump', rack: t.loft ? 'Drying poles' : 'Drying rack', wicker: 'Basket', carving: t.type === 'carving' ? statueName(t) : '', lodge: LODGES[t.kind] && LODGES[t.kind].name, store: t.kind === 'cache' ? 'Raised cache' : t.kind === 'hoist' ? 'Hung food' : 'Food cache' }[t.type] : o ? KINDS[o.kind].name : game.world.bank(p.at.x, p.at.z) < 0.2 ? 'Stream' : '';
         const on = t || o;
         setCursor($('view'), name ? 'act' : 'arrow');
         view.point(q || on);

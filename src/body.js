@@ -6,7 +6,7 @@ export const BUILDER = {
   id: 'builder', name: 'The Builder', height: '6 ft 2 in', weightLb: 205, fat: 0.22,
   back: 'Years of timber and cabin work', why: 'Came to build one thing that is entirely their own',
   workLb: 60, heavyLb: 90, maxLb: 145,
-  skills: { fire: 2, axe: 5, shelter: 5, carving: 4, plants: 2, weather: 2, knots: 2, hunt: 1 },
+  skills: { fire: 2, axe: 5, shelter: 5, carving: 4, plants: 2, weather: 2, knots: 2, hunt: 1, music: 0.5 },
 };
 
 export const CLOTHES = {

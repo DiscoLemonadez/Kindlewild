@@ -72,11 +72,24 @@ export const RECIPES = [
   { group: 'Fat and bone', name: 'Marrow', icon: 'marrow', needs: { legbone: 1, stone: 1 }, make: 'Crack a leg bone for the marrow', text: 'The richest food on a big animal. The broken bone makes tools or broth.' },
   { group: 'Fat and bone', name: 'Stone lamp', icon: 'fatlamp', needs: { sandstone: 1, stone: 1 }, make: 'Stone lamp', text: 'Set it down, put fat in it and light it. Light for the long evenings, and a little warmth in a hut. The fat it burns is fat I don’t eat.' },
   { group: 'Fat and bone', name: 'Greased boots', icon: 'tallow', needs: { tallow: 1 }, or: ['fat'], make: 'Grease my boots', text: 'Keeps most of the snow and splashes out for about a week.' },
-  { group: 'Pastime', name: 'Carved figure', icon: 'figure', needs: { split: 1 }, edge: true, make: 'Small carved figure', or: ['sticks'], text: 'Good company, and good for the spirits.' },
+  { group: 'Long evenings', name: 'Willow basket', icon: 'basket', needs: { withes: 2 }, later: { withes: 6, roots: 1 }, make: 'Start a basket', then: ['Weave the first rows', 'Weave the sides up', 'Weave the last rows', 'Bind the rim'], text: 'Cut long shoots from a willow and keep them wet. Set the ribs, weave the sides in three rounds, then bind the rim. Berries go straight into it, or it can stand in camp and hold small things.' },
+  { group: 'Long evenings', name: 'Guitar body', icon: 'gbody', needs: { round: 1 }, edge: true, make: 'Rough out a guitar body', then: ['Burn and scrape the body hollow'], text: 'Cut half a log to shape, then hollow it with coals from the fire and scrape out the black. Three evenings of a guitar are in this part.' },
+  { group: 'Long evenings', name: 'Guitar top', icon: 'gtop', needs: { split: 1 }, edge: true, make: 'Shave a thin top for a guitar', text: 'A board of spruce, shaved until the light comes through.' },
+  { group: 'Long evenings', name: 'Guitar neck and pegs', icon: 'gneck', needs: { split: 1 }, edge: true, make: 'Carve a neck and pegs', text: 'Straight wood, and four pegs that hold.' },
+  { group: 'Long evenings', name: 'Guitar strings', icon: 'gstrings', needs: { guts: 2 }, or: ['sinew'], make: 'Twist guitar strings', text: 'Guts from two kills, or four lengths of sinew, twisted and stretched. They have to dry before they hold a note.' },
+  { group: 'Long evenings', name: 'Guitar', icon: 'guitar', needs: { gbody: 1, gtop: 1, gneck: 1, gstrings: 1, cord: 1 }, edge: true, make: 'Put the guitar together', text: 'Four parts, each an evening or more. Then it wants practice, a dry place, and tuning when the air is damp.' },
+  { group: 'Long evenings', name: 'Big carving', icon: 'figure', needs: { round: 1 }, later: { fat: 1 }, key: 'carving', text: 'A log stood on end, carved into an animal I have seen out here. Rough it out, shape it, cut the detail, then rub in fat. Wet wood close to a fire cracks.' },
+  { group: 'Long evenings', name: 'Wooden spoon', icon: 'spoon', needs: { split: 1 }, or: ['sticks'], edge: true, make: 'Wooden spoon', text: 'Hot food is better with one.' },
+  { group: 'Long evenings', name: 'Wooden bowl', icon: 'bowl', needs: { split: 1 }, edge: true, make: 'Wooden bowl', text: 'Burned out with coals beside a fire, then scraped smooth.' },
+  { group: 'Long evenings', name: 'Willow whistle', icon: 'whistle', needs: { withes: 1, cord: 1 }, edge: true, make: 'Willow whistle', text: 'In spring the bark slips off whole and no cord is needed. The rest of the year it is split, hollowed and bound.' },
+  { group: 'Long evenings', name: 'Day stick', icon: 'tally', needs: { sticks: 1 }, edge: true, make: 'Day stick', text: 'A notch for every day out here.' },
+  { group: 'Long evenings', name: 'Carved figure', icon: 'figure', needs: { split: 1 }, edge: true, make: 'Small carved figure', or: ['sticks'], text: 'Good company, and good for the spirits.' },
 ];
+// The job to do now for something made by hand: the next step of one already begun, or else the first.
+export function stepOf(g, r) { const all = makeEntries(g); return all.find(e => (r.then || []).includes(e.label)) || all.find(e => e.label === r.make); }
 // What still stands in the way, in words, or null.
 export function missing(g, r) {
-  if (r.make) return makeEntries(g).find(e => e.label === r.make)?.why ?? (makeEntries(g).some(e => e.label === r.make) ? null : 'I have one');
+  if (r.make) { const e = stepOf(g, r); return e ? e.why ?? null : 'I have one'; }
   const l = lacks(g, r.needs); return l.length ? `Needs ${l.join(' and ')}` : null;
 }
 
@@ -87,6 +100,7 @@ export const WHERE = {
   chert: 'In the gravel by the stream. Turn stones over, or look for tool stone.', slate: 'In the gravel by the stream. It lies flat and gray among the round ones.', sandstone: 'In the gravel by the stream. It feels gritty as a file.', flake: 'Struck from chert with a hard stone.',
   strips: 'Strip the bark off a willow. They grow along the stream.', roots: 'Dig them up beside a spruce.', cord: 'Twist it from two willow bark strips, or from spruce roots.', bark: 'Loose bark peels off any white birch.', tarp: 'Only what I walked in with. Boughs and moss do the same job, slower.',
   grass: 'In open ground, under Gather.', hide: 'Off a hare or anything bigger, when the kill is cleaned.', leather: 'Hide that has been scraped, greased and worked soft.', bone: 'Kept from a kill when it is cleaned.', sinew: 'From the legs and back of a kill, when it is cleaned.', guts: 'From a kill or a fish, when it is cleaned.', fat: 'From a kill, when it is cleaned.',
+  withes: 'Cut long shoots from a willow. They grow along the stream.', gbody: 'Roughed out of a log length, then hollowed with coals.', gtop: 'Shaved from split wood.', gneck: 'Carved from split wood.', gstrings: 'Twisted from guts or sinew, then dried.',
   pelt: 'A raw hide, scraped on the flesh side only, and dried.', fur: 'A dry pelt, greased and worked soft.', legbone: 'From a moose, when it is cleaned.',
   sapling: 'A young spruce, cut with an axe, a saw or a stone hatchet.', scraped: 'A raw hide, scraped clean and hung to dry.', drymeat: 'Thin strips, hung on a drying rack for a few days.', tallow: 'Fat melted in a pot over the fire.', pebble: 'In the gravel by the stream.',
   gillnet: 'Only what I walked in with. A net can be knotted from cord, slowly.', hooks: 'Brought from home, or carved from a bone.',

@@ -2,6 +2,7 @@
 // Each fills a box of 24 units per grid square, upright.
 import { sizeOf } from './carry.js';
 import { huntIcons } from './huntart.js';
+import { eveningIcons } from './eveningart.js';
 import { wholeIcons } from './wholeart.js';
 
 const P = (d, fill, more = '') => `<path d="${d}" fill="${fill}" ${more}/>`;
@@ -99,7 +100,7 @@ const DRAW = {
   dryfish: () => P('M12 2 Q18 8 16.6 16 L19 22 L12 19 L5 22 L7.4 16 Q6 8 12 2 Z', '#b08a55') + P('M12 5 Q15 9 14 16 L12 18 L10 16 Q9 9 12 5 Z', '#d8b682') + L('M12 5 L12 18 M10 9 L14 9 M9.6 12 L14.4 12 M10 15 L14 15', '#80602f', 1),
 };
 
-for (const [k, f] of Object.entries({ ...huntIcons({ P, L, C, E, R, many }), ...wholeIcons({ P, L, C, E, R, many }) })) DRAW[k] ||= f;
+for (const [k, f] of Object.entries({ ...huntIcons({ P, L, C, E, R, many }), ...wholeIcons({ P, L, C, E, R, many }), ...eveningIcons({ P, L, C, E, R, many }) })) DRAW[k] ||= f;
 // Anything without a drawing of its own shows as a wrapped bundle.
 const bundle = id => () => { const z = sizeOf(id), w = z.w * 24, h = z.h * 24; return R(4, 5, w - 8, h - 10, 5, '#7d7350') + L(`M${w / 2} 5 L${w / 2} ${h - 5} M4 ${h / 2} L${w - 4} ${h / 2}`, '#c9a566', 2); };
 export function icon(id, turn) {
