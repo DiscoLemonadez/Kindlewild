@@ -62,7 +62,7 @@ export function layWhy(g, key, p) {
     if (t.type === 'roof' || t.loft) continue;
     if (isRoof(t)) { if (OPEN_SKY.has(key) && under(t, p.x, p.z, 0.3)) return 'Too close under the roof'; continue; }
     const k = keyOf(t);
-    if (k === 'pack') continue;
+    if (k === 'pack' || k === 'blaze') continue;
     if (k === 'pile') continue;          // loose things are moved over
     // Beds, racks and fires can stand inside a shelter, or have one built round them.
     const other = lodgeKind(t), hall = other && !other.store ? t : big && !big.store ? { ...p, kind: key } : null;

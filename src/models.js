@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { combine } from './art.js';
 import { rng } from './rng.js';
+import { addPlaces, placeSurfaces } from './placeart.js';
 import { paintShader, season, snowOn } from './paint.js';
 
 export const shared = { uTime: { value: 0 }, uWind: { value: 0.3 }, uWet: { value: 0 }, uRain: { value: 0 }, uSky: { value: new THREE.Color() }, uGust: { value: new THREE.Vector4(0, 1, 0, 0) }, ...season };           // uGust: which way the wind blows, how hard, and how far its waves have travelled
@@ -95,7 +96,7 @@ ${bend(sway.toFixed(4), sink ? `(${sink > 0 ? `min(uSnow * 1.7, 0.5) * ${sink.to
   return m;
 }
 
-class Builder {
+export class Builder {
   constructor() { this.p = []; this.n = []; this.u = []; this.c = []; this.i = []; }
   vert(p, n, u, c) { this.p.push(p.x, p.y, p.z); this.n.push(n.x, n.y, n.z); this.u.push(u[0], u[1]); this.c.push(c, c, c); return this.p.length / 3 - 1; }
   quad(a, b, c, d) { this.i.push(a, b, c, a, c, d); }
@@ -106,9 +107,9 @@ class Builder {
     return g;
   }
 }
-const V = (x, y, z) => new THREE.Vector3(x, y, z);
+export const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
-function tube(b, pts, radii, sides = 6, shade = [0.7, 1], vRepeat = 1) {
+export function tube(b, pts, radii, sides = 6, shade = [0.7, 1], vRepeat = 1) {
   let last = null, len = 0;
   pts.forEach((p, k) => {
     const dir = (k < pts.length - 1 ? pts[k + 1].clone().sub(p) : p.clone().sub(pts[k - 1])).normalize();
@@ -206,6 +207,7 @@ export function makeModels(art) {
   const solid = {
     bark_spruce: { map: map.bark_spruce, paint: 'green' }, bark_birch: { map: map.bark_birch }, wood_dead: { map: map.wood_dead, paint: 'dead' }, wood_cut: { map: map.wood_cut, paint: 'cut' }, rock: { map: map.rock, paint: 'stone' },
     litter: { map: map.wood_dead, paint: 'litter' },                // sticks on the ground, darker than standing dead wood
+    ...placeSurfaces(map),
   };
   // One material per kind of surface. Trees sway as a whole, so bark moves with the leaves.
   const surface = (name, tone, sway, tree, sink = 0) => {
@@ -243,5 +245,6 @@ export function makeModels(art) {
   M.cLow = [{ geo: cards(lowBush(41)), mat: leaves.heath, shadow: true }]; M.cRed = [{ geo: cards(lowBush(42)), mat: leaves.dwarf, shadow: true }];
   M.cTwig = [{ geo: fallenSticks(533, 4).scale(0.5, 0.5, 0.5), mat: surface('litter', null, 0, false, -0.035), shadow: false, trunk: true }];          // a few thin twigs, only scenery
   M.cPebble = [{ geo: pebbles(163), mat: surface('rock', null, 0, false, -0.035), trunk: true }];
+  addPlaces(M, surface);
   return M;
 }

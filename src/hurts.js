@@ -60,7 +60,7 @@ export function stepHurts(g, dt) {
 
   // Strong wind breaks the tops out of dead trees. The first one misses.
   const wind = env.weather.wind;
-  if (wind > 10 && rnd() < h * 0.08 * smooth(10, 24, wind) && (rest || !g.moving)) for (const o of g.world.near(g.p.x, g.p.z, 8.5)) if (o.kind === 'snag' && !o.gone) { limb(g, o); break; }
+  if (wind > 10 && rnd() < h * 0.08 * smooth(10, 24, wind) && (rest || !g.moving)) for (const o of g.world.near(g.p.x, g.p.z, 8.5)) if ((o.kind === 'snag' || o.kind === 'char') && !o.gone) { limb(g, o); break; }
   // Work and brush wear holes in cloth, the outer layer first.
   const busy = g.current && g.current.phase === 'work' && /chop|saw|reach/.test(g.current.pose || ''), brush = g.moving > 1 && (g.brushy = (g.brushy || 0) - dt) < 0 ? (g.brushy = 3, g._thick = [...g.world.near(g.p.x, g.p.z, 1.6)].some(o => !o.gone && /dwarf|willow|snag/.test(o.kind))) : g.moving > 1 && g._thick;
   if (busy || brush) tear(g, h * (busy ? 0.012 : 0.02));
@@ -152,7 +152,8 @@ export function careEntries(g) {
         if (!water && q.dirt > 0.25 && (stream || raw)) put(`Rinse the ${name} in ${stream ? 'the stream' : 'raw water'}`, 3, () => { const s = rawWater(g); if (!stream && s) s.water -= 0.2; q.dirt = 0.22; g.emit('pack'); g.say(THINK.rinseWound); }, { sound: 'water', note: 'Gets the dirt out. Boiled water would be better' });
       }
       if (aid) put(`Treat the ${name} from the first-aid kit`, 4, () => { if (!useAid(g)) return; q.dirt = Math.min(q.dirt, 0.03); q.cover = 60; q.aid = true; mirror(b); g.say(THINK.aidWound); }, { uses: ['aid'], note: kitNote });
-      if (q.cover < 6) put(`Bind the ${name}`, 3, () => { q.dirt *= 0.9; q.cover = 30; q.old = 1; mirror(b); g.say(q.dirt > 0.25 ? THINK.boundDirty : THINK.boundClean); }, { note: q.dirt > 0.25 ? 'Clean moss and a strip of shirt. Wash it first, if I can' : 'Clean moss and a strip of shirt. Good for a day or so' });
+      if (q.cover < 6 && g.has('peat')) put(`Pack the ${name} with peat moss`, 3, () => { if (!g.take('peat').n) return; q.dirt *= 0.55; q.cover = 46; q.old = 1; mirror(b); g.say(THINK.peatWound); }, { uses: ['peat'], note: 'Drinks up the wet, and little grows in it. Good for two days' });
+      else if (q.cover < 6) put(`Bind the ${name}`, 3, () => { q.dirt *= 0.9; q.cover = 30; q.old = 1; mirror(b); g.say(q.dirt > 0.25 ? THINK.boundDirty : THINK.boundClean); }, { note: q.dirt > 0.25 ? 'Clean moss and a strip of shirt. Wash it first, if I can' : 'Clean moss and a strip of shirt. Good for a day or so' });
     } else if (q.kind === 'sprain' && !(q.cover > 0)) {
       put(`Wrap the ${name}`, 4, () => { if (g.has('cord')) g.take('cord'); else if (!useAid(g)) return; q.cover = 200; g.say(THINK.wrapped); }, { why: g.has('cord') || aid ? null : 'Needs cord, or a bandage', note: 'It takes some of the weight. Staying off it does the rest' });
     } else if (q.kind === 'frost' && q.part[0] === 'h') put('Warm my fingers against my belly', 8, () => { b.nipH = 0; b.numb *= 0.5; q.size = Math.max(0.05, q.size - 0.06); g.say(THINK.warmHands); }, { note: 'Skin on skin. Never rub them' });

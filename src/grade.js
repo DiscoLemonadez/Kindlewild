@@ -22,13 +22,13 @@ export class Grade {
     const u = this.u = {
       tIn: N(null), tDepth: N(null), tNear: N(null), tWide: N(null), tNoise: { value: noise }, uTime: N(), uPx: { value: new THREE.Vector2() },
       uAt: V3(), uBack: V3(), uRight: V3(), uUp: V3(), uHalf: { value: new THREE.Vector2() }, uRange: { value: new THREE.Vector2() }, uSun: V3(),
-      uClouds: N(), uDrift: { value: new THREE.Vector2() }, uMist: N(), uMistC: C(), uLow: N(), uShaft: N(), uShaftC: C(), uGlow: N(1),
+      uClouds: N(), uDrift: { value: new THREE.Vector2() }, uMist: N(), uFog: N(0), uMan: V3(), uMistC: C(), uLow: N(), uShaft: N(), uShaftC: C(), uGlow: N(1),
       uExposure: N(1), uSat: N(1), uEmber: N(0), uCool: C(), uWarm: C(), uContrast: N(1), uEdge: N(0.3), uAO: N(0.5),
       tPick: N(null), uPick: N(0), uLine: N(1.6), uFirm: N(0.5), tSoft: N(null), tSee: N(null), uSee: { value: new THREE.Vector3() }, uVeilC: C(), uDim: { value: new THREE.Vector2(0.4, 0.6) },        // what he sees: 1 / size of the map, half a cell, and how strongly it shows
     };
     this.last = pass(u, `
-      varying vec2 vUv; uniform sampler2D tIn, tDepth, tNear, tWide, tNoise, tSoft, tSee, tPick; uniform float uPick, uLine, uFirm; uniform vec3 uSee, uVeilC; uniform vec2 uDim; uniform vec2 uPx, uHalf, uRange, uDrift; uniform vec3 uAt, uBack, uRight, uUp, uSun, uMistC, uShaftC, uCool, uWarm;
-      uniform float uTime, uClouds, uMist, uLow, uShaft, uGlow, uExposure, uSat, uEmber, uContrast, uEdge, uAO;
+      varying vec2 vUv; uniform sampler2D tIn, tDepth, tNear, tWide, tNoise, tSoft, tSee, tPick; uniform float uPick, uLine, uFirm; uniform vec3 uSee, uVeilC; uniform vec2 uDim; uniform vec2 uPx, uHalf, uRange, uDrift; uniform vec3 uMan, uAt, uBack, uRight, uUp, uSun, uMistC, uShaftC, uCool, uWarm;
+      uniform float uTime, uClouds, uMist, uFog, uLow, uShaft, uGlow, uExposure, uSat, uEmber, uContrast, uEdge, uAO;
       float far(vec2 p){ return mix(uRange.x, uRange.y, texture2D(tDepth, p).r); }
       vec2 sight(vec2 p){ vec2 q = p * uSee.x; float e = uSee.y;
         return texture2D(tSee, q).rg * 0.28 + (texture2D(tSee, q + vec2(e, e * 0.4)).rg + texture2D(tSee, q + vec2(-e * 0.4, e)).rg + texture2D(tSee, q - vec2(e, e * 0.4)).rg + texture2D(tSee, q - vec2(-e * 0.4, e)).rg) * 0.18; }
@@ -49,7 +49,10 @@ export class Grade {
         // Mist fills the low ground and leaves the tops of the trees clear.
         float drift = texture2D(tNoise, w.xz * 0.016 + uDrift * 1.7 + vec2(uTime * 0.0016, 0.0)).b * 0.6 + texture2D(tNoise, w.xz * 0.043 - uDrift + vec2(0.0, uTime * 0.0021)).a * 0.4;
         float mist = uMist * exp(-max(0.0, w.y - uLow) * 0.42) * (0.30 + 1.25 * smoothstep(0.36, 0.66, drift));
+        float away = distance(w.xz, uMan.xz); mist *= 1.0 - uFog * mix(0.78, 0.30, smoothstep(4.0, 20.0, away));          // in fog he always sees his own few steps
         c = mix(c, uMistC, clamp(mist, 0.0, 0.85));
+        // Fog closes in with distance from him. It thins toward the treetops and never hides the land.
+        if (uFog > 0.003) { float veil = smoothstep(6.0, 30.0, away + (drift - 0.5) * 16.0) * (0.24 + 0.20 * smoothstep(0.36, 0.66, drift)) + 0.07; veil *= mix(1.0, 0.72, smoothstep(2.0, 9.0, w.y - uLow)); c = mix(c, mix(uMistC, vec3(dot(uMistC, vec3(0.333))), 0.35), clamp(veil * uFog, 0.0, 0.54)); }
         // Low sun comes in slanting bars between the trees.
         if (uShaft > 0.003) { vec2 d = normalize(vec2(dot(uSun, uRight), dot(uSun, uUp)) + 1e-4), g = vec2(dot(w, uRight), dot(w, uUp)); float p = g.x * d.y - g.y * d.x, along = dot(s / uHalf, d);
           float bars = smoothstep(0.50, 0.66, texture2D(tNoise, vec2(p * 0.030, uTime * 0.0009)).r * 0.65 + texture2D(tNoise, vec2(p * 0.075, 0.4 - uTime * 0.0013)).g * 0.35);

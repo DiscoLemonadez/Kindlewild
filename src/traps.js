@@ -6,6 +6,7 @@ import { ageStack, streamTemp } from './food.js';
 import { useUp, wearNet } from './gear.js';
 import { hareUse } from './animals.js';
 import { lid } from './season.js';
+import { stillWater } from './visits.js';
 
 // rate: chance of a catch in one full day and night, by how good the place is. Hunger stays the hard part.
 // In the stream it is the rate in the best pool there is, before anything has been taken out of it.
@@ -34,6 +35,7 @@ export const signWords = n => ['No tracks. Nothing comes through here often.', '
 // ---------- the stream ----------
 // Fish hold in the deep, wide, slow places and hurry through the riffles between. Each stretch of about fourteen metres holds only so many.
 export function water(g, x, z) {
+  const calm = stillWater(g, x, z); if (calm) return calm;
   const w = g.world; let k = 0, bd = 1e9;
   for (let i = Math.round(x / 420) - 1; i < Math.round(x / 420) + 2; i++) { const d = Math.abs(w.riverCentre(i, z) - x); if (d < bd) { bd = d; k = i; } }
   const width = w.riverWidth(k, z); let deep = 0;
@@ -57,7 +59,8 @@ const hooksIn = g => { const s = g.stack('hooks'); return s ? 8 - Math.round((s.
 const hookOut = (g, n = 1) => { const s = g.goods().find(q => q.id === 'hooks' && (q.used || 0) < 0.99) || g.stack('hooks'); if (s) { s.used = clamp((s.used || 0) + n / 8, 0, 1); g.emit('pack'); } else if (n < 0) g.give('hooks', 1, 0, { used: 1 + n / 8 }); };
 
 function waterWords(g, q) {
-  const s = stock(g, q.key), out = [q.pool > 0.62 ? 'Deep and slow. If I were a fish, I’d live here.' : q.pool > 0.35 ? 'Knee deep, with some slack water. A few fish might rest here.' : 'Quick and shallow. Fish go through here, but they don’t stay.'];
+  if (q.still && !q.rich) return 'Black water over black muck. Nothing swims in this.';
+  const s = stock(g, q.key), out = [q.still ? 'Deep, brown and still. Something is making rings out there.' : q.pool > 0.62 ? 'Deep and slow. If I were a fish, I’d live here.' : q.pool > 0.35 ? 'Knee deep, with some slack water. A few fish might rest here.' : 'Quick and shallow. Fish go through here, but they don’t stay.'];
   if (s < 0.45) out.push('I’ve taken most of what was in here. Better to rest it and try another bend.'); else if (q.pool > 0.35 && q.rich * s > 0.85) out.push('Something just turned over down there. Big, too.'); else if (q.pool > 0.35 && q.rich < 0.65) out.push('It looks right, but nothing moves in it.');
   if (q.width < 2.6) out.push('It’s narrow enough to block with stones.');
   return out.join(' ');
@@ -70,7 +73,7 @@ export function trapEntries(g, put, at, inWater) {
   for (const kind in TRAPS) {
     const T = TRAPS[kind]; if (T.water !== inWater) continue;
     const special = kind === 'line' ? (!g.has('hooks') ? null : hooksIn(g) < 1 ? 'All my hooks are out already' : bait(g) ? null : NOBAIT) : kind === 'weir' ? (q.width > 3.3 ? 'Too wide to wall off here. Find a narrow place' : null) : T.parts ? (g.has('netting') && !g.edge() ? 'Needs a cutting edge' : null) : null;
-    const stopped = frozen ? (kind !== 'line' ? 'The stream has frozen over' : open || breaker(g) ? null : 'Needs an axe or a stone to open the ice') : null;
+    const stopped = frozen ? (kind !== 'line' ? 'The water has frozen over' : open || breaker(g) ? null : 'Needs an axe or a stone to open the ice') : null;
     put(inWater ? 'Fish' : 'Trap', T.set, T.time + (frozen && !open ? 6 : 0), T.time > 15 ? 4.4 : 2.2, near(g, at.x, at.z, kind) ? 'Too close to my other trap' : needWhy(g, T.needs) || special || stopped, () => {
       const t = { type: 'trap', trap: kind, x: at.x, z: at.z, rot: g.p.dir, sign: inWater ? 1 : sign(g, at.x, at.z), caught: null, n: 0, set: g.t, tied: kind === 'weir' || kind === 'gillnet' ? 1 : 0.86 + g.body.skills.knots * 0.05 };
       if (kind === 'gillnet') { const s = g.stack('gillnet'); t.wear = s.wear || 0; g.take('gillnet', 1, s); }
