@@ -37,6 +37,8 @@ export const ITEMS = {
   bark:    { name: 'Birch bark', lb: 0.1, fuel: 'tinder', info: 'Tinder. Oily and papery. It’ll even take a flame a little damp.', oily: true },
   grass:   { name: 'Dry grass', lb: 0.1, fuel: 'tinder', info: 'Tinder. Flares up fast and is gone.' },
   curls:   { name: 'Feather sticks', lb: 0.2, fuel: 'tinder', info: 'Tinder. Dry wood shaved into curls.' },
+  charcoal:{ name: 'Charcoal', lb: 0.05, info: 'Black, light and soft. It leaves a dark line on bark.' },
+  map:     { name: 'Bark map', lb: 0.15, tool: true, info: 'My own map, in charcoal. It’s only as good as I was the day I drew it.' },
   // wood, by thickness
   twigs:   { name: 'Bundle of twigs', lb: 1, fuel: 'twigs', info: 'Match-thin to pencil-thin. The step between tinder and real wood.' },
   sticks:  { name: 'Bundle of sticks', lb: 4, fuel: 'sticks', info: 'Thumb-thick. Burns a good half hour.' },
@@ -117,6 +119,8 @@ export const ITEMS = {
   seine:   { name: 'Drag net', lb: 2.2, tool: true, info: 'A strip of mesh between two sticks, with stones tied along the bottom. Walked through narrow water, it sweeps up what is there.' },
   drymeat: { name: 'Dried meat', lb: 0.12, kcal: 240, info: 'Light, hard, and it keeps.' },
   dryfish: { name: 'Dried fish', lb: 0.12, kcal: 235, info: 'Stiff as a board, and it keeps.' },
+  peat:    { name: 'Peat moss', lb: 0.4, info: 'Soaks up many times its own weight. On a wound it keeps things clean.' },
+  tin:     { name: 'Old tin can', lb: 0.2, holds: 0.7, metal: true, info: 'Rusty on the outside, sound on the inside. It can stand right in the coals.' },
   berries: { name: 'Blueberries', lb: 0.22, kcal: 57, water: 0.08, info: 'Sweet, and gone too soon. Berries alone won’t keep anyone going.' },
   cranberries:{ name: 'Lowbush cranberries', lb: 0.22, kcal: 46, water: 0.08, info: 'Sour enough to make my eyes water. They keep for months.' },
   hips:    { name: 'Rose hips', lb: 0.2, kcal: 70, water: 0.04, info: 'Sweet skin around a lot of itchy seeds. Better after a frost.' },

@@ -32,6 +32,7 @@ export const RECIPES = [
   { group: 'Camp', name: 'Log seat', icon: 'round', needs: { round: 1 }, key: 'seat', text: 'Somewhere dry to sit by the fire.' },
   { group: 'Camp', name: 'Wood pile', icon: 'round', needs: {}, key: 'stack', text: 'Sticks, logs and split wood, stacked neatly between uprights. Start it with whatever wood is in hand. Wood put down nearby goes on it.' },
   { group: 'Camp', name: 'Cairn', icon: 'stone', needs: { stone: 5 }, key: 'cairn', text: 'A stack of stones to mark a trail, a cache or the way back to camp.' },
+  { group: 'Camp', name: 'Bark map', icon: 'map', needs: { bark: 1, charcoal: 1 }, make: 'Bark map', text: 'Drawn in charcoal on birch bark: where I’ve walked, the water, my marks, and the places I’ve seen. Add to it as I go. M opens it.' },
   { group: 'Camp', name: 'Cleared ground', icon: 'debris', needs: {}, key: 'camp', text: 'Moss, brush, sticks and stones come off a round patch and go on a pile at its edge. Building goes a little quicker there. To choose where the pile goes, right-click the ground.' },
   { group: 'Camp', name: 'Hole', icon: 'shovel', needs: {}, key: 'pit', text: 'For a fire pit, for a firm post, or for cleaner water beside the stream.' },
   { group: 'Water', name: 'Bark container', icon: 'barkpot', needs: { bark: 2 }, edge: true, make: 'Bark container', text: 'Fill it at the stream. Heat four dry stones in a good fire, right-click the fire, and drop them in to boil the water.' },
@@ -103,7 +104,7 @@ export const WHERE = {
   withes: 'Cut long shoots from a willow. They grow along the stream.', gbody: 'Roughed out of a log length, then hollowed with coals.', gtop: 'Shaved from split wood.', gneck: 'Carved from split wood.', gstrings: 'Twisted from guts or sinew, then dried.',
   pelt: 'A raw hide, scraped on the flesh side only, and dried.', fur: 'A dry pelt, greased and worked soft.', legbone: 'From a moose, when it is cleaned.',
   sapling: 'A young spruce, cut with an axe, a saw or a stone hatchet.', scraped: 'A raw hide, scraped clean and hung to dry.', drymeat: 'Thin strips, hung on a drying rack for a few days.', tallow: 'Fat melted in a pot over the fire.', pebble: 'In the gravel by the stream.',
-  gillnet: 'Only what I walked in with. A net can be knotted from cord, slowly.', hooks: 'Brought from home, or carved from a bone.',
+  charcoal: 'Right-click a dead fire and pick some out, or knock it off a burnt tree.', cranberries: 'Low in the moss under the trees, late in summer. A bog is full of them.', peat: 'A bog is made of it.', tin: 'Somebody would have had to leave one behind.', gillnet: 'Only what I walked in with. A net can be knotted from cord, slowly.', hooks: 'Brought from home, or carved from a bone.',
   netting: 'Only what I walked in with. A net can be knotted from cord, slowly.', wire: 'Only what I walked in with. Cord makes a snare too.', rope: 'Only what I walked in with. Cord does for smaller things.', edge: 'A knife or an axe. Or strike flakes from chert, which lies in the gravel by the stream.',
 };
 export const where = id => WHERE[id] || (ITEMS[id].gear ? 'Only what I walked in with.' : ITEMS[id].info);

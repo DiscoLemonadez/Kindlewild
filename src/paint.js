@@ -7,8 +7,21 @@ export const PAINTS = {
   dead: { lo: 0.10, hi: 0.27, deep: [0.075, 0.059, 0.043], mid: [0.165, 0.137, 0.104], top: [0.262, 0.226, 0.176] },
   green: { lo: 0.02, hi: 0.10, deep: [0.030, 0.019, 0.011], mid: [0.076, 0.050, 0.029], top: [0.128, 0.087, 0.052] },
   cut: { lo: 0.22, hi: 0.36, deep: [0.205, 0.118, 0.052], mid: [0.330, 0.207, 0.099], top: [0.430, 0.288, 0.150] },
+  fresh: { lo: 0.06, hi: 0.26, deep: [0.480, 0.275, 0.110], mid: [0.720, 0.465, 0.215], top: [0.840, 0.620, 0.350] },
   stone: { lo: 0.10, hi: 0.27, deep: [0.050, 0.052, 0.045], mid: [0.108, 0.109, 0.094], top: [0.168, 0.166, 0.142] },
   birch: { lo: 0.20, hi: 0.60, deep: [0.085, 0.076, 0.062], mid: [0.270, 0.250, 0.208], top: [0.410, 0.385, 0.325] },
+  // the places: burnt wood, logs gone grey, sticks a beaver has stripped, lake mud, turf, peat moss, rust, tin, chert, slate and dry dust
+  char: { lo: 0.10, hi: 0.27, deep: [0.010, 0.009, 0.008], mid: [0.024, 0.022, 0.019], top: [0.058, 0.054, 0.047] },
+  old: { lo: 0.10, hi: 0.27, deep: [0.048, 0.043, 0.032], mid: [0.104, 0.096, 0.074], top: [0.168, 0.158, 0.124] },
+  peeled: { lo: 0.10, hi: 0.27, deep: [0.110, 0.078, 0.046], mid: [0.240, 0.182, 0.114], top: [0.370, 0.300, 0.200] },
+  mud: { lo: 0.03, hi: 0.13, deep: [0.028, 0.021, 0.013], mid: [0.056, 0.042, 0.026], top: [0.090, 0.069, 0.044] },
+  sod: { lo: 0.05, hi: 0.13, deep: [0.030, 0.038, 0.016], mid: [0.050, 0.065, 0.025], top: [0.072, 0.088, 0.034] },
+  peat: { lo: 0.06, hi: 0.11, deep: [0.054, 0.040, 0.018], mid: [0.104, 0.086, 0.030], top: [0.146, 0.136, 0.044] },
+  rust: { lo: 0.10, hi: 0.27, deep: [0.042, 0.022, 0.012], mid: [0.116, 0.056, 0.026], top: [0.196, 0.106, 0.052] },
+  tin: { lo: 0.10, hi: 0.27, deep: [0.066, 0.066, 0.058], mid: [0.165, 0.163, 0.142], top: [0.300, 0.296, 0.258] },
+  flint: { lo: 0.10, hi: 0.27, deep: [0.012, 0.013, 0.012], mid: [0.031, 0.032, 0.029], top: [0.080, 0.082, 0.074] },
+  slate: { lo: 0.10, hi: 0.27, deep: [0.038, 0.043, 0.040], mid: [0.074, 0.083, 0.077], top: [0.120, 0.131, 0.121] },
+  dust: { lo: 0.03, hi: 0.13, deep: [0.082, 0.068, 0.047], mid: [0.124, 0.106, 0.076], top: [0.160, 0.140, 0.102] },
   litter: { lo: 0.10, hi: 0.27, deep: [0.032, 0.021, 0.013], mid: [0.070, 0.047, 0.028], top: [0.120, 0.083, 0.050] },
 };
 // The season, shared by everything that is drawn: snow depth in metres, frost, leaves and flowers left (1 to 0), ice in metres, up to four fires that keep the ground bare (x, z, how far), and up to three floors under a roof (x, z, half their width and depth, or for a round one its radius and -1).

@@ -39,6 +39,8 @@ const SIZES = {
   scraped: S(2, 2, 2, 'main', 'straps'), pebble: S(1, 1, 12, 'pockets', 'hip', 'front'),
   fat: S(1, 1, 4, 'main', 'lid'), drymeat: S(1, 1, 10, 'main', 'lid'), dryfish: S(1, 1, 10, 'main', 'lid'),
   barkpot: S(2, 2, 1, 'main', 'front'), bowdrill: S(1, 4, 1, 'main', 'straps'), figure: S(1, 1, 1, 'lid', 'pockets'), berries: S(1, 1, 7, 'lid', 'front', 'pockets'),
+  peat: S(1, 1, 3, 'main', 'front'), tin: S(1, 1, 1, 'main', 'front', 'lid'),
+  charcoal: S(1, 1, 8, 'lid', 'pockets', 'front'), map: S(2, 1, 1, 'lid', 'main', 'front'),
   withes: S(1, 4, 4, 'straps', 'main'), weave: S(2, 2, 1, 'main', 'straps'), basket: S(3, 2, 1, 'straps', 'main'), gblank: S(2, 4, 1, 'straps', 'main'), gbody: S(2, 4, 1, 'main', 'straps'), gtop: S(2, 3, 1, 'main', 'straps'), gneck: S(1, 4, 1, 'main', 'straps'),
   gstrings: S(1, 1, 1, 'lid', 'hip', 'pockets'), guitar: S(2, 6, 1, 'main', 'straps'), spoon: S(1, 1, 1, 'lid', 'pockets'), bowl: S(2, 1, 1, 'main', 'front'), whistle: S(1, 1, 1, 'pockets', 'lid', 'hip'), tally: S(1, 2, 1, 'belt', 'front', 'main'),
   pelt: S(2, 2, 2, 'main', 'straps'), fur: S(2, 2, 3, 'main', 'straps'), furmitts: S(2, 1, 1, 'lid', 'main'), hood: S(2, 2, 1, 'main', 'front'), vest: S(2, 3, 1, 'main', 'straps'), liners: S(2, 2, 1, 'main', 'front'), robe: S(3, 2, 1, 'main', 'straps'),

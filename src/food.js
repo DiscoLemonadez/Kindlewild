@@ -6,6 +6,7 @@ import { KINDS } from './world.js';
 import { isLit } from './fire.js';
 import { clamp, lerp, hash2 } from './rng.js';
 import { THINK } from './voice.js';
+import { mats } from './visits.js';
 import { stepGear, useUp } from './gear.js';
 import { PLANTS, LEAN, stepLean, useful, fishRun } from './forage.js';
 import { wholeFire } from './whole.js';
@@ -96,6 +97,7 @@ export function pourBrew(from, to, n) {
 // Every bush is different, the birds have been at some of them, and the season thins them all out.
 const crops = new Map();
 export function berriesOn(g, o) {
+  if (o.kind === 'cranberry') return mats(g, o);
   const key = g.seed + o.id; let r = crops.get(key);
   if (r === undefined) { r = hash2(Math.round(o.x * 10), Math.round(o.z * 10), g.seed + 611); crops.set(key, r); }
   const n = r < 0.33 ? 0 : r < 0.72 ? 1 : r < 0.95 ? 2 : 3;

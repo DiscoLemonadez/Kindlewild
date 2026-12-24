@@ -86,7 +86,19 @@ export class Weather {
     temp -= rain * 2.5;
     // Below about freezing it falls as snow, with a slushy mix just above it. The same scale for both.
     const cold = smooth(36, 31, temp);
-    return { temp, rain: rain * (1 - cold), snow: rain * cold, coming, cloud, wind, from: d.from };
+    return { temp, rain: rain * (1 - cold), snow: rain * cold, coming, cloud, wind, from: d.from, fog: this.fog(n, hour, wind, rain) };
+  }
+  // Fog comes on still mornings, most often after a wet day, and burns off before noon. It has dice of its own, so the rest of the weather is what it always was.
+  fog(n, hour, wind, rain) {
+    let f = 0;
+    if (n > 0 && hour < 13) {
+      const d = this.day(n), after = this.day(n - 1).wet, cool = seasonal(LOW, START_DAY_OF_YEAR + n);
+      if (hash2(n, 41, this.seed + 9001) < (after ? 0.42 : 0.13) * smooth(-15, 15, cool)) {
+        const from = 2.5 + hash2(n, 42, this.seed + 9001) * 2.5, end = 8.5 + hash2(n, 43, this.seed + 9001) * 3 + (d.cloudy > 0.6 ? 1 : 0);
+        f = (0.6 + 0.4 * hash2(n, 44, this.seed + 9001)) * smooth(from, from + 1.6, hour) * (1 - smooth(end - 1.5, end, hour));
+      }
+    }
+    return f * (1 - smooth(6, 12, wind)) * (1 - 0.7 * smooth(0.1, 0.8, rain));
   }
 
   // What the character makes of the sky. Practised eyes see further.
@@ -105,6 +117,7 @@ export class Weather {
       if (this.at(t + m).snow > 0.05) return m <= 60 ? 'Low flat cloud, and the air smells of snow. Not long now.' : 'The cloud is thickening from one side. I think there’s snow in it.';
       return m <= 60 ? 'Low dark cloud, and the wind smells of rain. Not long now.' : 'The cloud is building from one side. I think rain is on the way.';
     }
+    if (now.fog > 0.35) return this.at(t + 60).fog > 0.3 ? 'Fog, thick as wool. It’ll lift when the sun gets some weight to it.' : 'The fog is thinning. I can see a little farther than before.';
     if (now.cloud < 0.3) {
       if (now.temp < 5) return this.sun(t).up ? 'Hard blue sky. No cloud to hold any heat in, and tonight will be colder still.' : 'Clear and dead still. This is the kind of cold that splits trees.';
       if (this.sun(t).up) return 'Clear sky. It’ll be a cold night with nothing to hold the heat in.';
@@ -117,10 +130,10 @@ export class Weather {
 
   // Telling the time without a clock: where the sun, moon or stars stand, and how much light is left.
   clock(t, skill) {
-    const { cloud } = this.at(t), s = this.sun(t), hour = (t % 1440) / 60, way = az => compass(-Math.sin(az), Math.cos(az));
+    const now = this.at(t), cloud = now.fog > 0.5 ? 1 : now.cloud, s = this.sun(t), hour = (t % 1440) / 60, way = az => compass(-Math.sin(az), Math.cos(az));
     if (s.up) {
       const part = hour < 8.5 ? 'Early morning' : hour < 11 ? 'Middle of the morning' : hour < 13 ? 'Getting on for midday' : hour < 15 ? 'About midday' : hour < 17.5 ? 'Middle of the afternoon' : hour < 20 ? 'Late in the afternoon' : 'Evening';
-      if (cloud > 0.9) return `No sun to go by, only grey. ${hour < 11 ? 'It feels like morning' : hour < 17.5 ? 'It feels like the middle of the day' : 'It feels like evening'}.`;
+      if (cloud > 0.9) return `No sun to go by, only ${now.fog > 0.5 ? 'fog' : 'grey'}. ${hour < 11 ? 'It feels like morning' : hour < 17.5 ? 'It feels like the middle of the day' : 'It feels like evening'}.`;
       const hands = s.alt * 180 / Math.PI / 10, high = hands < 0.6 ? 'right down on the horizon' : hands < 1.5 ? 'one fist above the horizon' : `${['two', 'three', 'four', 'five'][Math.min(3, Math.round(hands) - 2)]} fists above the horizon`;
       let left = 0; while (left < 1440 && this.sun(t + left).up) left += 10;
       // Practised eyes can tell half hours, once the sun is getting low.
