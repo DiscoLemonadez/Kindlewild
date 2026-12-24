@@ -176,7 +176,7 @@ export const WARMTH = ['Freezing', 'Numb with cold', 'Very cold', 'Shivering', '
 export function warmth(b) {
   const f = coreF(b), s = b.spare ?? 40, at = (step, level, note) => ({ step, level, word: WARMTH[step], note });
   if (f < 87) return at(0, 3, 'The shivering has stopped. Nothing makes sense. Get heat now.');
-  if (f < 92) return at(1, 3, 'Hands will not do what they are told. Fire, shelter, dry clothes, right now.');
+  if (f < 92) return at(1, 3, 'Hands won’t do what they are told. Fire, shelter, dry clothes, right now.');
   if (f < 95.5) return at(2, 2, 'Cold right through. Fine work is nearly impossible.');
   if (b.shiver > 45) return at(3, 2, 'The body is burning food to stay warm.');
   if (f > 100.8) return at(9, 2, 'Slow down, or take off a layer before it soaks through.');
@@ -184,7 +184,7 @@ export function warmth(b) {
   if (s < 18) return at(5, 0, 'Cool on the skin. Fine while I keep busy.');
   if (s < 75) return at(6, 0, 'Neither warm nor cold.');
   if (s < 190) return at(7, 0, 'Warm, and starting to work up some heat.');
-  return at(8, 1, 'Sweat soaks into the wool, and it will feel cold later.');
+  return at(8, 1, 'Sweat soaks into the wool, and it’ll feel cold later.');
 }
 
 // Plain words for how the body feels. How warm it is always shows. The rest only when it is out of the ordinary.
@@ -205,7 +205,7 @@ export function feelings(b) {
   if (b.tired > 85) add(2, 'Exhausted', 'Asleep on both feet.');
   else if (b.tired > 62) add(1, 'Tired', 'Everything takes longer.');
   if (b.breath < 25) add(1, 'Out of breath', 'Rest a moment.');
-  if (b.hand > 0) add(b.bound ? 0 : 2, b.bound ? 'Bound hand' : 'Cut hand', b.bound ? 'It throbs, but it is clean and covered.' : 'It should be covered.');
+  if (b.hand > 0) add(b.bound ? 0 : 2, b.bound ? 'Bound hand' : 'Cut hand', b.bound ? 'It throbs, but it’s clean and covered.' : 'It should be covered.');
   if (b.numb > 0.4) add(1, 'Numb fingers', 'Small things keep slipping.');
   if (b.fear > 60) add(1, 'Afraid', 'Every sound out there is something.');
   else if (b.fear > 30) add(0, 'Uneasy', 'A light would help.');
@@ -228,7 +228,7 @@ export function vitals(b, env) {
     row('Hands', ['Numb', 'Stiff', 'Nimble'], 2 - pick(b.numb, 0.15, 0.4), ['Small things keep slipping. Fire making is a gamble.', 'Cold fingers. Fine work is slower.', 'They do what I tell them.'], [0, -1]),
     row('Feet', ['Soaked', 'Damp', 'Dry'], 2 - pick(b.feet, 0.15, 0.45), ['Cold, and blisters later.', 'Damp socks. Not bad yet.', 'Dry and warm enough.'], [-1, 0]),
     row('Nerves', ['Afraid', 'Uneasy', 'Calm'], 2 - pick(b.fear, 30, 60), ['Every sound out there is something.', 'A light would help.', 'Only trees and weather.'], [-1, 0]),
-    row('Spirits', ['Very low', 'Low', 'Steady', 'Good'], pick(b.mood, 25, 45, 70), ['What was the point of coming here?', 'A warm meal, or something made by hand, would help.', 'One thing at a time.', 'It is beautiful out here.'], [0, 1]),
+    row('Spirits', ['Very low', 'Low', 'Steady', 'Good'], pick(b.mood, 25, 45, 70), ['What was the point of coming here?', 'A warm meal, or something made by hand, would help.', 'One thing at a time.', 'It’s beautiful out here.'], [0, 1]),
     ...(lost > 0.01 ? [row('Weight', ['Skin and bone', 'Very thin', 'Thinner', 'Belt one hole in'], 3 - pick(lost, 0.05, 0.12, 0.25), ['Barely the strength to stand.', 'Ribs showing. Strength is going.', 'Clothes hang loose.', 'The body has started to live on itself.'], [1, 2])] : []),
   ];
 }

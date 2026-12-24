@@ -82,7 +82,7 @@ export function whyNot(g, type, a, b) {
   if (d < lo) return 'Too close together';
   if (d > hi) return type === 'tarp' ? 'Too far for the ropes' : 'Too far for one pole';
   if (Math.abs(g.world.height(a.x, a.z) - g.world.height(b.x, b.z)) > 1) return 'The ground is too steep here';
-  if (g.world.bank((a.x + b.x) / 2, (a.z + b.z) / 2) < 0.5) return 'That is over the water';
+  if (g.world.bank((a.x + b.x) / 2, (a.z + b.z) / 2) < 0.5) return 'That’s over the water';
   const t = between(type, a, b);
   return type === 'tarp' ? blockedBy(g, t, -0.85, 0.85) : blockedBy(g, t, -0.4, 0.4);
 }

@@ -2,7 +2,7 @@
 export const ITEMS = {
   // gear, with prices from the 12-point budget
   axe:     { name: 'Axe', lb: 3.5, gear: 5, edge: 2, chop: true, info: 'Fells and splits. The most dangerous thing out here to slip with.' },
-  saw:     { name: 'Folding saw', lb: 0.9, gear: 4, chop: true, info: 'Cuts wood with less effort and risk than an axe. It cannot split.' },
+  saw:     { name: 'Folding saw', lb: 0.9, gear: 4, chop: true, info: 'Cuts wood with less effort and risk than an axe. It can’t split.' },
   knife:   { name: 'Belt knife', lb: 0.5, gear: 3, edge: 1, info: 'For carving, feather sticks and cutting boughs.' },
   ferro:   { name: 'Ferro rod', lb: 0.15, gear: 4, info: 'Throws hot sparks, even damp. It still needs dry tinder.' },
   tarp:    { name: 'Tarp', lb: 2.6, gear: 3, info: 'A dry roof in minutes. No warmth of its own.' },
@@ -10,12 +10,12 @@ export const ITEMS = {
   bag:     { name: 'Sleeping bag', lb: 4.5, gear: 5, info: 'The best sleep in the cold, as long as it stays dry.' },
   blanket: { name: 'Wool blanket', lb: 4, gear: 2, info: 'Warm even when damp.' },
   pemmican:{ name: 'Pemmican', lb: 0.125, gear: 3, pack: 40, kcal: 350, info: 'Dried meat and fat. Every bite counts.' },
-  bottle:  { name: 'Water bottle', lb: 0.3, gear: 1, holds: 1, info: 'Carries water. It cannot go on the fire.' },
+  bottle:  { name: 'Water bottle', lb: 0.3, gear: 1, holds: 1, info: 'Carries water. It can’t go on the fire.' },
   steel:   { name: 'Steel bottle', lb: 0.8, gear: 2, holds: 1, metal: true, info: 'Carries water, and can stand in the fire with the cap off to boil it.' },
   lamp:    { name: 'Headlamp', lb: 0.2, gear: 1, info: 'About 40 hours of light, then nothing.' },
 
   // tinder
-  bark:    { name: 'Birch bark', lb: 0.1, fuel: 'tinder', info: 'Tinder. Oily and papery. It will even take a flame a little damp.', oily: true },
+  bark:    { name: 'Birch bark', lb: 0.1, fuel: 'tinder', info: 'Tinder. Oily and papery. It’ll even take a flame a little damp.', oily: true },
   grass:   { name: 'Dry grass', lb: 0.1, fuel: 'tinder', info: 'Tinder. Flares up fast and is gone.' },
   curls:   { name: 'Feather sticks', lb: 0.2, fuel: 'tinder', info: 'Tinder. Dry wood shaved into curls.' },
   // wood, by thickness
@@ -25,7 +25,7 @@ export const ITEMS = {
   round:   { name: 'Log length', lb: 22, fuel: 'round', info: 'Too thick to catch without a strong fire under it. Better split.' },
   pole:    { name: 'Long pole', lb: 14, info: 'Straight and strong enough to hold up a shelter.' },
   // materials
-  digstick:{ name: 'Digging stick', lb: 1.8, digs: 1.7, info: 'A hard stick cut to a chisel point. It breaks up soil that hands cannot.' },
+  digstick:{ name: 'Digging stick', lb: 1.8, digs: 1.7, info: 'A hard stick cut to a chisel point. It breaks up soil that hands can’t.' },
   shovel:  { name: 'Wooden shovel', lb: 3, digs: 2.8, info: 'Carved from one split log. Lifts loose soil fast, as long as nobody pries with it.' },
   boughs:  { name: 'Spruce boughs', lb: 6, info: 'Springy. Layered thick, they keep the cold ground away.' },
   debris:  { name: 'Moss and leaves', lb: 4, info: 'Traps still air. The deeper the pile, the warmer the hut.' },
@@ -35,24 +35,24 @@ export const ITEMS = {
   // tool stone, and what comes of it
   chert:   { name: 'Chert', lb: 1.5, info: 'Smooth and waxy, and it breaks like glass. Struck with a hard stone, it sheds flakes with a razor edge.' },
   slate:   { name: 'Slate', lb: 1.5, info: 'Shale, pressed hard deep underground. Splits into flat sheets that can be ground to a long, tough edge.' },
-  sandstone:{ name: 'Sandstone', lb: 3, info: 'Gritty as a file. Grinds slate or a hard cobble to an edge, and sharpens a dull one. It does not get used up.' },
-  flake:   { name: 'Stone flake', lb: 0.05, edge: 1, info: 'Sharper than most knives, and brittle. It will not last long.' },
+  sandstone:{ name: 'Sandstone', lb: 3, info: 'Gritty as a file. Grinds slate or a hard cobble to an edge, and sharpens a dull one. It doesn’t get used up.' },
+  flake:   { name: 'Stone flake', lb: 0.05, edge: 1, info: 'Sharper than most knives, and brittle. It won’t last long.' },
   stoneknife:{ name: 'Stone knife', lb: 0.4, edge: 1, tool: true, info: 'A chert flake set in a split handle and bound with cord.' },
   slateknife:{ name: 'Slate knife', lb: 0.5, edge: 1, tool: true, info: 'Ground to an edge on sandstone. People here carried these for thousands of years.' },
   hatchet: { name: 'Stone hatchet', lb: 2.4, edge: 1, chop: true, slow: 2.2, tool: true, info: 'A hard cobble, ground to a bit and lashed to a handle. It bruises its way through wood, but it gets there.' },
-  stone:   { name: 'Stone', lb: 4, info: 'From dry ground, so it should not burst in the fire.' },
+  stone:   { name: 'Stone', lb: 4, info: 'From dry ground, so it shouldn’t burst in the fire.' },
   barkpot: { name: 'Bark container', lb: 0.4, holds: 1.2, info: 'Folded birch bark. Fill it at the stream. Four hot stones from the fire, dropped in, will boil it.' },
   bowdrill:{ name: 'Bow drill set', lb: 1.4, info: 'Spindle, board, bow and cord. Patience is the other part.' },
-  figure:  { name: 'Carved figure', lb: 0.4, info: 'A little rough around the ears. It is good company.' },
+  figure:  { name: 'Carved figure', lb: 0.4, info: 'A little rough around the ears. It’s good company.' },
   // catches and food
-  hare:    { name: 'Snowshoe hare', lb: 3, kill: ['meat', 3], info: 'Lean. Has to be skinned and cleaned before it is food.' },
-  squirrel:{ name: 'Red squirrel', lb: 0.5, kill: ['meat', 1], info: 'Hardly a mouthful, once it is cleaned.' },
-  fish:    { name: 'Whitefish', lb: 2.2, kill: ['fillet', 3], info: 'Has to be gutted before it is food.' },
+  hare:    { name: 'Snowshoe hare', lb: 3, kill: ['meat', 3], info: 'Lean. Has to be skinned and cleaned before it’s food.' },
+  squirrel:{ name: 'Red squirrel', lb: 0.5, kill: ['meat', 1], info: 'Hardly a mouthful, once it’s cleaned.' },
+  fish:    { name: 'Whitefish', lb: 2.2, kill: ['fillet', 3], info: 'Has to be gutted before it’s food.' },
   meat:    { name: 'Raw meat', lb: 0.5, kcal: 250, raw: 'cooked', info: 'Should go over the fire before I eat it.' },
   fillet:  { name: 'Raw fish', lb: 0.5, kcal: 245, raw: 'cookfish', info: 'Should go over the fire before I eat it.' },
   cooked:  { name: 'Roasted meat', lb: 0.4, kcal: 250, info: 'Hot, smoky, and worth every step it took.' },
   cookfish:{ name: 'Roasted fish', lb: 0.4, kcal: 245, info: 'Falls off the bone.' },
-  berries: { name: 'Blueberries', lb: 0.55, kcal: 145, water: 0.2, info: 'Sweet, and gone too soon. Berries alone will not keep anyone going.' },
+  berries: { name: 'Blueberries', lb: 0.55, kcal: 145, water: 0.2, info: 'Sweet, and gone too soon. Berries alone won’t keep anyone going.' },
 };
 
 // Things that carry a state of their own, such as an edge or water, and never merge into a heap.
@@ -80,10 +80,10 @@ export function describe(stack, skill) {
   if (it.fuel || ['debris', 'boughs', 'blanket', 'bag'].includes(stack.id)) {
     let t = `${stack.n > 1 ? 'These are' : 'This is'} ${word}.`;
     if (it.fuel && w > 0.18 && skill >= 3) t += it.fuel === 'round' || it.fuel === 'split' ? ' The heart may be drier than the outside.' : ' Some time beside a fire would fix that.';
-    if (it.fuel === 'tinder' && w > 0.3) t += stack.id === 'bark' ? ' It might still catch.' : ' I would not count on it.';
+    if (it.fuel === 'tinder' && w > 0.3) t += stack.id === 'bark' ? ' It might still catch.' : ' I wouldn’t count on it.';
     parts.push(t);
   }
-  if (it.holds) parts.push(stack.water > 0.02 ? `It holds ${stack.water.toFixed(1)} litres of ${stack.clean ? 'boiled' : 'raw'} water.` : 'It is empty.');
+  if (it.holds) parts.push(stack.water > 0.02 ? `It holds ${stack.water.toFixed(1)} litres of ${stack.clean ? 'boiled' : 'raw'} water.` : 'It’s empty.');
   if (SHARPENS.has(stack.id)) parts.push((stack.dull || 0) > 0.5 ? 'The edge is getting dull.' : 'The edge is good.');
   if (it.kcal) parts.push(`About ${it.kcal} kcal each.`);
   return parts.join(' ');

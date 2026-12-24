@@ -1,4 +1,5 @@
 // Snares, deadfalls, fish traps and nets. They work on their own, but only the player checks them.
+import { THINK } from './voice.js';
 import { ITEMS } from './items.js';
 import { clamp } from './rng.js';
 
@@ -42,9 +43,9 @@ export function stepTraps(g, dt) {
 export function trapMenu(g, t, at, e, job) {
   const T = TRAPS[t.trap], by = { pose: 'kneel', sound: 'rustle', reach: 1.3 };
   job('Check it', 0.8, 2.2, () => {
-    if (!t.n) { g.say(t.robbed ? 'Something got here first. Only a little fur is left. I set it again.' : T.water ? 'Empty. Water and weed.' : 'Nothing yet. It still hangs right.'); t.robbed = false; return; }
+    if (!t.n) { g.say(t.robbed ? THINK.robbed : T.water ? THINK.noFish : THINK.noTrap); t.robbed = false; return; }
     const n = t.n; t.n = 0; t.caught = null; g.touch(t); g.give(T.prey, n); g.first('catch', '');
-    g.body.mood = clamp(g.body.mood + 10, 0, 100); g.say(T.prey === 'fish' ? (n > 1 ? `${n} whitefish. That is a real meal.` : 'A whitefish, cold and silver.') : T.prey === 'hare' ? 'A hare. Thank you. I set the snare again.' : 'A squirrel. Small, but it is meat.', 'good');
+    g.body.mood = clamp(g.body.mood + 10, 0, 100); g.say(T.prey === 'fish' ? (n > 1 ? `${n} whitefish. That’s a real meal.` : 'A whitefish, cold and silver.') : T.prey === 'hare' ? 'A hare. Thank you. I set the snare again.' : 'A squirrel. Small, but it’s meat.', 'good');
   }, by);
   if (!T.water) e.push({ label: 'Look for tracks', time: 0.6, met: 1.5, at, reach: 1.4, pose: 'look', done: () => g.say(signWords(t.sign)) });
   job('Take it apart', 1.5, 2.2, () => { g.removeThing(t); for (const k in T.needs) g.give(k, T.needs[k], 0.3); }, by);

@@ -89,7 +89,7 @@ export class Weather {
   // What the character makes of the sky. Practised eyes see further.
   read(t, skill) {
     const now = this.at(t);
-    if (now.rain > 1.1) return 'It is coming down hard. Best to be under something.';
+    if (now.rain > 1.1) return 'It’s coming down hard. Best to be under something.';
     if (now.rain > 0.05) {
       const later = this.at(t + 90);
       return later.rain > 0.05 ? 'Steady rain, and no break in the grey.' : 'The rain is thinning. It may let up soon.';
@@ -99,7 +99,7 @@ export class Weather {
       return m <= 60 ? 'Low dark cloud, and the wind smells of rain. Not long now.' : 'The cloud is building from one side. I think rain is on the way.';
     }
     if (now.cloud < 0.3) {
-      if (this.sun(t).up) return 'Clear sky. It will be a cold night with nothing to hold the heat in.';
+      if (this.sun(t).up) return 'Clear sky. It’ll be a cold night with nothing to hold the heat in.';
       const m = this.moon(t);
       return m.light > 0.4 ? 'A big moon, bright enough to throw shadows. The heat is going straight up.' : 'Every star is out. The heat is going straight up.';
     }

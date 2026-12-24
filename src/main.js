@@ -151,7 +151,7 @@ function over({ cause, day }) {
 let menu = null, moving = null, stale = false, lastMenu = { x: 0, y: 0 };
 function closeMenu() { menu = null; clearTimeout(hoverWait); $('ctx').hidden = true; $('ctx').replaceChildren(); view && view.mark(null); }
 // The menu opens in columns: first what is there, then what can be done with it, then more of the same kind.
-let hoverWait = 0, toLeft = false;
+let hoverWait = 0;
 function openMenu(groups, x, y, at) {
   closeMenu(); menu = { at }; lastMenu = { x, y };
   // Lines of one kind share a row that opens its own column. What cannot be done now goes last.
@@ -163,18 +163,17 @@ function openMenu(groups, x, y, at) {
   };
   groups = groups.filter(g => g.entries.length);
   const box = $('ctx'); box.hidden = false; $('tag').hidden = true;
-  toLeft = false;
-  if (groups.length === 1) column(0, { ...groups[0], rows: groups[0].entries.some(e => e.in && e.in !== 'Make') ? nest(groups[0].entries) : groups[0].entries }, x + 4, y + 4);
+  // Columns always open to the right, so the first one starts far enough left for the rest to fit.
+  const plain = groups.length === 1 && !groups[0].entries.some(e => e.in && e.in !== 'Make'), nested = groups.some(g => g.entries.some(e => e.in));
+  const wide = groups.length > 1 ? 189 + 289 * (nested ? 2 : 1) : plain ? 286 : 578, left = Math.max(8, Math.min(x + 4, innerWidth - 8 - wide));
+  if (groups.length === 1) column(0, { ...groups[0], rows: plain ? groups[0].entries : nest(groups[0].entries) }, left, y + 4);
   else {
-    // Three columns need room on one side: go right if they fit, else left, nudging a little if the click was in between.
-    const right = innerWidth - 8 - 768, left = 8 + 578; toLeft = false;
-    if (left <= innerWidth - 194) { if (x + 4 > right) { if (x + 4 - right < left - x - 4) x = right - 4; else { toLeft = true; x = Math.max(x, left - 4); } } }
-    const first = column(0, { rows: groups.map(g => ({ label: g.title, note: g.note, sub: nest(g.entries) })) }, x + 4, y + 4);
+    const first = column(0, { rows: groups.map(g => ({ label: g.title, note: g.note, sub: nest(g.entries) })) }, left, y + 4);
     first.querySelector('button').open();                                      // the nearest thing is open from the start
   }
   if (at) view.mark(at, 1);
 }
-function column(level, { title, note, rows }, x, y, beside) {
+function column(level, { title, note, rows }, x, y) {
   const box = $('ctx'); while (box.children.length > level) box.lastChild.remove();
   const info = el('p', { className: 'info' }), col = el('div', { className: 'col' + (level || title ? '' : ' first') });
   col.setAttribute('role', 'menu');
@@ -188,7 +187,7 @@ function column(level, { title, note, rows }, x, y, beside) {
     const mark = () => { for (const q of list.children) q.classList.toggle('on', q === b); };
     if (e.sub) {
       b.setAttribute('aria-haspopup', 'menu');
-      b.open = () => { clearTimeout(hoverWait); if (b.classList.contains('on') && box.children.length > level + 1) return; mark(); const r = b.getBoundingClientRect(), c = col.getBoundingClientRect(); return column(level + 1, { rows: e.sub, note: e.note }, c.right + 3, r.top - 5, c); };
+      b.open = () => { clearTimeout(hoverWait); if (b.classList.contains('on') && box.children.length > level + 1) return; mark(); const r = b.getBoundingClientRect(), c = col.getBoundingClientRect(); return column(level + 1, { rows: e.sub, note: e.note }, c.right + 3, r.top - 5); };
       b.onclick = b.open;
     } else b.onclick = ev => { if (e.why) return; closeMenu(); if (e.instant) { e.done(); if (moving) { openMenu([moving[0]], moving[1], moving[2]); moving = null; } refresh(); } else game.order({ ...e }, !ev.shiftKey); };
     b.onfocus = tell;
@@ -198,7 +197,6 @@ function column(level, { title, note, rows }, x, y, beside) {
   if (rows.some(e => !e.sub)) col.append(info);
   box.append(col);
   const r = col.getBoundingClientRect();
-  if (beside && (toLeft ? beside.left - r.width - 3 >= 8 : x + r.width > innerWidth - 8)) x = beside.left - r.width - 3;
   col.style.left = Math.max(8, Math.min(x, innerWidth - r.width - 8)) + 'px';
   col.style.top = Math.max(8, Math.min(y, innerHeight - r.height - 8)) + 'px';
   return col;

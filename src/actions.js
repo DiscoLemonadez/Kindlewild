@@ -6,6 +6,7 @@ import { newFire, isLit, flames, addFuel, fireWords, draft, lasts, lastWords } f
 import { Game } from './game.js';
 import { POCKETS, bare, findRoom, sizeOf } from './carry.js';
 import { clamp } from './rng.js';
+import { THINK } from './voice.js';
 import { RECIPES, missing } from './recipes.js';
 import { trapEntries, trapMenu, sign, signWords } from './traps.js';
 import { canTie, anchorOf, isRoof, sideName, blockedBy } from './shelter.js';
@@ -59,7 +60,7 @@ const axeDrag = g => { const a = axeIn(g); return a ? (1 + (a.dull || 0) * 0.5) 
 // Cutting with a loose flake wears it out.
 function wearFlake(g) {
   if (g.atHand().some(s => ITEMS[s.id].edge && s.id !== 'flake') || !g.has('flake') || rnd() > 0.12) return;
-  g.take('flake'); g.say(g.has('flake') ? 'The flake snaps. I have another.' : 'The flake snaps. That was my last one.');
+  g.take('flake'); g.say(g.has('flake') ? THINK.flakeSnap : THINK.flakeGone);
 }
 function objectMenu(g, o) {
   if (o.gone) return null;
@@ -86,7 +87,7 @@ function objectMenu(g, o) {
       g.emit('fell', { o, t });
       g.untie(o.id);
       g.first('tree', '');
-      g.say(green ? 'Down it goes. Green wood, good for building and slow to burn. Boughs, branches and lengths can come off anywhere along it.' : 'Down it goes. Good dry wood. I can strip it and cut it to length anywhere along the trunk.');
+      g.say(green ? 'Down it goes. Still green, so it’ll build better than it burns. Now to take it apart.' : 'Down it goes. Dry right through. That’s tonight’s fire lying there.');
     };
     const dull = axeDrag(g);
     const k = dull * (1.25 - sk.axe * 0.05);
@@ -116,12 +117,12 @@ function objectMenu(g, o) {
       }, { why, pose: 'chop', sound: 'chop' });
     } else chop('Chop it down', 16, { rounds: 5, limbs: 2, boughs: 5, poles: 1 }, true);
   } else if (o.kind === 'birch') {
-    inspect(() => 'Paper birch. The bark is full of oil, and it burns even when it is damp.');
+    inspect(() => 'Paper birch. The bark is full of oil, and it burns even when it’s damp.');
     job('Peel loose bark', 1.5, 2.3, () => { take('bark'); g.give('bark', 2, g.looseWet('tinder', -0.03)); g.gain('plants', 0.05); }, { rep: 'bark', why: used('bark') < 3 ? null : 'Only tight living bark is left', note: 'The best tinder here. Takes a spark even a little damp', pose: 'reach', sound: 'peel' });
-    job('Cut a wide sheet of bark', 5, 2.4, () => { take('sheet'); foldPot(g); }, { why: !edge ? edgeWhy : used('sheet') < 1 ? null : 'There is no second good sheet', pose: 'reach', sound: 'peel', note: 'Folds into a container that holds water' });
+    job('Cut a wide sheet of bark', 5, 2.4, () => { take('sheet'); foldPot(g); }, { why: !edge ? edgeWhy : used('sheet') < 1 ? null : 'There’s no second good sheet', pose: 'reach', sound: 'peel', note: 'Folds into a container that holds water' });
     chop('Chop it down', 14, { rounds: 4, limbs: 3 }, true);
   } else if (o.kind === 'snag') {
-    inspect(() => { const w = g.looseWet('round', -0.04); return `Dead for years, still standing. It rings when I knock on it. ${w < 0.2 ? 'Dry right through.' : 'The outside is damp, but the heart will be dry.'}${o.scale > 1.05 ? ' The top is cracked. I would not sleep under it.' : ''}`; });
+    inspect(() => { const w = g.looseWet('round', -0.04); return `Dead for years, still standing. It rings when I knock on it. ${w < 0.2 ? 'Dry right through.' : 'The outside is damp, but the heart will be dry.'}${o.scale > 1.05 ? ' The top is cracked. I wouldn’t sleep under it.' : ''}`; });
     job('Snap off small dead branches', 2.5, 3, () => { take('twigs'); g.give('twigs', 2, g.looseWet('twigs')); }, { rep: 'twigs', why: used('twigs') < 2 ? null : 'Stripped bare', pose: 'reach', sound: 'snap' });
     job('Break off thicker branches', 2.5, 3.8, () => { take('sticks'); g.give('sticks', 2, g.looseWet('sticks')); }, { rep: 'sticks', why: used('sticks') < 3 ? null : 'The rest is out of reach', pose: 'reach', sound: 'snap' });
     chop('Chop it down', 9, { rounds: 4, limbs: 2 }, false);
@@ -183,7 +184,7 @@ function thingLines(g, t) {
     if (t.limbs > 0) job('Strip the branches', 2.5, 4.2, () => { t.limbs--; g.give('sticks', 1, t.wet > 0.6 ? 0.6 : g.looseWet('sticks')); g.give('twigs', 1, t.wet > 0.6 ? 0.5 : g.looseWet('twigs')); g.touch(t); }, { rep: 'limbs', reach, pose: 'kneel', sound: 'snap' });
     if (t.boughs > 0) job(`Hack off boughs (${t.boughs} left)`, 0.7, 3.4, () => { t.boughs--; wearFlake(g); g.give('boughs', 1, g.fuel.fine * 0.7); g.touch(t); }, { rep: 'boughs', why: edge ? null : 'Needs a cutting edge', reach, pose: g.has('axe') ? 'chop' : 'kneel', sound: g.has('axe') ? 'chop' : 'rustle' });
     if (t.poles > 0) job('Trim the top into a pole', 2.5, 4.4, () => { t.poles--; g.give('pole', 1, 0.5); g.touch(t); }, { why: canChop ? null : 'Needs an axe, a saw or a stone hatchet', reach, pose: 'chop', sound: 'chop' });
-    if (t.rounds > 0) job(`${g.has('saw') ? 'Saw' : 'Chop'} it into lengths (${t.rounds} left)`, g.has('saw') ? 3 : 4 * axeDrag(g), 5, () => { t.rounds--; g.drop('round', 1, t.wet); if (!t.rounds) g.say('All cut to length and stacked right here. Beside the pile I can split it, or build with it.'); g.gain('axe', 0.05); g.stats.wood++; if (t.rounds <= 0 && t.limbs <= 0) { g.removeThing(t); g.addThing({ type: 'stump', kind: t.kind, x: t.x, z: t.z, scale: t.scale }); } else g.touch(t); }, { rep: 'rounds', why: canChop ? null : 'Needs an axe, a saw or a stone hatchet', reach, pose: g.has('saw') ? 'saw' : 'chop', sound: g.has('saw') ? 'saw' : 'chop' });
+    if (t.rounds > 0) job(`${g.has('saw') ? 'Saw' : 'Chop'} it into lengths (${t.rounds} left)`, g.has('saw') ? 3 : 4 * axeDrag(g), 5, () => { t.rounds--; g.drop('round', 1, t.wet); if (!t.rounds) g.say('That’s the last of it. Split some for the fire, keep some to build with.'); g.gain('axe', 0.05); g.stats.wood++; if (t.rounds <= 0 && t.limbs <= 0) { g.removeThing(t); g.addThing({ type: 'stump', kind: t.kind, x: t.x, z: t.z, scale: t.scale }); } else g.touch(t); }, { rep: 'rounds', why: canChop ? null : 'Needs an axe, a saw or a stone hatchet', reach, pose: g.has('saw') ? 'saw' : 'chop', sound: g.has('saw') ? 'saw' : 'chop' });
     return { title: t.wet > 0.6 ? 'Felled tree, green' : 'Felled dead tree', entries: e, target: t };
   }
 
@@ -234,8 +235,8 @@ function thingLines(g, t) {
 const pickUp = (g, t, s, all) => () => {
   let n = 0;
   while (s.n > 0 && (all || n < 1)) {
-    if (g.load() + ITEMS[s.id].lb * (1 + (s.wet || 0) * 0.35) > g.who.maxLb) { g.say('I cannot lift any more.'); break; }
-    if (!g.put(s.id, s.wet, bare(s))) { g.say('I have no room for it.'); break; }
+    if (g.load() + ITEMS[s.id].lb * (1 + (s.wet || 0) * 0.35) > g.who.maxLb) { g.say(THINK.heavy); break; }
+    if (!g.put(s.id, s.wet, bare(s))) { g.say(THINK.full); break; }
     s.n--; n++;
   }
   t.items = t.items.filter(i => i.n > 0);
@@ -249,7 +250,7 @@ function splitJob(g, e, stack, after, put, at, store) {
   e.push({
     label: `Split logs (${stack.n})`, rep: 'split', time: 1.8 * (1.2 - g.body.skills.axe * 0.04) * axeDrag(g), met: 5.6, at, reach: 1.1, store, pose: 'chop', sound: 'chop',
     risk: 'Small chance of a slip', why: axe ? null : 'Needs an axe or a stone hatchet',
-    can: () => (stack.n > 0 ? null : 'There is nothing left to split.'),
+    can: () => (stack.n > 0 ? null : 'There’s nothing left to split.'),
     done: () => {
       const wet = stack.wet; stack.n--; after();
       put(4, clamp(wet > 0.6 ? wet : wet * 0.6, 0.04, 1));      // the heart is drier than the bark
@@ -269,12 +270,13 @@ function fireMenu(g, t, at, e, job) {
     if (!g.has(id)) return;
     e.push({
       label: `${lit ? 'Add' : 'Lay'} ${label}`, uses: [id], time: 0.5 + g.dig(id), met: 2, at, reach: 1.25, pose: 'kneel', sound: 'wood',
-      note: `${wetWord(g.stack(id).wet)}, ${g.count(id)} at hand${digNote(g, id)}`, can: () => (g.has(id) ? null : 'I have none left.'),
+      note: `${wetWord(g.stack(id).wet)}, ${g.count(id)} at hand${digNote(g, id)}`, can: () => (g.has(id) ? null : 'That was the last of it.'),
       done: () => {
         const got = g.take(id);
         const big = cls === 'split' || cls === 'round';
-        if (big && lit && f.heat < 3.5) g.say('Too much too soon. That could smother it.');
-        addFuel(f, cls, got.wet, ITEMS[id].oily);
+        if (big && lit && f.heat < 3.5) g.say(THINK.tooBig);
+        else if (lit && got.wet > 0.38) g.say(THINK.hiss);
+        t.fails = 0; addFuel(f, cls, got.wet, ITEMS[id].oily);
         g.touch(t);
       },
     });
@@ -286,7 +288,7 @@ function fireMenu(g, t, at, e, job) {
   if (lit) {
     const next = () => (f.heat < 4 || !(g.has('split') || g.has('round')) ? ['sticks', 'twigs', 'split'] : ['split', 'round', 'sticks']).find(id => g.has(id) && (id !== 'twigs' || f.heat < 3)), id = next(), full = f.pieces.length >= 14;
     const later = g.things.some(q => q.type === 'pile' && Math.hypot(q.x - t.x, q.z - t.z) < 4.3) ? '' : 'Wood stacked beside the fire is used too';
-    job('Build it up to last the night', 0.4, 2, () => { const w = next(); if (!w) return; const got = g.take(w); addFuel(f, ITEMS[w].fuel, got.wet, ITEMS[w].oily); g.touch(t); if (f.pieces.length >= 14 || lasts(f) > 8) g.say(`${lastWords(f)}.`, 'good'); else if (!next()) g.say(`That is all the wood I have. ${lastWords(f)}.`); }, { rep: 'stoke', uses: ['sticks', 'split', 'round'], pose: 'kneel', sound: 'wood', why: !id ? 'I have no wood at hand' : full || lasts(f) > 8 ? 'It has all it can hold' : null, note: [`${lastWords(f)} on it now`, later].filter(Boolean).join('. ') });
+    job('Build it up to last the night', 0.4, 2, () => { const w = next(); if (!w) return; const got = g.take(w); addFuel(f, ITEMS[w].fuel, got.wet, ITEMS[w].oily); g.touch(t); if (f.pieces.length >= 14 || lasts(f) > 8) g.say(`${lastWords(f)}.`, 'good'); else if (!next()) g.say(`${THINK.allWood[Math.floor(rnd() * 2)]} ${lastWords(f)}.`); }, { rep: 'stoke', uses: ['sticks', 'split', 'round'], pose: 'kneel', sound: 'wood', why: !id ? 'I have no wood at hand' : full || lasts(f) > 8 ? 'It has all it can hold' : null, note: [`${lastWords(f)} on it now`, later].filter(Boolean).join('. ') });
   }
 
   // With nothing fine to lay, the menu says where to look for it.
@@ -295,25 +297,26 @@ function fireMenu(g, t, at, e, job) {
   if (!laid('twigs') && !carries('twigs') && !f.pieces.some(p => p.cls === 'sticks' && p.lit)) e.push({ label: 'Lay twigs', at, why: 'I have none. Snap dead ones off a spruce' });
   const strike = (label, time, base, skillName, tool) => {
     e.push({
-      label, rep: 'strike', time, met: tool === 'bowdrill' ? 5.2 : 2, at, reach: 1.2, pose: 'kneel', sound: tool === 'bowdrill' ? 'saw' : 'strike',
+      label, rep: (t.fails || 0) < 3 ? 'strike' : undefined, time, met: tool === 'bowdrill' ? 5.2 : 2, at, reach: 1.2, pose: 'kneel', sound: tool === 'bowdrill' ? 'saw' : 'strike',
       why: f.pieces.some(p => p.cls === 'tinder') ? null : 'Nothing here will take a spark. Lay tinder first, such as birch bark',
       note: tool === 'bowdrill' ? 'Tiring, and it often fails' : 'Laying twigs over the tinder first is wise',
       done: () => {
         const td = f.pieces.filter(p => p.cls === 'tinder' && !p.lit).sort((a, b) => a.wet - b.wet)[0];
-        if (!td) return g.say('The tinder is gone.');
+        if (!td) return g.say(THINK.noTinder);
         const wind = Math.max(0, g.env.weather.wind * (1 - (t.still || 0)) * draft(f) - 5);
         const rain = g.env.weather.rain * (1 - (t.canopy || 0)) * (1 - g.roofAt(t.x, t.z).rain);
         const damp = Math.max(0, td.wet - 0.14) * (td.oily ? 1.1 : 2.4) * (tool === 'bowdrill' ? 1.6 : 1);
         const odds = clamp(base, 0, 0.97) * clamp(1 - damp, 0.02, 1) * (1 - g.body.numb * 0.65) * clamp(1 - wind * 0.06, 0.2, 1) * clamp(1 - rain * 0.9, 0.05, 1);
         g.gain(skillName, 0.22);
         if (rnd() < odds) {
-          td.lit = true; g.touch(t); g.emit('lit', t);
+          t.fails = 0; td.lit = true; g.touch(t); g.emit('lit', t);
           const twigs = f.pieces.some(p => p.cls === 'twigs');
-          g.say(twigs ? 'It catches. A small flame climbs into the twigs.' : 'It catches! Quick, it needs twigs.', 'good');
+          g.say(twigs ? THINK.catches : THINK.catchesBare, 'good');
           g.first('fire', '');
         } else {
-          const why = damp > 0.3 ? 'The tinder is too damp. It only blackens.' : rain > 0.3 ? 'The rain puts out every spark.' : wind > 3 ? 'The wind takes the sparks before they land.' : g.body.numb > 0.4 ? 'My fingers are too numb to do it right.' : tool === 'bowdrill' ? 'Smoke, and brown dust, but no coal. My arms are shaking.' : 'Sparks, a little smoke, then nothing.';
-          g.say(why);
+          const why = rain > 0.3 ? THINK.rained : damp > 0.2 ? THINK.damp : wind > 3 ? THINK.blown : g.body.numb > 0.4 ? THINK.numb : tool === 'bowdrill' ? THINK.drill : THINK.spark;
+          if (why === THINK.damp || why === THINK.rained) t.fails = (t.fails || 0) + 1;      // three tries at something hopeless, then stop and think
+          g.say(t.fails === 3 ? THINK.giveUp : why);
         }
       },
     });
@@ -347,7 +350,7 @@ function fireMenu(g, t, at, e, job) {
   if (f.wind < 3) job('Pile stones into a wall against the wind', 3, 3.4, () => { g.take('stone', 3); f.wind++; g.touch(t); }, { ...rock, why: g.count('stone') >= 3 ? null : `Needs three stones, I have ${g.count('stone')}`, note: 'Shelters the flame' });
   if (f.stones >= 4) {
     const bed = g.things.filter(q => (q.type === 'hut' || q.type === 'bed' || isRoof(q)) && Math.hypot(q.x - t.x, q.z - t.z) < 9).sort((a, b) => Math.hypot(a.x - t.x, a.z - t.z) - Math.hypot(b.x - t.x, b.z - t.z))[0];
-    job('Tuck the hot stones into my bed', 2.5, 3, () => { f.stones = 0; f.stoneHeat = 0; bed.hot = 1; g.touch(t); g.touch(bed); g.say('Wrapped in moss under the boughs. That will last most of the night.', 'good'); }, { pose: 'kneel', sound: 'stone', why: !bed ? 'No bed or shelter close by' : f.stoneHeat > 0.75 ? null : 'The stones are not hot yet. Keep the fire going', note: 'Gives off warmth for about seven hours' });
+    job('Tuck the hot stones into my bed', 2.5, 3, () => { f.stones = 0; f.stoneHeat = 0; bed.hot = 1; g.touch(t); g.touch(bed); g.say('Wrapped in moss under the boughs. That’ll last most of the night.', 'good'); }, { pose: 'kneel', sound: 'stone', why: !bed ? 'No bed or shelter close by' : f.stoneHeat > 0.75 ? null : 'The stones are not hot yet. Keep the fire going', note: 'Gives off warmth for about seven hours' });
     if (!lit) job('Take the stones back out', 1, 2.4, () => { g.give('stone', f.stones); f.stones = 0; f.stoneHeat = 0; g.touch(t); }, { pose: 'kneel', sound: 'stone' });
   }
   if (!lit) job(t.pit ? 'Fill it in' : 'Scatter it and clear the place', 2.5, 3, () => { g.removeThing(t); g.drop('stone', (f.ring ? 5 : 0) + Math.max(0, f.wind - (t.pit ? 2 : 0)) * 3 + f.stones, 0.1, undefined, t.x, t.z); for (const p of f.pieces) if (p.cls !== 'tinder' && p.left > 0.6) { const id = p.cls === 'round' ? 'round' : p.cls; g.drop(id, 1, p.wet, undefined, t.x, t.z); } if (f.stones) g.drop('stone', f.stones, 0, undefined, t.x, t.z); }, { pose: 'kneel', sound: 'dig' });
@@ -364,7 +367,7 @@ function tieEntries(g, e, o, group) {
 }
 // Taking a roof down again. Offered on the roof itself, and on the trees or posts it hangs from.
 const takeDown = (g, t, at, reach = 1.4) => ({ label: t.type === 'tarp' ? 'Take the tarp down' : 'Take the lean-to down', time: t.type === 'tarp' ? 1.5 : 4, met: 2.6, at, reach, pose: 'reach', sound: t.type === 'tarp' ? 'rustle' : 'wood',
-  note: t.type === 'tarp' ? 'Untied, folded and back in my pack' : 'The pole, sticks and boughs can be used again', can: () => (t.gone ? 'It is already down.' : null),
+  note: t.type === 'tarp' ? 'Untied, folded and back in my pack' : 'The pole, sticks and boughs can be used again', can: () => (t.gone ? 'It’s already down.' : null),
   done: () => {
     g.strike(t);
     if (t.type === 'tarp') { if (t.weights) g.drop('stone', 4, 0.1, undefined, t.x, t.z); g.give('tarp', 1); g.say('Untied and folded.'); return; }
@@ -393,10 +396,10 @@ function pitMenu(g, t, at, e, job) {
   if (t.depth < 3) job('Dig deeper', 9 * t.depth / digPower(g), 5, () => dug(g, t), { ...by, rep: 'dig', note: digWith(g) });
   if (t.seep) {
     job('Drink from the seep', 1, 1.5, () => { b.thirst = Math.max(0, b.thirst - 0.9); if (rnd() < 0.03) b.germs = Math.max(b.germs, 0.4); g.say('Cold, and it tastes of stone.'); }, { ...by, sound: 'water', note: 'Cleaner than the stream, but not boiled' });
-    for (const s of g.goods()) if (ITEMS[s.id].holds) job(`Fill the ${ITEMS[s.id].name.toLowerCase()}`, 1, 1.8, () => { s.water = ITEMS[s.id].holds; s.clean = false; g.emit('pack'); }, { ...by, sound: 'water', why: s.water > ITEMS[s.id].holds - 0.05 ? 'It is already full' : null });
+    for (const s of g.goods()) if (ITEMS[s.id].holds) job(`Fill the ${ITEMS[s.id].name.toLowerCase()}`, 1, 1.8, () => { s.water = ITEMS[s.id].holds; s.clean = false; g.emit('pack'); }, { ...by, sound: 'water', why: s.water > ITEMS[s.id].holds - 0.05 ? 'It’s already full' : null });
   } else {
     job('Make it a fire pit', 2, 3, () => { g.removeThing(t); g.addThing({ type: 'fire', x: t.x, z: t.z, pit: true, fire: { ...newFire(), wind: 2 } }); g.say('A fire down in there will hardly feel the wind.'); }, { ...by, note: 'Out of the wind. Then lay tinder in it' });
-    job('Set a post in it', 2.5, 4, () => { g.take('pole'); g.removeThing(t); g.addThing({ type: 'post', x: t.x, z: t.z, firm: true }); g.say('Packed hard all round. It does not budge.'); }, { ...by, why: t.depth < 2 ? 'Dig it knee deep first' : g.has('pole') ? null : 'Needs a long pole. A young spruce would do', note: 'Something to tie a tarp or a ridgepole to' });
+    job('Set a post in it', 2.5, 4, () => { g.take('pole'); g.removeThing(t); g.addThing({ type: 'post', x: t.x, z: t.z, firm: true }); g.say('Packed hard all round. It doesn’t budge.'); }, { ...by, why: t.depth < 2 ? 'Dig it knee deep first' : g.has('pole') ? null : 'Needs a long pole. A young spruce would do', note: 'Something to tie a tarp or a ridgepole to' });
   }
   job('Fill it in', 3 / Math.sqrt(digPower(g)), 3.6, () => { g.removeThing(t); g.say('Filled and stamped flat.'); }, by);
   return { title: 'Hole', entries: e, target: t };
@@ -412,14 +415,14 @@ function shelterMenu(g, t, at, e, job) {
     else if (t.lattice < 2) job(`Weave brush across the ribs (${t.lattice} of 2)`, 4 * sk, 3, () => { g.take('twigs', 2); t.lattice++; learn(0.1); }, { ...by, rep: 'weave', why: g.count('twigs') >= 2 ? null : 'Needs two bundles of twigs', note: 'Keeps the debris from sliding through' });
     if (t.ribs >= 3 && t.debris < 8) {
       const id = g.has('debris') ? 'debris' : 'boughs';
-      job(`Pile on ${id === 'debris' ? 'moss and leaves' : 'boughs'} (${t.debris} of 8)`, 1.2 * sk, 3.6, () => { const x = g.take(id); t.debris++; t.debrisWet = ((t.debrisWet || 0) * (t.debris - 1) + x.wet) / t.debris; learn(0.06); if (t.debris === 8) { g.say('An arm deep all round. That will hold heat.', 'good'); g.first('hut', ''); } }, { ...by, rep: 'pile', why: g.has('debris') || g.has('boughs') ? null : 'Needs moss and leaves, or boughs' });
+      job(`Pile on ${id === 'debris' ? 'moss and leaves' : 'boughs'} (${t.debris} of 8)`, 1.2 * sk, 3.6, () => { const x = g.take(id); t.debris++; t.debrisWet = ((t.debrisWet || 0) * (t.debris - 1) + x.wet) / t.debris; learn(0.06); if (t.debris === 8) { g.say('An arm deep all round. That’ll hold heat.', 'good'); g.first('hut', ''); } }, { ...by, rep: 'pile', why: g.has('debris') || g.has('boughs') ? null : 'Needs moss and leaves, or boughs' });
     }
     if (t.debris >= 4 && !t.door) job('Make a plug for the door', 4 * sk, 2.8, () => { g.take('debris'); t.door = 1; learn(0.08); }, { ...by, why: g.has('debris') ? null : 'Needs moss and leaves', note: 'Stops the draft' });
   } else e.push({ label: 'Look it over', time: 0, at, reach: 2.4, done: () => g.say(t.type === 'tarp' ? tarpWords(t) : t.type === 'leanto' ? leantoWords(t) : bedWords(t)) });
   if (t.type === 'leanto') {
     // The first ribs decide which side is the wall. The other side stays open, for a fire.
     if (!t.ribs) for (const s of [1, -1]) job(`Lean ribs down the ${sideName(t, s)} side`, 4 * sk, 3.4, () => { g.take('sticks', 2); t.side = s; t.ribs = 1; learn(0.1); }, { ...by, sound: 'wood', why: blockedBy(g, t, s > 0 ? 0.1 : -1.5, s > 0 ? 1.5 : -0.1) || (g.count('sticks') >= 2 ? null : 'Needs two bundles of sticks'), note: 'That side becomes the wall. Turn it to the wind' });
-    else if (t.ribs < 2) job('Lean more ribs and tie in cross sticks', 4 * sk, 3.4, () => { g.take('sticks', 2); t.ribs++; learn(0.1); g.say('That will hold boughs.'); }, { ...by, sound: 'wood', why: g.count('sticks') >= 2 ? null : 'Needs two bundles of sticks' });
+    else if (t.ribs < 2) job('Lean more ribs and tie in cross sticks', 4 * sk, 3.4, () => { g.take('sticks', 2); t.ribs++; learn(0.1); g.say('That’ll hold boughs.'); }, { ...by, sound: 'wood', why: g.count('sticks') >= 2 ? null : 'Needs two bundles of sticks' });
     else if (t.thatch < 8) job(`Thatch it with boughs, from the ground up (${t.thatch} of 8)`, 1.4 * sk, 3.2, () => { const x = g.take('boughs'); t.thatch++; t.thatchWet = ((t.thatchWet || 0) * (t.thatch - 1) + x.wet * 0.5) / t.thatch; learn(0.07); if (t.thatch === 8) { g.say('Row over row, like shingles. The rain will have to work to find me.', 'good'); g.first('roof', ''); } }, { ...by, rep: 'thatch', why: g.has('boughs') ? null : 'Needs boughs. A spruce has plenty' });
   }
   if (t.type === 'tarp') {
@@ -427,18 +430,18 @@ function shelterMenu(g, t, at, e, job) {
     if (!t.weights) job('Weigh the tarp down with stones', 2, 3, () => { g.take('stone', 4); t.weights = 4; g.touch(t); g.say('It stops flapping. Less wind gets under.'); }, { ...by, uses: ['stone'], sound: 'stone', why: g.count('stone') >= 4 ? null : `Needs four stones, I have ${g.count('stone')}`, note: 'Keeps more wind and blown rain out' });
     if (t.side) job('Lift the side and stretch it out flat', 1.5, 2.4, () => { t.side = 0; g.touch(t); }, by);
   }
-  if (t.type === 'bed' && t.logs && t.slats < 2) job(`Lay sticks across the logs (${t.slats} of 2)`, 2, 3, () => { g.take('sticks'); t.slats++; learn(0.05); if (t.slats === 2) g.say('It takes my weight, a hand above the ground. Boughs on top, and it is a real bed.', 'good'); }, { ...by, rep: 'slats', sound: 'wood', why: g.has('sticks') ? null : 'Needs a bundle of sticks' });
-  else if (t.bed < 4 && (t.type !== 'hut' || t.ribs > 0) && (t.type !== 'leanto' || t.ribs > 1)) job(`Lay down boughs for a bed (${t.bed} of 4)`, 0.8, 2.9, () => { const x = g.take('boughs'); t.bed++; t.bedWet = ((t.bedWet || 0) * (t.bed - 1) + x.wet * 0.5) / t.bed; learn(0.05); if (t.bed === 4) g.say('Four layers deep. The ground cannot reach me through that.'); }, { ...by, rep: 'bed', why: g.has('boughs') ? null : 'Needs boughs. A spruce has plenty' });
+  if (t.type === 'bed' && t.logs && t.slats < 2) job(`Lay sticks across the logs (${t.slats} of 2)`, 2, 3, () => { g.take('sticks'); t.slats++; learn(0.05); if (t.slats === 2) g.say('It takes my weight, a hand above the ground. Boughs on top, and it’s a real bed.', 'good'); }, { ...by, rep: 'slats', sound: 'wood', why: g.has('sticks') ? null : 'Needs a bundle of sticks' });
+  else if (t.bed < 4 && (t.type !== 'hut' || t.ribs > 0) && (t.type !== 'leanto' || t.ribs > 1)) job(`Lay down boughs for a bed (${t.bed} of 4)`, 0.8, 2.9, () => { const x = g.take('boughs'); t.bed++; t.bedWet = ((t.bedWet || 0) * (t.bed - 1) + x.wet * 0.5) / t.bed; learn(0.05); if (t.bed === 4) g.say('Four layers deep. The ground can’t reach me through that.'); }, { ...by, rep: 'bed', why: g.has('boughs') ? null : 'Needs boughs. A spruce has plenty' });
   if (t.type === 'bed') tieEntries(g, e, null);
   if (isRoof(t)) e.push(takeDown(g, t, at));
   if (t.type === 'bed') job(t.logs ? 'Take the bed apart' : 'Pick the boughs up again', 1.5, 3, () => { g.removeThing(t); const put = (id, n, wet) => { if (n) g.drop(id, n, wet, undefined, t.x, t.z); }; put('boughs', t.bed, t.bedWet || 0); put('sticks', t.slats || 0, 0.2); put('round', t.logs || 0, 0.3); }, by);
   if (t.type === 'hut') job('Pull the hut apart', 4, 3.6, () => { g.removeThing(t); const put = (id, n) => { if (n) g.drop(id, n, 0.2, undefined, t.x, t.z); }; put('pole', 1); put('sticks', t.ribs * 2); put('twigs', t.lattice * 2); put('debris', t.debris); put('boughs', t.bed); }, by);
 
   const ready = t.type === 'hut' ? t.ribs >= 3 : t.type !== 'leanto' || t.ribs > 1;
-  sleepEntries(g, e, at, t, ready ? null : 'It is only a few sticks so far', t.type === 'hut' ? 1.8 : 1.3);
+  sleepEntries(g, e, at, t, ready ? null : 'It’s only a few sticks so far', t.type === 'hut' ? 1.8 : 1.3);
   return { title: { hut: 'Debris hut', bed: t.logs ? 'Raised bed' : 'Bough bed', tarp: 'Tarp shelter', leanto: 'Bough lean-to' }[t.type], entries: e, target: t };
 }
-const bedWords = t => (t.logs && t.slats < 2 ? 'Two logs side by side. They need sticks laid across.' : t.logs ? (t.bed ? 'Up off the ground, and soft enough.' : 'Up off the ground, but bare sticks make a hard bed.') : !t.bed ? 'Nothing between me and the cold ground yet.' : t.bed < 3 ? 'A thin bed. I will feel the ground.' : 'A deep bed of boughs.') + ((t.bedWet || 0) > 0.4 ? ' It is damp.' : '');
+const bedWords = t => (t.logs && t.slats < 2 ? 'Two logs side by side. They need sticks laid across.' : t.logs ? (t.bed ? 'Up off the ground, and soft enough.' : 'Up off the ground, but bare sticks make a hard bed.') : !t.bed ? 'Nothing between me and the cold ground yet.' : t.bed < 3 ? 'A thin bed. I’ll feel the ground.' : 'A deep bed of boughs.') + ((t.bedWet || 0) > 0.4 ? ' It’s damp.' : '');
 const tarpWords = t => `${t.side ? `Pegged down on the ${sideName(t, t.side)} side. Wind from there goes over me, but it gets in everywhere else.` : 'High and open. It keeps the rain off, and lets the wind straight through.'} ${bedWords(t)}`;
 function leantoWords(t) {
   if (!t.ribs) return 'Only a ridgepole so far. It needs ribs leaned down one side.';
@@ -493,8 +496,8 @@ function groundMenu(g, spot, near) {
       if (rnd() < 0.12) b.germs = Math.max(b.germs, 0.4 + rnd() * 0.6);
       g.say('So cold it hurts my teeth.');
     } });
-    for (const s of g.goods()) if (ITEMS[s.id].holds) e.push({ label: `Fill the ${ITEMS[s.id].name.toLowerCase()}`, time: 0.7, met: 1.8, at, reach: 1.3, pose: 'kneel', sound: 'water', why: s.water > ITEMS[s.id].holds - 0.05 && !s.clean ? 'It is already full' : null, done: () => { s.water = ITEMS[s.id].holds; s.clean = false; g.emit('pack'); } });
-    e.push({ label: 'Wash hands and face', time: 1, met: 1.6, at, reach: 1.3, pose: 'kneel', sound: 'water', done: () => { b.mood = Math.min(100, b.mood + 2); g.say('That is better.'); } });
+    for (const s of g.goods()) if (ITEMS[s.id].holds) e.push({ label: `Fill the ${ITEMS[s.id].name.toLowerCase()}`, time: 0.7, met: 1.8, at, reach: 1.3, pose: 'kneel', sound: 'water', why: s.water > ITEMS[s.id].holds - 0.05 && !s.clean ? 'It’s already full' : null, done: () => { s.water = ITEMS[s.id].holds; s.clean = false; g.emit('pack'); } });
+    e.push({ label: 'Wash hands and face', time: 1, met: 1.6, at, reach: 1.3, pose: 'kneel', sound: 'water', done: () => { b.mood = Math.min(100, b.mood + 2); g.say('That’s better.'); } });
     trapEntries(g, (group, label, time, met, why, done, more = {}) => e.push({ in: group, label, time, met, at, reach: 1.4, why, pose: 'kneel', done, ...more }), at, true);
     return { title: 'Stream', entries: e, target: null };
   }
@@ -511,7 +514,7 @@ function groundMenu(g, spot, near) {
   put('Build', 'Prop up a ridgepole for a debris hut', 6, 4.2, open || (g.thingsNear(at.x, at.z, 1.6, 'pile').length ? 'My things on the ground are in the way' : pole), () => { g.take('pole'); g.addThing({ type: 'hut', x: at.x, z: at.z, rot: g.p.dir, ribs: 0, lattice: 0, debris: 0, debrisWet: 0, bed: 0, bedWet: 0, door: 0 }); g.gain('shelter', 0.1); g.say('One end up, one end on the ground. Just longer than I am.'); }, { key: 'hut', sound: 'wood', reach: 1.4 });
   put('Build', 'Lay a bough bed', 0.8, 2.8, full || (g.has('boughs') ? null : 'Needs boughs. A spruce has plenty'), () => { const x = g.take('boughs'); const t = g.addThing({ type: 'bed', x: at.x, z: at.z, rot: g.p.dir, bed: 1, bedWet: x.wet * 0.5 }); layMore(g, t); }, { key: 'bed', sound: 'rustle' });
   put('Build', 'Start a raised bed', 3, 4.4, full || (g.count('round') >= 2 ? null : 'Needs two log lengths, cut from a felled tree'), () => { g.take('round', 2); const t = g.addThing({ type: 'bed', x: at.x, z: at.z, rot: g.p.dir, bed: 0, bedWet: 0, logs: 2, slats: 0 }); g.say('Two logs, side by side. Now sticks across them.'); layMore(g, t); }, { key: 'raised', sound: 'wood', note: 'Two logs, sticks across, then boughs. Keeps me off the cold ground' });
-  put('Build', 'Set a post', 7 / dig + 1, 4.4, full || pole, () => { g.take('pole'); g.addThing({ type: 'post', x: at.x, z: at.z }); g.gain('shelter', 0.05); g.say('Wedged and tamped. It will take a pull.'); }, { key: 'post', sound: 'dig', note: `Something to tie to where no tree stands. ${digWith(g)}` });
+  put('Build', 'Set a post', 7 / dig + 1, 4.4, full || pole, () => { g.take('pole'); g.addThing({ type: 'post', x: at.x, z: at.z }); g.gain('shelter', 0.05); g.say('Wedged and tamped. It’ll take a pull.'); }, { key: 'post', sound: 'dig', note: `Something to tie to where no tree stands. ${digWith(g)}` });
   put('Build', 'Set a log here for a seat', 0.8, 4, full || (g.has('round') ? null : 'Needs a log length, cut from a felled tree'), () => { const x = g.take('round'); g.addThing({ type: 'stump', seat: true, kind: 'snag', x: at.x, z: at.z, scale: 1.15, wet: x.wet }); g.say('Better than the wet moss.'); }, { key: 'seat', sound: 'wood' });
   put('Build', 'Stack a cairn', 3, 3.4, full || (g.count('stone') >= 5 ? null : 'Needs five stones'), () => { g.take('stone', 5); g.addThing({ type: 'cairn', x: at.x, z: at.z }); g.say('A marker I can find again.'); }, { key: 'cairn', sound: 'stone', note: 'A pile that marks the way back' });
   // Dig
@@ -543,7 +546,7 @@ function toolStone(g, [chert, slate, sand]) {
   if (rnd() < chert) { g.give('chert', 1, 0); got.push('chert, smooth as wax'); }
   if (rnd() < slate) { g.give('slate', 1, 0); got.push('a flat piece of slate'); }
   if (rnd() < sand && !g.has('sandstone')) { g.give('sandstone', 1, 0); got.push('a gritty lump of sandstone'); }
-  if (!got.length) return g.say('Granite and quartz. Nothing that would take an edge.');
+  if (!got.length) return g.say(THINK.noStone);
   const t = got.length > 1 ? `${got.slice(0, -1).join(', ')} and ${got.at(-1)}` : got[0];
   g.say(`${t[0].toUpperCase()}${t.slice(1)}. I can use that.`, 'good');
 }
@@ -553,12 +556,12 @@ function searchEntries(g, put, at, bank, forest) {
   const near = bank < 9;
   look('rocks', 'Look for rocks', near ? 'Plenty this close to the stream, though they may be wet inside' : 'Under the moss, or where a tree tipped over. More near the stream', near ? 4 : 2, () => {
     const n = near ? 2 + (rnd() < 0.5) : rnd() < 0.35 ? 0 : 1 + (rnd() < 0.4);
-    if (!n) return g.say('Moss, roots, more moss. No rocks here.');
+    if (!n) return g.say(THINK.noRock);
     g.give('stone', n, near ? 0.7 : 0); g.say(n > 1 ? `${n === 2 ? 'Two' : 'Three'} good ones.` : 'One, about the size of my two fists.');
   });
   if (near) look('tool', 'Look for tool stone', 'The stream sorts it out of the hills: chert, slate, sandstone', 3, () => toolStone(g, [0.45, 0.45, 0.4]));
   if (forest > 0.25) look('wood', 'Look for dry sticks', 'Dead branches that have come down', 2, () => {
-    if (rnd() < 0.2) return g.say('Rotten, all of it.');
+    if (rnd() < 0.2) return g.say(THINK.rotten);
     if (rnd() < 0.5) g.give('sticks', 1, g.looseWet('sticks', 0.1)); g.give('twigs', 1, g.looseWet('twigs', 0.1));
   });
 }
@@ -569,7 +572,7 @@ function spotWords(g, at) {
   if (w.canopy(at.x, at.z) > 0.4) s.push('Branches overhead would catch some rain, and maybe sparks.');
   if (bank < 5) s.push('Close to the water. Damp, cold air will settle here at night.');
   else if (bank < 40) s.push('Water is a short walk away.');
-  if (w.slope(at.x, at.z) > 0.25) s.push('It slopes. I would roll all night.');
+  if (w.slope(at.x, at.z) > 0.25) s.push('It slopes. I’d roll all night.');
   for (const o of w.near(at.x, at.z, 9)) if (o.kind === 'snag' && g.body.skills.shelter >= 3) { s.push('That dead tree is close enough to land on me.'); break; }
   if (w.height(at.x, at.z) < 0.6 && bank < 14) s.push('Low ground. A flood would reach it.');
   return s.join(' ');
@@ -581,19 +584,19 @@ export function makeEntries(g) {
   const e = [], b = g.body, edge = g.edge() ? null : 'Needs a cutting edge';
   const make = (label, time, met, uses, needs, done, more = {}) => e.push({ in: 'Make', uses, label, time: time * (1.15 - b.skills.carving * 0.04), met, at: null, pose: 'kneel', sound: 'carve', why: more.bare ? needs() : edge || needs(), can: () => needs(), done, ...more });
   const wood = () => (g.has('split') ? 'split' : g.has('sticks') ? 'sticks' : null), need = (id, what) => () => (g.has(id) ? null : what);
-  make('Digging stick', 5, 2, ['sticks', 'pole'], () => (g.has('sticks') || g.has('pole') ? null : 'Needs a bundle of sticks or a long pole'), () => { g.take(g.has('sticks') ? 'sticks' : 'pole'); g.give('digstick', 1, 0.1); g.gain('carving', 0.08); g.say('Cut to a chisel point. It will bite.'); }, { note: 'For holes, posts and roots', why: g.has('digstick') ? 'I have one' : undefined });
-  make('Wooden shovel', 16, 2.2, ['split'], need('split', 'Needs a piece of split wood. Split a log for it'), () => { g.take('split'); g.give('shovel', 1, 0.1); g.gain('carving', 0.25); g.say('Rough, but it holds dirt. That will save my hands.', 'good'); }, { note: 'Digs nearly three times as fast as bare hands' });
+  make('Digging stick', 5, 2, ['sticks', 'pole'], () => (g.has('sticks') || g.has('pole') ? null : 'Needs a bundle of sticks or a long pole'), () => { g.take(g.has('sticks') ? 'sticks' : 'pole'); g.give('digstick', 1, 0.1); g.gain('carving', 0.08); g.say('Cut to a chisel point. It’ll bite.'); }, { note: 'For holes, posts and roots', why: g.has('digstick') ? 'I have one' : undefined });
+  make('Wooden shovel', 16, 2.2, ['split'], need('split', 'Needs a piece of split wood. Split a log for it'), () => { g.take('split'); g.give('shovel', 1, 0.1); g.gain('carving', 0.25); g.say('Rough, but it holds dirt. That’ll save my hands.', 'good'); }, { note: 'Digs nearly three times as fast as bare hands' });
   make('Feather sticks', 3, 2, ['split', 'sticks'], () => (wood() ? null : 'Needs split wood or sticks'), () => { const x = g.take(wood()); g.give('curls', 3, clamp(x.wet * 0.7, 0.03, 1)); g.gain('carving', 0.08); }, { note: 'Tinder from the dry heart of the wood' });
   const hands = { bare: true };
   make('Bark cord', 5, 1.7, ['strips'], () => (g.count('strips') >= 2 ? null : 'Needs two willow bark strips. Willow grows by the stream'), () => { const x = g.take('strips', 2); g.give('cord', 1, x.wet); g.gain('knots', 0.15); }, { ...hands, rep: 'barkcord', note: 'Two strands, twisted against each other' });
   make('Stone flakes', 3, 2.4, ['chert', 'stone'], () => (!g.has('chert') ? 'Needs chert. Look in the gravel by the stream' : !g.has('stone') ? 'Needs a hard stone to strike with' : null), () => { g.take('chert'); g.give('flake', 3); g.gain('carving', 0.1); g.say('Three clean flakes, sharp enough to shave with.', 'good'); g.cutHand(0.05, 'A flake bites my thumb.'); }, { ...hands, sound: 'stone', note: 'Struck off with a hard stone, which I keep' });
   make('Stone knife', 10, 1.8, ['flake'], () => (!g.has('flake') ? 'Needs a stone flake' : !g.has('sticks') ? 'Needs a bundle of sticks for the handle' : !g.has('cord') ? 'Needs cord. Willow bark or spruce roots will do' : null), () => { g.take('flake'); g.take('sticks'); g.take('cord'); g.give('stoneknife', 1); g.gain('carving', 0.25); g.say('Bound tight. A real knife again.', 'good'); }, { ...hands, note: 'Lasts, where a loose flake snaps' });
   make('Slate knife', 25, 2, ['slate', 'sandstone'], () => (!g.has('slate') ? 'Needs slate. Look in the gravel by the stream' : !g.has('sandstone') ? 'Needs sandstone to grind it on' : null), () => { g.take('slate'); g.give('slateknife', 1); g.gain('carving', 0.3); g.say('Gray, thin, and sharp the whole way down.', 'good'); }, { ...hands, sound: 'stone', note: 'Slow grinding. Can be sharpened again and again' });
-  make('Stone hatchet', 40, 2.6, ['stone', 'sandstone'], () => (!g.has('stone') ? 'Needs a hard stone' : !g.has('sandstone') ? 'Needs sandstone to grind it on' : !g.has('sticks') ? 'Needs a bundle of sticks for the handle' : g.count('cord') < 2 ? 'Needs two lengths of cord' : null), () => { g.take('stone'); g.take('sticks'); g.take('cord', 2); g.give('hatchet', 1); g.gain('carving', 0.5); g.say('Heavy, ugly, and mine. It will bring down a tree.', 'good'); }, { store: b, sound: 'stone', note: 'Slow, but it fells and splits. Stop and return any time' });
+  make('Stone hatchet', 40, 2.6, ['stone', 'sandstone'], () => (!g.has('stone') ? 'Needs a hard stone' : !g.has('sandstone') ? 'Needs sandstone to grind it on' : !g.has('sticks') ? 'Needs a bundle of sticks for the handle' : g.count('cord') < 2 ? 'Needs two lengths of cord' : null), () => { g.take('stone'); g.take('sticks'); g.take('cord', 2); g.give('hatchet', 1); g.gain('carving', 0.5); g.say('Heavy, ugly, and mine. It’ll bring down a tree.', 'good'); }, { store: b, sound: 'stone', note: 'Slow, but it fells and splits. Stop and return any time' });
   make('Root cord', 6, 1.7, ['roots'], need('roots', 'Needs spruce roots. Dig them up beside a spruce'), () => { const x = g.take('roots'); g.give('cord', 1, x.wet); g.gain('knots', 0.15); }, { bare: true, rep: 'cord', note: 'Split and twisted. For lashing' });
   make('Bark container', 6, 1.8, ['bark'], () => (g.count('bark') >= 2 ? null : 'Needs two pieces of birch bark. Peel them from a birch'), () => { g.take('bark', 2); foldPot(g); }, { note: 'Carries water, and hot stones boil it' });
   if (!g.has('bowdrill')) make('Bow drill set', 25, 2.2, ['cord', 'sticks'], () => (!g.has('cord') ? 'Needs cord. Willow bark or spruce roots will do' : !g.has('sticks') ? 'Needs a bundle of sticks' : null), () => { const x = g.take('sticks'); g.take('cord'); g.give('bowdrill', 1, x.wet); g.gain('carving', 0.3); }, { note: 'Makes fire without a ferro rod, with patience' });
-  make('Small carved figure', 45, 1.8, ['split', 'sticks'], () => (wood() ? null : 'Needs split wood or sticks'), () => { g.take(wood()); g.give('figure', 1); b.mood = Math.min(100, b.mood + 14); b.fear = Math.max(0, b.fear - 15); g.gain('carving', 0.5); g.first('craft', 'It might be a bear. It is good to have made something.'); }, { store: b, note: 'Passes the evening. Stop and return any time', tick: dt => { b.mood = Math.min(100, b.mood + dt * 0.06); b.fear = Math.max(0, b.fear - dt * 0.15); } });
+  make('Small carved figure', 45, 1.8, ['split', 'sticks'], () => (wood() ? null : 'Needs split wood or sticks'), () => { g.take(wood()); g.give('figure', 1); b.mood = Math.min(100, b.mood + 14); b.fear = Math.max(0, b.fear - 15); g.gain('carving', 0.5); g.first('craft', 'It might be a bear. It’s good to have made something.'); }, { store: b, note: 'Passes the evening. Stop and return any time', tick: dt => { b.mood = Math.min(100, b.mood + dt * 0.06); b.fear = Math.max(0, b.fear - dt * 0.15); } });
   for (const q of e) if (!q.bare) { const done = q.done; q.done = () => { done(); wearFlake(g); }; }
   for (const q of e) { if (q.why === undefined) q.why = edge || q.can(); if (q.rep) q.again = () => makeEntries(g).find(n => n.rep === q.rep && !n.why) || null; }
   return e;
@@ -614,15 +617,15 @@ function usesFor(g, id, e, group = 'Use it for') {
 export function itemMenu(g, s) {
   const it = ITEMS[s.id], e = [], b = g.body, name = it.name.toLowerCase();
   const dig = POCKETS[s.in].dig;
-  const use = (label, time, met, done, more = {}) => e.push({ label, time: time + dig, met, at: null, pose: 'kneel', can: () => (g.goods().includes(s) ? null : 'It is not at hand.'), done, ...more });
+  const use = (label, time, met, done, more = {}) => e.push({ label, time: time + dig, met, at: null, pose: 'kneel', can: () => (g.goods().includes(s) ? null : 'It isn’t at hand.'), done, ...more });
   e.push({ label: 'Inspect', time: 0, at: null, instant: true, done: () => g.say(describe(s, b.skills.fire)) });
   if (it.kill) use('Clean the kill', 4, 2.4, () => { const x = g.take(s.id, 1, s); if (x.n) { wearFlake(g); g.give(it.kill[0], it.kill[1]); g.say('Clean work. Now it needs a fire.'); } }, { why: g.edge() ? null : 'Needs a cutting edge', sound: 'carve' });
   if (it.kcal) use(it.raw ? 'Eat it raw' : 'Eat', 1, 1.3, () => { const x = g.take(s.id, 1, s); if (x.n) { if (it.raw && rnd() < 0.25) b.germs = Math.max(b.germs, 0.5); b.gut += it.kcal; b.eaten += it.kcal; b.thirst = Math.max(0, b.thirst - (it.water || 0)); b.mood = Math.min(100, b.mood + 1.5); if (b.gut > 1400) g.say('Full. More would sit like a stone.'); } }, { sound: 'eat', note: it.raw ? 'It could make me sick' : '', why: b.gut > 1600 ? 'Too full to eat more' : null });
   if (it.holds) {
-    use('Drink', 0.5, 1.2, () => { const n = Math.min(0.5, s.water); s.water -= n; b.thirst = Math.max(0, b.thirst - n); if (!s.clean && rnd() < 0.07) b.germs = Math.max(b.germs, 0.4 + rnd() * 0.6); g.emit('pack'); }, { why: s.water > 0.02 ? null : 'It is empty', sound: 'water', note: s.water > 0.02 ? (s.clean ? 'Boiled' : 'Not boiled') : '' });
+    use('Drink', 0.5, 1.2, () => { const n = Math.min(0.5, s.water); s.water -= n; b.thirst = Math.max(0, b.thirst - n); if (!s.clean && rnd() < 0.07) b.germs = Math.max(b.germs, 0.4 + rnd() * 0.6); g.emit('pack'); }, { why: s.water > 0.02 ? null : 'It’s empty', sound: 'water', note: s.water > 0.02 ? (s.clean ? 'Boiled' : 'Not boiled') : '' });
     if (s.water > 0.02) for (const o of g.goods()) if (o !== s && ITEMS[o.id].holds) {
       const room = ITEMS[o.id].holds - o.water, raw = !s.clean && o.clean && o.water > 0.02;
-      use(`Pour it into the ${ITEMS[o.id].name.toLowerCase()}`, 0.5, 1.3, () => { const n = Math.min(s.water, ITEMS[o.id].holds - o.water); o.clean = s.clean && (o.clean || o.water < 0.02); o.water += n; s.water -= n; if (s.water < 0.01) s.water = 0; g.emit('pack'); }, { why: room < 0.03 ? 'It is already full' : null, sound: 'water', note: raw ? 'It would spoil the boiled water in there' : '' });
+      use(`Pour it into the ${ITEMS[o.id].name.toLowerCase()}`, 0.5, 1.3, () => { const n = Math.min(s.water, ITEMS[o.id].holds - o.water); o.clean = s.clean && (o.clean || o.water < 0.02); o.water += n; s.water -= n; if (s.water < 0.01) s.water = 0; g.emit('pack'); }, { why: room < 0.03 ? 'It’s already full' : null, sound: 'water', note: raw ? 'It would spoil the boiled water in there' : '' });
     }
     if (s.water > 0) e.push({ label: 'Pour it out', time: 0, instant: true, done: () => { s.water = 0; g.emit('pack'); } });
   }
@@ -654,7 +657,7 @@ export function moveMenu(g, s) {
     const list = POCKETS[k].body || !g.bag ? g.pack : g.bagNear().items;
     if (roomFor(list, k, s)) e.push({ label: POCKETS[k].name, note: POCKETS[k].note, time: 0, instant: true, done: () => { const no = g.move(s, k); if (no) g.say(`${no}.`); } });
   }
-  return { title: `Move ${ITEMS[s.id].name.toLowerCase()}`, note: e.length ? '' : 'There is no room for it anywhere else.', entries: e.length ? e : [{ label: 'Leave it where it is', time: 0, instant: true, done() {} }], target: null };
+  return { title: `Move ${ITEMS[s.id].name.toLowerCase()}`, note: e.length ? '' : 'There’s no room for it anywhere else.', entries: e.length ? e : [{ label: 'Leave it where it is', time: 0, instant: true, done() {} }], target: null };
 }
 
 export function selfMenu(g) {

@@ -1,5 +1,6 @@
 // The run: one person, one clock, and everything they have changed.
 // No drawing happens here, so it can also be stepped by a test script.
+import { THINK, pick } from './voice.js';
 import { World, KINDS } from './world.js';
 import { Weather } from './weather.js';
 import { ITEMS, single } from './items.js';
@@ -20,14 +21,6 @@ export const PACES = {
 };
 // How many real seconds a job of so many game minutes takes to play. Small jobs are over in a moment and long ones never drag:
 // the clock runs ahead while the hands are busy, so the day still pays for the work.
-// What goes through the character's head an hour or two before rain. A feeling to act on, never a forecast.
-const SKY = [
-  'Smells like rain. I would feel better with that firewood under something.',
-  'When did the birds stop? I do not like that sky.',
-  'That wind has water in it. Maybe I am imagining it. Probably not.',
-  'Sky has gone the color of old tin. I have been soaked under a sky like that.',
-  'Something is coming over those hills. How dry is my wood going to stay?',
-];
 export const playSeconds = min => Math.min(min / MINUTES_PER_SECOND, 1.1 + 2 * Math.sqrt(min));
 const FAST = 45;                                 // only sleep passes this quickly
 const KIT_STACK = id => (id === 'pemmican' ? { id, n: ITEMS.pemmican.pack, wet: 0 } : ITEMS[id].holds ? { id, n: 1, wet: 0, water: 0, clean: false } : { id, n: 1, wet: 0 });
@@ -78,7 +71,9 @@ export class Game {
 
   on(fn) { this.listeners.push(fn); }
   emit(type, data) { for (const f of this.listeners) f(type, data); }
+  // One line, or a list of ways to say it.
   say(text, tone = '') {
+    text = pick(text);
     this.log.push({ t: this.t, text, tone });
     if (this.log.length > 60) this.log.shift();
     this.emit('say', { text, tone });
@@ -126,7 +121,7 @@ export class Game {
       if (!this.put(id, wet)) break;
       kept++;
     }
-    if (kept < n) { this.full = true; const full = this.load() + ITEMS[id].lb <= this.who.maxLb; this.drop(id, n - kept, wet); this.say(full ? 'I have no room left to pack that. I left it on the ground.' : 'That is more than I can carry. I left it on the ground.'); }
+    if (kept < n) { this.full = true; const full = this.load() + ITEMS[id].lb <= this.who.maxLb; this.drop(id, n - kept, wet); this.say(full ? THINK.full : THINK.heavy); }
     this.emit('pack');
   }
   // Everything in the arms goes into the pack. What finds no room is left on the ground. Returns the names of those things.
@@ -163,8 +158,8 @@ export class Game {
   // Move a stack to a pocket, at a square or wherever it fits. Returns null, or why not.
   move(s, pocket, x, y, turn = s.turn) {
     const bag = this.bagNear(), from = this.pack.includes(s) ? this.pack : bag && bag.items.includes(s) ? bag.items : null;
-    if (!from) return 'It is out of reach';
-    if (inPack(pocket) && this.bag && !bag) return 'My pack is not here';
+    if (!from) return 'It’s out of reach';
+    if (inPack(pocket) && this.bag && !bag) return 'My pack isn’t here';
     const to = inPack(pocket) && bag ? bag.items : this.pack;
     if (!allowed(pocket, s.id)) return 'Too big for that pocket';
     if (pocket === 'arms' && !this.bag) return 'It goes in my pack';
@@ -209,7 +204,7 @@ export class Game {
   wearPack() {
     const b = this.bag;
     if (!b) return;
-    if (this.load() + PACK_LB + this.weigh(b.items) > this.who.maxLb) return this.say('Too heavy, with all this. I have to leave something.');
+    if (this.load() + PACK_LB + this.weigh(b.items) > this.who.maxLb) return this.say(THINK.heavy);
     this.removeThing(b);
     this.pack.push(...b.items);
     const left = this.stow();
@@ -496,7 +491,7 @@ export class Game {
       const b = this.body, was = b.feet;
       b.feet = Math.min(1, b.feet + dt * 0.35);
       if (bank < -0.9) b.worn.shirt = Math.min(0.5, b.worn.shirt + dt * 0.03);
-      if (was < 0.3 && b.feet >= 0.3) this.say('Water over the boots. Cold.', 'bad');
+      if (was < 0.3 && b.feet >= 0.3) this.say(THINK.boots, 'bad');
     }
     return s.met;
   }
@@ -533,7 +528,7 @@ export class Game {
           // If something is in the way after all, look for another way round.
           if (a.best === undefined || d < a.best - 0.05) { a.best = d; a.stuck = 0; } else a.stuck += real;
           if (a.stuck > 2 && !(a.tries > 3) && a.stuck > 2 * ((a.tries || 0) + 1)) { a.tries = (a.tries || 0) + 1; a.path = null; }
-          if (a.stuck > 14) { this.say('I cannot get to it from here.'); this.stop(true); }
+          if (a.stuck > 14) { this.say('I can’t get to it from here.'); this.stop(true); }
         }
       }
       if (this.current === a && a.phase === 'work') {
@@ -565,24 +560,24 @@ export class Game {
       const ev = stepFire(t.fire, dt, { rain: w.rain * (1 - t.canopy) * (1 - roof.rain), wind: w.wind * (1 - t.still) * draft(t.fire) * (1 - roof.wind) });
       const near = Math.hypot(t.x - this.p.x, t.z - this.p.z) < 12;
       for (const e of ev) {
-        if (e === 'out') { this.touch(t); if (near && !this.asleep) this.say('The fire is out.', 'bad'); if (this.asleep && this.sleepMode.fire && near) this.wake('I wake up cold. The fire has died.', 'bad'); }
-        if (e === 'gust' && near && !this.asleep) this.say('A gust knocks the flame down.', 'bad');
+        if (e === 'out') { this.touch(t); if (near && !this.asleep) this.say(THINK.out, 'bad'); if (this.asleep && this.sleepMode.fire && near) this.wake(THINK.outAsleep, 'bad'); }
+        if (e === 'gust' && near && !this.asleep) this.say(THINK.gust, 'bad');
         if (e === 'caught') this.touch(t);
       }
-      if (!this.asleep && near && t.fire.everLit && !t.fire.banked) { if (t.fire.heat > 4) t.fire.low = false; else if (t.fire.heat < 2.8 && t.fire.heat > 0.5 && t.fire.low === false) { t.fire.low = true; this.say('Getting low. If I let it die now, I have to start all over.', 'bad'); } }
-      if (this.asleep && this.sleepMode.fire && near && t.fire.everLit && t.fire.heat < 2.6 && t.fire.heat > 0.4) this.wake('The fire is burning low. Time to feed it.');
+      if (!this.asleep && near && t.fire.everLit && !t.fire.banked) { if (t.fire.heat > 4) t.fire.low = false; else if (t.fire.heat < 2.8 && t.fire.heat > 0.5 && t.fire.low === false) { t.fire.low = true; this.say(THINK.low, 'bad'); } }
+      if (this.asleep && this.sleepMode.fire && near && t.fire.everLit && t.fire.heat < 2.6 && t.fire.heat > 0.4) this.wake(THINK.lowAsleep);
     }
-    if (this.lampOn) { const l = this.stack('lamp'); if (!l) this.lampOn = false; else { l.used = (l.used || 0) + dt / 60; if (l.used > 40) { this.lampOn = false; this.say('The headlamp dims and dies.', 'bad'); } } }
+    if (this.lampOn) { const l = this.stack('lamp'); if (!l) this.lampOn = false; else { l.used = (l.used || 0) + dt / 60; if (l.used > 40) { this.lampOn = false; this.say('And there goes the headlamp.', 'bad'); } } }
 
     const wasDay = this.lastDay || this.day, wasDark = this.wasDark;
     this.flow = stepBody(b, env, met, dt, this.asleep);
     if (b.dead) { this.end(b.dead); return; }
 
     if (this.asleep) {
-      if (b.core < 35.4 && this.warned < 2) { this.warned = 2; this.wake('Too cold to sleep. I have to do something or I will not wake up.', 'bad'); }
-      else if (b.shiver > 120 && this.warned < 1 && this.t - this.sleptFrom > 95) { this.warned = 1; this.wake('I shiver myself awake. The cold is getting in.', 'bad'); }
+      if (b.core < 35.4 && this.warned < 2) { this.warned = 2; this.wake('Too cold to sleep. Get up. If I stay here I won’t wake up.', 'bad'); }
+      else if (b.shiver > 120 && this.warned < 1 && this.t - this.sleptFrom > 95) { this.warned = 1; this.wake('Shivered myself awake. The cold’s getting in somewhere.', 'bad'); }
       else if (waterShare(b) > 0.05 && this.warned < 1) { this.warned = 1; this.wake('My mouth is too dry to sleep.', 'bad'); }
-      else if (env.light > 0.4 && (b.tired <= 1 || (this.t - this.sleptFrom > 420 && b.tired < 45) || this.t - this.sleptFrom > 640)) this.wake(b.tired < 15 ? 'I am rested.' : 'Morning. I have slept better.');
+      else if (env.light > 0.4 && (b.tired <= 1 || (this.t - this.sleptFrom > 420 && b.tired < 45) || this.t - this.sleptFrom > 640)) this.wake(b.tired < 15 ? 'I’m rested.' : 'Morning. I have slept better.');
       else if (env.dark && this.t - this.sleptFrom > 30 && Math.random() < dt * 0.0011) {
         this.wake(['A branch snaps somewhere in the dark. Then nothing.', 'An owl, close by. I lie still and listen.', 'Something small runs over the leaves and is gone.'][Math.floor(Math.random() * 3)]);
         this.emit('noise'); b.fear = Math.min(100, b.fear + 8);
@@ -590,7 +585,7 @@ export class Game {
     }
     if (this.day !== wasDay) this.dawn();
     this.lastDay = this.day;
-    if (env.dark && wasDark === false && !this.asleep) this.say(env.lit ? 'Dark now. The fire makes the trees move.' : 'The light is gone. I can barely see my hands.');
+    if (env.dark && wasDark === false && !this.asleep) this.say(env.lit ? THINK.darkFire : THINK.dark);
     this.wasDark = env.dark;
     this.hints(env, b);
   }
@@ -601,16 +596,21 @@ export class Game {
       if (s[k] && this.t - s[k] < hours * 60) return;
       s[k] = this.t; if (!this.asleep) this.say(text, tone);
     };
-    if (env.weather.rain > 0.12) once('rain', 5, 'Rain. The dry wood should be under something.');
+    if (env.weather.rain > 0.12) once('rain', 5, THINK.rain);
     const bag = this.bag;
-    if (bag && env.weather.rain > 0.12 && this.roofAt(bag.x, bag.z).rain < 0.5) once('packrain', 5, 'My pack is out in the rain.', 'bad');
-    if (env.weather.rain <= 0.12 && env.weather.coming > 0.5) once('coming', 7, SKY[(this.world.seed + Math.floor(this.t / 420)) % SKY.length]);
-    if (this.hour > 20.6 && this.hour < 22 && !env.dark) once('dusk', 12, 'The sun is getting low. Not much working light left.');
-    if (b.shiver > 45) once('shiver', 3, 'I cannot stop shivering.', 'bad');
-    if (wetness(b) > 0.35 && env.weather.rain < 0.05 && this.met > 4) once('sweat', 4, 'My shirt is soaked with sweat. That will be cold later.');
-    if (waterShare(b) > 0.02) once('thirst', 6, 'I should drink something.');
-    if (coreF(b) < 91) once('danger', 1.5, 'So tired. It would be easy to just sit down here.', 'bad');
-    if (this._cover.bank < 7) once('stream', 72, 'I can hear water moving.');
+    if (bag && env.weather.rain > 0.12 && this.roofAt(bag.x, bag.z).rain < 0.5) once('packrain', 5, THINK.packRain, 'bad');
+    if (env.weather.rain <= 0.12 && env.weather.coming > 0.5) once('coming', 7, THINK.sky);
+    if (this.hour > 20.6 && this.hour < 22 && !env.dark) once('dusk', 12, THINK.dusk);
+    if (b.shiver > 45) once('shiver', 3, THINK.shiver, 'bad');
+    if (wetness(b) > 0.35 && env.weather.rain < 0.05 && this.met > 4) once('sweat', 4, THINK.sweat);
+    if (waterShare(b) > 0.02) once('thirst', 6, THINK.thirst);
+    if (b.quick < 450) once('hunger', 5, THINK.hunger);
+    if (b.numb > 0.4) once('numb', 3, THINK.numbed, 'bad');
+    if (wetness(b) > 0.55 && env.weather.rain < 0.05) once('soaked', 4, THINK.soaked, 'bad');
+    const blade = this.current && this.current.pose === 'chop' && this.current.phase !== 'walk' && (this.stack('axe') || this.stack('hatchet'));
+    if (blade && (blade.dull || 0) > 0.55) once('dull', 4, THINK.dull);
+    if (coreF(b) < 91) once('danger', 1.5, THINK.worn, 'bad');
+    if (this._cover.bank < 7) once('stream', 72, THINK.stream);
   }
 
   dawn() {
