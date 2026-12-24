@@ -8,11 +8,12 @@ import { POCKETS, bare, findRoom, sizeOf } from './carry.js';
 import { clamp } from './rng.js';
 import { THINK } from './voice.js';
 import { RECIPES, missing } from './recipes.js';
-import { trapEntries, trapMenu, sign, signWords } from './traps.js';
+import { trapEntries, trapMenu } from './traps.js';
 import { seasonEntries, meltEntries, lid, chopJob, holeAt, buried, frozenGround, snowAt, snowOn, clearSnow } from './season.js';
 import { foodEntries, foodMenu, hoistEntries, foodPit, cookEntries, bite, sip, pourBrew, berriesOn, sore } from './food.js';
 import { gearMakes, gearUses, waxed, candleStrike } from './gear.js';
-import { beastEntries, beastMenu, carcassMenu, cleaned, huntCrafts } from './animals.js';
+import { carcassMenu, cleaned, huntCrafts } from './animals.js';
+import { beastEntries, beastMenu, huntNow } from './hunt.js';
 import { careEntries, wearEntries, WEAR } from './hurts.js';
 import { wideAwake } from './mind.js';
 import { canTie, anchorOf, isRoof, sideName, blockedBy } from './shelter.js';
@@ -44,6 +45,8 @@ export function menuFor(g, spot, objects, things, near = false, beasts = []) {
   const groups = [];
   g.from = spot;                                      // what is in a pack set down there counts as at hand
   for (const a of beasts) { const m = beastMenu(g, a); if (m) groups.push(m); }
+  const hunt = beasts.some(a => g.beasts.hunt && (a.id === g.beasts.hunt.a || (a[6] === g.beasts.hunt.id && !g.beasts.hunt.close))) ? [] : huntNow(g);
+  if (hunt.length) groups.push({ title: 'The hunt', entries: hunt, target: null });
   for (const t of things) { const m = thingMenu(g, t); if (m) groups.push(m); }
   for (const o of objects) { const m = objectMenu(g, o); if (m) groups.push(m); }
   const wet = near && !things.some(t => t.type === 'icehole') && waterSpot(g, spot.x, spot.z);      // a click on the bank offers the stream as well
@@ -580,7 +583,6 @@ function groundMenu(g, spot, near) {
   put('Dig', 'Dig a hole', 7 / dig * hard * under.k, 4.8, open, () => { const t = g.addThing({ type: 'pit', x: at.x, z: at.z, depth: 0 }); dug(g, t); }, { key: 'pit', sound: 'dig', note: `For a fire pit, a firm post, or water near the stream. ${hard > 1.5 ? 'The ground is frozen hard. ' : ''}${digWith(g)}` });
   // Trap
   trapEntries(g, put, at, false); foodEntries(g, put, at, false); seasonEntries(g, put, at, false); beastEntries(g, put, at);
-  put('Trap', 'Look for tracks', 0.8, 1.6, null, () => g.say(signWords(sign(g, at.x, at.z))), { pose: 'look', note: 'Tells whether a snare is worth setting here' });
   // Gather
   const forest = 1 - w.open(at.x, at.z);
   put('Gather', 'Rake up moss and leaves', 1.6 * under.k * (1 + frozenGround(g) * 0.6), 3.6, null, () => g.give('debris', 2, clamp(g.fuel.fine * 0.9 + (forest > 0.5 ? 0 : 0.05), 0.05, 1)), { rep: 'rake', sound: 'rustle', note: inSnow('Thick cover for a debris hut') });

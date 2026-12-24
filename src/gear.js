@@ -3,6 +3,7 @@ import { ITEMS, SHARPENS } from './items.js';
 import { THINK } from './voice.js';
 import { clamp } from './rng.js';
 import { isLit } from './fire.js';
+import { huntNow, searchJob } from './hunt.js';
 import { saltJob, hoistEntries } from './food.js';
 
 // Some things are used up a little at a time. share: how much of a whole one this takes.
@@ -65,6 +66,7 @@ export function gearUses(g, id, e, group, menuFor) {
     // Tears in clothing, if the body keeps count of them: one number for each piece, 0 whole to 1 in rags.
     const torn = Object.keys(g.body.torn || {}).filter(k => g.body.torn[k] > 0.05); for (const k of torn) my(`Mend the ${({ shirt: 'shirt and trousers' }[k] || k)}`, 12, 1.5, null, () => { useUp(g, 'sewing', 0.06); g.body.torn[k] = 0; g.say(THINK.mended); });
     if (!torn.length) my('Mend my clothes', 0, 0, 'Nothing is torn', () => {}); }
+  if (/^(bow|slingshot|spear|arrow)$/.test(id)) { const now = huntNow(g); for (const q of now.length ? now : [searchJob(g, { x: g.p.x, z: g.p.z })]) add(q); }
   // Things that are plain to see but should still be on the list.
   if (id === 'axe' || id === 'saw') { const o = nearest(g, 25, o => o.kind === 'snag' && !o.gone); if (o) add(menuFor(g, o, [o], [])[0].entries.find(q => /^Chop it down/.test(q.label))); }
   if (id === 'blanket' || id === 'bag') my('Wrap up in it and lie down here', 0, 1, null, () => g.lieDown({ type: 'ground', x: g.p.x, z: g.p.z }), { note: 'It covers me whenever I sit or lie down' });

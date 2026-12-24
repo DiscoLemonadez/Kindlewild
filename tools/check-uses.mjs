@@ -23,7 +23,7 @@ ok(heat(1) > heat(0) + 5, `four and a half hours on, a hearth still gives ${heat
 load(5); { const at = { x: g.p.x - 3, z: g.p.z - 3 }, e = menuFor(g, at, [], [], true).flatMap(m => m.entries).find(e => e.key === 'cairn'); if (e.why) console.log(e.why); else { g.order(e); idle(); } } ok(g.things.some(t => t.type === 'cairn'), 'stacked a cairn');
 for (const id of ['sticks', 'boughs', 'pole', 'cord', 'round']) { g.give(id, 1, 0.1); const s = g.stack(id); console.log('   ', id + ':', itemMenu(g, s).entries.filter(e => e.in).map(e => e.label).join(' | ')); }
 // Every piece of starting gear has to be good for something, and its menu has to say so.
-const THEIRS = new Set(['aid', 'slingshot', 'bow', 'mitts', 'poncho']);      // worn, or used by hunting and healing: the menu may have only these to show
+const THEIRS = new Set(['aid', 'mitts', 'poncho']);      // worn, or used by hunting and healing: the menu may have only these to show
 { const { ITEMS } = await import('../src/items.js'), gear = Object.keys(ITEMS).filter(id => ITEMS[id].gear); ok(gear.length === 28, `${gear.length} things to start with`);
   for (const id of gear) { const h = new Game({ seed: 7, kit: [...new Set([id, 'axe', 'ferro'])] }); h.give('fillet', 1); h.give('sticks', 2, 0.1); const at = { x: h.p.x + 2, z: h.p.z + 1 };
     h.addThing({ type: 'fire', ...at, fire: { ...newFire(), heat: 6, coals: 3, pieces: [{ cls: 'split', wet: 0.05, left: 1, lit: true, warm: 0 }] } }); h.addThing({ type: 'rack', x: h.p.x - 2, z: h.p.z, items: [] });

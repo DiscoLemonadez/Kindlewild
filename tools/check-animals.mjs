@@ -1,11 +1,11 @@
 // Animals, at the game's real step: homes and tracks agree, hunting is hard but possible, thieves come and are held off, and a moose hurts but never kills.
 // node tools/check-animals.mjs [part ...]   parts: land hunt clean thieves moose save speed
-import { Game } from '../src/game.js'; import { menuFor, itemMenu, makeEntries } from '../src/actions.js'; import { home, hareUse, clear, sees, SORTS, beastMenu, readTrack, smell, moveBeasts, odds } from '../src/animals.js'; import { sign } from '../src/traps.js'; import { newFire } from '../src/fire.js'; import { CHUNK } from '../src/world.js';
+import { Game } from '../src/game.js'; import { menuFor, itemMenu, makeEntries } from '../src/actions.js'; import { home, hareUse, clear, sees, SORTS, smell, track, moveBeasts } from '../src/animals.js'; import { beastMenu, readTrack, huntNow } from '../src/hunt.js'; import { sign } from '../src/traps.js'; import { newFire } from '../src/fire.js'; import { CHUNK } from '../src/world.js';
 const want = process.argv.slice(2), on = k => !want.length || want.includes(k); let bad = 0; const ok = (c, t) => { if (!c) bad++; console.log(c ? 'ok  ' : 'FAILED', t); };
 const hit = g => (g.body.hurts || []).some(q => q.kind === 'bruise');
 const S = 1 / 60, far = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), kit = ['axe', 'ferro', 'tarp'];
 const well = g => Object.assign(g.body, { core: 37, quick: 1500, gut: 300, thirst: 0.2, tired: 10, mood: 60, breath: 100, numb: 0, germs: 0, sick: 0, shiver: 0 });
-const fine = g => { const at = g.weather.at.bind(g.weather); g.weather.at = t => ({ ...at(t), rain: 0, snow: 0, wind: 2.5, cloud: 0.3, temp: 12 }); };
+const fine = g => { const at = g.weather.at.bind(g.weather); g.weather.at = t => ({ ...at(t), rain: 0, snow: 0, wind: 2.5, cloud: 0.3, temp: 52 }); };
 const all = (g, e) => { g.order(e); let i = 0; while ((g.current || g.queue.length) && i++ < 60 * 400 && !g.over) g.update(S); };
 const line = (m, re) => m && m.entries.find(e => re.test(e.label));
 
@@ -21,30 +21,31 @@ if (on('land')) {
   if (q) { g.body.skills.hunt = 1; const a = readTrack(g, q); g.body.skills.hunt = 6; console.log('    new to it:', a, '\n    practised:', readTrack(g, q)); const c0 = clear(g, q); g.t += 2 * 1440; const c1 = clear(g, q); g.beasts.wash += 1.5; ok(c1 < c0 * 0.5 && clear(g, q) < c1 * 0.4, `two days fade a print from ${c0.toFixed(2)} to ${c1.toFixed(2)}, rain takes it to ${clear(g, q).toFixed(2)}`); g.season.snow = 0.1; const fresh = [0, g.p.x, g.p.z, 0, g.t, g.beasts.wash, 1, 0]; ok(clear(g, fresh) > 0.95, 'a print in snow is sharp'); }
 }
 
-// Someone who tries all day: walks about, creeps up on whatever he notices, and uses what he has.
+// Someone who hunts from dawn to dusk through the menus: looks for tracks, follows them, gets close, shoots, goes after what he hit.
 function hunter(seed, tool, days, slow = true) {
-  const g = new Game({ seed, kit: ['axe', 'ferro', ...(tool === 'bow' ? ['bow'] : tool === 'sling' ? ['slingshot'] : ['tarp'])] }), got = {}, start = { ...g.p }; fine(g); let tries = 0, seen = new Set(), said = 0, flushed = 0; g.on((t, d) => { if (t === 'say') said++; if (t === 'beast' && d.what === 'flush') flushed++; });
-  g.give(tool === 'sling' ? 'pebble' : tool === 'spear' ? 'spear' : 'stone', tool === 'sling' ? 24 : tool === 'spear' ? 1 : 3);
-  g.t = 7 * 60; let shots = 0, killed = 0, a0 = Math.random() * 6; const re = { stone: /Throw a stone/, sling: /slingshot/, bow: /arrow/, spear: /spear/ }[tool]; g.on((t, d) => { if (t === 'shot') shots++; });
+  const g = new Game({ seed, kit: ['axe', 'ferro', ...(tool === 'bow' ? ['bow'] : tool === 'sling' ? ['slingshot'] : ['tarp'])] }), got = {}, start = { ...g.p }, n = { search: 0, found: 0, close: 0, near: 0, shot: 0, hit: 0 }, re = { stone: /Throw a stone/, sling: /slingshot/, bow: /arrow/, spear: /spear/ }[tool]; fine(g); g.t = 7 * 60;
+  const said = []; g.on((t, d) => { if (t === 'say') { said.push(d.text); if (process.env.SHOW) console.log('     ', `D${g.day} ${g.hour.toFixed(1)}`, d.text); } if (t === 'shot') { n.shot++; if (d.hit) n.hit++; } });
+  const run = e => { g.order(e); let i = 0; while ((g.current || g.queue.length) && i++ < 60 * 300) { g.update(S); if (i % 600 === 0) well(g); } if (i > 17000) console.log('    never ended:', e.label); };
   for (let day = 0; day < days; day++) {
-    const end = g.t + 13 * 60;
+    const end = g.t + 12.5 * 60; g.beasts.looked = [];
     while (g.t < end) {
-      well(g); g.p.pace = 'walk';
-      const a = g.beasts.list.filter(a => a.spotted && ['hare', 'squirrel', 'grouse'].includes(a.kind) && a.state !== 'flee' && sees(g, a.x, a.z) > 0.3 && far(a, g.p) < 24).sort((a, b) => far(a, g.p) - far(b, g.p))[0];
-      if (a) { seen.add(a.id); if (tool === 'stone' && !g.has('stone')) g.give('stone', 1); if (tool === 'spear' && !g.has('spear')) g.give('spear', 1); if (tool === 'bow' && !g.has('arrow')) { g.give('arrow', 3); } if (tool === 'sling' && !g.has('pebble')) g.give('pebble', 12); const e = line(beastMenu(g, a), re); if (e && !e.why) { tries++; let i = 0; g.order(e); while (g.current && i++ < 2400) g.update(S); for (i = 0; i < 90; i++) g.update(S); } else for (let i = 0; i < 60; i++) g.update(S); }
-      else { if (far(g.p, start) > 200) a0 = Math.atan2(start.x - g.p.x, start.z - g.p.z); else if (Math.random() < 0.02) a0 += (Math.random() - 0.5) * 2; g.input = { x: Math.sin(a0), z: Math.cos(a0) }; for (let i = 0; i < 24; i++) g.update(S); g.input = { x: 0, z: 0 }; if (g.world.bank(g.p.x, g.p.z) < 0) a0 += 1.5; }
-      for (const t of g.things.filter(t => t.type === 'pile')) if (far(t, g.p) < 30) for (const s of t.items) if (['hare', 'squirrel', 'grouse'].includes(s.id)) { got[s.id] = (got[s.id] || 0) + s.n; killed += s.n; s.n = 0; }
-      g.things = g.things.filter(t => t.type !== 'pile'); g.pack = g.pack.filter(s => s.n > 0);
+      well(g); const give = { stone: ['stone', 2], sling: ['pebble', 6], bow: ['arrow', 2], spear: ['spear', 1] }[tool]; if (!g.has(give[0])) g.give(...give);
+      const l = huntNow(g), h = g.beasts.hunt; let e = l.find(q => re.test(q.label)) || l.find(q => (slow ? /slowly/ : /quickly/).test(q.label)) || l.find(q => q.trail);
+      if (e) { const was = h.close; run(e); if (!was && g.beasts.hunt && g.beasts.hunt.close) n.close++; if (/Get closer/.test(e.label) && g.beasts.hunt && g.beasts.hunt.close) n.near++; for (let i = 0; i < 200; i++) g.update(S); }
+      else { const k = Math.random() * 6.3, d = 16 + Math.random() * 14, home = far(g.p, start) > 220 ? Math.atan2(start.x - g.p.x, start.z - g.p.z) : k, at = { x: g.p.x + Math.sin(home) * d, z: g.p.z + Math.cos(home) * d }; if (g.world.bank(at.x, at.z) < 0.6) continue; const m = menuFor(g, at, [], []).flatMap(m => m.entries).find(q => q.label === 'Look for tracks'); if (!m) { console.log('no line'); break; } n.search++; run(m); if (g.beasts.hunt) n.found++; }
+      for (const t of g.things.filter(t => t.type === 'pile')) for (const s of t.items) if (['hare', 'squirrel', 'grouse'].includes(s.id)) { got[s.id] = (got[s.id] || 0) + s.n; s.n = 0; } g.things = g.things.filter(t => t.type !== 'pile'); g.pack = g.pack.filter(s => s.n > 0); if (g.things.some(t => t.type === 'carcass')) got.moose = 1;
     }
-    g.t += 11 * 60;
+    g.beasts.hunt = null; g.t += 11.5 * 60; g.updateEnv(0);
   }
-  console.log(`    ${tool}, seed ${seed}: ${seen.size} noticed, ${tries} stalks, ${shots} tries, ${JSON.stringify(got)} in ${days} days, skill ${g.body.skills.hunt.toFixed(1)}, ${flushed} grouse went up, ${(said / days).toFixed(0)} thoughts a day`);
-  return killed / days;
+  console.log(`    ${tool}${slow ? '' : ', in a hurry'}, seed ${seed}: ${JSON.stringify(n)} ${JSON.stringify(got)} in ${days} days, skill ${g.body.skills.hunt.toFixed(1)}, ${Math.round(said.length / days)} thoughts a day`);
+  return { kills: Object.values(got).reduce((a, b) => a + b, 0) / days, ...n };
 }
 if (on('hunt')) {
-  const mean = (tool, seeds, days) => seeds.reduce((s, q) => s + hunter(q, tool, days), 0) / seeds.length;
-  const st = mean('stone', [7, 3, 12], 2), sl = mean('sling', [7, 3, 12], 2), bo = mean('bow', [7, 3, 12], 2);
-  console.log(`    small animals a day, trying from dawn to dusk: stones ${st.toFixed(1)}, slingshot ${sl.toFixed(1)}, bow ${bo.toFixed(1)}`); ok(st <= 1.2 && sl <= 1.8 && bo <= 2.5 && st + sl + bo > 0, 'a treat, not a living');
+  const mean = (tool, seeds, days, slow) => { const l = seeds.map(q => hunter(q, tool, days, slow)), k = l.reduce((s, r) => s + r.kills, 0) / l.length; return Object.assign(l.reduce((s, r) => { for (const q in r) s[q] = (s[q] || 0) + r[q]; return s; }, {}), { kills: k }); };
+  const st = mean('stone', [7, 12], 2), sl = mean('sling', [7, 12], 2), bo = mean('bow', [7, 12], 2), sp = mean('spear', [7, 12], 2), hu = mean('bow', [7, 12], 2, false), pc = (a, b) => `${Math.round(100 * a / b)}%`;
+  console.log(`    small animals a day, hunting from dawn to dusk: stones ${st.kills.toFixed(1)}, slingshot ${sl.kills.toFixed(1)}, bow ${bo.kills.toFixed(1)}, spear ${sp.kills.toFixed(1)}, bow in a hurry ${hu.kills.toFixed(1)}`);
+  console.log(`    with the bow: tracks found ${pc(bo.found, bo.search)}, followed to the animal ${pc(bo.close, bo.found)}, hit ${pc(bo.hit, bo.shot)}`);
+  ok(bo.kills > 0.5 && bo.kills <= 3 && st.kills <= bo.kills && st.kills + sl.kills > 0, 'worth a day, not a living');
 }
 
 if (on('clean')) {
@@ -74,10 +75,16 @@ if (on('moose')) {
   // Crowd it: walk straight up.
   let warned = 0, charged = 0; for (let i = 0; i < 60 * 40 && M() && !hit(h); i++) { const a = M(), d = far(a, h.p); h.input = d > 5 ? { x: (a.x - h.p.x) / d, z: (a.z - h.p.z) / d } : { x: 0, z: 0 }; h.update(S); if (a.state === 'warn') warned++; if (a.state === 'charge') charged++; } h.input = { x: 0, z: 0 };
   ok(warned > 120 && (charged || hit(h)), `crowded, it warns for ${(warned / 60).toFixed(1)} s, then comes. ${hit(h) ? 'He has a cracked rib' : 'It missed him'}`); ok(!h.over, 'and he lives'); console.log('   ', said.slice(-4).join(' / '));
-  // Hunt it: arrows until they run out, follow the blood, wait.
-  h.body.hurts = []; h.body.skills.hunt = 4; h.beasts.list = []; h.beasts.moose = { id: 78, x: sp.x + 15, z: sp.z, since: h.t - 2000, ends: h.t + 4000, wound: 0, blood: 1, next: h.t + 9999 }; h.p.x = sp.x; h.p.z = sp.z; h._wild.first = true; h.give('arrow', 12); const t0 = h.t; let shots = 0;
-  for (let k = 0; k < 900 && !h.things.some(t => t.type === 'carcass'); k++) { well(h); h.body.hurts = []; const a = M(), at = h.beasts.moose; if (!at) break; const e = a && far(a, h.p) < 24 && line(beastMenu(h, a), /arrow/); if (e && !e.why && at.wound < 1.6) { shots++; all(h, e); for (let i = 0; i < 60 * 14; i++) h.update(S); } else if (far(at, h.p) > 20) all(h, { label: 'after it', time: 0, at: { x: at.x, z: at.z }, reach: 18, done() {} }); else for (let i = 0; i < 60; i++) h.update(0.25); if (at.wound >= 1.6 || !h.has('arrow')) h.update(0.25); }
-  const c = h.things.find(t => t.type === 'carcass'); ok(c || h.beasts.tracks.some(q => q[7] === 1), `${shots} arrows and ${((h.t - t0) / 60).toFixed(1)} hours: ${c ? 'it went down' : 'it got away, hurt'}`);
+  // Hunt it, as anyone would: find where it walked, follow, get close, shoot, follow the blood.
+  const tally = { found: 0, close: 0, shots: 0, hits: 0, down: 0, hurt: 0, hours: 0 }, N = 24;
+  for (let n = 0; n < N; n++) {
+    const h = new Game({ seed: 7, kit: ['axe', 'ferro', 'bow'] }); fine(h); h.t = 6 * 1440 + 7 * 60; h.updateEnv(0); h.p.x = sp.x; h.p.z = sp.z; h.body.skills.hunt = 2.5; const w = Math.random() * 6.3; let at = null; for (let k = 0; k < 40 && !at; k++) { const a = w + k * 0.4, q = { x: sp.x + Math.sin(a) * 90, z: sp.z + Math.cos(a) * 90 }; if (h.world.bank(q.x, q.z) > 1 && h.world.bank(q.x, q.z) < 25) at = q; } if (!at) continue;
+    h.beasts.moose = { id: 90, ...at, since: h.t - 2000, ends: h.t + 6000, wound: 0, blood: 1, next: h.t + 9999 }; track(h, { kind: 'moose', id: 90 }, 0, h.t - 200, h.p.x + 1, h.p.z, 0); h.on((t, d) => { if (t === 'shot') { tally.shots++; if (d.hit) tally.hits++; } if (process.env.SHOW && t === 'say') console.log('     ', h.hour.toFixed(1), d.text); });
+    const go = e => { h.order(e); let i = 0; while (h.current && i++ < 20000) h.update(S); }; tally.found++; go(line(beastMenu(h, h.beasts.tracks.at(-1)), /Follow/)); const t0 = h.t; let c = false, b = false; h.give('arrow', 4);
+    for (let k = 0; k < 80 && h.beasts.hunt && !h.things.some(t => t.type === 'carcass'); k++) { well(h); const l = huntNow(h), e = l.find(q => /arrow/.test(q.label)) || l.find(q => /slowly/.test(q.label)) || l.find(q => q.trail); if (h.beasts.hunt.close) c = true; if (e) go(e); for (let i = 0; i < 240; i++) h.update(S); if (hit(h)) b = true; h.body.hurts = []; }
+    for (let i = 0; i < 6000 && h.beasts.moose && h.beasts.moose.wound; i++) h.update(0.25); if (h.things.some(t => t.type === 'carcass')) tally.down++; if (c) tally.close++; if (b) tally.hurt++; tally.hours += (h.t - t0) / 60 / N; if (h.over) { console.log('HE DIED'); bad++; }
+  }
+  console.log('    one moose, hunted with a bow and eight arrows:', JSON.stringify(tally)); ok(tally.down > 0 && tally.down < N * 0.6, 'it can be done, and mostly it gets away');
   const m = new Game({ seed: 7, kit }); fine(m); const k = m.addThing({ type: 'carcass', kind: 'moose', x: m.p.x + 2, z: m.p.z, rot: 0, left: 8, meat: 60 }); const j = line(menuFor(m, k, [], [k])[0], /Clean the kill/); const from = m.t; for (let i = 0; i < 12 && !k.gone; i++) { well(m); m.order(line(menuFor(m, k, [], [k])[0], /Clean the kill/)); let q = 0; while (m.current && q++ < 20000) { m.update(S); if (q % 100 === 0) well(m); } }
   const lb = m.things.filter(t => t.type === 'pile').reduce((s, t) => s + m.weigh(t.items), 0); ok(k.gone && lb > 180, `cleaned in ${((m.t - from) / 60).toFixed(1)} hours, ${lb.toFixed(0)} lb on the ground`); ok(smell(m, m.things.find(t => t.type === 'pile' && t.items.some(i => i.id === 'meat'))) > 30, 'and every nose for miles can tell');
 }
