@@ -27,7 +27,7 @@ const SIZES = {
   twigs: S(1, 3, 2, 'main', 'front', 'straps'), sticks: S(1, 4, 2, 'main', 'straps'), split: S(1, 3, 2, 'main', 'straps'),
   round: S(2, 5, 1, 'straps', 'main'), pole: S(1, 6, 1, 'straps', 'main'), boughs: S(3, 3, 2, 'main', 'straps'), debris: S(3, 2, 2, 'main', 'straps'),
   digstick: S(1, 4, 1, 'straps', 'main'), shovel: S(1, 5, 1, 'straps', 'main'),
-  hare: S(2, 3, 1, 'front', 'main', 'straps'), squirrel: S(1, 2, 1, 'front', 'main'), fish: S(1, 3, 1, 'front', 'main'),
+  hare: S(2, 3, 1, 'front', 'main', 'straps'), squirrel: S(1, 2, 1, 'front', 'main'), grayling: S(1, 2, 2, 'front', 'main'), bigfish: S(1, 4, 1, 'front', 'main'), cranberries: S(1, 1, 7, 'lid', 'front', 'pockets'), hips: S(1, 1, 7, 'lid', 'front', 'pockets'), innerbark: S(1, 1, 6, 'lid', 'front', 'main'), fish: S(1, 3, 1, 'front', 'main'),
   meat: S(1, 1, 3, 'front', 'lid', 'main'), fillet: S(1, 1, 3, 'front', 'lid', 'main'), cooked: S(1, 1, 3, 'lid', 'front', 'main'), cookfish: S(1, 1, 3, 'lid', 'front', 'main'),
   roots: S(1, 2, 3, 'front', 'main'), strips: S(1, 2, 4, 'front', 'main'), cord: S(1, 1, 4, 'hip', 'lid', 'pockets'), stone: S(1, 1, 2, 'front', 'main'),
   chert: S(1, 1, 2, 'front', 'main'), slate: S(1, 2, 2, 'front', 'main'), sandstone: S(1, 1, 1, 'front', 'main'), flake: S(1, 1, 6, 'hip', 'lid', 'pockets'),
