@@ -4,6 +4,7 @@ import { THINK } from './voice.js';
 import { clamp } from './rng.js';
 import { isLit } from './fire.js';
 import { useUp } from './gear.js';
+import { roomAt, roofShare } from './rooms.js';
 import { GARMENTS, canStiffen, stepFurs } from './furs.js';
 
 const lower = id => ITEMS[id].name.toLowerCase();
@@ -61,9 +62,12 @@ export function wholeFire(g, t, f, job) {
 const HOURS = { tallow: 12, fat: 9 }, FULL = 24;
 const flat = (g, r, ok = () => true) => g.things.filter(t => t.type === 'fatlamp' && ok(t) && Math.hypot(t.x - g.p.x, t.z - g.p.z) < r).sort((a, b) => Math.hypot(a.x - g.p.x, a.z - g.p.z) - Math.hypot(b.x - g.p.x, b.z - g.p.z))[0] || null;
 /** The burning lamp whose light reaches him, or null. */
-export const lampBy = g => flat(g, 5, t => t.lit);
-/** Degrees a lamp adds inside a hut. A flame that size warms only a very small room. */
-export const lampWarm = g => (g.inside && g.inside.type === 'hut' && flat(g, 2.2, t => t.lit) ? 5 : 0);
+export const lampBy = g => { const t = flat(g, 5, t => t.lit); return t && roomAt(g, t.x, t.z) === roomAt(g, g.p.x, g.p.z) ? t : null; };
+/** Degrees a lamp adds inside a hut or a closed room. A flame that size warms only a very small place. */
+export function lampWarm(g) {
+  if (g.inside && g.inside.type === 'hut') return flat(g, 2.2, t => t.lit) ? 5 : 0;
+  const t = g.glow, r = t && roomAt(g, t.x, t.z); return r && roofShare(r.roof) >= 1 ? Math.min(4, 10 / r.tiles.size) : 0;
+}
 const hutOver = (g, t) => g.things.find(h => h.type === 'hut' && h.debris > 3 && Math.hypot(h.x - t.x, h.z - t.z) < 1.4);
 function airAt(g, t) {
   if (hutOver(g, t)) return { wind: 0, rain: 0 };

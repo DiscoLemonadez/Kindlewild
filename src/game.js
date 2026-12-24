@@ -311,7 +311,7 @@ export class Game {
     }
     const c = this._cover, roof = this.roofAt(p.x, p.z), inn = this.inside;
     let wind = w.wind * (1 - c.wind) * (1 - roof.wind) * windBreak(this, p.x, p.z, w.from), rain = w.rain * (1 - c.rain) * (1 - roof.rain), snow = (w.snow || 0) * (1 - c.rain) * (1 - roof.rain);
-    let temp = w.temp - (c.bank < 12 && !sun.up ? 2 : 0) + c.wind * (sun.up ? 0 : 1.5) + roof.warm * (sun.up ? 0.35 : 1) + roomHeat(this, roof);
+    let temp = w.temp - (c.bank < 12 && !sun.up ? 2 : 0) + c.wind * (sun.up ? 0 : 1.5) + roof.warm * (sun.up ? 0.35 : 1) + roomHeat(this, roof) + (inn && inn.type === 'hut' ? 0 : lampWarm(this));
     let bed = 0, cover = 0, fire = 0, fireThing = null;
     for (const t of this.things) if (t.type === 'fire') {
       const d = Math.hypot(t.x - p.x, t.z - p.z), f = fireWatts(t.fire, Math.max(0.9, d)) * (roof.room === undefined && !this.things.some(q => q.type === 'wall') || roomAt(this, t.x, t.z) === roomAt(this, p.x, p.z) ? 1 : 0.12);
