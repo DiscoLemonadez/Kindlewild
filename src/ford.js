@@ -132,6 +132,8 @@ export function out(g, x, z) {
   for (let r = 0.4; r < 16; r += 0.4) for (let a = 0; a < 6.28; a += 0.4) { const q = { x: x + Math.sin(a) * r, z: z + Math.cos(a) * r }; if (g.world.bank(q.x, q.z) > 0.35 && !g.obstacles(q.x, q.z, 0.3).length) return q; }
   return { x, z };
 }
+// Now and then the land simply wins. The chance that an accident as bad as it gets is the last one.
+export const FATAL = { fall: 0.01, river: 0.01, ice: 0.01 };
 // Carried off downstream, over the stones, until the water lets go of him.
 function sweep(g, x, z) {
   const w = g.world, k = nearK(w, x, z), pts = [], len = 7 + rnd() * 9 + 6 * (g.season.high || 0); let s = z;
@@ -139,7 +141,8 @@ function sweep(g, x, z) {
   const last = pts[pts.length - 1]; g.stop(true); soak(g, 1); remember(g, 'close', 'river'); lose(g, k, last.z);
   if (rnd() < 0.7) g.hurt('bruise', ['armR', 'legL', 'chest', 'armL', 'legR'][Math.floor(rnd() * 5)], 0.25 + rnd() * 0.4);
   if (rnd() < 0.25) g.hurt('cut', ['handL', 'handR', 'legL'][Math.floor(rnd() * 3)], 0.2 + rnd() * 0.3);
-  pts.push(out(g, last.x, last.z)); g.plight = { kind: 'swept', pose: 'flail', pts, speed: 3.1, end: 'washed' };
+  const under = rnd() < FATAL.river; if (!under) pts.push(out(g, last.x, last.z));
+  g.plight = { kind: 'swept', pose: 'flail', pts, speed: 3.1, end: under ? h => h.end('river') : 'washed' };
 }
 // The river takes what is loose first. Real gear snags on the bank somewhere below, and can be looked for.
 function lose(g, k, z) {

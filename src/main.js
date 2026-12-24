@@ -164,7 +164,7 @@ function dawn(day) {
 }
 function over({ cause, day }) {
   untie(); store.drop(SAVE); playing = false; closeMenu(); closePanel(); $('hud').hidden = true; $('night').hidden = true;
-  const why = { cold: 'The cold took you. Near the end it did not even feel cold.', thirst: 'Your body ran out of water.', hunger: 'There was nothing left to burn.', tapout: 'You dug out the radio, sat with it a long time, and asked them to come. By evening there was an engine overhead, a blanket, and someone else’s voice. You lived. That counts.' }[cause];
+  const why = { cold: 'The cold took you. Near the end it did not even feel cold.', thirst: 'Your body ran out of water.', hunger: 'There was nothing left to burn.', fall: 'It was one bad step, and a long way down.', river: 'The river took your feet, and then it held you under.', ice: 'The ice kept breaking under your hands. In the end you could not pull yourself out.', tapout: 'You dug out the radio, sat with it a long time, and asked them to come. By evening there was an engine overhead, a blanket, and someone else’s voice. You lived. That counts.' }[cause];
   front(false, el('h1', { textContent: `Day ${day}` }), el('p', { textContent: why || 'It ended here.' }),
     el('dl', { className: 'story' }, ...story(game).flatMap(([k, t]) => [el('dt', { textContent: `Day ${k}` }), el('dd', { textContent: t })])), facts(game), go('New run', gear, true), go('Main menu', () => { backdrop(); title(); }));
 }
