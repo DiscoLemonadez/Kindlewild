@@ -65,7 +65,8 @@ export class Grade {
         float l = dot(c, vec3(0.2126, 0.7152, 0.0722)), hi = smoothstep(0.0, 0.62, l);
         // The night takes colour from the forest, never from the fire: what is lit warm keeps it, so the camp glows amber in the quiet.
         float warm = uEmber * smoothstep(0.16, 0.52, (c.r - c.b) / (c.r + 0.02)) * smoothstep(0.012, 0.10, c.r);
-        c = mix(vec3(l), c, mix(uSat, max(uSat, 1.12), warm)); c = mix(c, c * vec3(1.06, 0.945, 0.85), warm); c = max(c, 0.0) * mix(uCool, uWarm, hi);
+        c = mix(vec3(l), c, mix(uSat, max(uSat, 1.12), warm)); c = mix(c, c * vec3(1.06, 0.945, 0.85), warm); c.g = mix(c.g, min(c.g, c.r * 0.66 + 0.02), warm);          // straw and leaves by a fire go amber, not lemon
+        c = max(c, 0.0) * mix(uCool, uWarm, hi);
         c = pow(max(c, 0.0), vec3(1.0 / 2.2)); c = mix(c, c * c * (3.0 - 2.0 * c), uContrast);
         c += (fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
         gl_FragColor = vec4(c, 1.0);

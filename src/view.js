@@ -52,7 +52,7 @@ export class View {
     this.sun.shadow.bias = -0.0006; this.sun.shadow.normalBias = 0.05; this.sun.shadow.radius = 3.4;
     this.sky = new THREE.HemisphereLight(0xffffff, 0x444422, 1);
     this.lamp = new THREE.PointLight(0xfff2d8, 0, 13, 1.6);
-    this.fires = [0, 1].map(() => new THREE.PointLight(0xff6a1c, 0, 16, 1.3));
+    this.fires = [0, 1].map(() => new THREE.PointLight(0xff8434, 0, 20, 1.0));
     this.scene.add(this.sun, this.sun.target, this.sky, this.lamp, ...this.fires);
 
     const M = this.M = makeModels(art);
@@ -405,19 +405,34 @@ export class View {
       Object.assign(s.uniforms, shared, { uMoss: { value: this.art.tex.moss }, uDuff: { value: this.art.tex.duff }, uGravel: { value: this.art.tex.gravel }, uNoise: { value: this.noiseTex }, uMarks: { value: this.marks.tex }, uSunAt: this.sunAt });
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aMix; attribute float aLid; varying vec4 vMix; varying vec3 vW; varying float vLid;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvMix = aMix; vW = position; vLid = aLid; vLand = vec4(position, 0.0);').replace('void main() {', 'varying vec4 vLand;\nvoid main() {');
       s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', `#include <common>\n#define MARKS ${this.marks.scale.toFixed(8)}\nvarying vec4 vMix; varying vec3 vW; uniform sampler2D uMoss, uDuff, uGravel, uNoise, uMarks; uniform float uWet, uRain, uTime; uniform vec3 uSky; float gRough, gPool; varying float vLid; uniform float uLeaves, uBloom; uniform vec2 uSunAt; ${LAND}`)
+        .replace('#include <common>', `#include <common>\n#define MARKS ${this.marks.scale.toFixed(8)}\nvarying vec4 vMix; varying vec3 vW; uniform sampler2D uMoss, uDuff, uGravel, uNoise, uMarks; uniform float uWet, uRain, uTime; uniform vec3 uSky; float gRough, gPool; varying float vLid; uniform float uLeaves, uBloom; uniform vec2 uSunAt; ${LAND}
+          vec2 hash22(vec2 p){ return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5); }
+          // One brush stroke in each cell of a grid: x is how much of it covers this point, y a number of its own.
+          vec2 stroke(vec2 w, float turn, float grid, vec2 half_, float swing, float way){ vec2 p = mat2(cos(turn), -sin(turn), sin(turn), cos(turn)) * w * grid, at = floor(p), h = hash22(at), f = fract(p) - 0.5 - (h - 0.5) * 0.44; float a = (h.x - 0.5) * swing + way, aa = length(fwidth(p)) * 0.6;
+            f = mat2(cos(a), -sin(a), sin(a), cos(a)) * f; f.x += f.y * f.y * (h.y - 0.5) * 1.6; float w2 = half_.x * (1.0 - smoothstep(-half_.y, half_.y, f.y) * 0.85);
+            return vec2((1.0 - smoothstep(w2 - aa, w2 + aa, abs(f.x))) * (1.0 - smoothstep(half_.y - aa, half_.y + aa, abs(f.y))) * (1.0 - smoothstep(0.5, 1.3, aa * 4.0)), h.y); }`)
         .replace('#include <color_fragment>', `
           // Broad painted patches: a few flat colours that meet in soft, uneven edges.
           vec4 big = texture2D(uNoise, vW.xz * 0.021), mid = texture2D(uNoise, vW.zx * 0.060 + 0.3), fine = texture2D(uNoise, vW.xz * 0.19 + 0.6);
-          float edge = (fine.r - 0.5) * 0.16, open = vMix.x, bank = vMix.z + (mid.g - 0.5) * 1.1 + edge * 2.0;
+          vec4 grit = texture2D(uNoise, mat2(0.8, -0.6, 0.6, 0.8) * vW.xz * 0.62); float crisp = 0.010 + length(fwidth(vW.xz)) * 0.12;
+          float edge = (fine.r - 0.5) * 0.16 + (grit.g - 0.5) * 0.09, open = vMix.x, bank = vMix.z + (mid.g - 0.5) * 1.1 + edge * 2.0;
           vec3 needles = mix(vec3(0.062, 0.052, 0.029), vec3(0.082, 0.068, 0.038), smoothstep(0.47, 0.53, mid.b + edge));
           vec3 mossy = mix(vec3(0.052, 0.072, 0.026), vec3(0.068, 0.090, 0.032), smoothstep(0.46, 0.54, mid.a + edge));
           vec3 turf = mix(vec3(0.086, 0.106, 0.034), vec3(0.116, 0.130, 0.044), smoothstep(0.47, 0.55, mid.g + edge));
           // As the green goes out of the year the moss dulls and the turf turns to straw.
           mossy = mix(mossy, vec3(0.072, 0.066, 0.034), (1.0 - uBloom) * 0.55); turf = mix(turf, mix(vec3(0.112, 0.092, 0.050), vec3(0.150, 0.122, 0.066), smoothstep(0.47, 0.55, mid.g + edge)), (1.0 - uBloom) * 0.85);
-          float moss = smoothstep(0.47, 0.53, mid.r * 0.68 + big.r * 0.24 + vMix.y * 0.22 + edge * 0.7);
-          vec3 c = mix(needles, mossy, moss);
-          c = mix(c, turf, smoothstep(0.46, 0.53, big.g * 0.45 + mid.b * 0.55 + edge * 0.7) * smoothstep(0.1, 0.5, open) * 0.95);
+          float mossAt = mid.r * 0.68 + big.r * 0.24 + vMix.y * 0.22 + edge * 0.7 - 0.50, moss = smoothstep(-crisp, crisp, mossAt);
+          float way = (big.a - 0.5) * 3.0;
+          // Needles: thin, dry strokes lying every way. Moss: small soft pads, lit above and dark below.
+          { vec2 a = stroke(vW.xz, 0.4, 3.7, vec2(0.050, 0.40), 6.0, 0.0), b = stroke(vW.xz + 3.7, 1.9, 4.6, vec2(0.050, 0.38), 6.0, 0.0); needles = mix(needles, mix(vec3(0.040, 0.031, 0.018), vec3(0.150, 0.108, 0.056), step(0.45, a.y)), a.x * 0.62); needles = mix(needles, mix(vec3(0.112, 0.080, 0.042), vec3(0.046, 0.036, 0.021), step(0.5, b.y)), b.x * 0.60); }
+          { vec2 a = stroke(vW.xz, 0.9, 3.6, vec2(0.30, 0.26), 2.0, way), b = stroke(vW.xz + vec2(0.05, 0.07), 0.9, 3.6, vec2(0.30, 0.26), 2.0, way); mossy = mix(mossy, vec3(0.040, 0.058, 0.022), b.x * 0.55 * step(0.35, b.y)); mossy = mix(mossy, vec3(0.084, 0.110, 0.038), a.x * 0.60 * step(0.35, a.y)); }
+          // Turf: short blades leaning one way, some in shade and some in light. They also break up the edge of each patch.
+          vec2 bladeA = stroke(vW.xz, 0.9, 2.7, vec2(0.075, 0.44), 1.3, way), bladeB = stroke(vW.xz + 1.3, 1.3, 3.3, vec2(0.075, 0.44), 1.3, way);
+          turf = mix(turf, turf * 0.70, bladeB.x * 0.7 * step(0.2, bladeB.y)); turf = mix(turf, turf * vec3(1.38, 1.32, 1.22), bladeA.x * 0.65 * step(0.35, bladeA.y));
+          mossAt += (max(bladeA.x, bladeB.x) - 0.4) * 0.022; moss = smoothstep(-crisp, crisp, mossAt);
+          vec3 c = mix(needles, mossy, moss); c *= 1.0 - 0.24 * (1.0 - moss) * smoothstep(-0.045, 0.0, mossAt); c *= 1.0 + 0.16 * moss * (1.0 - smoothstep(0.0, 0.022, mossAt));
+          float turfAt = (big.g * 0.45 + mid.b * 0.55 + edge * 0.7 - 0.495) - 0.12 * (1.0 - smoothstep(0.1, 0.5, open)) + (max(bladeA.x, bladeB.x) - 0.4) * 0.030, grassy = smoothstep(-crisp, crisp, turfAt);
+          c *= 1.0 - 0.20 * (1.0 - grassy) * smoothstep(-0.05, 0.0, turfAt); c = mix(c, turf, grassy); c *= 1.0 + 0.14 * grassy * (1.0 - smoothstep(0.0, 0.022, turfAt));
           float trod = vMix.w * smoothstep(0.36, 0.52, mid.g + edge);
           c = mix(c, needles * 1.1, trod * 0.6);
           // Fallen leaves: loose drifts of gold that brown as the year goes on.
@@ -464,7 +479,7 @@ export class View {
           diffuseColor.rgb = c;`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gRough;')
         // Low firelight showed every fold of the land as a hard line and turned bare earth bright red. The land is lit as if smoother, and its red is held in.
-        .replace('#include <opaque_fragment>', 'outgoingLight.g = max(outgoingLight.g, outgoingLight.r * 0.44); outgoingLight.b = max(outgoingLight.b, outgoingLight.r * 0.11);\n' + `
+        .replace('#include <opaque_fragment>', 'outgoingLight.g = max(outgoingLight.g, min(outgoingLight.r, outgoingLight.b) * 1.05);\noutgoingLight.g = max(outgoingLight.g, outgoingLight.r * 0.44); outgoingLight.b = max(outgoingLight.b, outgoingLight.r * 0.11);\n' + `
           if (uFrost + uSnow > 0.0005) {
             float dry = smoothstep(-0.07, -0.01, vW.y), clear = 1.0 - thaw(vW.xz, (mid.g - 0.5) * 1.3 + (fine.r - 0.5) * 1.1 + (dab.g - 0.5) * 0.5), rough = smoothstep(0.30, 0.70, big.b * 0.25 + mid.a * 0.40 + fine.b * 0.35);
             // Frost: thick on the open ground, thin under trees, gone where the sun has reached or a fire warms it.
@@ -841,7 +856,7 @@ export class View {
         this.thawed.set(th.id, r); if (r > 0.05 && warm.length < 4 && Math.hypot(th.x - this.focus.x, th.z - this.focus.z) < 60) warm.push([th.x, th.z, r, lit ? clamp(shown / 9, 0.25, 1) : hot * 0.3]); }
       if (k < 2 && (lit || f.coals > 0.4)) {
         const L = this.fires[k++], breath = (noise(t * 2.1, 3.7, 1) - 0.5) * 0.2 + (noise(t * 5.3, 9.1, 2) - 0.5) * 0.12, flick = 1 + breath;
-        L.position.set(th.x, th.y + 0.75 + size * 0.3, th.z); group.userData.glow = lerp(group.userData.glow ?? 0, this.look.fire * (lit ? 0.3 + clamp(shown / 9, 0, 1.6) * 1.2 : f.coals * 0.04), 1 - Math.exp(-dt * 3)); L.intensity = group.userData.glow * flick; L.distance = 11 + size * 10;
+        L.position.set(th.x, th.y + 1.5 + size * 0.5, th.z); group.userData.glow = lerp(group.userData.glow ?? 0, this.look.fire * (lit ? 0.3 + clamp(shown / 9, 0, 1.6) * 1.2 : f.coals * 0.04), 1 - Math.exp(-dt * 3)); L.intensity = group.userData.glow * flick; L.distance = 14 + size * 13;
       }
       if (f.smoke > 0.15 && Math.random() < dt * (2 + f.smoke * 3)) {
         const s = this.smoke.find(q => q.life <= 0);

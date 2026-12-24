@@ -84,6 +84,8 @@ export function plantMaterial({ paint, ...opts }, { sway = 0, leaf = false, fall
         if (cover < 0.995) { float n = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))); cover = clamp(cover + (n - 0.5) * 0.26, 0.0, 1.0); if (cover < 0.13) discard; }
         diffuseColor.a = cover;`)
       .replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb *= 1.0 - uWet * 0.22;');
+    // Red leaves by a fire stay amber, never scarlet. Pink flowers keep their pink.
+    if (leaf) s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'if (diffuseColor.b < diffuseColor.r * 0.5) { outgoingLight.g = max(outgoingLight.g, outgoingLight.r * 0.52); outgoingLight.b = max(outgoingLight.b, outgoingLight.r * 0.10); }\n#include <opaque_fragment>');
     if (leaf) s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;');
   };
   m.customProgramCacheKey = () => `plant${sway}${leaf}${tree}${strip}${fall}${sink}${paint || ''}`; if (paint) m.userData.paint = paint;
@@ -151,7 +153,7 @@ function lowBush(seed) {
     const a = k / n * Math.PI * 2 + r() * 0.5, out = V(Math.cos(a), 0, Math.sin(a)), side = V(-out.z, 0, out.x), lean = k ? 0.35 + r() * 0.35 : 0.05, d = k ? 0.05 + r() * 0.08 : 0, h = (k ? 0.36 : 0.46) * (0.85 + r() * 0.3), w = 0.29;
     const root = out.clone().multiplyScalar(d), tip = root.clone().addScaledVector(out, Math.sin(lean) * h).add(V(0, Math.cos(lean) * h, 0));
     const up = out.clone().multiplyScalar(0.45).add(V(0, 0.9, 0)).normalize(), at = (p, s, u, v, c) => b.vert(p.clone().addScaledVector(side, s * w), up.clone().addScaledVector(side, s * 0.35).normalize(), [(0.008 + u * 0.57) / 4, (3.42 + v * 0.575) / 4], c);
-    b.quad(at(root, -1, 0, 1, 0.5), at(root, 1, 1, 1, 0.5), at(tip, 1, 1, 0, 1.15), at(tip, -1, 0, 0, 1.15));
+    b.quad(at(root, -1, 0, 1, 0.36), at(root, 1, 1, 1, 0.36), at(tip, 1, 1, 0, 1.10), at(tip, -1, 0, 0, 1.10));
     const q = b.p.length / 3 - 4; b.quad(q, q + 3, q + 2, q + 1);
   }
   // Seen from above, the leaves close over the stems.

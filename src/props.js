@@ -137,7 +137,7 @@ export function makeProps(view) {
   const roofs = new Map();                                  // thing id -> { mats, seen }, kept while the thing is rebuilt
   // Cut boughs and raked leaves dry to a warm straw brown, so a shelter never looks like another tree.
   const dry = m => {
-    m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n{ float l = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.37, 0.262, 0.120) * (0.30 + 5.2 * min(l, 0.16)), 0.86); }').replace('#include <opaque_fragment>', 'outgoingLight.g = max(outgoingLight.g, outgoingLight.r * 0.60); outgoingLight.b = min(outgoingLight.b, outgoingLight.g * 0.68);\n#include <opaque_fragment>'); snowOn(s, { patch: 0.5, first: 0.86, hold: 0.25, most: 0.84 }); };        // straw stays straw by firelight, never pink
+    m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n{ float l = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.37, 0.262, 0.120) * (0.30 + 5.2 * min(l, 0.16)), 0.86); }').replace('#include <opaque_fragment>', 'outgoingLight.g = max(outgoingLight.g, outgoingLight.r * 0.50); outgoingLight.b = clamp(outgoingLight.b, outgoingLight.r * 0.15, outgoingLight.g * 0.68);\n#include <opaque_fragment>'); snowOn(s, { patch: 0.5, first: 0.86, hold: 0.25, most: 0.84 }); };        // straw stays straw by firelight, never pink
     m.customProgramCacheKey = () => 'dry'; return m;
   };
   // Earth trodden bare around a shelter, longer than it is wide.

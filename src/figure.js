@@ -72,7 +72,7 @@ export function outline(mesh, parent, light) {
 
 // Hold a light to a top brightness as the eye sees it, keeping its hue.
 const cap = (c, most) => { const seen = 0.3 * c.r + 0.59 * c.g + 0.11 * c.b; return seen > most ? c.multiplyScalar(most / seen) : c; };
-const glow = new THREE.Color(), add = new THREE.Color(), want = new THREE.Color(), white = new THREE.Color(1, 0.84, 0.48), side = new THREE.Vector3(), toFire = new THREE.Vector3();     // firelight is eased toward white, or flat colours turn pure red
+const glow = new THREE.Color(), add = new THREE.Color(), want = new THREE.Color(), white = new THREE.Color(1, 0.76, 0.40), side = new THREE.Vector3(), toFire = new THREE.Vector3();     // firelight is eased toward white, or flat colours turn pure red
 /** Call once a frame, after the lights are set. shade: 0 in the open, 1 in deep shade. metresPerPixel keeps the line even at every zoom. */
 export function lightFigure(light, { sky, sun, lamps }, at, shade, metresPerPixel, dt) {
   want.copy(sky.color).multiplyScalar(0.72).add(add.copy(sky.groundColor).multiplyScalar(0.28)).multiplyScalar(sky.intensity);
@@ -85,7 +85,7 @@ export function lightFigure(light, { sky, sun, lamps }, at, shade, metresPerPixe
   side.copy(sun.position).sub(sun.target.position).normalize().multiplyScalar(0.05 + 0.3 * (want.r + want.g + want.b) * (1 - 0.6 * shade));
   glow.setRGB(0, 0, 0);
   for (const l of lamps) if (l.intensity > 0) { const d = Math.max(0.9, l.position.distanceTo(at)), r = Math.min(1, d / l.distance); add.copy(l.color).lerp(white, 0.4).multiplyScalar(1.2 * l.intensity * Math.pow(d, -l.decay) * (1 - r ** 4) ** 2); glow.add(add); side.addScaledVector(toFire.copy(l.position).sub(at).normalize(), Math.min(1, 0.6 * (add.r + add.g + add.b))); }
-  cap(glow, 1.0); const near = Math.min(1, 0.3 * glow.r + 0.59 * glow.g + 0.11 * glow.b);
+  cap(glow.multiplyScalar(1.5), 1.1); const near = Math.min(1, 0.3 * glow.r + 0.59 * glow.g + 0.11 * glow.b);
   // By a fire the blue of the night gives way, or the two would mix to pink on him.
   const blue = Math.max(0, want.b - want.g) * Math.min(1, near * 3); want.b -= blue; want.g += blue * 0.12;
   want.add(glow); cap(want, 1.25);
