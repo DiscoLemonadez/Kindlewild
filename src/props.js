@@ -4,7 +4,8 @@ import { logGeo, endGeo, rockGeo, shared } from './models.js';
 import { drawPack, newLight } from './figure.js';
 import { packShows } from './person.js';
 import { rng, clamp, lerp } from './rng.js';
-import { painted } from './paint.js';
+import { brushed, painted } from './paint.js';
+import { makeSmall } from './small.js';
 import { across, bedSpot, footprint, headroom, lie, ridgeHeight, under } from './shelter.js';
 
 const FLAME = {
@@ -29,18 +30,18 @@ const FLAME = {
 
 export function makeProps(view) {
   const map = view.art.tex, mat = o => new THREE.MeshLambertMaterial({ vertexColors: true, ...o });
-  const bark = painted(mat({ map: map.wood_dead }), 'log'), green = painted(mat({ map: map.bark_spruce }), 'green'), birch = mat({ map: map.bark_birch }), end = painted(mat({ map: map.wood_cut }), 'cut');
-  const wood = painted(new THREE.MeshLambertMaterial({ map: map.wood_cut }), 'cut'), char = new THREE.MeshLambertMaterial({ color: 0x1d1917 }), stone = painted(mat({ map: map.rock }), 'stone');
-  const rope = mat({ color: 0x8d7a56 }), layered = mat({ map: map.foliage, color: 0xe6d6bc, alphaTest: 0.4, side: THREE.DoubleSide }), bedding = layered.clone(), unit = new THREE.CylinderGeometry(1, 1, 1, 5);
+  const bark = painted(mat({ map: map.wood_dead }), 'log'), green = painted(mat({ map: map.bark_spruce }), 'green'), birch = painted(mat({ map: map.bark_birch }), 'birch'), end = painted(mat({ map: map.wood_cut }), 'cut');
+  const wood = painted(new THREE.MeshLambertMaterial({ map: map.wood_cut }), 'cut'), char = brushed(mat({ color: 0x1d1917 })), stone = painted(mat({ map: map.rock }), 'stone');
+  const plain = brushed(mat({})), rope = brushed(mat({ color: 0x83704e })), layered = mat({ map: map.foliage, color: 0xe6d6bc, alphaTest: 0.4, side: THREE.DoubleSide }), bedding = layered.clone(), unit = new THREE.CylinderGeometry(1, 1, 1, 5);
   bedding.depthWrite = false;
-  const cloth = new THREE.MeshLambertMaterial({ color: 0xb8a67c, side: THREE.DoubleSide, vertexColors: true });
+  const cloth = brushed(mat({ color: 0x625a45, side: THREE.DoubleSide }), 0.22);
   const bough = new THREE.MeshLambertMaterial({ map: map.foliage, alphaTest: 0.4, side: THREE.DoubleSide }), leafy = bough.clone();
   leafy.color.setRGB(1.5, 1.0, 0.75);                      // moss and old leaves, browner than what still grows
-  const darkPit = new THREE.MeshLambertMaterial({ color: 0x120c08 }), wetPit = new THREE.MeshLambertMaterial({ color: 0x23404a }), rimPit = new THREE.MeshLambertMaterial({ color: 0x3f2c1c, side: THREE.DoubleSide }), clod = new THREE.MeshLambertMaterial({ color: 0x35261a });
-  const packLights = {};
+  const darkPit = new THREE.MeshLambertMaterial({ color: 0x120c08 }), wetPit = new THREE.MeshBasicMaterial({ color: 0x35423f }), rimPit = brushed(mat({ color: 0x3b2c1e }), 0.6), clod = brushed(mat({ color: 0x46362a }));
+  const packLights = {}, tones = {};
   const thatch = mat({ map: map.foliage, alphaTest: 0.4 });
   const mound = new THREE.MeshLambertMaterial({ map: map.duff, vertexColors: true });
-  const birchFlat = new THREE.MeshLambertMaterial({ map: map.bark_birch, side: THREE.DoubleSide });
+  const birchFlat = painted(new THREE.MeshLambertMaterial({ map: map.bark_birch, side: THREE.DoubleSide }), 'birch');
   const soil = new THREE.MeshLambertMaterial({ map: view.puff, color: 0x2b1e14, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
   const stick = new THREE.CylinderGeometry(0.018, 0.026, 1, 5), thin = new THREE.CylinderGeometry(0.006, 0.01, 1, 3), wedge = new THREE.CylinderGeometry(0.075, 0.075, 0.42, 3);
   const card = new THREE.PlaneGeometry(1, 1), pebble = [1, 2, 3].map(i => rockGeo(i, 0.7));
@@ -50,7 +51,7 @@ export function makeProps(view) {
   const boughs = [cut(0, 0), cut(1, 0), cut(3, 0)], greenLeaf = cut(1, 1), litter = [cut(1, 3), cut(1, 3), cut(2, 3)];
   const sprig = i => mesh(boughs[i % 3], bough, i % 3 === 0), clump = i => mesh(litter[i % 3], leafy, false);
   // A finished model dropped in whole.
-  const model = (name, size = 1) => { const g = new THREE.Group(); for (const p of view.art.models[name]) g.add(mesh(p.geo, { bark_spruce: green, wood_cut: end, wood_dead: bark }[p.mat] || mat({ color: new THREE.Color().setRGB(p.tone[0], p.tone[1], p.tone[2]) }))); g.scale.setScalar(size); return g; };
+  const model = (name, size = 1) => { const g = new THREE.Group(); for (const p of view.art.models[name]) g.add(mesh(p.geo, { bark_spruce: green, wood_cut: end, wood_dead: bark }[p.mat] || (tones[p.tone] ||= brushed(mat({ color: new THREE.Color().setRGB(...p.tone.slice(0, 3)).multiplyScalar(Math.min(1, 0.24 / Math.max(...p.tone.slice(0, 3)))) }))))); g.scale.setScalar(size); return g; };
   const mesh = (g, m, shadow = true) => { if (m.vertexColors && !g.attributes.color) g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(1), 3)); const o = new THREE.Mesh(g, m); o.castShadow = shadow; o.receiveShadow = true; return o; };
   // A stick from a to b.
   const pole = (a, b, geo, mat, k = 1) => { const o = mesh(geo, mat), A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), d = B.clone().sub(A); o.position.copy(A).addScaledVector(d, 0.5); o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().normalize()); o.scale.set(k, d.length(), k); return o; };
@@ -66,13 +67,13 @@ export function makeProps(view) {
   const gather = pieces => {
     const P = [], N = [], U = [], C = [], I = [], p = new THREE.Vector3(), nm = new THREE.Matrix3();
     for (const { geo, matrix, shade = 1 } of pieces) {
-      const a = geo.attributes, base = P.length / 3; nm.getNormalMatrix(matrix);
+      const a = geo.attributes, base = P.length / 3; nm.getNormalMatrix(matrix); const tint = shade.length ? shade : [shade, shade, shade];
       for (let i = 0; i < a.position.count; i++) {
         p.fromBufferAttribute(a.position, i).applyMatrix4(matrix); P.push(p.x, p.y, p.z);
         p.fromBufferAttribute(a.normal, i).applyMatrix3(nm).normalize(); N.push(p.x, p.y, p.z);
-        U.push(a.uv.getX(i), a.uv.getY(i)); C.push(shade, shade, shade);
+        U.push(a.uv.getX(i), a.uv.getY(i)); C.push(...tint);
       }
-      for (let i = 0; i < geo.index.count; i++) I.push(base + geo.index.getX(i));
+      for (let i = 0, n = geo.index ? geo.index.count : a.position.count; i < n; i++) I.push(base + (geo.index ? geo.index.getX(i) : i));
     }
     const g = new THREE.BufferGeometry();
     for (const [k, v, n] of [['position', P, 3], ['normal', N, 3], ['uv', U, 2], ['color', C, 3]]) g.setAttribute(k, new THREE.Float32BufferAttribute(v, n));
@@ -80,6 +81,9 @@ export function makeProps(view) {
   };
   // A straight piece from a to b, ready to be gathered.
   const rod = (a, b, geo, k = 1, shade = 1) => { const A = new THREE.Vector3(...a), d = new THREE.Vector3(...b).sub(A), L = d.length(); return { geo, shade, matrix: new THREE.Matrix4().compose(A.addScaledVector(d, 0.5), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()), new THREE.Vector3(k, L, k)) }; };
+  const small = makeSmall();
+  // Earth is never a perfect circle.
+  const uneven = (geo, r) => { const p = geo.attributes.position, s = r() * 9; for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), a = Math.atan2(z, x), k = 1 + 0.07 * Math.sin(a * 3 + s) + 0.04 * Math.sin(a * 7 + s * 2); p.setX(i, x * k); p.setZ(i, z * k); } return geo; };
   const ring = new THREE.TorusGeometry(1, 0.1, 5, 14).rotateX(Math.PI / 2);
 
   // ---------- roofs that can be looked through ----------
@@ -95,7 +99,7 @@ export function makeProps(view) {
     return o; };
   const roofMats = (t, ...base) => {
     const kept = roofs.get(t.id); if (kept) kept.mats.forEach(m => m.dispose());
-    const mats = base.map(m => { const c = m.clone(); if (m.userData.paint) painted(c, m.userData.paint); c.userData = { cut: m.alphaTest }; return c; }), roof = { mats, seen: kept ? kept.seen : 1 };
+    const mats = base.map(m => { const c = m.clone(); if (m.userData.paint) painted(c, m.userData.paint); if (m.userData.brush) brushed(c, m.userData.brush); c.userData = { cut: m.alphaTest }; return c; }), roof = { mats, seen: kept ? kept.seen : 1 };
     roofs.set(t.id, roof); showRoof(roof);
     return mats;
   };
@@ -228,6 +232,8 @@ export function makeProps(view) {
       const cords = [...knot(A, 4), ...knot(Z, 4)], pegs = [], R = 0.0075;
       for (const e of [A, Z]) cords.push(rod([0, e.y, e.z - e.s * e.thick], [0, ridge(e.s * f.half), e.s * f.half], unit, R));
       cords.push(rod([0, ridge(-f.half) + 0.008, -f.half], [0, ridge(0) + 0.012, 0], unit, R), rod([0, ridge(0) + 0.012, 0], [0, ridge(f.half) + 0.008, f.half], unit, R));
+      const hem = (a, b) => cords.push(rod(spot(...a), spot(...b), unit, 0.009, 0.28));
+      for (let i = 0; i < 10; i++) for (const e of [-1, 1]) { hem([i / 5 - 1, (e + 1) / 2], [(i + 1) / 5 - 1, (e + 1) / 2]); hem([e, i / 10], [e, (i + 1) / 10]); }
       for (const u of [-1, 1]) for (const k of [0, 1]) {
         if (t.side && !k) continue;
         const c = spot(u, k), x = c[0] + (t.side ? 0.07 * s : Math.sign(c[0]) * 0.85), z = c[2] + u * (t.side ? 0.05 : 0.3), y = low(x, z), lean = Math.sign(x) * 0.07;
@@ -278,8 +284,8 @@ export function makeProps(view) {
     // A dark hole with the soil thrown up around it.
     pit(t, g, r) {
       g.add(bare(0.8, t));
-      const R = 0.26 + t.depth * 0.07, hole = mesh(new THREE.CircleGeometry(R, 18).rotateX(-Math.PI / 2), t.seep ? wetPit : darkPit, false); hole.position.y = 0.05; hole.renderOrder = 2; g.add(hole);
-      const lip = mesh(new THREE.RingGeometry(R * 0.96, R * 1.22, 18).rotateX(-Math.PI / 2), rimPit, false); lip.position.y = 0.055; lip.renderOrder = 2; g.add(lip);
+      const R = 0.26 + t.depth * 0.07, turn = r() * 9, hole = mesh(uneven(new THREE.CircleGeometry(R, 28).rotateX(-Math.PI / 2), () => turn), t.seep ? wetPit : darkPit, false); hole.position.y = 0.05; hole.renderOrder = 2; g.add(hole);
+      const lip = mesh(uneven(new THREE.RingGeometry(R * 0.96, R * 1.2, 28).rotateX(-Math.PI / 2), () => turn), rimPit, false); lip.position.y = 0.055; lip.renderOrder = 2; g.add(lip);
       for (let i = 0; i < 4 + t.depth * 5; i++) { const a = 0.5 + r() * 2.4, d = R + 0.16 + r() * 0.24, s = mesh(pebble[i % 3], clod); s.scale.set(0.07 + r() * 0.07, 0.05 + r() * 0.03 * t.depth, 0.07 + r() * 0.06); s.position.set(Math.cos(a) * d, 0.05, Math.sin(a) * d); g.add(s); }
     },
     trap(t, g, r) {
@@ -329,7 +335,7 @@ export function makeProps(view) {
       if (t.items.some(s => s.in === 'straps' && s.id === 'axe')) { const a = model('axe'); a.position.set(0.24, 0, -0.03); g.add(a); }
     },
     pile(t, g, r) {
-      let lift = 0;
+      let lift = 0; const bits = [];                             // small things share one mesh
       for (const s of t.items) {
         const n = Math.min(s.n, 9);
         if (s.id === 'round') for (let i = 0; i < n; i++) { const w = new THREE.Group(), o = mesh(logGeo(1.15, 0.12, i), bark), e = mesh(endGeo(1.15, 0.12), end); w.add(o, e); w.position.set(0, (i % 3 === 2 ? 0.2 : 0) + Math.floor(i / 3) * 0.3, (i % 3) * 0.25 - 0.25 + (i % 3 === 2 ? -0.37 : 0)); g.add(w); }
@@ -338,10 +344,11 @@ export function makeProps(view) {
         else if (s.id === 'boughs' || s.id === 'debris') for (let i = 0; i < n * 5; i++) { const o = s.id === 'boughs' ? sprig(i) : clump(i); o.position.set((r() - 0.5) * 0.7, 0.05 + i * 0.014, (r() - 0.5) * 0.7); o.rotation.set(-1.4 + r() * 0.4, 0, r() * 6.28); o.scale.setScalar(0.75); g.add(o); }
         else if (s.id === 'sticks' || s.id === 'twigs') for (let i = 0; i < n * 6; i++) { const z = (r() - 0.5) * 0.3, y = 0.03 + r() * 0.07 * n; g.add(pole([-0.4, y, z], [0.4, y + 0.02, z + (r() - 0.5) * 0.2], s.id === 'twigs' ? thin : stick, bark, 0.8)); }
         else if (s.id === 'digstick' || s.id === 'shovel') { g.add(pole([-0.5, 0.05, 0.3], [0.5, 0.07, 0.36], stick, wood, 1)); if (s.id === 'shovel') { const o = mesh(new THREE.BoxGeometry(0.34, 0.03, 0.2), wood); o.position.set(0.62, 0.07, 0.37); g.add(o); } }
-        else if (['chert', 'slate', 'sandstone', 'flake'].includes(s.id)) for (let i = 0; i < n; i++) { const o = mesh(pebble[i % 3], s.id === 'sandstone' ? wood : stone), k = s.id === 'flake' ? 0.035 : 0.09; o.scale.set(k, s.id === 'slate' ? k * 0.35 : k * 0.8, k * 1.3); o.position.set((r() - 0.5) * 0.5, 0.03, (r() - 0.5) * 0.5); o.rotation.y = r() * 3; g.add(o); }
         else if (s.id === 'stone') for (let i = 0; i < n; i++) { const o = mesh(pebble[i % 3], stone); o.scale.setScalar(0.11); o.position.set((r() - 0.5) * 0.5, 0.03, (r() - 0.5) * 0.5); g.add(o); }
-        else { const file = { axe: 'axe', hatchet: 'axe', pot: 'pot', bag: 'bedroll' }[s.id], o = file ? model(file) : mesh(new THREE.BoxGeometry(0.3, 0.12, 0.2), s.id === 'bark' || s.id === 'barkpot' ? birchFlat : cloth); if (file === 'axe') o.rotation.z = -1.5; o.position.set((r() - 0.5) * 0.4, 0.07 + lift, (r() - 0.5) * 0.4); o.rotation.y = r() * 3; lift += 0.05; g.add(o); }
+        else if (small[s.id]) { const x = (r() - 0.5) * 0.4, z = (r() - 0.5) * 0.4, turn = new THREE.Matrix4().makeRotationY(r() * 3).setPosition(x, lift, z); bits.push(...small[s.id](n, r).map(b => ({ ...b, matrix: turn.clone().multiply(b.matrix) }))); lift += 0.02; }
+        else { const file = { axe: 'axe', pot: 'pot', bag: 'bedroll' }[s.id], o = file ? model(file) : mesh(new THREE.BoxGeometry(0.3, 0.12, 0.2), s.id === 'bark' || s.id === 'barkpot' ? birchFlat : cloth); if (file === 'axe') o.rotation.z = -1.5; o.position.set((r() - 0.5) * 0.4, 0.07 + lift, (r() - 0.5) * 0.4); o.rotation.y = r() * 3; lift += 0.05; g.add(o); }
       }
+      if (bits.length) g.add(mesh(gather(bits), plain));
     },
   };
   return {

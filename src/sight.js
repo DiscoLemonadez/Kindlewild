@@ -2,7 +2,7 @@
 // farther in daylight than in the dark, and shorter through trees, rain and mist. Hills and thickets stand in the way.
 // The answer is a soft map laid over the land. It only ever eases from one state to the next, so nothing pops as he moves or turns.
 import * as THREE from 'three';
-import { KINDS, wide } from './world.js';
+import { CHUNK, KINDS, wide } from './world.js';
 import { isRoof } from './shelter.js';
 import { clamp, lerp, smooth } from './rng.js';
 
@@ -30,7 +30,8 @@ export class Sight {
     const p = g.p, T = this.through, x0 = p.x, z0 = p.z;
     if (!this.list || Math.hypot(this.list.x - x0, this.list.z - z0) > 4 || this.list.stale) {
       this.list = { x: x0, z: z0, all: [] };
-      for (const o of g.world.near(x0, z0, RINGS + 4)) if (BLOCKS[o.kind]) this.list.all.push([o.x, o.z, KINDS[o.kind].solid * o.scale, BLOCKS[o.kind][0], wide(o) * 0.75, BLOCKS[o.kind][1]]);
+      // Only land that is already built. Growing more just for this would make him stumble.
+      for (const c of g.world.chunks.values()) if (Math.hypot((c.cx + 0.5) * CHUNK - x0, (c.cz + 0.5) * CHUNK - z0) < RINGS + 24) for (const o of c.objects) if (!o.gone && BLOCKS[o.kind] && Math.hypot(o.x - x0, o.z - z0) < RINGS + 4) this.list.all.push([o.x, o.z, KINDS[o.kind].solid * o.scale, BLOCKS[o.kind][0], wide(o) * 0.75, BLOCKS[o.kind][1]]);
       for (const t of g.things) if (t.type === 'hut' || (isRoof(t) && (t.type === 'tarp' || t.ribs))) this.list.all.push([t.x, t.z, 0, 0, t.type === 'hut' ? 1.2 : 1, t.type === 'hut' ? 2 : 0.8]);
     }
     T.fill(0);

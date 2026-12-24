@@ -105,7 +105,7 @@ export class View {
     this.thingMeshes.clear();
     for (const f of this.falling) this.scene.remove(f.group);
     this.falling = [];
-    this.g = g; this.sight.forget(); this.alive.forget(); this.vista = 0;
+    this.g = g; this.sight.forget(); this.alive.forget(); this.vista = 0; this.windShown = undefined;
     this.lastFill = null;
     this.focus.set(g.p.x, g.world.height(g.p.x, g.p.z), g.p.z);
     for (const t of g.things) this.syncThing(t);
@@ -236,7 +236,7 @@ export class View {
       if (force) { this.tiles.set(cx + ',' + cz, this.buildTile(cx, cz)); w.chunk(cx, cz); this.lastFill = null; }
       else if (d < bd) { bd = d; best = [cx, cz]; }
     }
-    if (best && !force) { this.tiles.set(best.join(), this.buildTile(...best)); w.chunk(...best); this.lastFill = null; }
+    if (best && !force) { this.tiles.set(best.join(), this.buildTile(...best)); w.chunk(...best); this.lastFill = null; if (this.sight.list) this.sight.list.stale = true; }
     for (const [k, t] of this.tiles) if (Math.hypot(t.cx - pcx, t.cz - pcz) > reach + 1.3) { this.dropTile(t); this.tiles.delete(k); }
     if (w.chunks.size > 220) for (const [k, c] of w.chunks) if (Math.hypot(c.cx - pcx, c.cz - pcz) > 5) w.chunks.delete(k);
   }
@@ -396,8 +396,9 @@ export class View {
             float size = 0.16 + 0.26 * fract(id * 5.7), on = step(0.42, fract(id * 7.3)), round = 1.0 - smoothstep(size - aa, size + aa, d1 + (fine.g - 0.5) * 0.3);
             stony *= mix(0.92, 1.02 + 0.13 * floor(id * 3.0), round * on); }
           c = mix(stony, c, smoothstep(0.9, 1.2, bank));
-          if (left.g > 0.02) { vec2 k = mat2(0.6, -0.8, 0.8, 0.6) * vW.xz * vec2(8.0, 11.0), at = floor(k), f = fract(k) - 0.5; vec2 h = fract(sin(vec2(dot(at, vec2(127.1, 311.7)), dot(at, vec2(269.5, 183.3)))) * 43758.5);
-            f = mat2(cos(h.x * 6.3), -sin(h.x * 6.3), sin(h.x * 6.3), cos(h.x * 6.3)) * (f + (h - 0.5) * 0.4); float a2 = length(fwidth(k)) * 0.5; float chip = (1.0 - smoothstep(0.30 - a2, 0.30 + a2, abs(f.x))) * (1.0 - smoothstep(0.13 - a2, 0.13 + a2, abs(f.y))) * step(h.y, left.g * (0.06 + 0.62 * smoothstep(0.44, 0.62, texture2D(uNoise, vW.xz * 0.31).b)));
+          vec2 k = mat2(0.6, -0.8, 0.8, 0.6) * vW.xz * vec2(8.0, 11.0); float a2 = length(fwidth(k)) * 0.5, heap = texture2D(uNoise, vW.xz * 0.31).b;
+          if (left.g > 0.02) { vec2 at = floor(k), f = fract(k) - 0.5; vec2 h = fract(sin(vec2(dot(at, vec2(127.1, 311.7)), dot(at, vec2(269.5, 183.3)))) * 43758.5);
+            f = mat2(cos(h.x * 6.3), -sin(h.x * 6.3), sin(h.x * 6.3), cos(h.x * 6.3)) * (f + (h - 0.5) * 0.4); float chip = (1.0 - smoothstep(0.30 - a2, 0.30 + a2, abs(f.x))) * (1.0 - smoothstep(0.13 - a2, 0.13 + a2, abs(f.y))) * step(h.y, left.g * (0.06 + 0.62 * smoothstep(0.44, 0.62, heap)));
             c = mix(c, vec3(0.30, 0.225, 0.125), smoothstep(0.1, 0.8, left.g) * 0.22); c = mix(c, vec3(0.43, 0.33, 0.19) * (0.8 + 0.4 * h.x), chip * 0.85); }
           float ashy = smoothstep(0.12, 0.7, left.b + edge); c = mix(c, mix(vec3(0.052, 0.045, 0.038), vec3(0.165, 0.152, 0.134), smoothstep(0.40, 0.56, dab.r * 0.5 + fine.b * 0.5)), ashy * 0.8);
           float shore = 1.0 - smoothstep(0.05, 0.30, bank);
@@ -462,9 +463,9 @@ export class View {
     this.scene.add(this.rain);
   }
   makeSmoke() {
-    this.smoke = [];
+    this.smoke = []; const wisp = T.wisp();
     for (let i = 0; i < 34; i++) {
-      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.puff, transparent: true, opacity: 0, depthWrite: false }));
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: wisp, transparent: true, opacity: 0, depthWrite: false }));
       s.visible = false; s.renderOrder = 8; this.scene.add(s); this.smoke.push({ s, life: 0 });
     }
   }
@@ -593,7 +594,9 @@ export class View {
   moveAir(dt, w) {
     const k = this.windShown === undefined ? 1 : 1 - Math.exp(-dt * 0.7), strong = clamp(w.wind / 12, 0.05, 1.5) * (1 + 0.7 * w.coming);
     this.windShown = lerp(this.windShown ?? 0, Math.min(1.7, strong), k); shared.uWind.value = this.windShown;
-    const x = Math.sin(w.from || 0), z = Math.cos(w.from || 0), u = shared.uGust.value; u.w = (u.w + dt * (0.55 + this.windShown * 0.9)) % 5983.9860; u.x = lerp(u.x, x, k); u.y = lerp(u.y, z, k); u.z = this.windShown;
+    const x = Math.sin(w.from || 0), z = Math.cos(w.from || 0), u = shared.uGust.value;
+    // When the wind goes round it drops, turns, and rises again. Turning the waves while they show would shake the whole forest.
+    const turned = k < 1 && Math.hypot(u.x - x, u.y - z) > 0.02; this.lull = k === 1 ? 1 : clamp((this.lull ?? 1) + (turned ? -dt : dt) / 4, 0, 1); u.w = (u.w + dt * (0.55 + this.windShown * 0.9)) % 6283.1853; if (!turned || this.lull === 0) { u.x = x; u.y = z; } u.z = this.windShown * this.lull * this.lull;
     const wave = 0.5 + 0.5 * Math.sin((this.focus.x * u.x + this.focus.z * u.y) * 0.16 - u.w); this.gust = wave * wave;
   }
 
@@ -602,6 +605,7 @@ export class View {
     shared.uTime.value += dt; this.time = shared.uTime.value;
     this.zoom += (this.reachOut(dt) - this.zoom) * Math.min(1, dt * 8);
     this.glide(dt);
+    if (this.speed === 0) dt = 0;                           // paused: the view can still turn and zoom, but nothing moves
     const y = w.height(p.x, p.z);
     this.focus.lerp(new THREE.Vector3(p.x, y + 0.6, p.z), Math.min(1, dt * 7 * (this.speed || 1)));
     if (this.focus.distanceTo(new THREE.Vector3(p.x, y, p.z)) > 12) this.focus.set(p.x, y + 0.6, p.z);
@@ -726,16 +730,16 @@ export class View {
       }
       if (f.smoke > 0.15 && Math.random() < dt * (2 + f.smoke * 3)) {
         const s = this.smoke.find(q => q.life <= 0);
-        if (s) { s.life = s.max = 3.2 + Math.random() * 1.6; s.s.visible = true; s.s.position.set(th.x + (Math.random() - 0.5) * 0.2, th.y + 0.6 + size * 0.7, th.z); s.thick = clamp(0.1 + f.smoke * 0.09, 0, 0.42); s.v = [shared.uGust.value.x * wind.wind * 0.13, shared.uGust.value.y * wind.wind * 0.13]; s.ph = Math.random() * 6; }
+        if (s) { s.life = s.max = 3.2 + Math.random() * 1.6; s.s.visible = true; s.s.position.set(th.x + (Math.random() - 0.5) * 0.2, th.y + 0.6 + size * 0.7, th.z); s.thick = clamp(0.24 + f.smoke * 0.11, 0, 0.55); s.v = [shared.uGust.value.x * wind.wind * 0.13, shared.uGust.value.y * wind.wind * 0.13]; s.ph = Math.random() * 6; }
       }
     }
     for (; k < 2; k++) this.fires[k].intensity = 0;
-    const shade = 0.12 + 0.62 * this.g.env.light;
+    const shade = 0.065 + 0.675 * this.g.env.light;
     for (const s of this.smoke) if (s.life > 0) {
       s.life -= dt; const u = 1 - s.life / s.max;
       // It goes straight up on a still day, and leans over and tears away when the wind gets up.
       const drag = (0.35 + 1.1 * u) * (0.7 + 0.7 * (this.gust || 0)), curl = Math.sin(t * 1.9 + s.ph) * 0.16; s.s.position.x += (s.v[0] * drag + curl) * dt; s.s.position.z += (s.v[1] * drag - curl * 0.6) * dt; s.s.position.y += dt * (1.15 - u * 0.5) * (1 - 0.45 * smooth(2, 10, wind.wind));
-      s.s.scale.setScalar(0.35 + u * 1.9); s.s.material.opacity = s.thick * Math.sin(Math.PI * Math.min(1, u * 1.05 + 0.05)); s.s.material.color.setScalar(shade);
+      s.s.scale.set(0.3 + u * 1.15, 0.5 + u * 1.9, 1); s.s.material.rotation = Math.sin(s.ph) * 0.5 + (s.ph - 3) * u * 0.25; s.s.material.opacity = s.thick * Math.sin(Math.PI * Math.min(1, u * 1.05 + 0.05)); s.s.material.color.setRGB(shade * 0.72, shade * 0.67, shade * 0.57);
       if (s.life <= 0) s.s.visible = false;
     }
   }

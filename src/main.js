@@ -34,7 +34,7 @@ function begin(opts) {
   view.setGame(game);
   if (window.__test) window.game = game;
   game.on((type, d) => {
-    if (type === 'say') { showSay(d); if (d.tone === 'bad') setSpeed(1); }           // trouble brings time back to normal
+    if (type === 'say') { showSay(d); if (d.tone === 'bad' && speed) setSpeed(1); }           // trouble brings time back to normal
     if (type === 'sleep') { setSpeed(1); $('night').hidden = !d; $('night').firstElementChild.textContent = 'Sleeping…'; }
     if (type === 'pack' || type === 'queue') { if (panel === 'pack' || panel === 'craft') drawPanel(); }
     if (type === 'thing' || type === 'unthing') stale = true;
@@ -105,7 +105,7 @@ function gear() {
 function help(back) {
   front(true, el('h2', { textContent: 'How to play' }), html(`
     <ol class="steps">
-      <li><b>Moving.</b> <kbd>W A S D</kbd> or left-click the ground. Pick a pace with <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd>. Faster burns more and soaks you in sweat. The mouse wheel zooms, and <kbd>Q</kbd> <kbd>E</kbd> turn the view.</li>
+      <li><b>Moving.</b> <kbd>W A S D</kbd> or left-click the ground. <kbd>X</kbd> changes your pace. Faster burns more and soaks you in sweat. The mouse wheel zooms, and <kbd>Q</kbd> <kbd>E</kbd> turn the view.</li>
       <li><b>Doing things.</b> Right-click any spot. The menu lists what is there, such as the tree, the ground and yourself, and each one opens its own list of actions. Most work carries on until it is done or your pack is full, and <kbd>Esc</kbd> stops it. Hold <kbd>Shift</kbd> while choosing to line up several jobs. Wood and stones lying beside you can be used without picking them up.</li>
       <li><b>Making things.</b> <kbd>C</kbd> opens crafting, with everything you can make or build and what it takes, from beds and shelters to snares and fish traps. Pick one, then click where it should go. Without a blade, look through the stones by the stream for chert and slate, and strip willow bark for cord.</li>
       <li><b>Your things.</b> <kbd>Tab</kbd> opens your pack and your body. Each pocket has its own tab. Drag things between pockets, press <kbd>R</kbd> to turn one while dragging, and click one to use, inspect or put it down. The main compartment is driest, the hip belt quickest to reach. You can set the whole pack down to move lighter, but what is in it stays there. <kbd>B</kbd> goes straight to your body: how warm, hungry and tired you are, and your clothes.</li>
@@ -113,7 +113,7 @@ function help(back) {
       <li><b>Water.</b> Right-click the stream to drink or to fill something. Raw water can make you sick, so boil it. A cooking pot or steel bottle goes right on the fire. Without one, fold a bark container from birch bark, heat four dry stones in a good fire, then right-click the fire to drop them in.</li>
       <li><b>Shelter.</b> Right-click a tree and tie one end of the tarp there, then click the tree or post for the other end. With a long pole and cord you can build a bough lean-to the same way, or prop up a debris hut. Rest the pointer on <b>Sheltered</b>, top right, to see how much rain, wind and cold your roof keeps off.</li>
       <li><b>Telling time.</b> There is no clock. Watch which way the shadows fall and how long they are, or right-click the ground and choose <b>Check the sky</b>.</li>
-      <li><b>The night.</b> Stay dry, keep wind off, and put something thick between you and the ground. Dark comes about half an hour after you arrive. <kbd>T</kbd> or the <b>2x</b> and <b>5x</b> buttons speed up time. You get hungry, cold and tired faster too, and time slows back down when something goes wrong.</li>
+      <li><b>The night.</b> Stay dry, keep wind off, and put something thick between you and the ground. Dark comes about half an hour after you arrive. <kbd>1</kbd> pauses, <kbd>2</kbd> is normal time, <kbd>3</kbd> and <kbd>4</kbd> run it at 2x and 5x. You get hungry, cold and tired faster too, and time slows back down when something goes wrong.</li>
     </ol>
     <p class="soft">Turn the music or all other sound off under <b>Menu</b>. Recordings: birds by kvgarlic, stream by gluckose, wind by Felix Blume, fire by ezwa, and rain by alex36917 (<a style="color:inherit" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, trimmed and filtered).</p>`), go('Back', back, true));
 }
@@ -269,7 +269,9 @@ addEventListener('keydown', e => {
   if (['tab', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k) && !menu) e.preventDefault();
   if (/^[wasd]$|^arrow/.test(k) && !e.ctrlKey && !e.metaKey && !(menu && k.startsWith('arrow'))) { keys.add(k); closeMenu(); }
   if ((k === 'q' || k === 'e') && !e.ctrlKey && !e.metaKey && !e.altKey) turn(k === 'e' ? 1 : -1, e.repeat);
-  if (k === '1') setPace('walk'); if (k === '2') setPace('hike'); if (k === '3') setPace('run'); if (k === 't' && !e.repeat && !e.ctrlKey && !e.metaKey && !game.asleep) setSpeed(speed === 1 ? 2 : speed === 2 ? 5 : 1);
+  if (/^[1-4]$/.test(k) && !e.ctrlKey && !e.metaKey && !e.altKey && (!game.asleep || k < '3')) setSpeed([0, 1, 2, 5][k - 1]);
+  if (k === 'x' && !e.repeat && !e.ctrlKey && !e.metaKey) { const all = Object.keys(PACES); setPace(all[(all.indexOf(game.p.pace) + 1) % all.length]); }
+  if (k === 't' && !e.repeat && !e.ctrlKey && !e.metaKey && !game.asleep) setSpeed(speed === 1 ? 2 : speed === 2 ? 5 : 1);
   if (k === 'tab') { if (panel === 'pack' || panel === 'body' || panel === 'craft') closePanel(); else toggle(lastScreen); }
   if (k === 'i') toggle('pack'); if (k === 'b') toggle('body'); if (k === 'c' && !e.ctrlKey && !e.metaKey) toggle('craft'); if (k === 'j') toggle('log');
 });
@@ -375,7 +377,7 @@ function tick(now) {
     } else { $('tag').hidden = true; if (!menu) { view.hover = null; setCursor($('view'), 'arrow'); } }
     if (now - hudAt > 120) { hudAt = now; hud(now); }
     if (now - saveAt > 30000) { saveAt = now; save(); }
-    sound.update(game, view.zoom, view.person, dt);
+    if (speed) sound.update(game, view.zoom, view.person, dt);
   }
   view.frame(playing || !game ? dt : 0, !!menu);
   watchSpeed(ms);

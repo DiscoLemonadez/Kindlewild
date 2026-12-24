@@ -12,7 +12,7 @@ const run=(name,setup,step,n)=>page.evaluate(async([name,setup,step,n])=>{
 const day="g.weather.at=()=>({...g.env.weather,cloud:.1,rain:0,wind:3});";
 if(which==='sun')console.log(await run('sun crossing',day+'g.t=19*60;g.updateEnv(0)','g.t+=.8;g.updateEnv(0);v.frame(.05)',16));
 if(which==='night')console.log(await run('sunset to moonrise',day+'g.weather.moon=()=>({light:1,alt:.7,az:.6});g.t=22.2*60;g.updateEnv(0)','g.t+=4;g.updateEnv(0);v.frame(.8)',24));
-if(which==='zoom')console.log(await run('tree models changing',day+'g.t=14*60;g.updateEnv(0);v.zoom=v.zoomTo=37','v.farWanted=1;v.frame(.05)',18));
+if(which==='zoom')console.log(await run('tree models changing',day+'g.t=14*60;g.updateEnv(0);v.reachOut=()=>37;v.zoom=v.zoomTo=37','v.farWanted=1;v.frame(.05)',18));
 if(which==='walk')console.log(await run('walking',day+'g.t=20*60;g.updateEnv(0)','g.p.x+=.12;v.frame(.05)',18));
 if(which==='turn'){console.log(await run('turning',day+'g.t=20*60;g.updateEnv(0)','if(!i)v.turn(1);v.frame(.033)',30));console.log(await run('turned a steady degree at a time',day+'g.t=20*60;g.updateEnv(0)','v.face(v.yaw+.0175);v.frame(.033)',24));}
 await done();

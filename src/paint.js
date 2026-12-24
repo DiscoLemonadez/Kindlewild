@@ -6,6 +6,7 @@ export const PAINTS = {
   green: { lo: 0.02, hi: 0.10, deep: [0.030, 0.019, 0.011], mid: [0.076, 0.050, 0.029], top: [0.128, 0.087, 0.052] },
   cut: { lo: 0.22, hi: 0.36, deep: [0.205, 0.118, 0.052], mid: [0.330, 0.207, 0.099], top: [0.430, 0.288, 0.150] },
   stone: { lo: 0.10, hi: 0.27, deep: [0.050, 0.052, 0.045], mid: [0.108, 0.109, 0.094], top: [0.168, 0.166, 0.142] },
+  birch: { lo: 0.20, hi: 0.60, deep: [0.085, 0.076, 0.062], mid: [0.270, 0.250, 0.208], top: [0.410, 0.385, 0.325] },
   litter: { lo: 0.10, hi: 0.27, deep: [0.032, 0.021, 0.013], mid: [0.070, 0.047, 0.028], top: [0.120, 0.083, 0.050] },
 };
 const v = a => `vec3(${a.map(x => x.toFixed(4)).join(', ')})`;
@@ -20,7 +21,24 @@ export function paintShader(s, name) {
         t = t * 0.62 + 0.19 + 0.30 * smoothstep(0.42, 0.56, up) - 0.34 * (1.0 - smoothstep(-0.16, 0.02, up));
         vec3 c = mix(${v(p.deep)}, ${v(p.mid)}, smoothstep(0.24, 0.36, t)); c = mix(c, ${v(p.top)}, smoothstep(0.60, 0.74, t)); diffuseColor.rgb = c; }`)
     // The evening sky must not turn wood and stone purple, nor the fire turn them pink.
-    .replace('#include <opaque_fragment>', `{ float l = dot(outgoingLight, vec3(0.3, 0.6, 0.1)); outgoingLight.b = min(outgoingLight.b, l * 1.12); outgoingLight.r = min(outgoingLight.r, l * 1.55); }
+    .replace('#include <opaque_fragment>', `{ float l = dot(outgoingLight, vec3(0.3, 0.6, 0.1)); outgoingLight.b = min(outgoingLight.b, l * 0.92); outgoingLight.r = min(outgoingLight.r, l * 1.55); }
 #include <opaque_fragment>`);
 }
 export function painted(m, name) { m.onBeforeCompile = s => paintShader(s, name); m.customProgramCacheKey = () => 'paint ' + name; m.userData.paint = name; return m; }
+/** The same paint for things without a picture: their own flat colour, a dark one below and a light one above, with a brushed edge between. fine: size of the brush marks. */
+export function brushed(m, fine = 1) {
+  m.onBeforeCompile = s => {
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vBrush;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBrush = position;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vBrush;').replace('#include <color_fragment>', `#include <color_fragment>
+      { vec3 q = vBrush * ${fine.toFixed(3)}; float up = dot(normalize(vNormal), normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
+        #ifdef DOUBLE_SIDED
+          up = abs(up);
+        #endif
+        up += 0.15 * sin(q.x * 23.0 + 2.2 * sin(q.z * 17.0 + q.y * 9.0)) + 0.09 * sin(q.z * 61.0 + q.y * 47.0 + 2.0 * sin(q.x * 31.0));
+        diffuseColor.rgb *= mix(mix(0.42, 0.86, smoothstep(-0.10, 0.02, up)), 1.28, smoothstep(0.66, 0.76, up)); }`)
+      // Sky and fire may tint it only a little.
+      .replace('#include <opaque_fragment>', `{ vec3 k = outgoingLight / max(diffuseColor.rgb, vec3(0.002)); float l = dot(k, vec3(0.3, 0.6, 0.1)); k.b = min(k.b, l * 0.92); k.r = min(k.r, l * 1.55); outgoingLight = k * diffuseColor.rgb; }
+#include <opaque_fragment>`);
+  };
+  m.customProgramCacheKey = () => 'brush ' + fine; m.userData.brush = fine; return m;
+}

@@ -32,10 +32,10 @@ export class Alive {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute('aGlow', new THREE.BufferAttribute(new Float32Array(n), 1));
     const m = new THREE.Points(g, new THREE.ShaderMaterial({ uniforms: { uC: { value: new THREE.Color(color) }, uS: { value: 3 } }, transparent: true, depthWrite: false, blending,
       vertexShader: 'attribute float aGlow; uniform float uS; varying float vG; void main(){ vG = aGlow; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_PointSize = uS; }',
-      fragmentShader: 'uniform vec3 uC; varying float vG; void main(){ float d = length(gl_PointCoord - 0.5) * 2.0; gl_FragColor = vec4(uC, vG * smoothstep(1.0, 0.35, d)); }' }));
+      fragmentShader: 'uniform vec3 uC; varying float vG; void main(){ float d = length(gl_PointCoord - 0.5) * 2.0; gl_FragColor = vec4(uC, vG * (1.0 - smoothstep(0.35, 1.0, d))); }' }));
     m.frustumCulled = false; m.renderOrder = 8; this.v.scene.add(m); return m;
   }
-  forget() { this.birdWait = R(25, 70); this.sqWait = R(35, 90); this.breathWait = 1; this.water = null; this.waterWait = 0; for (const b of this.birds) { b.life = 0; b.g.visible = false; } this.squirrel.on = this.squirrel.g.visible = false; for (const l of [...this.leaves, ...this.spark, ...this.breaths]) l.life = 0; }
+  forget() { this.birdWait = R(25, 70); this.sqWait = R(35, 90); this.breathWait = 1; this.water = null; this.waterWait = 0; for (const b of this.birds) { b.life = 0; b.g.visible = false; } this.squirrel.on = this.squirrel.g.visible = false; for (const l of [...this.leaves, ...this.spark, ...this.breaths]) l.life = 0; for (const b of this.breaths) b.o.visible = false; }
   // Two trees close enough together for a dash, both in view.
   tree(from, near, far, x = this.v.g.p.x, z = this.v.g.p.z) { const list = (this.v.shownTrees || []).filter(o => { const d = Math.hypot(o.x - x, o.z - z); return o !== from && !o.gone && KINDS[o.kind].tree && o.kind !== 'sapling' && d > near && d < far && this.v.sight.seen(o.x, o.z) > 0.45; }); return list[Math.floor(R(list.length))]; }
 
@@ -114,7 +114,7 @@ export class Alive {
     if (q.hold > 0 && !near) { q.hold -= dt; q.tail.rotation.x = Math.sin(this.v.time * 16) * 0.25; }
     else if (q.phase === 'down') { q.up -= 1.7 * dt; if (q.up <= 0) { q.up = 0; q.phase = 'run'; q.hold = 0.7; } }
     else if (q.phase === 'run') { const d = Math.hypot(q.ex - q.x, q.ez - q.z), s = (near ? 5 : 3.4) * dt; q.run += dt; if (d < s) { q.x = q.ex; q.z = q.ez; q.phase = 'up'; } else { q.x += (q.ex - q.x) / d * s; q.z += (q.ez - q.z) / d * s; if (q.run > 0.75) { q.run = 0; q.hold = R(0.4, 1.8); } } }
-    else { q.up += 2.6 * dt; if (q.up > 3.4) { q.on = q.g.visible = false; return; } }
+    else { q.up += 2.6 * dt; if (q.up > 3.4 || q.b.gone) { q.on = q.g.visible = false; return; } }
     const hop = q.phase === 'run' && q.hold <= 0 ? Math.abs(Math.sin(q.run * 17)) * 0.08 : 0;
     q.g.position.set(q.x, ground(q.x, q.z) + q.up + hop, q.z); q.g.rotation.order = 'YXZ'; q.g.rotation.set(q.phase === 'down' ? 1.5 : q.phase === 'up' ? -1.5 : 0, q.phase === 'down' ? q.way : q.way, 0);
     const seen = q.phase === 'up' ? smooth(3.4, 2.6, q.up) : q.phase === 'down' ? smooth(2.6, 2.1, q.up) : 1; q.g.scale.setScalar(1.25 * seen);

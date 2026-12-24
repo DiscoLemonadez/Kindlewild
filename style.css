@@ -19,6 +19,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--weed); outl
 nav { position: fixed; right: 18px; bottom: 18px; display: flex; gap: 8px; }
 nav button { background: rgba(20, 27, 21, .8); padding: 9px 14px; min-height: 42px; border-radius: 5px; }
 nav button:hover, #jobstop:hover { background: #33402f; }
+#speed .hold { display: inline-block; width: 8px; height: 10px; border: solid currentColor; border-width: 0 3px; pointer-events: none; }
 #pace, #speed { display: flex; border-radius: 5px; overflow: hidden; } #pace button, #speed button { border-radius: 0; } #pace button.on, #speed button.on { background: var(--moss); color: #161c0c; font-weight: 700; }
 #job { position: fixed; left: 50%; bottom: 80px; transform: translateX(-50%); display: grid; grid-template-columns: 1fr auto; gap: 7px 14px; align-items: center; background: rgba(20, 27, 21, .82); border-radius: 6px; padding: 10px 14px; min-width: 300px; max-width: 80vw; }
 #job span { color: var(--soft); display: block; font-size: 15px; } #job i { grid-row: 2; height: 4px; background: #ffffff26; border-radius: 2px; } #job em { display: block; height: 100%; width: 0; background: var(--moss); border-radius: 2px; }
