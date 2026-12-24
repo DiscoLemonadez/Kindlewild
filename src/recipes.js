@@ -3,6 +3,7 @@
 import { TRAPS, lacks } from './traps.js';
 import { makeEntries } from './actions.js';
 import { ITEMS } from './items.js';
+import { LODGES, LODGE_MENU } from './lodges.js';
 
 export const RECIPES = [
   { group: 'Tools', name: 'Digging stick', icon: 'digstick', needs: { sticks: 1 }, edge: true, make: 'Digging stick', text: 'A hard stick cut to a chisel point. Digs almost twice as fast as bare hands.' },
@@ -23,6 +24,7 @@ export const RECIPES = [
   { group: 'Shelter', name: 'Brush shack', icon: 'sticks', needs: {}, later: { sticks: 16, boughs: 11, pole: 2 }, plan: 'brush', key: 'brush', text: 'Stakes, woven sticks and boughs, with a roof over it. A quick room out of the wind, for sleeping or for keeping things dry. Drag out any size.' },
   { group: 'Shelter', name: 'Pole shed', icon: 'pole', needs: {}, later: { pole: 22, sticks: 10, boughs: 6 }, plan: 'pole', key: 'pole', text: 'Straight poles set side by side in the ground. Nearly nothing gets in, so it makes a good store for food. Drag out any size.' },
   { group: 'Shelter', name: 'Log cabin', icon: 'round', needs: {}, later: { round: 52, pole: 7, boughs: 12 }, plan: 'log', key: 'log', text: 'Logs notched and stacked, a roof of poles and moss, and moss stuffed in the gaps. Days of work. A small fire inside keeps it warm all night. Drag out any size.' },
+  ...LODGE_MENU.map(k => ({ group: 'Shelter', name: LODGES[k].name, icon: LODGES[k].icon, needs: {}, later: { ...LODGES[k].later, ...(LODGES[k].needs.pole ? { pole: LODGES[k].later.pole + 1 } : {}) }, key: k, text: LODGES[k].text })),
   { group: 'Shelter', name: 'Debris hut', icon: 'debris', needs: { pole: 1 }, later: { sticks: 6, twigs: 4, debris: 1 }, key: 'hut', text: 'One long pole, ribs, brush, and an arm\'s depth of moss and leaves. Most of an afternoon\'s work, and the warmest thing to sleep in. It settles, and needs topping up.' },
   { group: 'Shelter', name: 'Post', icon: 'pole', needs: { pole: 1 }, key: 'post', text: 'A pole set in the ground, to tie a tarp or ridgepole to where no tree stands.' },
   { group: 'Camp', name: 'Bough bed', icon: 'boughs', needs: { boughs: 1 }, later: { boughs: 3 }, key: 'bed', text: 'Four layers keep the cold ground away.' },
@@ -47,6 +49,8 @@ export const RECIPES = [
   { group: 'Food', name: 'Net bag', icon: 'netbag', needs: { netting: 1 }, edge: true, make: 'Net bag', text: 'Cut from the roll of netting. Holds food up in a tree, or down in cold water where it keeps for days longer.' },
   { group: 'Food', name: 'Dip net', icon: 'dipnet', needs: { netting: 1, sticks: 1, cord: 1 }, edge: true, make: 'Dip net', text: 'Netting on a hoop, for scooping fish out of a narrow run.' },
   { group: 'Food', name: 'Drag net', icon: 'seine', needs: { netting: 1, sticks: 1, cord: 2, stone: 2 }, edge: true, make: 'Drag net', text: 'Takes most of the roll. Walked through a narrow stream, it sweeps up what is there. Then the place needs a rest.' },
+  { group: 'Food', name: 'Raised cache', icon: 'pole', needs: {}, later: { pole: 8, sticks: 4, debris: 3 }, key: 'cache', text: LODGES.cache.text },
+  { group: 'Food', name: 'Smokehouse', icon: 'pole', needs: {}, later: { pole: 2, cord: 2 }, plan: 'pole', text: 'Any closed room with a roof will do, even a small one. Right-click its wall to hang drying poles, then keep a small fire below. It dries twice what a rack holds, faster, and rain can’t touch it.' },
   { group: 'Food', name: 'Drying rack', icon: 'sticks', needs: { sticks: 2, cord: 2 }, key: 'rack', text: 'Thin strips of meat or fish dry on it in a few days of sun and wind, or most of a day beside a small smoky fire. Rain undoes it.' },
   { group: 'Food', name: 'Cold cache', icon: 'stone', needs: {}, later: { stone: 4 }, key: 'pit', text: 'Dig a hole knee deep, then right-click it and cover it with stones. Cold in there even in August, and hard to rob. To hang food up instead, right-click a big tree with rope or cord.' },
   { group: 'Food', name: 'Pemmican', icon: 'pemmican', needs: { drymeat: 2, tallow: 1, stone: 1 }, make: 'Pemmican', text: 'Dried meat pounded to powder and stirred into rendered fat. Render fat in a pot over the fire.' },

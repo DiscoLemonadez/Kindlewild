@@ -1,12 +1,13 @@
 // The building grid: half-metre squares over the whole land. Everything set out around camp takes whole squares and turns by quarters, so it lines up.
 import { KINDS } from './world.js';
 import { isRoof, under } from './shelter.js';
+import { LODGES, lodgeKind } from './lodges.js';
 
 export const CELL = 0.5, QUARTER = Math.PI / 2;
 // How many squares each thing takes, across (x) and along (z) before it is turned.
-const SIZE = { fire: [2, 2], firebase: [2, 2], firesnow: [2, 2], bed: [2, 4], raised: [3, 4], hut: [4, 6], rack: [4, 2], stack: [3, 3], post: [1, 1], seat: [1, 1], cairn: [2, 2], pit: [2, 2] };
+const SIZE = { fire: [2, 2], firebase: [2, 2], firesnow: [2, 2], bed: [2, 4], raised: [3, 4], hut: [4, 6], rack: [4, 2], stack: [3, 3], post: [1, 1], seat: [1, 1], cairn: [2, 2], pit: [2, 2], ...Object.fromEntries(Object.entries(LODGES).map(([k, K]) => [k, K.size])) };
 export const onGrid = key => key in SIZE;
-const keyOf = t => (t.type === 'pile' ? (t.stack ? 'stack' : 'pile') : t.type === 'bed' ? (t.logs ? 'raised' : 'bed') : t.type === 'stump' ? 'seat' : t.type);
+const keyOf = t => (lodgeKind(t) ? t.kind : t.type === 'pile' ? (t.stack ? 'stack' : 'pile') : t.type === 'bed' ? (t.logs ? 'raised' : 'bed') : t.type === 'stump' ? 'seat' : t.type);
 
 // How near he has to stand to work on it.
 export const reachOf = key => Math.max(...SIZE[key]) * CELL / 2 + 0.6;
@@ -42,21 +43,30 @@ const fromBox = (b, x, z) => { const [[ax, az], [bx, bz]] = axes(b), dx = x - b.
 /** How far a point is from the squares a thing stands on: 0 within them. Null for loose things and roofs. */
 export const fromThing = (t, x, z) => (onGrid(keyOf(t)) ? fromBox(boxOf(t), x, z) : null);
 
-const NAME = { fire: 'The fire', hut: 'The hut', bed: 'The bed', raised: 'The bed', rack: 'The rack', stack: 'The wood pile', post: 'A post', seat: 'A stump', cairn: 'The cairn', pit: 'The hole', trunk: 'A felled tree', trap: 'My trap', wall: 'The wall' };
+const NAME = { fire: 'The fire', hut: 'The hut', bed: 'The bed', raised: 'The bed', rack: 'The rack', stack: 'The wood pile', post: 'A post', seat: 'A stump', cairn: 'The cairn', pit: 'The hole', trunk: 'A felled tree', trap: 'My trap', wall: 'The wall', ...Object.fromEntries(Object.entries(LODGES).map(([k, K]) => [k, `The ${K.name.toLowerCase().replace('a-frame', 'A-frame')}`])) };
+// Is this box well inside a shelter one can walk into?
+function within(b, t) {
+  const K = LODGES[t.kind], r = K.size[0] * CELL / 2 - 0.42, c = Math.cos(t.rot || 0), s = Math.sin(t.rot || 0);
+  return axes(b).length && [[-1, -1], [1, -1], [1, 1], [-1, 1]].every(([i, k]) => { const [[ax, az], [bx, bz]] = axes(b), x = b.x + ax * b.w * i + bx * b.d * k - t.x, z = b.z + az * b.w * i + bz * b.d * k - t.z; return K.round ? Math.hypot(x, z) < r + 0.12 : Math.abs(x * c - z * s) < r + 0.01 && Math.abs(x * s + z * c) < r + 0.01; });
+}
 const HOT = new Set(['fire', 'firebase', 'firesnow']), OPEN_SKY = new Set(['fire', 'firebase', 'firesnow', 'hut', 'pit', 'cairn']), LOW = new Set(['pit', 'post', 'cairn', 'stack', 'seat']);
 // Why this cannot stand here, or null.
 export function layWhy(g, key, p) {
   const w = g.world, b = boxAt(key, p);
   if (w.bank(p.x, p.z) < 0.5) return 'Not in the water';
   if (w.slope(p.x, p.z) > 0.4) return 'Too steep';
+  const big = LODGES[key]; if (big) { let lo = 1e9, hi = -1e9; for (const i of [-1, 0, 1]) for (const k of [-1, 0, 1]) { const x = p.x + i * b.w, z = p.z + k * b.d, h = w.height(x, z); if (w.bank(x, z) < 0.6) return 'Too close to the water'; lo = Math.min(lo, h); hi = Math.max(hi, h); } if (hi - lo > (big.store ? 0.6 : 0.8)) return 'The ground is too uneven'; }
   for (const o of w.near(p.x, p.z, Math.hypot(b.w, b.d) + 1)) if (KINDS[o.kind].solid && !o.gone && fromBox(b, o.x, o.z) < KINDS[o.kind].solid * o.scale + (LOW.has(key) ? 0.05 : 0.2)) return `A ${KINDS[o.kind].name.toLowerCase()} is in the way`;
   for (const t of g.things) {
     if (Math.hypot(t.x - p.x, t.z - p.z) > 14) continue;
-    if (t.type === 'roof') continue;
+    if (t.type === 'roof' || t.loft) continue;
     if (isRoof(t)) { if (OPEN_SKY.has(key) && under(t, p.x, p.z, 0.3)) return 'Too close under the roof'; continue; }
     const k = keyOf(t);
     if (k === 'pack' || k === 'blaze') continue;
     if (k === 'pile') continue;          // loose things are moved over
+    // Beds, racks and fires can stand inside a shelter, or have one built round them.
+    const other = lodgeKind(t), hall = other && !other.store ? t : big && !big.store ? { ...p, kind: key } : null;
+    if (hall && !(big && other)) { const it = hall === t ? key : k; if (within(hall === t ? b : boxOf(t), hall)) { if (HOT.has(it) && !LODGES[hall.kind].fire) return hall.kind === 'snowhut' ? 'A fire in here would bring the snow down' : 'Too tight for a fire. It would catch'; continue; } }
     // A fire wants a hand's breadth of bare earth between it and anything that burns.
     if (overlap(b, boxOf(t), HOT.has(key) !== HOT.has(k) && ![key, k].some(q => ['pit', 'cairn'].includes(q)) ? 0.2 : -0.02)) return `${NAME[k] || 'Something'} is in the way`;
   }

@@ -22,6 +22,7 @@ import { isRoof, under, bedSpot, lie } from './shelter.js';
 import './shadows.js';
 import { shutIn } from './indoors.js';
 import { roomAt, rooms, roofShare } from './rooms.js';
+import { lodgeKind } from './lodges.js';
 import { rng, hash2, noise, clamp, lerp, smooth } from './rng.js';
 
 const TILT = Math.PI / 4, YAW = Math.PI / 4;          // 45 degrees down, looking northwest to begin with
@@ -304,7 +305,7 @@ export class View {
     const year = this.year || (this.seasons(0), this.year), under = smooth(0.03, 0.14, year.snow), bare = 1 - year.leaves, dead = 1 - year.bloom; this.filledAt = { ...year };
     // A low sun throws long shadows, so trees outside the picture still count if their shadow falls into it.
     const q = this.sunDir, flat = Math.hypot(q.x, q.z) || 1, reach = Math.min(6, flat / q.y), sx = -q.x / flat * reach, sz = -q.z / flat * reach;
-    const cleared = this.g.things.filter(t => t.type !== 'stump').map(t => { const at = bedSpot(t); return [at.x, at.z, t.stack ? 1.05 : { fire: 0.95, hut: 1.45, tarp: 1.3, leanto: 1.3, bed: 1.1, pit: 0.8, blaze: 0.01, trap: 0.3, pile: 0.6, pack: 0.45, trunk: 0.4, post: 0.35, carcass: 1.3 }[t.type] || 0.5]; }).filter(k => k).concat(rakedSpots(this.g), this.g.things.filter(t => t.type === 'roof').flatMap(t => Array.from({ length: t.w * t.d }, (_, i) => [t.x - t.w / 2 + 0.5 + i % t.w, t.z - t.d / 2 + 0.5 + Math.floor(i / t.w), 0.85]))), pulled = pulledSpots(this.g);
+    const cleared = this.g.things.filter(t => t.type !== 'stump').map(t => { const at = bedSpot(t); return [at.x, at.z, t.stack ? 1.05 : { fire: 0.95, hut: 1.45, tarp: 1.3, leanto: 1.3, bed: 1.1, pit: 0.8, blaze: 0.01, trap: 0.3, pile: 0.6, pack: 0.45, trunk: 0.4, post: 0.35, carcass: 1.3 }[t.type] || (lodgeKind(t) ? lodgeKind(t).size[0] / 4 + 0.15 : 0.5)]; }).filter(k => k).concat(rakedSpots(this.g), this.g.things.filter(t => t.type === 'roof').flatMap(t => Array.from({ length: t.w * t.d }, (_, i) => [t.x - t.w / 2 + 0.5 + i % t.w, t.z - t.d / 2 + 0.5 + Math.floor(i / t.w), 0.85]))), pulled = pulledSpots(this.g);
     const slack = hw * 0.06;                                // enough for the camera to turn a little before the next fill
     const see = (x, y, z, tall, wide, margin) => {
       const dx = x - f.x, dy = y - f.y, dz = z - f.z;
@@ -366,7 +367,7 @@ export class View {
   fadeTrees(dt) {
     const p = this.person.group.position, targets = [[p.x, p.y + 0.9, p.z, 1.1, 0.5]];
     if (this.cursor) targets.push([this.cursor.x, this.cursor.y, this.cursor.z, 0.7, 2.6]);
-    for (const m of this.g.things) if ((m.type === 'hut' || m.type === 'fire' || m.type === 'leanto' || m.type === 'tarp') && Math.hypot(m.x - p.x, m.z - p.z) < 16) targets.push([m.x, m.y + 0.6, m.z, m.type === 'fire' ? 1 : 1.9, 1]);
+    for (const m of this.g.things) if ((m.type === 'hut' || m.type === 'fire' || m.type === 'leanto' || m.type === 'tarp' || m.type === 'lodge') && Math.hypot(m.x - p.x, m.z - p.z) < 16) targets.push([m.x, m.y + 0.6, m.z, m.type === 'fire' ? 1 : 1.9, 1]);
     for (const o of this.shownTrees || []) {
       const H = tall(o), W = wide(o);
       let want = 0;
@@ -410,11 +411,11 @@ export class View {
   }
   // Snow may lie on what stands in the open, not on what is under a roof or in his hands.
   snowy(group, t) {
-    const shut = t.type !== 'roof' && t.type !== 'wall' && roomAt(this.g, t.x, t.z);
+    const shut = t.type !== 'roof' && t.type !== 'wall' && t.type !== 'lodge' && roomAt(this.g, t.x, t.z);
     if (t.type === 'pack' || (shut && roofShare(shut.roof) >= 1) || (!isRoof(t) && t.type !== 'hut' && this.g.things.some(q => q !== t && isRoof(q) && under(q, t.x, t.z)))) return;
     // On a wall it lies only along the top.
     let top = -1e9; if (t.type === 'wall') group.traverse(o => { if (o.isMesh) { o.geometry.computeBoundingBox(); top = Math.max(top, o.geometry.boundingBox.max.y); } });
-    const lies = g => { const n = g.attributes.position, a = new Uint8Array(n.count).fill(t.type === 'roof' ? 2 : 1); if (t.type === 'wall') for (let i = 0; i < n.count; i++) a[i] = n.getY(i) > top - 0.13 ? 2 : 0; return a; };
+    const lies = g => { const n = g.attributes.position, a = new Uint8Array(n.count).fill(t.type === 'roof' || lodgeKind(t) ? 2 : 1); if (t.type === 'wall') for (let i = 0; i < n.count; i++) a[i] = n.getY(i) > top - 0.13 ? 2 : 0; return a; };
     group.traverse(o => { const g = o.geometry; if (o.isMesh && g && !g.attributes.aSnow && (g.userData.own || g.drawRange.count !== Infinity)) g.setAttribute('aSnow', new THREE.BufferAttribute(lies(g), 1)); });
   }
   startFall({ o, t }) {
@@ -612,7 +613,7 @@ export class View {
       vertexShader: `attribute vec2 aK; uniform float uT, uS, uA, uPx, uGlow; uniform vec3 uC, uL; uniform vec2 uGo; uniform vec4 uHearth[4]; uniform vec4 uFloor[3]; varying vec4 vC;
         void main(){ vec3 q = position; float y = fract(q.y - uT * (0.042 + 0.030 * aK.y)); vec2 at = (fract(q.xz + (uGo * (0.75 + 0.5 * aK.y) - uC.xz) / uS + 0.5) - 0.5) * uS + uC.xz; at += vec2(sin(uT * 0.8 + q.z * 40.0), cos(uT * 0.63 + q.x * 40.0)) * 0.32;
           vec3 w = vec3(at.x, uC.y + y * 17.0, at.y); float warm = 0.0; for (int i = 0; i < 4; i++) if (uHearth[i].w > 0.0) warm += uHearth[i].w * exp(-0.35 * dot(w.xz - uHearth[i].xy, w.xz - uHearth[i].xy) / 3.0) * exp(-abs(y * 17.0 - 5.0) * 0.4);
-          float there = smoothstep(0.0, 0.12, uA * 1.12 - aK.x) * smoothstep(0.0, 0.08, y) * smoothstep(1.0, 0.92, y); for (int i = 0; i < 3; i++) if (uFloor[i].z > 0.0 && y * 17.0 < 9.0) { vec2 e = abs(w.xz - uFloor[i].xy) - uFloor[i].zw; there *= smoothstep(0.0, 0.3, max(e.x, e.y)); }
+          float there = smoothstep(0.0, 0.12, uA * 1.12 - aK.x) * smoothstep(0.0, 0.08, y) * smoothstep(1.0, 0.92, y); for (int i = 0; i < 3; i++) if (uFloor[i].z > 0.0 && y * 17.0 < 9.0) { vec2 e = abs(w.xz - uFloor[i].xy) - (uFloor[i].w < 0.0 ? uFloor[i].zz : uFloor[i].zw); there *= smoothstep(0.0, 0.3, max(e.x, e.y)); }
           vC = vec4(uL + vec3(1.5, 0.62, 0.20) * min(warm, 1.0) * uGlow, there * (0.55 + 0.4 * aK.y)); gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); gl_PointSize = max(2.0, uPx * (0.055 + 0.060 * aK.y * aK.y)); }`,
       fragmentShader: 'varying vec4 vC; void main(){ float d = length(gl_PointCoord - 0.5) * 2.0; gl_FragColor = vec4(vC.rgb, vC.a * (1.0 - smoothstep(0.30, 1.0, d))); }' }));
     this.flakes.frustumCulled = false; this.flakes.renderOrder = 9; this.flakes.visible = false; this.scene.add(this.flakes);
@@ -690,6 +691,13 @@ export class View {
         if (hit) things.push([0.8, t]); continue;
       }
       if (t.type === 'roof') { const k = 2 / this.back.y, x = at.x + this.back.x * k - t.x, z = at.z + this.back.z * k - t.z; if (t.rafters && Math.abs(x) < t.w / 2 + 0.2 && Math.abs(z) < t.d / 2 + 0.2 && !(Math.abs(g.p.x - t.x) < t.w / 2 && Math.abs(g.p.z - t.z) < t.d / 2)) things.push([0.9, t]); continue; }
+      const lodge = lodgeKind(t);
+      if (lodge) {          // its whole outline counts, but from inside only the wall does
+        const h = lodge.size[0] / 4, inn = Math.hypot(g.p.x - t.x, g.p.z - t.z) < h * 0.9 && !lodge.store; let hit = false;
+        for (let y = lodge.store ? 1.8 : 0; y <= lodge.high * (t.done ? 0.9 : 0) + 0.01 && !hit; y += 0.25) { const k = y / this.back.y, w = h * (lodge.store ? 0.95 : 1 - 0.55 * (y / lodge.high) ** 2), x = at.x + this.back.x * k - t.x, z = at.z + this.back.z * k - t.z; hit = lodge.round ? Math.hypot(x, z) < w : Math.max(Math.abs(x), Math.abs(z)) < w; if (inn) { hit = y === 0 && Math.max(Math.abs(x), Math.abs(z)) > h - 0.5 && hit; if (y > 0) break; } }
+        if (hit || (lodge.store && dist(t) < 0.95)) things.push([0.95, t]); continue;
+      }
+      if (t.loft) { const k = 1.55 / this.back.y; if (Math.hypot(at.x + this.back.x * k - t.x, at.z + this.back.z * k - t.z) < 0.75 && roomAt(g, g.p.x, g.p.z) === roomAt(g, t.x, t.z)) things.push([0.4, t]); continue; }
       let d = dist(t);
       if (isRoof(t)) { if (under(t, at.x, at.z, 0.15) || under(t, roof.x, roof.z, 0.1)) things.push([Math.min(1, d), t]); continue; }
       if (t.type === 'trunk') { const L = 6 * t.scale, k = clamp((at.x - t.x) * Math.sin(t.rot) + (at.z - t.z) * Math.cos(t.rot), 0, L); d = Math.hypot(t.x + Math.sin(t.rot) * k - at.x, t.z + Math.cos(t.rot) * k - at.z); }
@@ -918,7 +926,8 @@ export class View {
       const f = th.fire, flame = group.userData.flame, lit = f.pieces.some(p => p.lit);
       const shown = group.userData.heat = lerp(group.userData.heat ?? f.heat, f.heat, 1 - Math.exp(-dt * 1.5)), size = lit ? clamp(Math.sqrt(shown / 9), 0.2, 1.5) : 0;
       flame.visible = size > 0;
-      if (size) { flame.material.uniforms.uT.value = t; flame.material.uniforms.uH.value = clamp(f.heat / 9, 0.12, 1.3); const tall = 1.42 * size; flame.scale.set(0.95 * (0.4 + size * 0.6), tall, 1); flame.rotation.set(0, this.yaw, 0); flame.position.set(this.back.x * 0.10, 0.02 + tall * 0.48, this.back.z * 0.10); }          // it stands upright among the wood, so the nearest logs lie in front of it
+      if (size) { flame.material.uniforms.uT.value = t; flame.material.uniforms.uH.value = clamp(f.heat / 9, 0.12, 1.3); const home = roomAt(this.g, th.x, th.z), tall = Math.min(home && home.lodge ? 0.85 : 9, 1.42 * size);          // under a low roof it is kept small
+        flame.scale.set(0.95 * (0.4 + size * 0.6), tall, 1); flame.rotation.set(0, this.yaw, 0); flame.position.set(this.back.x * 0.10, 0.02 + tall * 0.48, this.back.z * 0.10); }          // it stands upright among the wood, so the nearest logs lie in front of it
       { const { coals, halo } = group.userData, u = coals.material.uniforms, hot = clamp(f.coals * (f.banked ? 0.10 : 0.42) + (lit ? 0.45 : 0), 0, 1), seen = group.userData.hot = lerp(group.userData.hot ?? hot, hot, 1 - Math.exp(-dt * 1.5)), day = this.g.env.light;
         coals.visible = f.everLit || lit || hot > 0; u.uT.value = t; u.uHot.value = seen; u.uLit.value = 0.12 + 1.2 * day; { const room = roomAt(this.g, th.x, th.z); halo.visible = seen > 0.02 && (!room || room === roomAt(this.g, this.g.p.x, this.g.p.z)); } halo.material.color.setRGB(1.0, 0.27, 0.04).multiplyScalar(seen * (0.52 - 0.30 * day) * (0.92 + 0.08 * Math.sin(t * 1.7)));
         // The ground around it thaws, and stays bare until new snow covers it.
@@ -934,7 +943,7 @@ export class View {
       }
     }
     for (; k < 2; k++) this.fires[k].intensity = 0;
-    const dry = rooms(this.g).filter(r => r.square && roofShare(r.roof) >= 1).sort((a, b) => Math.hypot(a.x - this.focus.x, a.z - this.focus.z) - Math.hypot(b.x - this.focus.x, b.z - this.focus.z)); season.uFloor.value.forEach((v, i) => (dry[i] ? v.set(dry[i].x, dry[i].z, dry[i].w / 2, dry[i].d / 2) : v.set(0, 0, 0, 0)));
+    const dry = rooms(this.g).filter(r => r.square && roofShare(r.roof) >= 1).sort((a, b) => Math.hypot(a.x - this.focus.x, a.z - this.focus.z) - Math.hypot(b.x - this.focus.x, b.z - this.focus.z)); season.uFloor.value.forEach((v, i) => (dry[i] ? v.set(dry[i].x, dry[i].z, dry[i].w / 2 - (dry[i].round ? 0.12 : 0), dry[i].round ? -1 : dry[i].d / 2) : v.set(0, 0, 0, 0)));
     season.uHearth.value.forEach((h, i) => (warm[i] ? h.set(...warm[i]) : h.set(0, 0, 0, 0)));
     const shade = 0.065 + 0.675 * this.g.env.light;
     for (const s of this.smoke) if (s.life > 0) {

@@ -17,7 +17,7 @@ const far = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 export const newNav = p => ({ sure: 1, err: [0, 0], start: [Math.round(p.x), Math.round(p.z)], been: {}, trek: [], water: {}, places: {}, charts: {} });
 
 // ---------- camp ----------
-const HOMES = { hut: 5, leanto: 4, tarp: 4, bed: 3, fire: 2 };
+const HOMES = { lodge: 6, roof: 6, hut: 5, leanto: 4, tarp: 4, bed: 3, fire: 2 };
 const isHome = t => HOMES[t.type] && (t.type !== 'fire' || t.fire.everLit);
 /** Where he thinks of as home: the best shelter, the newest of its kind, or the place he walked in. */
 export function home(g) {

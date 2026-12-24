@@ -72,5 +72,5 @@ export function roomShapes({ mesh, rod, gather, stick, bark, green, wood, end, b
     }
     for (const o of sheets) inner.add(o); if (weights.length) inner.add(mesh(gather(weights), logM)); if (!cards.length) return; const o = mesh(lit(gather(cards)), leafM); o.userData.rim = true; inner.add(o);
   }
-  return { wall, roof };
+  return { wall, roof, sprays, lit };
 }

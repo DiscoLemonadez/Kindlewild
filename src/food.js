@@ -1,5 +1,5 @@
 // Food that keeps and food that does not: spoiling, drying, smoking, and places to store it out of reach.
-import { roomHold } from './rooms.js';
+import { roomHold, roomAt, roofShare } from './rooms.js';
 import { ITEMS, single, aging, foodWord } from './items.js';
 import { bare } from './carry.js';
 import { KINDS } from './world.js';
@@ -54,7 +54,7 @@ export function stepFood(g, dt) {
 /* How safe the food in this pile, pack, rack or cache is from animals, 0 (help yourself) to 1 (out of reach). A burning fire close by keeps most of them off. */
 export function foodSafe(g, t) {
   const f = g.nearestFire(t.x, t.z, 4), fire = f && f.fire.heat > 1.5 ? 0.3 : 0;
-  const own = t.type === 'pack' ? 0.15 : t.type === 'rack' ? (t.cover === 'netting' ? 0.55 : t.cover ? 0.3 : 0.2) : t.type === 'store' ? { hoist: t.rope ? 0.93 : 0.72, pit: 0.8, stream: 0.55, snow: 0.35 }[t.kind] : 0;
+  const own = t.type === 'pack' ? 0.15 : t.type === 'rack' ? (t.cover === 'netting' ? 0.55 : t.cover ? 0.3 : 0.2) : t.type === 'store' ? { hoist: t.rope ? 0.93 : 0.72, cache: 0.95, pit: 0.8, stream: 0.55, snow: 0.35 }[t.kind] : 0;
   const inn = roomHold(g, t.x, t.z), kept = 1 - (1 - own) * (1 - inn);          // behind walls, a door and a roof
   return clamp(kept + fire * (1 - kept), 0, 1);
 }
@@ -117,16 +117,16 @@ export function cookEntries(g, t, f, job) {
 }
 
 // ---------- drying rack ----------
-const RACK = 18;
+const RACK = 18, holdsOf = t => (t.loft ? 36 : RACK);
 export const rackCount = t => t.items.reduce((n, s) => n + s.n, 0);
 // Smoke does two things: it dries, and it keeps the flies off. A big fire cooks the meat instead.
-const smokeOn = (g, t) => { const f = g.nearestFire(t.x, t.z, 2.7); return !f ? 0 : f.fire.heat > 7.5 ? 2 : isLit(f.fire) && (f.fire.heat > 0.7 || f.fire.coals > 0.8) ? 1 : 0; };
+const smokeOn = (g, t) => { const room = t.loft && roomAt(g, t.x, t.z); if (room) return g.things.some(q => q.type === 'fire' && isLit(q.fire) && (q.fire.heat > 0.7 || q.fire.coals > 0.8) && roomAt(g, q.x, q.z) === room) ? 1 : 0; const f = g.nearestFire(t.x, t.z, 2.7); return !f ? 0 : f.fire.heat > 7.5 ? 2 : isLit(f.fire) && (f.fire.heat > 0.7 || f.fire.coals > 0.8) ? 1 : 0; };
 function stepRack(g, t, min, days) {
   if (!t.items.length) return;
   const w = g.env.weather, h = min / 60; t.canopy ??= g.world.canopy(t.x, t.z); t.still ??= g.world.windShelter(t.x, t.z); t.open ??= g.world.open(t.x, t.z);
   const smoke = smokeOn(g, t), rain = (w.rain + (w.snow || 0) * 0.3) * (1 - g.roofAt(t.x, t.z).rain) * (1 - t.canopy) * (t.cover === 'poncho' ? 0.12 : 1);
   const air = (0.008 + 0.04 * (1 - w.cloud) * g.env.light * (0.35 + 0.65 * t.open) + 0.0022 * Math.min(10, w.wind * (1 - t.still * 0.6))) * clamp((w.temp - 15) / 38, 0.12, 1.2);
-  const fast = rain > 0.05 ? -0.07 * rain : air + (smoke ? 0.055 : 0), flies = w.temp > 48 && rain < 0.05 && g.env.light > 0.2 && !smoke && g.season.frost < 0.3 ? 1.2 : 0;
+  const fast = rain > 0.05 ? -0.07 * rain : air + (smoke ? (t.loft ? 0.09 : 0.055) : 0), flies = w.temp > 48 && rain < 0.05 && g.env.light > 0.2 && !smoke && g.season.frost < 0.3 ? 1.2 : 0;
   t.hot = smoke === 2 ? (t.hot || 0) + min : 0; let changed = false;
   for (const s of t.items) {
     g.wetItem(s, rain, smoke ? 30 : 0, min);
@@ -143,14 +143,21 @@ function hang(g, t, id) {
   const x = g.take(id); if (!x.n) return;
   merge(g, t.items, id, 1, x.wet * 0.5, { age: x.age || 0, dry: x.dry || 0, salt: x.salt || 0 }); g.touch(t);
 }
+/** Poles hung under a finished roof turn any room into a smokehouse. Offered on its walls. */
+export function loftEntry(g, room, job) {
+  if (!room || room.open || roofShare(room.roof) < 1 || (room.lodge && !['wigwam', 'pithouse'].includes(room.lodge.kind)) || g.things.some(t => t.loft && roomAt(g, t.x, t.z) === room)) return;
+  const why = g.count('pole') < 2 ? 'Needs two long poles' : g.count('cord') < 2 ? 'Needs two lengths of cord' : null, turn = room.d > room.w;
+  job('Hang drying poles under the roof', 5, 3, () => { g.take('pole', 2); g.take('cord', 2); g.addThing({ type: 'rack', loft: true, x: room.x, z: room.z, rot: turn ? Math.PI / 2 : 0, wide: Math.min(2.6, Math.max(room.w, room.d) * (room.round ? 0.7 : 1) - 0.3), deep: Math.min(1.8, Math.min(room.w, room.d) * 0.7), ...(room.lodge ? { wide: room.round ? 2 : 1.7, deep: 1.4, high: room.round ? 1.5 : 1.3 } : {}), items: [] }); g.say(THINK.lofted); }, { reach: 2.6, pose: 'reach', sound: 'wood', uses: ['pole', 'cord'], why, note: 'With a small fire below, meat and fish smoke up there. Holds twice what a rack does' });
+}
 function rackMenu(g, t, at, e, job) {
   const n = rackCount(t), by = { pose: 'reach', sound: 'rustle' }, edge = g.edge() ? null : 'Needs a cutting edge, to cut it thin';
   e.push({ label: 'Look at it', time: 0, at, reach: 3, done: () => g.say(rackWords(g, t)) });
-  for (const id in HANGS) if (g.has(id)) job(`Cut the ${ITEMS[id].name.toLowerCase()} thin and hang it (${g.count(id)})`, 1.6, 1.9, () => { hang(g, t, id); g.mull('hung', 6, THINK.hung); }, { ...by, rep: 'hang ' + id, uses: [id], why: edge || (n >= RACK ? 'The rack is full' : null), note: 'Sun and wind take a few dry days. Over a small smoky fire it takes most of one' });
+  for (const id in HANGS) if (g.has(id)) job(`Cut the ${ITEMS[id].name.toLowerCase()} thin and hang it (${g.count(id)})`, 1.6, 1.9, () => { hang(g, t, id); g.mull('hung', 6, THINK.hung); }, { ...by, rep: 'hang ' + id, uses: [id], why: edge || (n >= holdsOf(t) ? t.loft ? 'The poles are full' : 'The rack is full' : null), note: 'Sun and wind take a few dry days. Over a small smoky fire it takes most of one' });
   if (!g.has('meat') && !g.has('fillet') && !n) e.push({ label: 'Hang meat or fish to dry', at, why: 'I have none that’s raw and cleaned' });
   for (const s of t.items) job(`Take down the ${ITEMS[s.id].name.toLowerCase()}${s.n > 1 ? ` (all ${s.n})` : ''}${foodWord(s) ? ', ' + foodWord(s) : ''}`, 0.3 + s.n * 0.15, 1.9, takeOut(g, t, s), by);
-  for (const [id, label, note] of [['netting', 'Cover it with netting', 'Keeps birds from helping themselves'], ['poncho', 'Spread the poncho over it', 'Keeps the rain off. I get wet instead']]) if (!t.cover && g.has(id)) job(label, 1.5, 2, () => { const s = g.stack(id); if (!s) return; t.keep = { ...bare(s) }; t.keepWet = s.wet; g.take(id, 1, s); t.cover = id; g.touch(t); }, { ...by, uses: [id], note });
+  for (const [id, label, note] of [['netting', 'Cover it with netting', 'Keeps birds from helping themselves'], ['poncho', 'Spread the poncho over it', 'Keeps the rain off. I get wet instead']]) if (!t.cover && !t.loft && g.has(id)) job(label, 1.5, 2, () => { const s = g.stack(id); if (!s) return; t.keep = { ...bare(s) }; t.keepWet = s.wet; g.take(id, 1, s); t.cover = id; g.touch(t); }, { ...by, uses: [id], note });
   if (t.cover) job(`Take the ${t.cover} off it`, 1, 1.9, () => uncover(g, t), by);
+  if (t.loft) { job('Take the poles down', 2, 2.6, () => { spill(g, t); g.removeThing(t); g.drop('pole', 2, 0.1, undefined, t.x, t.z); g.give('cord', 2, 0.1); }, by); return { title: 'Drying poles', entries: e, target: t }; }
   job('Take the rack apart', 2, 2.6, () => { spill(g, t); uncover(g, t); g.removeThing(t); g.drop('sticks', 2, 0.2, undefined, t.x, t.z); g.give('cord', 1, 0.2); }, by);
   return { title: 'Drying rack', entries: e, target: t };
 }
@@ -167,6 +174,7 @@ function rackWords(g, t) {
 // ---------- stores: hung in a tree, under stones, in the stream, in the snow ----------
 const STORES = {
   hoist: { title: 'Food hung in a tree', put: 'Hang up', out: 'Lower it for', group: 'Hang up' }, pit: { title: 'Cold cache', put: 'Put in', out: 'Take out', lb: 90, group: 'Put in' },
+  cache: { title: 'Raised cache', put: 'Put up', out: 'Bring down', lb: 250, group: 'Put up' },
   stream: { title: 'Net bag in the stream', put: 'Put in', out: 'Take out', lb: 25, group: 'Put in' }, snow: { title: 'Food in the snow', put: 'Bury', out: 'Dig out', lb: 120, group: 'Bury' },
 };
 const roomOf = t => (t.kind === 'hoist' ? (t.rope ? 160 : t.bag ? 26 : 14) : STORES[t.kind].lb);      // a rope over a thick limb lifts a quarter of a big animal
@@ -193,14 +201,15 @@ const takeOut = (g, t, s) => () => {
 };
 const eatable = s => isFood(s.id) || (ITEMS[s.id].kill && true);
 function storeMenu(g, t, at, e, job) {
-  const S = STORES[t.kind], up = t.kind === 'hoist', by = { pose: up ? 'reach' : 'kneel', sound: up ? 'rustle' : t.kind === 'pit' ? 'stone' : t.kind === 'stream' ? 'water' : 'rustle', reach: 1.5 };
+  const S = STORES[t.kind], up = t.kind === 'hoist' || t.kind === 'cache', by = { pose: up ? 'reach' : 'kneel', sound: up ? 'rustle' : t.kind === 'pit' ? 'stone' : t.kind === 'stream' ? 'water' : 'rustle', reach: t.kind === 'cache' ? 1.9 : 1.5 };
   const slow = up ? (t.rope ? 1 : 1.6) : t.kind === 'pit' ? 1.6 : t.kind === 'snow' ? 1.4 : 0.8, met = up ? 3.4 : 2.8, food = g.goods().filter(eatable);
   e.push({ label: 'Look at it', time: 0, at, reach: 3.2, done: () => g.say(storeWords(g, t)) });
   if (food.length) job(`${S.put} all the food I have`, slow + 1, met, () => putIn(g, t, eatable), { ...by, uses: [...new Set(food.map(s => s.id))] });
   for (const id of new Set(g.goods().filter(s => !['pole', 'round'].includes(s.id)).map(s => s.id))) job(`${ITEMS[id].name}`, slow, met, () => putIn(g, t, s => s.id === id), { ...by, in: S.group });
   for (const s of t.items) job(`${S.out} the ${ITEMS[s.id].name.toLowerCase()}${s.n > 1 ? ` (all ${s.n})` : ''}${foodWord(s) ? ', ' + foodWord(s) : ''}`, slow, met, takeOut(g, t, s), by);
   if (t.kind === 'pit' && !t.lined) job('Line it with birch bark', 3, 2.2, () => { g.take('bark', 3); t.lined = 1; g.touch(t); g.say(THINK.lined); }, { ...by, uses: ['bark'], why: g.count('bark') >= 3 ? null : 'Needs three pieces of birch bark', note: 'Keeps the damp of the soil off dried food' });
-  if (up && !t.rope && !t.bag && g.has('netbag')) job('Put it in the net bag', 1.5, 2.4, () => { g.take('netbag'); t.bag = 1; g.touch(t); }, { ...by, uses: ['netbag'], note: 'Holds nearly twice as much on the same cord' });
+  if (t.kind === 'hoist' && !t.rope && !t.bag && g.has('netbag')) job('Put it in the net bag', 1.5, 2.4, () => { g.take('netbag'); t.bag = 1; g.touch(t); }, { ...by, uses: ['netbag'], note: 'Holds nearly twice as much on the same cord' });
+  if (t.kind === 'cache') { job('Bring everything down', slow + 1, met, () => { spill(g, t); t.items = []; g.touch(t); }, { ...by, why: t.items.length ? null : 'Nothing in it' }); return { title: S.title, entries: e, target: t }; }
   job({ hoist: 'Take it all down', pit: 'Lift the stones off and empty it', stream: 'Pull it out', snow: 'Dig it all out' }[t.kind], slow + 1, met, () => {
     spill(g, t); g.removeThing(t);
     if (up) { if (t.rope) g.give('rope', 1, 0, t.rope); else g.give('cord', 2, 0.1); if (t.bag) g.give('netbag', 1); }
@@ -212,7 +221,7 @@ function storeMenu(g, t, at, e, job) {
 function storeWords(g, t) {
   if (!t.items.length) return 'Nothing in it.';
   const bad = t.items.filter(s => (s.age || 0) > 0.55), k = g.weigh(t.items) / roomOf(t);
-  return `${{ hoist: t.rope ? 'High and well away from the trunk. A bear could look at it all night.' : 'As high as cord will hold it. Something that climbs might still try.', pit: t.lined ? 'Cold and dark under the stones, and the bark keeps it dry.' : 'Cold and dark under the stones, and a little damp.', stream: 'It hangs in the cold water. It won’t keep forever.', snow: g.season.snow > 0.05 ? 'Frozen in. Only the snow hides it.' : 'The snow has melted off it.' }[t.kind]}${k > 0.85 ? ' It won’t take much more.' : ''}${bad.length ? ` The ${ITEMS[bad[0].id].name.toLowerCase()} has started to turn.` : ''}`;
+  return `${{ cache: 'High, dry and shut. Nothing climbs that without the ladder.', hoist: t.rope ? 'High and well away from the trunk. A bear could look at it all night.' : 'As high as cord will hold it. Something that climbs might still try.', pit: t.lined ? 'Cold and dark under the stones, and the bark keeps it dry.' : 'Cold and dark under the stones, and a little damp.', stream: 'It hangs in the cold water. It won’t keep forever.', snow: g.season.snow > 0.05 ? 'Frozen in. Only the snow hides it.' : 'The snow has melted off it.' }[t.kind]}${k > 0.85 ? ' It won’t take much more.' : ''}${bad.length ? ` The ${ITEMS[bad[0].id].name.toLowerCase()} has started to turn.` : ''}`;
 }
 // Trees with a limb that will bear a load. Offered on the tree itself.
 const HOIST = new Set(['spruce', 'birch']);
