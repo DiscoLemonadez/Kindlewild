@@ -1,6 +1,7 @@
 // Small drawings of everything that can be carried, made of plain shapes.
 // Each fills a box of 24 units per grid square, upright.
 import { sizeOf } from './carry.js';
+import { huntIcons } from './huntart.js';
 
 const P = (d, fill, more = '') => `<path d="${d}" fill="${fill}" ${more}/>`;
 const L = (d, stroke, w = 2, more = '') => `<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" ${more}/>`;
@@ -58,6 +59,8 @@ const DRAW = {
   figure: () => P('M6 21 Q4 13 8 10 Q6.6 6.6 8.6 5.4 Q10 4 11 6 L14 6 Q15 4 16.6 5.4 Q18 7 16.6 10 Q20.4 14 18 21 Z', '#c1935d') + C(10.4, 9, .9, '#4a3423') + C(14.6, 9, .9, '#4a3423') + L('M11.4 11.6 L13.6 11.6 M9 15 L9.6 19 M15.6 15 L15 19', '#7d5733', 1.2),
   berries: () => [[7, 14], [12, 16], [17, 14], [9.6, 9.6], [15, 9.6], [12, 20]].map(([x, y], i) => C(x, y, 3.7, i % 2 ? '#3f4f85' : '#51639c') + C(x - 1, y - 1.2, 1, '#93a3d1')).join('') + E(18, 5, 4, 1.9, LEAF, -30) + E(7, 5, 4, 1.9, '#74934f', 28),
 };
+
+for (const [k, f] of Object.entries(huntIcons({ P, L, C, E, R, many }))) DRAW[k] ||= f;
 
 export function icon(id, turn) {
   const z = sizeOf(id), w = z.w * 24, h = z.h * 24;

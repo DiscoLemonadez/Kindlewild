@@ -6,6 +6,7 @@ import { packShows } from './person.js';
 import { rng, clamp, lerp } from './rng.js';
 import { brushed, painted } from './paint.js';
 import { makeSmall } from './small.js';
+import { carcass } from './beasts.js';
 import { across, bedSpot, footprint, headroom, lie, ridgeHeight, under } from './shelter.js';
 
 const FLAME = {
@@ -334,6 +335,7 @@ export function makeProps(view) {
       pack.group.rotation.y = t.rot || 0; g.add(pack.group); g.userData.light = light;
       if (t.items.some(s => s.in === 'straps' && s.id === 'axe')) { const a = model('axe'); a.position.set(0.24, 0, -0.03); g.add(a); }
     },
+    carcass(t, g) { g.add(carcass(t)); },
     pile(t, g, r) {
       let lift = 0; const bits = [];                             // small things share one mesh
       for (const s of t.items) {
