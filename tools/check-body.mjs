@@ -1,7 +1,8 @@
 // Proves what the body pays for: bad water, dirty cuts, no sleep, low spirits, wet boots, cold hands, thin roofs. At the game's own frame steps.
 // node tools/check-body.mjs   Lines starting with FAIL need fixing.
 import { Game } from '../src/game.js'; import { menuFor, selfMenu, itemMenu, makeEntries } from '../src/actions.js'; import * as B from '../src/body.js'; import { hang, between, anchorsNear, whyNot, blockedBy, bedSpot } from '../src/shelter.js';
-import { rng } from '../src/rng.js'; import { THINK } from '../src/voice.js'; import { newFire } from '../src/fire.js'; import { limb } from '../src/hurts.js';
+import { rng } from '../src/rng.js'; import { THINK } from '../src/voice.js'; import { newFire } from '../src/fire.js'; import { limb } from '../src/hurts.js'; import { INJURY } from '../src/injuries.js';
+INJURY.on = true;      // the hurts are switched off in the game for now, and kept in working order here. check-injuries.mjs checks the switch
 const F = 1 / 60; let g, bad = 0, heard;
 const ok = (c, t) => { if (!c) bad++; console.log(c ? 'ok  ' : 'FAIL', t); };
 const fresh = (seed = 7, kit = ['axe', 'ferro', 'tarp']) => { Math.random = rng(seed * 31 + 5); g = new Game({ seed, kit }); heard = []; g.on((k, d) => { if (k === 'say') heard.push(d.text); }); return g; };

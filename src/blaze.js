@@ -5,6 +5,7 @@ import { flames } from './fire.js';
 import { isRoof, footprint, local } from './shelter.js';
 import { snowOn, snowAt } from './season.js';
 import { hurt } from './hurts.js';
+import { ifHurts } from './injuries.js';
 import { remember } from './journal.js';
 import { covers, ofBuilding } from './rooms.js';
 import { LODGES } from './lodges.js';
@@ -71,7 +72,7 @@ function burn(g, t, B, dt) {
     if (t.smolder >= 1) { t.blaze = true; t.ate = 0; g.touch(t); g.emit('noise'); if (near(g, t, 25)) { if (g.asleep && near(g, t, 9)) g.wake(THINK.ablaze, 'bad'); else if (!g.asleep) g.say(THINK.ablaze, 'bad'); if (g.current && g.current.phase === 'work' && !g.current.douse) g.stop(true); } }
     return;
   }
-  if (inside) { if (g.lying) g.getUp(); if (!t.burned) { t.burned = true; hurt(g, 'burn', rnd() < 0.5 ? 'armL' : 'armR', 0.35 + rnd() * 0.3, THINK.burnedOut); } }
+  if (inside) { if (g.lying) g.getUp(); if (!t.burned) { t.burned = true; hurt(g, 'burn', rnd() < 0.5 ? 'armL' : 'armR', 0.35 + rnd() * 0.3); g.say(THINK.burnedOut, 'bad'); } }
   t.ate += dt * (0.4 + 0.6 * dry) / 1.3; if (w.rain > 0.6 && rnd() < dt * 0.05 * w.rain) return quench(g, t, true);
   if (t.ate >= 1) { t.ate = 0; strip(g, t, B, unit(t, B)); if (!(left(t, B) > 0)) ruin(g, t, B); }
 }
@@ -117,8 +118,8 @@ export function douseEntries(g, t, at) {
   const wet = g.goods().filter(s => s.water >= 0.2).sort((a, b) => b.water - a.water)[0];
   if (wet) put(`Throw the water from the ${ITEMS[wet.id].name.toLowerCase()} on it`, 0.3, 4, () => { const k = wet.water; wet.water = 0; g.emit('pack'); dull(k * 0.9, k * 0.12)(); }, { sound: 'water', note: 'Puts out more than anything else will' });
   if (snowAt(g, at.x, at.z) > 0.06) put('Throw snow on it', 0.6, 5, dull(0.4, 0.06), { rep: 'douse', sound: 'dig' });
-  put(t.blaze ? 'Beat at the flames' : 'Beat it out with my hands and a bough', 0.8, 6, dull(t.blaze ? 0.24 : 0.34), { rep: 'beat', risk: t.blaze ? 'I could burn my hands' : '' });
-  put('Tear out what is burning', 1, 6, () => { strip(g, t, B, 2 * unit(t, B)); if (!(left(t, B) > 0)) { quench(g, t); return; } dull(t.blaze ? 0.6 : 1)(); }, { note: 'Saves the rest, and costs me two layers of it', risk: t.blaze ? 'I could burn my hands' : '' });
+  put(t.blaze ? 'Beat at the flames' : 'Beat it out with my hands and a bough', 0.8, 6, dull(t.blaze ? 0.24 : 0.34), { rep: 'beat', risk: t.blaze ? ifHurts('I could burn my hands') : '' });
+  put('Tear out what is burning', 1, 6, () => { strip(g, t, B, 2 * unit(t, B)); if (!(left(t, B) > 0)) { quench(g, t); return; } dull(t.blaze ? 0.6 : 1)(); }, { note: 'Saves the rest, and costs me two layers of it', risk: t.blaze ? ifHurts('I could burn my hands') : '' });
   return e;
 }
 export const patchEntry = (g, t, at) => (t.holes > 0 ? { label: 'Patch the burn holes in the tarp', time: 5, met: 1.8, at, reach: 1.3, pose: 'reach', why: g.has('sewing') || (g.has('bark') && g.has('cord')) ? null : 'Needs a sewing kit, or birch bark and cord', done: () => { if (!g.has('sewing')) { g.take('bark'); g.take('cord'); } t.holes = 0; g.touch(t); g.say(THINK.patchedTarp); } } : null);

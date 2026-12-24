@@ -1,6 +1,7 @@
 // What goes through the character's head. Most of what the player learns comes this way: a short thought that says what
 // is wrong or what just happened, the way a person would think it. Several ways to say each, so they do not wear out.
 import { EVENING } from './eveningvoice.js';
+import { soften } from './injuries.js';
 export const THINK = {
   ...EVENING,
   // lighting a fire
@@ -561,6 +562,8 @@ export const MUSE = {
   roofThin: { grim: 1, nudge: 1, when: c => c.thin, lines: ['That roof needs another layer before the next long rain.', 'I should rake some moss and top up the roof.'] },
   hungry: { grim: 1, close: 1, when: c => c.quick < 700, lines: ['I’m going slower. I can feel it.', 'Funny, I dreamed about soup.', 'You find out who you are when lunch doesn’t come.'] },
 };
+
+soften(THINK, MUSE);
 
 // One of several lines. heard remembers which have been used, so none comes back until all of its set have had a turn.
 const names = new Map([...Object.entries(THINK).map(([k, v]) => [v, k]), ...Object.entries(NOTICE).map(([k, v]) => [v, 'see ' + k]), ...Object.entries(MUSE).map(([k, v]) => [v.lines, 'muse ' + k])]);

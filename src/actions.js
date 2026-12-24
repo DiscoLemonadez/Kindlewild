@@ -18,6 +18,7 @@ import { lampMenu, lampAtHand } from './whole.js';
 import { clearEntries, isClear, bushJob } from './clearing.js';
 import { beastEntries, beastMenu, huntNow } from './hunt.js';
 import { careEntries, wearEntries, WEAR } from './hurts.js';
+import { ifHurts } from './injuries.js';
 import { wideAwake } from './mind.js';
 import { treeEntries, markMenu, navMakes, mapItem, coalEntry, askHome, skyHelp } from './nav.js';
 import { willowJob, streamSoak, eveningMakes, eveningItem, eveningMenu, carvingLine, tableware, describeCraft } from './evening.js';
@@ -117,8 +118,8 @@ function objectMenu(g, o) {
     const k = dull * (1.25 - sk.axe * 0.05);
     if (saw) job(`${label} with the saw`, time * 1.05 * k, 4.6, fell(false), { why: chopWhy, pose: 'saw', sound: 'saw' });
     else {
-      job(`${label}, steady strokes`, time * k, 5.4, fell(false), { why: chopWhy, pose: 'chop', sound: 'chop', risk: 'Small chance of a slip' });
-      job(`${label}, fast`, time * 0.62 * k, 8.4, fell(true), { why: chopWhy, pose: 'chop', sound: 'chop', risk: 'Sweaty, and easier to slip' });
+      job(`${label}, steady strokes`, time * k, 5.4, fell(false), { why: chopWhy, pose: 'chop', sound: 'chop', risk: ifHurts('Small chance of a slip') });
+      job(`${label}, fast`, time * 0.62 * k, 8.4, fell(true), { why: chopWhy, pose: 'chop', sound: 'chop', risk: ifHurts('Sweaty, and easier to slip', 'Sweaty work') });
     }
     if (over !== null) job('Drop it across the stream', time * 1.15 * k, 5.4, fell(false, over), { why: chopWhy, pose: saw ? 'saw' : 'chop', sound: saw ? 'saw' : 'chop', note: 'Notched on the water side. It would make a bridge' });
   };
@@ -311,7 +312,7 @@ function splitJob(g, e, stack, after, put, at, store) {
   const axe = axeIn(g);
   e.push({
     label: `Split logs (${stack.n})`, rep: 'split', time: 1.8 * (1.2 - g.body.skills.axe * 0.04) * axeDrag(g), met: 5.6, at, reach: 1.1, store, pose: 'chop', sound: 'chop',
-    risk: 'Small chance of a slip', why: axe ? null : 'Needs an axe or a stone hatchet',
+    risk: ifHurts('Small chance of a slip'), why: axe ? null : 'Needs an axe or a stone hatchet',
     can: () => (stack.n > 0 ? null : 'There’s nothing left to split.'),
     done: () => {
       const wet = stack.wet; stack.n--; after();
