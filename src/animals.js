@@ -256,7 +256,7 @@ function mooseDay(g, dt) {
     b.moose = { id: b.next++, x: at.x, z: at.z, since: g.t, ends: g.t + R(3, 5) * DAY, wound: 0, blood: 1, next: g.t + R(30, 300) }; return;
   }
   if (M.wound) {                                               // hurt: it bleeds, or it closes up
-    M.blood -= M.wound * 0.17 * dt / 60; if (M.wound < 0.85) M.wound = Math.max(0, M.wound - 0.09 * dt / 60);
+    M.blood -= M.wound * 0.17 * dt / 60; if (M.wound < 0.85) M.wound = Math.max(0, M.wound - 0.035 * dt / 60);
     if (M.blood <= 0) { const live = b.list.find(a => a.kind === 'moose'); if (live && live.state === 'flee') return; b.list = b.list.filter(a => a.kind !== 'moose'); b.moose = null; b.noMoose = g.t + 25 * DAY; b.down = [...(b.down || []).slice(-4), { x: M.x, z: M.z, t: g.t, kind: 'moose' }]; g.addThing({ type: 'carcass', kind: 'moose', x: M.x, z: M.z, rot: M.dir || 0, left: 8, meat: 60 }); return; }
     if (!M.wound) M.ends = Math.min(M.ends, g.t + 300);
   }
@@ -347,7 +347,7 @@ const ARMS = {
 };
 export function odds(g, a, arm) {
   const A = ARMS[arm], b = g.body, d = Math.hypot(far(a, g.p), a.up || 0), L = Math.max(g.env.light, g.lampOn ? 0.45 : 0, Math.min(0.5, (g.env.fire || 0) / 60));
-  let k = A.p * BEASTS[a.kind].size * (1 - smooth(A.best * (a.kind === 'moose' ? 1.8 : 1), A.most * (a.kind === 'moose' ? 1.25 : 1), d)) * (a.kind === 'moose' ? 2 : a.state === 'tree' ? 0.45 : 1) * (0.72 + (b.skills.hunt || 1) * 0.055);
+  let k = A.p * BEASTS[a.kind].size * (1 - smooth(A.best * (a.kind === 'moose' ? 1.8 : 1), A.most * (a.kind === 'moose' ? 1.25 : 1), d)) * (a.kind === 'moose' ? 2.67 : a.state === 'tree' ? 0.45 : 1) * (0.72 + (b.skills.hunt || 1) * 0.055);
   k *= lerp(0.2, 1, smooth(0.08, 0.55, L)) * (1 - 0.6 * b.numb) * (b.breath < 30 ? 0.65 : 1) * (1 - (b.hand || 0) * 0.35) * (1 - (b.bruise || 0) * 0.35) * (a.speed > 2 ? 0.18 : a.speed > 0.3 ? 0.6 : 1);
   if (arm !== 'spear') k *= 1 - 0.35 * smooth(4, 12, g.env.wind); return clamp(k, 0, 0.9);
 }
