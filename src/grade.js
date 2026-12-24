@@ -54,9 +54,9 @@ export class Grade {
         if (uShaft > 0.003) { vec2 d = normalize(vec2(dot(uSun, uRight), dot(uSun, uUp)) + 1e-4), g = vec2(dot(w, uRight), dot(w, uUp)); float p = g.x * d.y - g.y * d.x, along = dot(s / uHalf, d);
           float bars = smoothstep(0.50, 0.66, texture2D(tNoise, vec2(p * 0.030, uTime * 0.0009)).r * 0.65 + texture2D(tNoise, vec2(p * 0.075, 0.4 - uTime * 0.0013)).g * 0.35);
           c += uShaftC * uShaft * bars * smoothstep(-1.1, 1.1, along); }
-        // What he cannot see goes soft, grey and dim, like the edge of the eye. Land he saw a while ago stays a little clearer than land he never saw.
+        // What he cannot see only loses a little light, colour and sharpness, like the edge of the eye. The land always stays readable. Land he saw a while ago stays a little clearer than land he never saw.
         if (uSee.z > 0.0) { vec2 v = sight(w.xz + (texture2D(tNoise, w.xz * 0.05).rg - 0.5) * 2.2); float now = smoothstep(0.04, 0.72, v.r), kept = smoothstep(0.05, 0.6, v.g);
-          vec3 veiled = mix(texture2D(tSoft, vUv).rgb, c, now * 0.9 + 0.1); veiled = mix(vec3(dot(veiled, vec3(0.2126, 0.7152, 0.0722))) * uVeilC, veiled, mix(0.3, 0.45, kept) + (1.0 - mix(0.3, 0.45, kept)) * now);
+          vec3 veiled = mix(texture2D(tSoft, vUv).rgb, c, 0.72 + 0.28 * now); veiled = mix(vec3(dot(veiled, vec3(0.2126, 0.7152, 0.0722))) * uVeilC, veiled, mix(0.66, 1.0, now));
           veiled *= mix(mix(uDim.x, uDim.y, kept), 1.0, now); c = mix(c, veiled, uSee.z); }
         c += (texture2D(tNear, vUv).rgb * 0.45 + texture2D(tWide, vUv).rgb * 0.75) * uGlow;
         vec2 e = (vUv - 0.5) * vec2(1.0, 0.86); c *= 1.0 - uEdge * smoothstep(0.16, 0.62, length(e) * length(e) * 1.9);

@@ -675,7 +675,7 @@ export class View {
     for (const { t, group } of this.thingMeshes.values()) if (t.type === 'fire' && group.userData.glow > 0.05) lights.push([t.x, t.z, 4 + 7 * Math.min(1.4, Math.sqrt((group.userData.heat || 0) / 9))]);
     if (this.lamp.intensity > 0.5) lights.push([this.lamp.position.x, this.lamp.position.z, 13 * Math.min(1, this.lamp.intensity / 15)]);
     if (on) this.sight.update(g, dt, { look: this.lookWay(dt), ground: (x, z) => this.groundAt(x, z), mist: u.uMist.value, lights });
-    u.tSee.value = this.sight.tex; u.uSee.value.set(this.sight.scale, this.sight.px * 0.8, on ? 1 : 0); u.uVeilC.value.copy(this.look.cool); u.uDim.value.set(lerp(0.5, 0.62, g.env.light), lerp(0.7, 0.85, g.env.light));
+    u.tSee.value = this.sight.tex; u.uSee.value.set(this.sight.scale, this.sight.px * 0.8, on ? 1 : 0); u.uVeilC.value.copy(this.look.cool); u.uDim.value.set(0.83, 0.90);
   }
   // From a ridge, a meadow or a lake shore the view slowly widens a little, and closes in again under the trees.
   reachOut(dt) {
