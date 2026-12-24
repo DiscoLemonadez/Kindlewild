@@ -11,7 +11,7 @@ import { RECIPES, missing } from './recipes.js';
 import { trapEntries, trapMenu, sign, signWords } from './traps.js';
 import { seasonEntries } from './season.js';
 import { foodEntries, foodMenu } from './food.js';
-import { beastEntries, beastMenu } from './animals.js';
+import { beastEntries, beastMenu, carcassMenu, cleaned, huntCrafts } from './animals.js';
 import { canTie, anchorOf, isRoof, sideName, blockedBy } from './shelter.js';
 
 const rnd = Math.random;
@@ -143,7 +143,7 @@ function objectMenu(g, o) {
     inspect(() => used('berries') < 2 ? 'Bog blueberries. Leaves a little blue, fruit dusty and dark. Good to eat.' : 'Picked clean.');
     job('Pick berries', 7, 2.2, () => { take('berries'); g.give('berries', 2 + (rnd() < g.body.skills.plants / 10 ? 1 : 0)); g.gain('plants', 0.08); g.first('food', ''); g.mull('berries', 4, THINK.berries); if (used('berries') >= 2) g.emit('fell', { o, picked: true }); }, { rep: 'berries', why: used('berries') < 2 ? null : 'Picked clean', pose: 'kneel', sound: 'rustle' });
   } else if (o.kind === 'dwarf' || o.kind === 'willow') {
-    inspect(() => o.kind === 'dwarf' ? 'Dwarf birch, already turning red. Summer is nearly done here.' : 'Willow. Where it grows, water is close.');
+    inspect(() => o.kind === 'dwarf' ? 'Dwarf birch, already turning red. Summer is nearly done here.' : o.browsed ? 'Willow, and something tall has been at it. The shoots are torn off above my head.' : 'Willow. Where it grows, water is close.');
     if (o.kind === 'willow') job('Strip the bark', edge ? 2 : 3.5, 2.4, () => { take('strips'); g.give('strips', 2, 0.4); g.gain('plants', 0.05); }, { rep: 'strips', why: used('strips') < 3 ? null : 'Only thin shoots are left', pose: 'kneel', sound: 'peel', note: 'Long strips of inner bark. Two make a length of cord' });
     job('Break off dry sticks', 3, 2.8, () => { take('sticks'); g.give('twigs', 1, g.looseWet('twigs', 0.05)); }, { why: used('sticks') < 1 ? null : 'The rest is green', pose: 'kneel', sound: 'snap' });
   } else if (o.kind === 'stones') {
@@ -230,6 +230,7 @@ function thingLines(g, t) {
     return { title: 'Cairn', entries: e, target: t };
   }
   const store = foodMenu(g, t, at, e, job); if (store) return store;
+  const kill = carcassMenu(g, t, at, e, job); if (kill) return kill;
   if (t.type === 'trap') return trapMenu(g, t, at, e, job);
   if (t.type === 'pit') return pitMenu(g, t, at, e, job);
   if (t.type === 'hut' || t.type === 'bed' || isRoof(t)) return shelterMenu(g, t, at, e, job);
@@ -602,6 +603,7 @@ export function makeEntries(g) {
   make('Root cord', 6, 1.7, ['roots'], need('roots', 'Needs spruce roots. Dig them up beside a spruce'), () => { const x = g.take('roots'); g.give('cord', 1, x.wet); g.mull('cord', 2, THINK.cordMade); g.gain('knots', 0.15); }, { bare: true, rep: 'cord', note: 'Split and twisted. For lashing' });
   make('Bark container', 6, 1.8, ['bark'], () => (g.count('bark') >= 2 ? null : 'Needs two pieces of birch bark. Peel them from a birch'), () => { g.take('bark', 2); foldPot(g); }, { note: 'Carries water, and hot stones boil it' });
   if (!g.has('bowdrill')) make('Bow drill set', 25, 2.2, ['cord', 'sticks'], () => (!g.has('cord') ? 'Needs cord. Willow bark or spruce roots will do' : !g.has('sticks') ? 'Needs a bundle of sticks' : null), () => { const x = g.take('sticks'); g.take('cord'); g.give('bowdrill', 1, x.wet); g.gain('carving', 0.3); }, { note: 'Makes fire without a ferro rod, with patience' });
+  huntCrafts(g, make);
   make('Small carved figure', 45, 1.8, ['split', 'sticks'], () => (wood() ? null : 'Needs split wood or sticks'), () => { g.take(wood()); g.give('figure', 1); b.mood = Math.min(100, b.mood + 14); b.fear = Math.max(0, b.fear - 15); g.gain('carving', 0.5); g.first('craft', THINK.figure); }, { store: b, note: 'Passes the evening. Stop and return any time', tick: dt => { b.mood = Math.min(100, b.mood + dt * 0.06); b.fear = Math.max(0, b.fear - dt * 0.15); } });
   for (const q of e) if (!q.bare) { const done = q.done; q.done = () => { done(); wearFlake(g); }; }
   for (const q of e) { if (q.why === undefined) q.why = edge || q.can(); if (q.rep) q.again = () => makeEntries(g).find(n => n.rep === q.rep && !n.why) || null; }
@@ -625,7 +627,7 @@ export function itemMenu(g, s) {
   const dig = POCKETS[s.in].dig;
   const use = (label, time, met, done, more = {}) => e.push({ label, time: time + dig, met, at: null, pose: 'kneel', can: () => (g.goods().includes(s) ? null : 'It isn’t at hand.'), done, ...more });
   e.push({ label: 'Inspect', time: 0, at: null, instant: true, done: () => g.say(describe(s, b.skills.fire)) });
-  if (it.kill) use('Clean the kill', 4, 2.4, () => { const x = g.take(s.id, 1, s); if (x.n) { wearFlake(g); g.give(it.kill[0], it.kill[1]); g.say(THINK.cleaned); } }, { why: g.edge() ? null : 'Needs a cutting edge', sound: 'carve' });
+  if (it.kill) use('Clean the kill', 4, 2.4, () => { const x = g.take(s.id, 1, s); if (x.n) { wearFlake(g); g.give(it.kill[0], it.kill[1]); g.say(THINK.cleaned); cleaned(g, s.id); } }, { why: g.edge() ? null : 'Needs a cutting edge', sound: 'carve' });
   if (it.kcal) use(it.raw ? 'Eat it raw' : 'Eat', 1, 1.3, () => { const x = g.take(s.id, 1, s); if (x.n) { if (it.raw && rnd() < 0.25) b.germs = Math.max(b.germs, 0.5); b.gut += it.kcal; b.eaten += it.kcal; b.thirst = Math.max(0, b.thirst - (it.water || 0)); b.mood = Math.min(100, b.mood + 1.5); if (b.gut > 1400) g.say(THINK.tooFull); } }, { sound: 'eat', note: it.raw ? 'It could make me sick' : '', why: b.gut > 1600 ? 'Too full to eat more' : null });
   if (it.holds) {
     use('Drink', 0.5, 1.2, () => { const n = Math.min(0.5, s.water); s.water -= n; b.thirst = Math.max(0, b.thirst - n); if (!s.clean && rnd() < 0.07) b.germs = Math.max(b.germs, 0.4 + rnd() * 0.6); g.emit('pack'); }, { why: s.water > 0.02 ? null : 'It’s empty', sound: 'water', note: s.water > 0.02 ? (s.clean ? 'Boiled' : 'Not boiled') : '' });

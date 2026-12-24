@@ -467,6 +467,7 @@ export class Game {
     let k = 1 / (1 + Math.max(0, hindrance(b) - 1) * 0.55);
     if (lb > w.workLb) k *= lerp(1, 0.55, clamp((lb - w.workLb) / (w.maxLb - w.workLb), 0, 1));
     if (bank < -0.2) k *= 0.5;
+    if (this.current && this.current.creep && !this.input.x && !this.input.z) k *= 0.5 * PACES.walk.speed / P.speed;      // slow and quiet
     if (this.env.dark && !this.lampOn) k *= 0.75;
     return { pace, speed: P.speed * k, met: P.met * (1 + lb * 0.005) * (bank < -0.2 ? 1.3 : 1) };
   }

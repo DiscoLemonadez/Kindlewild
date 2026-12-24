@@ -5,7 +5,7 @@ export const BUILDER = {
   id: 'builder', name: 'The Builder', height: '6 ft 2 in', weightLb: 205, fat: 0.22,
   back: 'Years of timber and cabin work', why: 'Came to build one thing that is entirely their own',
   workLb: 60, heavyLb: 90, maxLb: 145,
-  skills: { fire: 2, axe: 5, shelter: 5, carving: 4, plants: 2, weather: 2, knots: 2 },
+  skills: { fire: 2, axe: 5, shelter: 5, carving: 4, plants: 2, weather: 2, knots: 2, hunt: 1 },
 };
 
 export const CLOTHES = {
@@ -167,6 +167,7 @@ export function hindrance(b) {
   let k = 1;
   k += b.numb * 0.7 + smooth(60, 100, b.tired) * 0.5 + (b.quick < 250 ? 0.25 : 0);
   k += smooth(0.05, 0.25, lostShare(b)) * 1.2 + b.hand * (b.bound ? 0.25 : 0.5) + b.sick * 0.4;
+  k += (b.bruise || 0) * 0.35;                              // a cracked rib, from a moose
   k += smooth(0.045, 0.09, waterShare(b)) * 0.8 + (b.breath < 15 ? 0.5 : 0);
   return k;
 }
@@ -206,6 +207,7 @@ export function feelings(b) {
   else if (b.tired > 62) add(1, 'Tired', 'Everything takes longer.');
   if (b.breath < 25) add(1, 'Out of breath', 'Rest a moment.');
   if (b.hand > 0) add(b.bound ? 0 : 2, b.bound ? 'Bound hand' : 'Cut hand', b.bound ? 'It throbs, but it’s clean and covered.' : 'It should be covered.');
+  if (b.bruise > 0.05) add(b.bruise > 0.5 ? 2 : 1, b.bruise > 0.5 ? 'Cracked rib' : 'Bad bruise', 'Every deep breath finds it.');
   if (b.numb > 0.4) add(1, 'Numb fingers', 'Small things keep slipping.');
   if (b.fear > 60) add(1, 'Afraid', 'Every sound out there is something.');
   else if (b.fear > 30) add(0, 'Uneasy', 'A light would help.');

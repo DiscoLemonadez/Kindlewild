@@ -10,6 +10,7 @@ import { Grade } from './grade.js';
 import { painted } from './paint.js';
 import { Sight } from './sight.js';
 import { Alive } from './alive.js';
+import { Beasts } from './beasts.js';
 import { MarkMap } from './marks.js';
 import * as T from './textures.js';
 import { isRoof, under, bedSpot, lie } from './shelter.js';
@@ -61,7 +62,7 @@ export class View {
     this.person = new Person(this.scene, art, this.props);
     this.makeRain(); this.makeSmoke(); this.makeHighlight();
     this.grading = Grade.works(this.r) ? new Grade(this.r, this.noiseTex) : null;      // without it, the plain picture is shown
-    this.sight = new Sight(); this.alive = new Alive(this); this.time = 0;
+    this.sight = new Sight(); this.alive = new Alive(this); this.beasts = new Beasts(this); this.time = 0;
     this.falling = [];
     this.lastFill = null;
     this.size();
@@ -105,7 +106,7 @@ export class View {
     this.thingMeshes.clear();
     for (const f of this.falling) this.scene.remove(f.group);
     this.falling = [];
-    this.g = g; this.sight.forget(); this.alive.forget(); this.vista = 0; this.windShown = undefined;
+    this.g = g; this.sight.forget(); this.alive.forget(); this.beasts.forget(); g.sees = this.grading ? (x, z) => this.sight.seen(x, z) : null; this.vista = 0; this.windShown = undefined;
     this.lastFill = null;
     this.focus.set(g.p.x, g.world.height(g.p.x, g.p.z), g.p.z);
     for (const t of g.things) this.syncThing(t);
@@ -253,7 +254,7 @@ export class View {
     this.shownTrees = [];
     // A low sun throws long shadows, so trees outside the picture still count if their shadow falls into it.
     const q = this.sunDir, flat = Math.hypot(q.x, q.z) || 1, reach = Math.min(6, flat / q.y), sx = -q.x / flat * reach, sz = -q.z / flat * reach;
-    const cleared = this.g.things.filter(t => t.type !== 'stump').map(t => { const at = bedSpot(t); return [at.x, at.z, { fire: 0.95, hut: 1.45, tarp: 1.3, leanto: 1.3, bed: 1.1, pit: 0.8, trap: 0.3, pile: 0.6, pack: 0.45, trunk: 0.4, post: 0.35 }[t.type] || 0.5]; });
+    const cleared = this.g.things.filter(t => t.type !== 'stump').map(t => { const at = bedSpot(t); return [at.x, at.z, { fire: 0.95, hut: 1.45, tarp: 1.3, leanto: 1.3, bed: 1.1, pit: 0.8, trap: 0.3, pile: 0.6, pack: 0.45, trunk: 0.4, post: 0.35, carcass: 1.3 }[t.type] || 0.5]; });
     const slack = hw * 0.06;                                // enough for the camera to turn a little before the next fill
     const see = (x, y, z, tall, wide, margin) => {
       const dx = x - f.x, dy = y - f.y, dz = z - f.z;
@@ -515,7 +516,7 @@ export class View {
   pick(px, py) {
     const at = this.ground(px, py), g = this.g, w = g.world, objects = [], things = [];
     const dist = o => Math.hypot(o.x - at.x, o.z - at.z);
-    const reach = { hut: 1.5, trunk: 1.4, post: 0.7, fire: 0.95, trap: 0.9, pit: 0.85, pile: 0.9, pack: 0.6, bed: 1.1, stump: 0.6 };
+    const reach = { hut: 1.5, trunk: 1.4, post: 0.7, fire: 0.95, trap: 0.9, pit: 0.85, pile: 0.9, pack: 0.6, bed: 1.1, stump: 0.6, carcass: 1.7 };
     // A roof hangs above the ground, so pointing at the cloth counts as well as pointing at what is under it.
     const lift = 1.6 / this.back.y, roof = { x: at.x + this.back.x * lift, z: at.z + this.back.z * lift };
     for (const t of g.things) {
@@ -545,7 +546,7 @@ export class View {
     objects.sort((a, b) => a[0] - b[0]); things.sort((a, b) => a[0] - b[0]);
     const list = objects.map(o => o[1]).slice(0, 2);
     if (front && !list.includes(front[1])) { if (things.length) list.push(front[1]); else list.unshift(front[1]); }
-    return { at, objects: list.slice(0, 3), things: things.map(t => t[1]).slice(0, 3) };
+    return { at, objects: list.slice(0, 3), things: things.map(t => t[1]).slice(0, 3), beasts: this.beasts.pick(px, py, at) };
   }
 
   // ---------- light ----------
@@ -643,6 +644,7 @@ export class View {
     this.moveSpot(dt);
     this.updateFires(dt);
     { const u = shared.uGust.value; this.alive.frame(dt, u.x, u.y, this.gust || 0); }
+    this.beasts.frame(dt);
     this.marks.update(g.marks, p.x, p.z);
     for (const f of this.falling) {
       f.v += Math.sin(f.a) * 3.4 * dt; f.a += f.v * dt;
