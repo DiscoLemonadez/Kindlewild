@@ -6,10 +6,11 @@ import { KINDS } from './world.js';
 import { isLit } from './fire.js';
 import { clamp, lerp, hash2 } from './rng.js';
 import { THINK } from './voice.js';
+import { cranberries } from './visits.js';
 import { stepGear, useUp } from './gear.js';
 
 // How fast each kind goes off, as a share of its life lost in a day at 70 F. Dried food hardly moves while it is dry.
-const SPOIL = { meat: 1, cooked: 0.6, hare: 0.7, squirrel: 0.8, grouse: 0.7, fillet: 1.3, cookfish: 0.8, fish: 1.1, guts: 2, berries: 0.5, grubs: 0.4, fat: 0.25, tallow: 0.006, drymeat: 0.006, dryfish: 0.006, pemmican: 0.004, trailmix: 0.005 };
+const SPOIL = { meat: 1, cooked: 0.6, hare: 0.7, squirrel: 0.8, grouse: 0.7, fillet: 1.3, cookfish: 0.8, fish: 1.1, guts: 2, berries: 0.5, cranberries: 0.04, grubs: 0.4, fat: 0.25, tallow: 0.006, drymeat: 0.006, dryfish: 0.006, pemmican: 0.004, trailmix: 0.005 };
 export const isFood = id => id in SPOIL;
 const HANGS = { meat: 'drymeat', fillet: 'dryfish' };
 // Cold slows it down: twice as slow for every 13 degrees, and almost stopped once it is frozen.
@@ -61,7 +62,7 @@ export function foodSafe(g, t) {
 // ---------- eating and drinking ----------
 export function bite(g, id, x) {
   const a = x.age || 0, b = g.body;
-  if (id === 'berries' && (b.fruit = (b.fruit || 0) + 1) > 9) { b.thirst += 0.15; if (b.fruit > 11) g.infect(0.08, 'food'); g.cheer('sick', -5); g.say(THINK.berrySore, 'bad'); }
+  if ((id === 'berries' || id === 'cranberries') && (b.fruit = (b.fruit || 0) + 1) > 9) { b.thirst += 0.15; if (b.fruit > 11) g.infect(0.08, 'food'); g.cheer('sick', -5); g.say(THINK.berrySore, 'bad'); }
   if (x.salt > 0.4) b.thirst += 0.04;
   if (id === 'grubs') g.mull('ategrub', 5, THINK.ateGrub);
   if (a > 0.55 && SPOIL[id]) {
@@ -90,6 +91,7 @@ export function pourBrew(from, to, n) {
 // Every bush is different, the birds have been at some of them, and the season thins them all out.
 const crops = new Map();
 export function berriesOn(g, o) {
+  if (o.kind === 'cranberry') return cranberries(g, o);
   const key = g.seed + o.id; let r = crops.get(key);
   if (r === undefined) { r = hash2(Math.round(o.x * 10), Math.round(o.z * 10), g.seed + 611); crops.set(key, r); }
   const n = r < 0.33 ? 0 : r < 0.72 ? 1 : r < 0.95 ? 2 : 3;

@@ -48,7 +48,7 @@ const EMBERS = {
 
 export function makeProps(view) {
   const map = view.art.tex, mat = o => new THREE.MeshLambertMaterial({ vertexColors: true, ...o });
-  const bark = painted(mat({ map: map.wood_dead }), 'log'), green = painted(mat({ map: map.bark_spruce }), 'green'), birch = painted(mat({ map: map.bark_birch }), 'birch'), end = painted(mat({ map: map.wood_cut }), 'cut');
+  const bark = painted(mat({ map: map.wood_dead }), 'log'), green = painted(mat({ map: map.bark_spruce }), 'green'), birch = painted(mat({ map: map.bark_birch }), 'birch'), burnt = painted(mat({ map: map.wood_dead }), 'char'), end = painted(mat({ map: map.wood_cut }), 'cut');
   const wood = painted(new THREE.MeshLambertMaterial({ map: map.wood_cut }), 'cut'), char = brushed(mat({ color: 0x1d1917 })), stone = painted(mat({ map: map.rock }), 'stone');
   const plain = brushed(mat({})), rope = brushed(mat({ color: 0x83704e })), layered = mat({ map: map.foliage, color: 0xe6d6bc, alphaTest: 0.4, side: THREE.DoubleSide }), bedding = layered.clone(), unit = new THREE.CylinderGeometry(1, 1, 1, 5);
   bedding.depthWrite = false;
@@ -399,7 +399,7 @@ export function makeProps(view) {
       for (let i = 0; i < 4; i++) { const a = i * 1.6 + r(), q = mesh(pebble[i % 3], stone); q.scale.setScalar(0.07 + r() * 0.03); q.position.set(Math.cos(a) * 0.13, 0.015, Math.sin(a) * 0.13); g.add(q); }
     },
     trunk(t, g, r) {
-      const total = t.kind === 'snag' ? 4 : t.kind === 'birch' ? 4 : 5, L = Math.max(0.5, (t.rounds / total) * 6.4 * t.scale), R = 0.14 * t.scale, m = t.kind === 'snag' ? bark : t.kind === 'birch' ? birch : green;
+      const total = t.kind === 'char' ? 3 : t.kind === 'snag' ? 4 : t.kind === 'birch' ? 4 : 5, L = Math.max(0.5, (t.rounds / total) * 6.4 * t.scale), R = 0.14 * t.scale, m = t.kind === 'char' ? burnt : t.kind === 'snag' ? bark : t.kind === 'birch' ? birch : green;
       const inner = new THREE.Group(); inner.rotation.y = t.rot - Math.PI / 2; g.add(inner);
       const on = lie(view.g.world, t, L); inner.rotation.z = on.tilt; inner.position.y = on.lift + 0.02;
       const o = mesh(logGeo(L, R, 5, t.limbs * 5), m), e = mesh(endGeo(L, R), end); o.position.x = e.position.x = L / 2 + 0.5; inner.add(o, e);
@@ -408,7 +408,7 @@ export function makeProps(view) {
       B.stump(t, g, r);
     },
     stump(t, g) {
-      const s = 0.17 * (t.scale || 1), o = mesh(new THREE.CylinderGeometry(s, s * 1.25, 0.34, 9), t.kind === 'snag' ? bark : t.kind === 'birch' ? birch : green), c = mesh(new THREE.CircleGeometry(s, 9).rotateX(-Math.PI / 2), end); o.position.y = 0.14; c.position.y = 0.312; g.add(o, c);
+      const s = 0.17 * (t.scale || 1), o = mesh(new THREE.CylinderGeometry(s, s * 1.25, 0.34, 9), t.kind === 'char' ? burnt : t.kind === 'snag' ? bark : t.kind === 'birch' ? birch : green), c = mesh(new THREE.CircleGeometry(s, 9).rotateX(-Math.PI / 2), end); o.position.y = 0.14; c.position.y = 0.312; g.add(o, c);
     },
     // The pack set down, showing only what is really on it.
     pack(t, g, r, light = packLights[t.id] ||= newLight()) {

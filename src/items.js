@@ -91,6 +91,9 @@ export const ITEMS = {
   seine:   { name: 'Drag net', lb: 2.2, tool: true, info: 'A strip of mesh between two sticks, with stones tied along the bottom. Walked through narrow water, it sweeps up what is there.' },
   drymeat: { name: 'Dried meat', lb: 0.12, kcal: 240, info: 'Light, hard, and it keeps.' },
   dryfish: { name: 'Dried fish', lb: 0.12, kcal: 235, info: 'Stiff as a board, and it keeps.' },
+  cranberries: { name: 'Cranberries', lb: 0.22, kcal: 46, water: 0.07, info: 'Sour enough to make my eyes water. They keep for weeks, frozen or not.' },
+  peat:    { name: 'Peat moss', lb: 0.4, info: 'Soaks up many times its own weight. On a wound it keeps things clean.' },
+  tin:     { name: 'Old tin can', lb: 0.2, holds: 0.7, metal: true, info: 'Rusty on the outside, sound on the inside. It can stand right in the coals.' },
   berries: { name: 'Blueberries', lb: 0.22, kcal: 57, water: 0.08, info: 'Sweet, and gone too soon. Berries alone won’t keep anyone going.' },
 };
 
@@ -106,7 +109,7 @@ export function foodWord(s) {
   const a = s.age || 0;
   if (s.frozen) return 'frozen hard';
   if (DRIED.has(s.id)) return a > 0.75 ? 'moldy' : a > 0.4 ? 'a spot of mold' : (s.wet || 0) > 0.25 ? 'getting damp' : '';
-  if (s.id === 'berries') return a > 0.85 ? 'moldy' : a > 0.6 ? 'going to wine' : a > 0.35 ? 'soft' : '';
+  if (s.id === 'berries' || s.id === 'cranberries') return a > 0.85 ? 'moldy' : a > 0.6 ? 'going to wine' : a > 0.35 ? 'soft' : '';
   return a > 0.95 ? 'rotten' : a > 0.75 ? 'turned' : a > 0.55 ? 'starting to turn' : a > 0.3 ? 'not as fresh as it was' : s.dry > 0.6 ? 'nearly dry' : s.dry > 0.25 ? 'half dry' : s.salt > 0.4 ? 'salted' : '';
 }
 const FOODSAY = { 'frozen hard': 'Frozen hard. It’ll keep as long as the cold does.', moldy: 'Moldy. I’d be sorry I ate it.', 'a spot of mold': 'A spot of mold. I could scrape that off.', 'getting damp': 'It’s getting damp. It has to stay dry, or it molds.', 'going to wine': 'It smells like wine. Not the good kind.', soft: 'Going soft.', rotten: 'Rotten. Bait, maybe.', turned: 'Sour, and sticky to the touch. It’s turned.', 'starting to turn': 'It smells a little off. It’s starting to turn.', 'not as fresh as it was': 'Not as fresh as it was, but fine.', 'nearly dry': 'Stiff, and nearly dry through.', 'half dry': 'Dry on the outside, soft in the middle.', salted: 'Rubbed with salt.' };

@@ -11,6 +11,7 @@ import { clamp, lerp } from './rng.js';
 import { findPath } from './path.js';
 import { POCKETS, PACK_LB, inPack, sizeOf, findRoom, fits, allowed, tryOrder, spanOf, bare, shuffle } from './carry.js';
 import { TRAPS, stepTraps } from './traps.js';
+import { faceStep, going, shelterAt, stepVisits, treadPlace } from './visits.js';
 import { newSeason, stepSeason, seasonHints, footing, stepOn, windBreak, roofSnow, snowOn, clearSnow } from './season.js';
 import { stepFood, comeDown } from './food.js';
 import { newBeasts, stepBeasts, moveBeasts } from './animals.js';
@@ -280,7 +281,7 @@ export class Game {
   // The best roof over a spot, and what it stops. Its name is empty in the open.
   roofAt(x, z) {
     const inn = roomQuality(this, x, z); if (inn && inn.rain > 0.3) return inn;
-    let best = inn || { rain: 0, wind: 0, warm: 0, back: 0, head: 9, name: '', thing: null };
+    let best = shelterAt(this, x, z) || inn || { rain: 0, wind: 0, warm: 0, back: 0, head: 9, name: '', thing: null };
     const from = this.weather.at(this.t).from;
     for (const t of this.things) if (isRoof(t) && (t.type === 'tarp' || t.ribs) && Math.hypot(t.x - x, t.z - z) < 4 && under(t, x, z)) {
       const q = quality(t, this.body.skills.shelter, Math.sin(from), Math.cos(from));
@@ -497,7 +498,7 @@ export class Game {
     k *= 1 - legSlow(b);
     if (lb > w.workLb) k *= lerp(1, 0.55, clamp((lb - w.workLb) / (w.maxLb - w.workLb), 0, 1));
     const foot = footing(this), wading = bank < -0.2 && !foot.iced;      // deep snow and slick ice
-    k *= foot.speed; if (wading) k *= 0.5;
+    k *= foot.speed * going(this); if (wading) k *= 0.5;
     if (this.current && this.current.creep && !this.input.x && !this.input.z) k *= 0.5 * PACES.walk.speed / P.speed;      // slow and quiet
     if (this.env.dark && !this.lampOn && !this.candleOn) k *= 0.75;
     return { pace, speed: P.speed * k, met: P.met * (1 + lb * 0.005) * (wading ? 1.3 : 1) * foot.met };
@@ -531,6 +532,7 @@ export class Game {
       }
     };
     for (const o of this.obstacles(nx, nz, 1.6)) push(o.x, o.z, o.r);
+    [nx, nz] = faceStep(this, this.p.x, this.p.z, nx, nz);
     const moved = Math.hypot(nx - this.p.x, nz - this.p.z);
     const want = Math.atan2(dx, dz);
     let turn = want - this.p.dir;
@@ -538,7 +540,7 @@ export class Game {
     this.p.dir += turn * Math.min(1, dt * 11);
     this.p.x = nx; this.p.z = nz;
     this.stats.walked += moved; this.marks.tread(nx, nz, moved);
-    this.moving = s.speed; this.movePace = s.pace; onFoot(this, dt * MINUTES_PER_SECOND, s.pace);
+    this.moving = s.speed; this.movePace = s.pace; onFoot(this, dt * MINUTES_PER_SECOND, s.pace); treadPlace(this, moved, s.pace);
     const bank = this.world.bank(nx, nz), dry = stepOn(this, nx, nz, moved, bank);
     if (bank < -0.25 && !dry) {
       const b = this.body, was = b.feet;
@@ -609,7 +611,7 @@ export class Game {
 
   simulate(dt, met) {
     const b = this.body, env = this.updateEnv(dt);
-    this.weatherWood(dt); stepSeason(this, dt); stepFood(this, dt); stepTraps(this, dt); stepBeasts(this, dt);
+    this.weatherWood(dt); stepSeason(this, dt); stepFood(this, dt); stepTraps(this, dt); stepBeasts(this, dt); stepVisits(this, dt);
     for (const t of this.things) if (t.type === 'fire') {
       if (t.fire.heat > 1) this.marks.ash(t.x, t.z, dt / 150);
       if (t.canopy === undefined) { t.canopy = this.world.canopy(t.x, t.z); t.still = this.world.windShelter(t.x, t.z); }
