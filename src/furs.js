@@ -42,6 +42,8 @@ export function hideCover(g, lying) {
   const robe = g.has('robe') ? g.stack('robe') : null, loose = lying ? Math.min(3, g.count('hide') + g.count('leather') + g.count('fur')) : 0;
   return loose * 0.35 + (robe ? (lying ? 2.4 : 0.7) * good(robe) : 0);
 }
+/** Into the water with everything on: k from 0 to 1, how far under he went. */
+export function drench(b, k) { for (const id in b.wear || {}) if (GARMENTS[id] && !(id === 'liners' && b.off.boots)) b.wear[id].wet = Math.max(b.wear[id].wet || 0, 0.95 * k); }
 export const GREASE_DAYS = 6;
 // Rain, fire and time on what he wears.
 export function stepFurs(g, dt) {

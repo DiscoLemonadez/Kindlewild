@@ -2,20 +2,23 @@
 // frost: white on open ground now, 0 to 1. snow: depth on open ground in metres. ice: thickness on the stream in metres.
 // leaves: share still on the birches and bushes, 1 to 0. bloom: flowers and green plants, 1 to 0. berries: share of fruit still good, 1 to 0.
 // The land is worked out hour by hour, always the same hours, so it comes out the same however fast the clock runs.
-import { bootLeak } from './furs.js';
+import { bootLeak, drench } from './furs.js';
 import { remember } from './journal.js';
 import { clamp, lerp, smooth, hash2 } from './rng.js';
 import { ITEMS } from './items.js';
 import { THINK } from './voice.js';
 import { newFire } from './fire.js';
 import { isRoof } from './shelter.js';
+import { hangOn } from './icefall.js';
+import { climb } from './steep.js';
+import { depthAt } from './ford.js';
 
 export const newSeason = () => ({ frost: 0, snow: 0, ice: 0, leaves: 1, bloom: 1, berries: 1 });
 
 const START = 226, FIRST_HOUR = 13;                // August 15, early afternoon
 // More than what shows. turn: share of leaves gone yellow. swe: water in the snow, in metres. fallen: all snow so far, as loose depth.
-// fdd: freezing degree days (C) since the start. water, ground: temperatures in C. ripe: hours of frost the fruit has had.
-const LAND = { frost: 0, snow: 0, ice: 0, leaves: 1, bloom: 1, berries: 1, turn: 0, swe: 0, fallen: 0, fdd: 0, water: 9, ground: 9, ripe: 0 };
+// high: how far the streams have risen after rain and thaw, 0 to about 2. fdd: freezing degree days (C) since the start. water, ground: temperatures in C. ripe: hours of frost the fruit has had.
+const LAND = { frost: 0, snow: 0, ice: 0, leaves: 1, bloom: 1, berries: 1, turn: 0, swe: 0, fallen: 0, fdd: 0, water: 9, ground: 9, ripe: 0, high: 0 };
 const KEYS = Object.keys(LAND);
 export const STEFAN = 0.0135;                      // metres of ice for each root of a freezing degree day, in water that moves. A still lake would be about 0.02
 const FRESH = 0.0085, WATER = 0.1;                  // loose snow from one hour of snowfall at rate 1, and the share of it that is water
@@ -38,6 +41,9 @@ function hour(s, w, light, doy) {
   n.swe = Math.max(0, n.swe - melt);
   const left = fresh > 0 ? n.swe / (s.swe + snow * FRESH * WATER || 1) : 0, settled = n.swe / 0.24;
   n.snow = n.swe < 0.0002 ? 0 : Math.max(settled, fresh * left - Math.max(0, fresh * left - settled) / 24 / (c > -2 ? 3 : 11));
+
+  // Streams rise within hours of heavy rain or a thaw, and take a day or two to go down.
+  n.high = clamp(((s.high || 0) + w.rain * 0.09 + Math.min(melt, s.swe) * 130) * 0.958, 0, 2);
 
   // The stream: it has to give up the summer's warmth before it can freeze. Then ice thickens with the root of the cold it has had.
   n.fdd += Math.max(0, -c) / 24;
@@ -70,7 +76,7 @@ function catchUp(g) {
   s.b ||= step(s.a, s.hour);
   while (s.hour < h) { s.a = s.b; s.hour++; s.b = step(s.a, s.hour); }
   const k = clamp(at - s.hour, 0, 1);
-  for (const q of KEYS) s[q] = lerp(s.a[q], s.b[q], k);
+  for (const q of KEYS) s[q] = lerp(s.a[q] ?? LAND[q], s.b[q] ?? LAND[q], k);
   return ran;
 }
 
@@ -147,7 +153,8 @@ export function chopJob(g, at, d = lid(g, at.x, at.z), after) {
 export function footing(g) {
   const p = g.p, deep = g.season.snow > 0.02 ? wade(g, p.x, p.z) : 0, bank = g._cover ? g._cover.bank : 9;
   const iced = bank < 0.1 && g.season.ice > 0.02 && iceAt(g, p.x, p.z) > 0.03 && !g.inWater;
-  return { deep, iced, speed: (1 / (1 + Math.max(0, deep - 0.05) * 2.6)) * (iced ? 0.85 : 1), met: 1 + Math.min(0.8, Math.max(0, deep - 0.05) * 1.6), slow: deep > 0.22 };
+  const hill = climb(g), wet = bank < -0.2 && !iced && !g.onLog ? depthAt(g, p.x, p.z) : 0, bare = g.body.off.boots ? (bank < 0 ? 0.8 : 0.6) : 1;
+  return { deep, iced, speed: (1 / (1 + Math.max(0, deep - 0.05) * 2.6)) * (iced ? 0.85 : 1) * hill.speed * bare * (1 - 0.35 * smooth(0.4, 1, wet)) * (g.onLog ? 0.55 : 1), met: (1 + Math.min(0.8, Math.max(0, deep - 0.05) * 1.6)) * hill.met, slow: deep > 0.22 };
 }
 // After each stretch of ground covered. Returns true where ice kept him out of the water.
 export function stepOn(g, x, z, moved, bank) {
@@ -168,13 +175,14 @@ export function stepOn(g, x, z, moved, bank) {
   }
   return true;
 }
-function breakThrough(g, x, z, bank) {
+export function breakThrough(g, x, z, bank) {
   const b = g.body, deep = clamp(-bank / 1.4, 0.35, 1);
   g.stop(true); g.inWater = true; g.onThin = null;
   g.addThing({ type: 'icehole', x, z, fdd: g.season.fdd, broken: true });
   b.feet = 1; b.worn.shirt = Math.max(b.worn.shirt, 0.6 * deep); b.worn.sweater = Math.max(b.worn.sweater, 0.4 * deep); b.worn.jacket = Math.max(b.worn.jacket, 0.4 * deep);
+  drench(b, deep);
   b.core -= 0.5 * deep; b.breath = Math.min(b.breath, 25); b.fear = Math.min(100, b.fear + 25); b.mood = Math.max(0, b.mood - 8);
-  remember(g, 'close', 'ice'); g.say(THINK.through, 'bad'); g.emit('hurt'); g.said = { ...(g.said || {}), soaked: g.t };
+  remember(g, 'close', 'ice'); g.say(THINK.through, 'bad'); g.emit('hurt'); g.said = { ...(g.said || {}), soaked: g.t }; hangOn(g, x, z);
 }
 
 // ---------- the season at work on camp ----------

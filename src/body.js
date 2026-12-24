@@ -79,7 +79,7 @@ export function stepBody(b, env, met, dt, asleep) {
   if (env.lying) loss += 0.45 * (skin - Math.max(4, airC)) / ((0.35 + env.bed) * 0.155 * 3.2);   // into the ground
   loss += workW * 0.08 + 8;                                                            // breath
   loss += (b.dryRate || 0) * 674 * 0.55;                                               // drying clothes takes body heat
-  loss += b.feet * 10;
+  loss += b.off.boots ? 14 : b.feet * 10;
 
   const gain = workW * (met > 2 ? 0.8 : 1) + env.fire;
   let balance = gain - loss, sweatL = 0;
@@ -220,7 +220,7 @@ export function feelings(b) {
   if (wet > 0.65) add(2, 'Soaked', 'Wet clothes have lost most of their warmth.');
   else if (wet > 0.3) add(1, 'Wet clothes', 'They will steal heat once the work stops.');
   else if (wet > 0.12) add(0, 'Damp clothes', 'A little damp. A fire or a breeze will dry them.');
-  if (b.feet > 0.45) add(1, 'Wet boots', 'Cold feet, and blisters later.');
+  if (b.off.boots) add(1, 'Barefoot', 'Cold, slow, and one sharp stone from trouble.'); else if (b.feet > 0.45) add(1, 'Wet boots', 'Cold feet, and blisters later.');
   if (w > 0.075) add(3, 'Badly dried out', 'Dizzy. The head pounds with every step.');
   else if (w > 0.045) add(2, 'Very thirsty', 'A headache is starting.');
   else if (w > 0.014) add(w > 0.025 ? 1 : 0, 'Thirsty', 'Water soon.');
@@ -296,7 +296,7 @@ export function bodyParts(b, env) {
   part('handL', 'Left hand', ...own('handL'), numb); part('handR', 'Right hand', ...own('handR'), numb);
   const legs = [[load, 'Aching under the load.'], [b.tired > 85 ? 1 : 0, 'Weak and slow.']];
   part('legL', 'Left leg', ...own('legL'), ...legs); part('legR', 'Right leg', ...own('legR'), ...legs);
-  const feet = [b.feet > 0.45 ? 2 : b.feet > 0.15 ? 1 : 0, b.feet > 0.45 ? 'Soaked and cold.' : 'Damp boots.'];
+  const feet = b.off.boots ? [1, 'Bare.'] : [b.feet > 0.45 ? 2 : b.feet > 0.15 ? 1 : 0, b.feet > 0.45 ? 'Soaked and cold.' : 'Damp boots.'];
   part('footL', 'Left foot', ...own('footL'), feet); part('footR', 'Right foot', ...own('footR'), feet);
   return out;
 }

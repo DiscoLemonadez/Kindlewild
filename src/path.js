@@ -1,5 +1,6 @@
 // Finds a walking route around trees, rocks and camp.
 import { rooms, roomAt } from './rooms.js';
+import { shun } from './ford.js';
 const COARSE = 0.5;
 
 // In and out of buildings the way leads through their doors, one after another. The stretches between are found one at a time.
@@ -18,7 +19,7 @@ export function findPath(g, to, reach) {
 }
 
 // fine: a second look with small steps, for getting out of a tight place such as the gap between a hut, its fire and a tree.
-function stretch(g, from, to, reach, fine = false) {
+function stretch(g, from, to, reach, fine = false, water = fine ? null : shun(g, from, to)) {
   const CELL = fine ? 0.2 : COARSE;
   const dist = Math.hypot(to.x - from.x, to.z - from.z);
   // Long trips are planned one stretch at a time.
@@ -28,6 +29,7 @@ function stretch(g, from, to, reach, fine = false) {
   const obs = g.obstacles(mid.x, mid.z, Math.hypot(goal.x - from.x, goal.z - from.z) / 2 + 7);
   const clear = (ax, az, bx, bz) => {
     const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1;
+    if (water) for (let k = 0, n = Math.ceil(Math.sqrt(l2) * 1.5); k <= n; k++) if (water(ax + dx * k / n, az + dz * k / n)) return false;
     for (const o of obs) {
       if (Math.hypot(o.x - bx, o.z - bz) < o.r && Math.hypot(o.x - goal.x, o.z - goal.z) < reach + 0.2) continue;
       const t = Math.max(0, Math.min(1, ((o.x - ax) * dx + (o.z - az) * dz) / l2));
@@ -45,7 +47,7 @@ function stretch(g, from, to, reach, fine = false) {
     let b = blocked.get(n);
     if (b === undefined) {
       const x = ox + i * CELL, z = oz + j * CELL;
-      b = obs.some(o => Math.hypot(o.x - x, o.z - z) < o.r + (fine ? 0.02 : 0.08));
+      b = obs.some(o => Math.hypot(o.x - x, o.z - z) < o.r + (fine ? 0.02 : 0.08)) || !!(water && (i !== 1000 || j !== 1000) && water(x, z));
       blocked.set(n, b);
     }
     return b;
@@ -72,6 +74,7 @@ function stretch(g, from, to, reach, fine = false) {
       open.push({ i, j, c, f: c + h(i, j) * 1.05, p: cur });
     }
   }
+  if (!found && water) return stretch(g, from, to, reach, false, null);              // no better way: straight in, and the water gives its own warning
   if (!found && !fine && !open.length && n < 800) return stretch(g, from, to, reach, true);
   const pts = [];
   for (let q = found || closest; q && q.p; q = q.p) pts.unshift({ x: ox + q.i * CELL, z: oz + q.j * CELL });
