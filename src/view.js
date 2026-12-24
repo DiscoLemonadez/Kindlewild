@@ -1,5 +1,6 @@
 // Draws the world live. The camera always looks down at the same tilt; the player can zoom, and turn it in eighths of a circle.
 import * as THREE from 'three';
+import { noBerries } from './food.js';
 import { CHUNK, KINDS, tall, wide } from './world.js';
 import { makeModels, shared } from './models.js';
 import { makeProps } from './props.js';
@@ -298,7 +299,7 @@ export class View {
       p.parts.forEach((part, i) => { p.meshes[i].count = part.berries ? 0 : p.n; });
       // Bushes that have been picked lose their berries.
       const bi = p.parts.findIndex(q => q.berries);
-      if (bi >= 0) { list.sort((a, b) => (a.left && a.left.berries >= 2) - (b.left && b.left.berries >= 2)); list.forEach((o, i) => p.matrix.array.set(View.place(o, o.y), i * 16)); p.meshes[bi].count = list.filter(o => !(o.left && o.left.berries >= 2)).length; }
+      if (bi >= 0) { const none = o => noBerries(this.g, o); list.sort((a, b) => none(a) - none(b)); list.forEach((o, i) => p.matrix.array.set(View.place(o, o.y), i * 16)); p.meshes[bi].count = list.filter(o => !none(o)).length; }
     }
     this.lastFill = { x: f.x, z: f.z, zoom: this.zoom, yaw: this.yaw, sun: this.sunDir.clone() };
   }
@@ -634,7 +635,7 @@ export class View {
     this.person.update(g, y + (g.lying && g.inside && g.inside.logs ? 0.24 : 0), dt * (this.speed || 1));
     // The headlamp's pool of light swings after the head instead of jumping with it.
     const ease = 1 - Math.exp(-dt * 6), beam = new THREE.Vector3(p.x + Math.sin(p.dir) * 1.2, y + 2.1, p.z + Math.cos(p.dir) * 1.2);
-    this.lamp.intensity += ((g.lampOn ? 22 * smooth(0.85, 0.6, g.env.light) : 0) - this.lamp.intensity) * ease;
+    this.lamp.intensity += ((g.lampOn ? 22 * smooth(0.85, 0.6, g.env.light) : g.candleOn ? 7 * smooth(0.85, 0.5, g.env.light) : 0) - this.lamp.intensity) * ease;
     if (this.lamp.position.distanceTo(beam) > 6) this.lamp.position.copy(beam); else this.lamp.position.lerp(beam, ease);
     if (!menuOpen) this.fadeTrees(dt);
     this.props.fadeRoofs && this.props.fadeRoofs(dt);

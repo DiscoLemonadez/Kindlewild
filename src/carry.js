@@ -37,9 +37,10 @@ const SIZES = {
   mitts: S(2, 1, 1, 'lid', 'main'), poncho: S(2, 1, 1, 'lid', 'main'), whetstone: S(1, 1, 1, 'hip', 'lid', 'pockets'), spade: S(1, 3, 1, 'straps', 'main'), candle: S(1, 1, 1, 'lid', 'main'), trailmix: S(1, 1, 8, 'lid', 'main'),
   spear: S(1, 6, 1, 'straps', 'main'), grouse: S(2, 2, 1, 'front', 'main'), hide: S(2, 2, 2, 'main', 'straps'), leather: S(2, 1, 2, 'main', 'straps'), bone: S(1, 1, 4, 'front', 'main'), sinew: S(1, 1, 8, 'lid', 'hip', 'main'), guts: S(1, 1, 3, 'front', 'main'),
   fat: S(1, 1, 4, 'main', 'lid'), drymeat: S(1, 1, 10, 'main', 'lid'), dryfish: S(1, 1, 10, 'main', 'lid'),
-  barkpot: S(2, 2, 1, 'main', 'front'), bowdrill: S(1, 4, 1, 'main', 'straps'), figure: S(1, 1, 1, 'lid', 'pockets'), berries: S(1, 1, 3, 'lid', 'front', 'pockets'),
+  barkpot: S(2, 2, 1, 'main', 'front'), bowdrill: S(1, 4, 1, 'main', 'straps'), figure: S(1, 1, 1, 'lid', 'pockets'), berries: S(1, 1, 7, 'lid', 'front', 'pockets'),
+  tallow: S(1, 1, 4, 'main', 'lid'), grubs: S(1, 1, 20, 'lid', 'pockets', 'front'), netbag: S(1, 1, 1, 'front', 'main'), dipnet: S(1, 5, 1, 'straps', 'main'), seine: S(2, 3, 1, 'main', 'straps'),
 };
-const BULKY = new Set(['digstick', 'shovel', 'spear', 'bow', 'arrow', 'spade', 'round', 'pole', 'boughs', 'debris']), WOOD = new Set(['twigs', 'sticks', 'split']), BIG = new Set(['main', 'straps', 'arms']);       // too big for the small pockets; firewood also goes in the front one
+const BULKY = new Set(['dipnet', 'digstick', 'shovel', 'spear', 'bow', 'arrow', 'spade', 'round', 'pole', 'boughs', 'debris']), WOOD = new Set(['twigs', 'sticks', 'split']), BIG = new Set(['main', 'straps', 'arms']);       // too big for the small pockets; firewood also goes in the front one
 export const sizeOf = id => SIZES[id];
 export const spanOf = s => { const z = SIZES[s.id]; return s.turn ? [z.h, z.w] : [z.w, z.h]; };
 export const allowed = (pocket, id) => BIG.has(pocket) || (pocket === 'front' ? !BULKY.has(id) : !BULKY.has(id) && !WOOD.has(id));

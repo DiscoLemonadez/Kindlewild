@@ -80,10 +80,33 @@ export const ITEMS = {
   sinew:   { name: 'Sinew', lb: 0.05, info: 'Dried and shredded into threads. Stronger than any cord I can twist.' },
   guts:    { name: 'Guts', lb: 0.5, info: 'Bait. It smells, and everything out here has a nose.' },
   fat:     { name: 'Fat', lb: 0.25, kcal: 900, info: 'The thing the body wants most out here. Keeps well once it’s rendered.' },
+  tallow:  { name: 'Rendered fat', lb: 0.22, kcal: 860, info: 'Melted slowly, strained and set hard. Keeps for months, and there’s nothing richer.' },
+  grubs:   { name: 'Grubs', lb: 0.02, kcal: 12, info: 'Fat white things out of a rotten log. Fish love them. I could, if I had to.' },
+  netbag:  { name: 'Net bag', lb: 0.3, tool: true, info: 'Holds food up in a tree, or down in cold water.' },
+  dipnet:  { name: 'Dip net', lb: 1.6, tool: true, info: 'Mesh on a hoop, on a long handle. For scooping fish out of narrow water.' },
+  seine:   { name: 'Drag net', lb: 2.2, tool: true, info: 'A strip of mesh between two sticks, with stones tied along the bottom. Walked through narrow water, it sweeps up what is there.' },
   drymeat: { name: 'Dried meat', lb: 0.12, kcal: 240, info: 'Light, hard, and it keeps.' },
   dryfish: { name: 'Dried fish', lb: 0.12, kcal: 235, info: 'Stiff as a board, and it keeps.' },
-  berries: { name: 'Blueberries', lb: 0.55, kcal: 145, water: 0.2, info: 'Sweet, and gone too soon. Berries alone won’t keep anyone going.' },
+  berries: { name: 'Blueberries', lb: 0.22, kcal: 57, water: 0.08, info: 'Sweet, and gone too soon. Berries alone won’t keep anyone going.' },
 };
+
+// What a stack of food remembers: how far gone it is, how much salt it took, and how dry it is. Stacks put together share it out,
+// but fresh food does not go in with food that is turning.
+const MIX = ['age', 'salt', 'dry'];
+export const aging = s => { let o; for (const k of MIX) if (s[k]) (o ||= {})[k] = s[k]; return o; };
+export const alike = (a, b) => MIX.every(k => Math.abs((a[k] || 0) - ((b && b[k]) || 0)) < 0.3);
+export function mixIn(s, n, b) { for (const k of MIX) { const v = ((s[k] || 0) * s.n + ((b && b[k]) || 0) * n) / (s.n + n || 1); if (v) s[k] = v; else delete s[k]; } }
+const DRIED = new Set(['drymeat', 'dryfish', 'pemmican', 'trailmix', 'tallow']);
+// How food looks and smells, in words. Empty while there is nothing to say.
+export function foodWord(s) {
+  const a = s.age || 0;
+  if (s.frozen) return 'frozen hard';
+  if (DRIED.has(s.id)) return a > 0.75 ? 'moldy' : a > 0.4 ? 'a spot of mold' : (s.wet || 0) > 0.25 ? 'getting damp' : '';
+  if (s.id === 'berries') return a > 0.85 ? 'moldy' : a > 0.6 ? 'going to wine' : a > 0.35 ? 'soft' : '';
+  return a > 0.95 ? 'rotten' : a > 0.75 ? 'turned' : a > 0.55 ? 'starting to turn' : a > 0.3 ? 'not as fresh as it was' : s.dry > 0.6 ? 'nearly dry' : s.dry > 0.25 ? 'half dry' : s.salt > 0.4 ? 'salted' : '';
+}
+const FOODSAY = { 'frozen hard': 'Frozen hard. It’ll keep as long as the cold does.', moldy: 'Moldy. I’d be sorry I ate it.', 'a spot of mold': 'A spot of mold. I could scrape that off.', 'getting damp': 'It’s getting damp. It has to stay dry, or it molds.', 'going to wine': 'It smells like wine. Not the good kind.', soft: 'Going soft.', rotten: 'Rotten. Bait, maybe.', turned: 'Sour, and sticky to the touch. It’s turned.', 'starting to turn': 'It smells a little off. It’s starting to turn.', 'not as fresh as it was': 'Not as fresh as it was, but fine.', 'nearly dry': 'Stiff, and nearly dry through.', 'half dry': 'Dry on the outside, soft in the middle.', salted: 'Rubbed with salt.' };
+const leftWord = u => (u < 0.12 ? '' : u < 0.4 ? 'Most of it is left.' : u < 0.65 ? 'About half is left.' : u < 0.9 ? 'Not much left.' : 'Nearly gone.');
 
 // Things that carry a state of their own, such as an edge or water, and never merge into a heap.
 export const single = id => !!(ITEMS[id].holds || ITEMS[id].gear || ITEMS[id].tool);
@@ -113,8 +136,12 @@ export function describe(stack, skill) {
     if (it.fuel === 'tinder' && w > 0.3) t += stack.id === 'bark' ? ' It might still catch.' : ' I wouldn’t count on it.';
     parts.push(t);
   }
-  if (it.holds) parts.push(stack.water > 0.02 ? `It holds ${stack.water.toFixed(1)} litres of ${stack.clean ? 'boiled' : 'raw'} water.` : stack.snow > 0.02 ? 'Packed with snow.' : 'It’s empty.');
+  if (it.holds) parts.push(stack.water > 0.02 ? `It holds ${stack.water.toFixed(1)} litres of ${stack.brew ? stack.brew.name : stack.clean ? 'boiled water' : 'raw water'}.` : stack.snow > 0.02 ? 'Packed with snow.' : 'It’s empty.');
   if (SHARPENS.has(stack.id)) parts.push((stack.dull || 0) > 0.5 ? 'The edge is getting dull.' : 'The edge is good.');
+  if (foodWord(stack)) parts.push(FOODSAY[foodWord(stack)]);
+  if (stack.used && stack.id !== 'lamp' && leftWord(stack.used)) parts.push(stack.id === 'hooks' && stack.used > 0.95 ? 'All the hooks are out.' : leftWord(stack.used));
+  if (stack.wear > 0.2) parts.push(stack.wear > 0.6 ? 'Badly torn. It needs mending.' : 'A few holes in it.');
+  if (['gillnet', 'dipnet', 'seine'].includes(stack.id) && w > 0.4) parts.push('It’s wet. It should be spread out to dry, or it’ll rot.');
   if (it.kcal) parts.push(`About ${it.kcal} kcal each.`);
   return parts.join(' ');
 }
