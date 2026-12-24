@@ -1,4 +1,5 @@
 // What fills the long evenings: baskets, a guitar, big carvings, and the small things he whittles. Each is made in real steps, and what is finished stays.
+import { PLANTS } from './forage.js';
 import { ITEMS, single, aging, foodWord } from './items.js';
 import { bare, sizeOf } from './carry.js';
 import { isLit, fireWatts } from './fire.js';
@@ -120,7 +121,7 @@ export function eveningItem(g, s, e) {
   const list = s.stuff ||= [], here = () => (g.goods().includes(s) ? null : 'It isn’t at hand.'), use = (label, time, done, more = {}) => e.push({ label, time, met: 1.6, at: null, pose: 'kneel', sound: 'rustle', can: here, done, ...more });
   e.push({ label: 'Look inside', time: 0, instant: true, done: () => g.say(insideWords(list, s)) });
   for (const q of list) {
-    if (ITEMS[q.id].kcal && !ITEMS[q.id].raw) use(`Eat from it: ${ITEMS[q.id].name.toLowerCase()}`, 1, () => { const b = g.body; q.n--; bite(g, q.id, aging(q) || {}); b.gut += ITEMS[q.id].kcal; b.eaten += ITEMS[q.id].kcal; b.thirst = Math.max(0, b.thirst - (ITEMS[q.id].water || 0)); g.cheer('food', 1.5); if (q.n < 1) list.splice(list.indexOf(q), 1); g.emit('pack'); }, { sound: 'eat', why: g.body.gut > 1600 ? 'Too full to eat more' : q.id === 'berries' ? sore(g) : null });
+    if (ITEMS[q.id].kcal && !ITEMS[q.id].raw) use(`Eat from it: ${ITEMS[q.id].name.toLowerCase()}`, 1, () => { const b = g.body; q.n--; const good = bite(g, q.id, aging(q) || {}); b.gut += good; b.eaten += good; b.thirst = Math.max(0, b.thirst - (ITEMS[q.id].water || 0)); g.cheer('food', 1.5); if (q.n < 1) list.splice(list.indexOf(q), 1); g.emit('pack'); }, { sound: 'eat', why: g.body.gut > 1600 ? 'Too full to eat more' : PLANTS[q.id] ? sore(g) : null });
     use(`Take out the ${called(q)}`, 0.4 + q.n * 0.05, () => emptyOut(g, list, q));
   }
   for (const id of smallStuff(g)) use(ITEMS[id].name, 0.5, () => fillFrom(g, list, room(s), id), { in: 'Put in it' });

@@ -1,4 +1,5 @@
 // What a right-click offers. Every job is real steps, done one at a time, by hand.
+import { forageEntries, barkFood, PLANTS } from './forage.js';
 import { KINDS } from './world.js';
 import { ITEMS, FUEL, describe, wetWord, single, SHARPENS, aging, foodWord } from './items.js';
 import { CLOTHES, hindrance } from './body.js';
@@ -122,6 +123,7 @@ function objectMenu(g, o) {
     if (!small) job('Snap off dead twigs', 2.5, 2.8, () => { take('twigs'); g.give('twigs', 2, g.looseWet('twigs', 0.01)); }, { rep: 'twigs', why: used('twigs') < 2 ? null : 'Nothing dead left in reach', note: 'Goes on top of the tinder, before any real wood', pose: 'reach', sound: 'snap' });
     if (!small) job('Break off dead branches', 2, 3.4, () => { take('dead'); g.give('sticks', 1, g.looseWet('sticks', 0.02)); }, { rep: 'dead', why: used('dead') < 2 ? null : 'The rest are green, or too high', note: 'Firewood that never touched the wet ground', pose: 'reach', sound: 'snap' });
     job(axeIn(g) ? 'Hack off boughs' : edge ? 'Cut boughs' : 'Break off boughs', axeIn(g) ? 0.8 : edge ? 1.2 : 3.5, 3.8, () => { take('boughs'); g._cover = null; g.emit('stripped', o); wearFlake(g); g.give('boughs', 1, clamp(g.fuel.fine * 0.7, 0.05, 0.9)); g.mull('bough', 5, THINK.bough); }, { rep: 'boughs', why: used('boughs') < (small ? 1 : 4) ? null : 'Stripped as high as I can reach', note: small ? '' : 'Keeps going until the low branches are gone or my pack is full', pose: axeIn(g) ? 'chop' : 'reach', sound: axeIn(g) ? 'chop' : 'rustle' });
+    if (!small) barkFood(g, o, job, used, take, edge);
     if (!small) job('Dig up some roots', 9 / digPower(g) * buried(g, o.x, o.z).k * (1 + 2 * frozenGround(g)), 3.8, () => { take('roots'); g.give('roots', 2, 0.3); }, { rep: 'roots', why: used('roots') < 2 ? null : 'I have dug out what is easy to reach', pose: 'kneel', sound: 'dig' });
     if (small) {
       const why = canChop || edge ? null : 'Needs a cutting edge';
@@ -660,6 +662,7 @@ function searchEntries(g, put, at, bank, forest) {
     if (!n) return g.say(THINK.noRock);
     g.give('stone', n, near ? 0.7 : 0); g.say(n > 1 ? `${n === 2 ? 'Two' : 'Three'} good ones.` : 'One, about the size of my two fists.');
   });
+  forageEntries(g, look, at, bank, forest, been);
   if (near) look('tool', 'Look for tool stone', 'The stream sorts it out of the hills: chert, slate, sandstone', 3, () => toolStone(g, [0.45, 0.45, 0.4]));
   if (forest > 0.25) look('wood', 'Look for dry sticks', 'Dead branches that have come down', 2, () => {
     if (rnd() < 0.2) return g.say(THINK.rotten);
@@ -729,7 +732,7 @@ export function itemMenu(g, s) {
   if (s.id === 'aid') { const c = careEntries(g).filter(q => (q.uses || []).includes('aid')); e.push(...c); if (!c.length) e.push({ label: 'Treat a wound', why: 'Nothing needs it. Good' }); }
   if (WEAR[s.id]) e.push(...wearEntries(g, s.id).filter(q => /^Put on/.test(q.label)));
   if (it.kill) use('Clean the kill', 4, 2.4, () => { const x = g.take(s.id, 1, s); if (x.n) { wearFlake(g); g.give(it.kill[0], it.kill[1], 0, aging(x)); g.say(THINK.cleaned); cleaned(g, s.id); } }, { why: g.edge() ? null : 'Needs a cutting edge', sound: 'carve' });
-  if (it.kcal) use(it.raw ? 'Eat it raw' : 'Eat', 1, 1.3, () => { const x = g.take(s.id, 1, s); if (x.n) { if (it.raw && rnd() < 0.2) g.infect(0.35 + rnd() * 0.5, 'food'); bite(g, s.id, x); b.gut += it.kcal; b.eaten += it.kcal; b.thirst = Math.max(0, b.thirst - (it.water || 0)); g.cheer(/^cook/.test(s.id) ? 'hot food' : 'food', /^cook/.test(s.id) ? 4 + tableware(g) : 1.5); if (b.gut > 1400) g.say(THINK.tooFull); } }, { sound: 'eat', note: it.raw ? 'It could make me sick' : '', why: b.gut > 1600 ? 'Too full to eat more' : s.id === 'berries' ? sore(g) : null });
+  if (it.kcal) use(it.raw ? 'Eat it raw' : 'Eat', 1, 1.3, () => { const x = g.take(s.id, 1, s); if (x.n) { if (it.raw && rnd() < 0.2) g.infect(0.35 + rnd() * 0.5, 'food'); const good = bite(g, s.id, x); b.gut += good; b.eaten += good; b.thirst = Math.max(0, b.thirst - (it.water || 0)); g.cheer(/^cook/.test(s.id) ? 'hot food' : 'food', /^cook/.test(s.id) ? 4 + tableware(g) : 1.5); if (b.gut > 1400) g.say(THINK.tooFull); } }, { sound: 'eat', note: it.raw ? 'It could make me sick' : '', why: b.gut > 1600 ? 'Too full to eat more' : PLANTS[s.id] ? sore(g) : null });
   if (it.holds) {
     use('Drink', 0.5, 1.2, () => { const n = Math.min(0.5, s.water); sip(g, s, n); s.water -= n; b.thirst = Math.max(0, b.thirst - n); if (!s.clean && rnd() < 0.008) g.infect(0.4 + rnd() * 0.6, 'water'); g.emit('pack'); }, { why: s.water > 0.02 ? null : 'It’s empty', sound: 'water', note: s.water > 0.02 ? (s.brew ? s.brew.name : s.clean ? 'Boiled' : 'Not boiled') : '' });
     if (s.water > 0.02) for (const o of g.goods()) if (o !== s && ITEMS[o.id].holds) {

@@ -9,7 +9,7 @@ export const ITEMS = {
   pot:     { name: 'Cooking pot', lb: 1.8, gear: 4, holds: 2, metal: true, info: 'Goes straight on the fire to boil water.' },
   bag:     { name: 'Sleeping bag', lb: 4.5, gear: 5, info: 'The best sleep in the cold, as long as it stays dry.' },
   blanket: { name: 'Wool blanket', lb: 4, gear: 2, info: 'Warm even when damp.' },
-  pemmican:{ name: 'Pemmican', lb: 0.125, gear: 3, pack: 40, kcal: 350, info: 'Dried meat and fat. Every bite counts.' },
+  pemmican:{ name: 'Pemmican', lb: 0.125, gear: 4, pack: 40, kcal: 350, info: 'Dried meat and fat. Every bite counts.' },
   bottle:  { name: 'Water bottle', lb: 0.3, gear: 1, holds: 1, info: 'Carries water. It can’t go on the fire.' },
   steel:   { name: 'Steel bottle', lb: 0.8, gear: 2, holds: 1, metal: true, info: 'Carries water, and can stand in the fire with the cap off to boil it.' },
   lamp:    { name: 'Headlamp', lb: 0.2, gear: 1, info: 'About 40 hours of light, then nothing.' },
@@ -81,6 +81,8 @@ export const ITEMS = {
   hare:    { name: 'Snowshoe hare', lb: 3, kill: ['meat', 3], also: { hide: 1, bone: 1, sinew: 1, guts: 1 }, info: 'Lean. Has to be skinned and cleaned before it’s food.' },
   squirrel:{ name: 'Red squirrel', lb: 0.5, kill: ['meat', 1], also: { hide: 0.4, guts: 0.5 }, info: 'Hardly a mouthful, once it’s cleaned.' },
   fish:    { name: 'Whitefish', lb: 2.2, kill: ['fillet', 3], also: { guts: 1 }, info: 'Has to be gutted before it’s food.' },
+  grayling:{ name: 'Grayling', lb: 0.8, kill: ['fillet', 1], also: { guts: 0.5 }, info: 'Small, with a fin like a sail. Has to be gutted before it’s food.' },
+  bigfish: { name: 'Big whitefish', lb: 3, kill: ['fillet', 4], also: { guts: 1 }, info: 'As long as my forearm. Has to be gutted before it’s food.' },
   meat:    { name: 'Raw meat', lb: 0.5, kcal: 250, raw: 'cooked', info: 'Should go over the fire before I eat it.' },
   fillet:  { name: 'Raw fish', lb: 0.5, kcal: 245, raw: 'cookfish', info: 'Should go over the fire before I eat it.' },
   cooked:  { name: 'Roasted meat', lb: 0.4, kcal: 250, info: 'Hot, smoky, and worth every step it took.' },
@@ -104,6 +106,9 @@ export const ITEMS = {
   drymeat: { name: 'Dried meat', lb: 0.12, kcal: 240, info: 'Light, hard, and it keeps.' },
   dryfish: { name: 'Dried fish', lb: 0.12, kcal: 235, info: 'Stiff as a board, and it keeps.' },
   berries: { name: 'Blueberries', lb: 0.22, kcal: 57, water: 0.08, info: 'Sweet, and gone too soon. Berries alone won’t keep anyone going.' },
+  cranberries:{ name: 'Lowbush cranberries', lb: 0.22, kcal: 46, water: 0.08, info: 'Sour enough to make my eyes water. They keep for months.' },
+  hips:    { name: 'Rose hips', lb: 0.2, kcal: 70, water: 0.04, info: 'Sweet skin around a lot of itchy seeds. Better after a frost.' },
+  innerbark:{ name: 'Inner bark', lb: 0.2, kcal: 40, info: 'The soft layer under the outer bark. People have lived through bad winters on it.' },
 };
 
 // What a stack of food remembers: how far gone it is, how much salt it took, and how dry it is. Stacks put together share it out,
@@ -118,7 +123,7 @@ export function foodWord(s) {
   const a = s.age || 0;
   if (s.frozen) return 'frozen hard';
   if (DRIED.has(s.id)) return a > 0.75 ? 'moldy' : a > 0.4 ? 'a spot of mold' : (s.wet || 0) > 0.25 ? 'getting damp' : '';
-  if (s.id === 'berries') return a > 0.85 ? 'moldy' : a > 0.6 ? 'going to wine' : a > 0.35 ? 'soft' : '';
+  if (/berries$|^hips/.test(s.id)) return a > 0.85 ? 'moldy' : a > 0.6 ? 'going to wine' : a > 0.35 ? 'soft' : '';
   return a > 0.95 ? 'rotten' : a > 0.75 ? 'turned' : a > 0.55 ? 'starting to turn' : a > 0.3 ? 'not as fresh as it was' : s.dry > 0.6 ? 'nearly dry' : s.dry > 0.25 ? 'half dry' : s.salt > 0.4 ? 'salted' : '';
 }
 const FOODSAY = { 'frozen hard': 'Frozen hard. It’ll keep as long as the cold does.', moldy: 'Moldy. I’d be sorry I ate it.', 'a spot of mold': 'A spot of mold. I could scrape that off.', 'getting damp': 'It’s getting damp. It has to stay dry, or it molds.', 'going to wine': 'It smells like wine. Not the good kind.', soft: 'Going soft.', rotten: 'Rotten. Bait, maybe.', turned: 'Sour, and sticky to the touch. It’s turned.', 'starting to turn': 'It smells a little off. It’s starting to turn.', 'not as fresh as it was': 'Not as fresh as it was, but fine.', 'nearly dry': 'Stiff, and nearly dry through.', 'half dry': 'Dry on the outside, soft in the middle.', salted: 'Rubbed with salt.' };

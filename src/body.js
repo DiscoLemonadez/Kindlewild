@@ -121,12 +121,13 @@ export function stepBody(b, env, met, dt, asleep) {
   const digest = Math.min(b.gut, 260 * h);
   b.gut -= digest;
   let need = burn - digest * (1 - 0.45 * b.sick);                                      // a sick gut lets much of it go to waste
-  if (need < 0) { b.quick = Math.min(1700, b.quick - need); need = 0; }
+  if (need < 0) { const q = Math.min(-need, 1700 - b.quick); b.quick += q; b.fatKg += (-need - q) * 0.85 / 9400; need = 0; }      // what he can't use now is laid down as fat
+  b.fed = (b.fed ?? 1) + (Math.min(1, digest / Math.max(0.001, burn)) - (b.fed ?? 1)) * (1 - Math.exp(-h / 48));          // how well fed he has been, over about two days
   const hard = clamp((met - 1.2) / 5, 0.25, 0.6);
   const fromQuick = Math.min(b.quick, need * hard + b.shiver * 0.3 * h);
   b.quick -= Math.min(fromQuick, need);
   const rest = Math.max(0, need - fromQuick);
-  const leanShare = 10.4 / (10.4 + b.fatKg);
+  const least = 10.4 / (10.4 + b.fatKg), leanShare = least + (1 - least) * 0.5 * Math.max(0, 1 - 2.5 * b.fed);      // with next to nothing coming in, the body burns its own muscle. Even some food spares it
   const perKg = 9400 * (1 - leanShare) + 1000 * leanShare;
   b.fatKg = Math.max(0, b.fatKg - rest / perKg * (1 - leanShare));
   b.leanKg -= rest / perKg * leanShare;
