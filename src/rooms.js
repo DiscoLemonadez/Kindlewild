@@ -1,0 +1,183 @@
+// Walls, doorways and roofs: what they are made of, which of them close in a room, and what a room keeps out.
+// Walls stand on the lines of a one-metre grid, a metre to a piece. A building is every piece that carries the same number in `b`.
+import { KINDS } from './world.js';
+import { isRoof, under } from './shelter.js';
+import { ITEMS } from './items.js';
+import { clamp } from './rng.js';
+import { THINK } from './voice.js';
+import { fireWatts } from './fire.js';
+
+// steps: what one metre of wall takes, a load at a time. wind: how much of it stops. warm: degrees F it holds. hold: how well it keeps animals out.
+export const STYLES = {
+  brush: { name: 'Brush shack', wall: 'brush wall', steps: ['sticks', 'sticks', 'boughs'], door: ['sticks', 'sticks'], wind: 0.62, warm: 4, hold: 0.62, time: 1.5, size: [2, 2] },
+  pole: { name: 'Pole shed', wall: 'pole wall', steps: ['pole', 'pole', 'sticks'], door: ['pole', 'sticks'], wind: 0.78, warm: 6, hold: 0.85, time: 2, size: [3, 2] },
+  log: { name: 'Log cabin', wall: 'log wall', steps: ['round', 'round', 'round', 'round'], door: ['pole', 'sticks'], wind: 0.86, warm: 9, hold: 0.97, time: 5, size: [4, 3] },
+};
+export const TALL = 1.75, LEAST = 2, MOST = 5;
+const Q = Math.PI / 2;
+export const stepsOf = t => STYLES[t.style][t.door ? 'door' : 'steps'];
+export const isUp = t => t.done >= stepsOf(t).length;
+export const rafters = t => Math.ceil(t.w * t.d / 2), covers = t => t.w * t.d;
+const along = t => Math.abs(Math.sin(t.rot)) < 0.5;                        // runs east and west
+export const wallKey = t => (along(t) ? `h${Math.round(t.x - 0.5)},${Math.round(t.z)}` : `v${Math.round(t.x)},${Math.round(t.z - 0.5)}`);
+export const ofBuilding = t => (t.type === 'wall' ? t.b : t.b || t.id);
+export const parts = (g, b) => ({ walls: g.things.filter(t => t.type === 'wall' && t.b === b), roofs: g.things.filter(t => t.type === 'roof' && ofBuilding(t) === b) });
+
+// ---------- rooms ----------
+// Every space closed in by finished walls and doors, found by walking outward from each side of each wall. Worked out again only when something was built or taken down.
+export function rooms(g) {
+  if (g._rooms) return g._rooms;
+  const walls = new Map(), out = [], seen = new Set(); for (const t of g.things) if (t.type === 'wall' && isUp(t)) walls.set(wallKey(t), t);
+  const sides = (i, j) => [[i, j - 1, `h${i},${j}`], [i, j + 1, `h${i},${j + 1}`], [i - 1, j, `v${i},${j}`], [i + 1, j, `v${i + 1},${j}`]];
+  for (const w of walls.values()) for (const [si, sj] of along(w) ? [[Math.round(w.x - 0.5), w.z], [Math.round(w.x - 0.5), w.z - 1]] : [[w.x, Math.round(w.z - 0.5)], [w.x - 1, Math.round(w.z - 0.5)]]) {
+    if (seen.has(si + ',' + sj)) continue;
+    const tiles = new Set([si + ',' + sj]), todo = [[si, sj]], edge = new Set(); let open = false;
+    while (todo.length && !open) { const [i, j] = todo.pop(); for (const [a, b, k] of sides(i, j)) { if (walls.has(k)) edge.add(walls.get(k)); else if (!tiles.has(a + ',' + b)) { tiles.add(a + ',' + b); todo.push([a, b]); if (tiles.size > 64) open = true; } } }
+    if (open) continue; for (const k of tiles) seen.add(k);
+    const at = [...tiles].map(k => k.split(',').map(Number)), xs = at.map(q => q[0]), zs = at.map(q => q[1]), x0 = Math.min(...xs), z0 = Math.min(...zs), w = Math.max(...xs) - x0 + 1, d = Math.max(...zs) - z0 + 1;
+    const all = [...edge], room = { tiles, x0, z0, w, d, x: x0 + w / 2, z: z0 + d / 2, square: tiles.size === w * d, walls: all, doors: all.filter(t => t.door), b: all[0].b, style: all[0].style };
+    room.roof = g.things.find(t => t.type === 'roof' && Math.abs(t.x - room.x) < 0.1 && Math.abs(t.z - room.z) < 0.1 && t.w === w && t.d === d) || null;
+    out.push(room);
+  }
+  return (g._rooms = out);
+}
+export const roomAt = (g, x, z) => { const list = rooms(g), k = Math.floor(x) + ',' + Math.floor(z); return list.length ? list.find(r => r.tiles.has(k)) || null : null; };
+export const roofShare = r => (r && r.rafters >= rafters(r) ? r.cover / covers(r) : 0);
+
+// What the room at a spot keeps out, in the same words as any other roof. null outside.
+export function roomQuality(g, x, z) {
+  const r = roomAt(g, x, z); if (!r) return null;
+  const roof = roofShare(r.roof), S = STYLES[r.style], wall = r.walls.reduce((n, t) => n + Math.min(0.97, STYLES[t.style].wind + (t.chink ? 0.11 : 0)) * (t.door ? 0.9 : 1), 0) / r.walls.length;
+  return { rain: clamp(roof ** 0.8 * 0.98, 0, 0.98), wind: wall * (0.7 + 0.3 * roof), warm: (S.warm + (r.walls.some(t => t.chink) ? 2 : 0)) * roof, back: 0, head: roof ? 1.9 : 9, name: roof > 0.05 ? `Inside the ${S.name.toLowerCase()}` : 'Inside the walls', thing: r.roof, room: r };
+}
+// A fire indoors warms the air, more the smaller and tighter the room is. Degrees F.
+export function roomHeat(g, q) {
+  if (!q.room || q.rain < 0.3) return 0; const heat = g.things.filter(t => t.type === 'fire' && roomAt(g, t.x, t.z) === q.room).reduce((n, t) => n + fireWatts(t.fire, 1.6), 0);
+  return Math.min(38, heat * 0.55 * q.wind * q.rain / Math.max(1, q.room.tiles.size / 6));
+}
+// How well a closed, roofed room keeps animals from what lies in it, 0 to 1.
+export function roomHold(g, x, z) { const r = roomAt(g, x, z); return r && roofShare(r.roof) >= 1 ? Math.min(...r.walls.map(t => STYLES[t.style].hold)) : 0; }
+
+// ---------- laying out ----------
+// plan: { style, x0, z0, w, d, side } for four walls, side being where the door goes (0 south, 1 east, 2 north, 3 west), or w or d of 0 for one line of wall.
+export function pieces(p) {
+  const out = [], line = (x, z, rot, n, side) => { for (let i = 0; i < n; i++) out.push({ x: x + (rot ? 0 : i + 0.5), z: z + (rot ? i + 0.5 : 0), rot, ends: [i === 0, i === n - 1], door: side !== undefined && side === p.side && i === Math.floor((n - 1) / 2) }); };
+  if (!p.d) line(p.x0, p.z0, 0, p.w); else if (!p.w) line(p.x0, p.z0, Q, p.d);
+  else { line(p.x0, p.z0 + p.d, 0, p.w, 0); line(p.x0 + p.w, p.z0, Q, p.d, 1); line(p.x0, p.z0, 0, p.w, 2); line(p.x0, p.z0, Q, p.d, 3); }
+  return out;
+}
+// How high the floor is taken to be: that of the wall it joins on to, or else the highest ground under the plan, so the top comes out level.
+export function baseOf(g, p) {
+  const near = g.things.find(t => t.type === 'wall' && t.x >= p.x0 - 0.6 && t.x <= p.x0 + p.w + 0.6 && t.z >= p.z0 - 0.6 && t.z <= p.z0 + p.d + 0.6); if (near) return near.base;
+  let top = -1e9; for (let x = p.x0; x <= p.x0 + p.w; x++) for (let z = p.z0; z <= p.z0 + p.d; z++) top = Math.max(top, g.world.height(x, z)); return top;
+}
+const NAME = { fire: 'The fire', hut: 'The hut', bed: 'The bed', rack: 'The rack', post: 'A post', cairn: 'The cairn', pit: 'The hole', trunk: 'A felled tree', stump: 'A stump', trap: 'My trap', pile: 'The wood pile' };
+export function planWhy(g, p) {
+  const w = g.world, near = Math.hypot(p.w, p.d) / 2 + 1.5, cx = p.x0 + p.w / 2, cz = p.z0 + p.d / 2, list = pieces(p); let lo = 1e9, hi = -1e9;
+  for (let x = p.x0; x <= p.x0 + p.w; x++) for (let z = p.z0; z <= p.z0 + p.d; z++) { if (w.bank(x, z) < 0.8) return 'Too close to the water'; const h = w.height(x, z); lo = Math.min(lo, h); hi = Math.max(hi, h); }
+  if (hi - lo > 0.9) return 'The ground is too uneven';
+  const off = (o, pad) => o.x > p.x0 - pad && o.x < p.x0 + p.w + pad && o.z > p.z0 - pad && o.z < p.z0 + p.d + pad;
+  for (const o of w.near(cx, cz, near)) if (KINDS[o.kind].solid && !o.gone && off(o, KINDS[o.kind].solid * o.scale + 0.15)) return `A ${KINDS[o.kind].name.toLowerCase()} is in the way`;
+  const have = new Set(g.things.filter(t => t.type === 'wall').map(wallKey)); if (list.every(q => have.has(wallKey(q)))) return 'There is a wall here already';
+  for (const t of g.things) {
+    if (Math.hypot(t.x - cx, t.z - cz) > near + 5 || t.type === 'wall' || t.type === 'pack' || (t.type === 'pile' && !t.stack)) continue;
+    if (t.type === 'roof') { if (p.w && p.d && p.x0 < t.x + t.w / 2 && p.x0 + p.w > t.x - t.w / 2 && p.z0 < t.z + t.d / 2 && p.z0 + p.d > t.z - t.d / 2) return 'It would run into the other building'; continue; }
+    if (isRoof(t)) { if (list.some(q => under(t, q.x, q.z, 0.2))) return 'A shelter is in the way'; continue; }
+    const r = { fire: 0.6, hut: 1.2, bed: 0.65, rack: 0.6, trunk: 0.5, pile: 0.6 }[t.type] || 0.35;          // what stands well inside may stay there, to be built around
+    if (list.some(q => { const c = Math.cos(q.rot), s = Math.sin(q.rot), dx = t.x - q.x, dz = t.z - q.z; return Math.abs(dx * c + dz * s) < 0.5 + r * 0.7 && Math.abs(dz * c - dx * s) < r; })) return `${NAME[t.type] || 'Something'} is in the way`;
+  }
+  return null;
+}
+// Stakes in the ground, and the building exists. b: the building a new wall belongs to.
+export function layOut(g, p, b) {
+  const have = new Set(g.things.filter(t => t.type === 'wall').map(wallKey)), base = baseOf(g, p); let id = b;
+  if (p.w && p.d) { const roof = g.addThing({ type: 'roof', style: p.style, x: p.x0 + p.w / 2, z: p.z0 + p.d / 2, w: p.w, d: p.d, base, rafters: 0, cover: 0, rot: 0 }); id = roof.id; }
+  for (const q of pieces(p)) if (!have.has(wallKey(q))) g.addThing({ type: 'wall', style: p.style, b: id, base, done: 0, ...q });
+  return id;
+}
+
+// ---------- building ----------
+const WORD = { round: ['log length', 'log lengths'], pole: ['long pole', 'long poles'], sticks: ['bundle of sticks', 'bundles of sticks'], boughs: ['armful of boughs', 'armfuls of boughs'], debris: ['armful of moss', 'armfuls of moss'] };
+const many = (id, n) => `${n} ${WORD[id][n === 1 ? 0 : 1]}`;
+const SITE = 9;          // material lying this close to the building counts as brought there
+const heaps = (g, at) => g.things.filter(t => t.type === 'pile' && Math.hypot(t.x - at.x, t.z - at.z) < SITE);
+export const onSite = (g, at, id) => { const list = new Set([...g.atHand(), ...heaps(g, at).flatMap(t => t.items)]); return [...list].reduce((n, s) => n + (s.id === id ? s.n : 0), 0); };
+function fetch(g, at, id) {
+  if (g.has(id)) return g.take(id);
+  const t = heaps(g, at).find(t => t.items.some(s => s.id === id && s.n > 0)); if (!t) return null;
+  const s = t.items.find(s => s.id === id && s.n > 0), wet = s.wet; s.n--; t.items = t.items.filter(s => s.n > 0); if (t.items.length || t.stack) g.touch(t); else g.removeThing(t); return { n: 1, wet };
+}
+const middle = (g, b) => { const { walls, roofs } = parts(g, b), l = roofs.length ? roofs : walls; return { x: l.reduce((n, t) => n + t.x, 0) / l.length, z: l.reduce((n, t) => n + t.z, 0) / l.length }; };
+// The next load to go on, and all that is still missing. Walls first, a course at a time all the way round, then rafters, then the cover.
+export function nextPiece(g, b) {
+  const { walls, roofs } = parts(g, b), left = {}, add = (id, n) => { if (n > 0) left[id] = (left[id] || 0) + n; };
+  for (const t of walls) for (const id of stepsOf(t).slice(t.done)) add(id, 1);
+  for (const t of roofs) { add('pole', rafters(t) - t.rafters); add('boughs', covers(t) - t.cover); }
+  // If one kind runs out he goes on with whatever there is wood for.
+  const mid = walls.length || roofs.length ? middle(g, b) : g.p, there = {}, have = id => (there[id] ??= onSite(g, mid, id) > 0), waits = t => (have(stepsOf(t)[t.done]) ? 0 : 1);
+  const low = walls.filter(t => !isUp(t)).sort((p, q) => waits(p) - waits(q) || p.done / stepsOf(p).length - q.done / stepsOf(q).length || Math.hypot(p.x - g.p.x, p.z - g.p.z) - Math.hypot(q.x - g.p.x, q.z - g.p.z))[0];
+  if (low) return { t: low, ids: [stepsOf(low)[low.done]], left };
+  const bare = roofs.find(t => t.rafters < rafters(t)); if (bare) return { t: bare, ids: ['pole'], left, what: 'rafters' };
+  const thin = roofs.find(t => t.cover < covers(t)); return thin ? { t: thin, ids: ['boughs', 'debris'], left, what: 'cover' } : null;
+}
+export function buildJob(g, b) {
+  const next = nextPiece(g, b); if (!next) return null;
+  const { t, ids, left, what } = next, at = middle(g, b), id = ids.find(id => onSite(g, at, id) > 0), S = STYLES[t.style], sk = 1.2 - g.body.skills.shelter * 0.05;
+  const need = Object.entries(left).map(([k, n]) => `${many(k, n)}${k === 'boughs' && t.type === 'roof' ? ' or moss' : ''} (${Math.min(n, onSite(g, at, k))} here)`).join(', ');
+  const why = id ? null : `Needs ${ids.map(k => WORD[k][1]).join(' or ')} beside it`;
+  return {
+    label: 'Go on building', in: undefined, time: (what ? (what === 'rafters' ? 2.6 : 1.6) : S.time) * sk, met: id === 'round' ? 5.4 : 4.2, at: what ? { x: t.x, z: t.z } : { x: t.x, z: t.z }, reach: what ? Math.max(t.w, t.d) / 2 + 1.2 : 1.15,
+    why, pose: what || t.done > 1 ? 'reach' : 'kneel', sound: id === 'boughs' || id === 'debris' ? 'rustle' : 'wood', key: 'build', note: `Still to go: ${need}. Anything piled close by is used`,
+    can: () => (t.gone ? 'That’s gone.' : ids.some(k => onSite(g, at, k) > 0) ? null : `I’m out of ${ids.map(k => WORD[k][1]).join(' and ')}.`),
+    done: () => {
+      const k = ids.find(k => onSite(g, at, k) > 0); if (!k || !fetch(g, at, k)) return; g.gain('shelter', 0.03);
+      if (what) t[what]++; else t.done++; g.touch(t);
+      const { walls, roofs } = parts(g, b);
+      if (!what && walls.every(isUp)) g.say(THINK.wallsUp, 'good'); else if (what === 'cover' && roofs.every(r => r.cover >= covers(r))) { g.say(THINK.roofed, 'good'); g.cheer('a roof', 14); g.first('roof', ''); }
+      else if (what === 'rafters' && t.rafters === rafters(t)) g.say(THINK.raftersUp);
+    },
+    again: () => { const j = buildJob(g, b); if (!j) return null; if (j.why) { g.say(`${j.why.replace('Needs', 'I need')}.`); return null; } return j; },
+  };
+}
+
+// ---------- the menu ----------
+export function buildingMenu(g, t, at, e, job, extend) {
+  const b = ofBuilding(t), { walls, roofs } = parts(g, b), S = STYLES[t.style], near = t.type === 'wall' ? at : { x: g.p.x, z: g.p.z }, begun = walls.some(q => q.done) || roofs.some(r => r.rafters), next = buildJob(g, b);
+  if (next) e.push({ ...next, label: begun ? 'Go on building' : 'Start building the walls' });
+  const here = rooms(g).filter(r => r.walls.includes(t));
+  for (const r of here) if (!r.roof && r.square && Math.min(r.w, r.d) <= MOST) job('Put a roof over this room', 1, 3, () => { g.addThing({ type: 'roof', b, style: t.style, x: r.x, z: r.z, w: r.w, d: r.d, base: t.base, rafters: 0, cover: 0, rot: 0 }); }, { reach: 1.4, note: `Takes ${many('pole', Math.ceil(r.w * r.d / 2))} and ${many('boughs', r.w * r.d)}, or moss` });
+  if (t.type === 'wall') {
+    if (t.done >= 1 && !t.door) job('Cut a doorway here', 5, 4.6, () => { const back = stepsOf(t).slice(0, t.done); t.door = true; t.done = Math.min(1, t.done); t.chink = 0; for (const id of back.slice(1)) g.drop(id, 1, 0.2, undefined, g.p.x, g.p.z); g.touch(t); }, { reach: 1.2, sound: 'chop', why: g.edge() ? null : 'Needs something with an edge' });
+    else if (!t.done) job(t.door ? 'Make this a wall' : 'Put the door here instead', 0.3, 2.4, () => { if (!t.door) for (const q of walls) if (q.door && !q.done) { q.door = false; g.touch(q); } t.door = !t.door; g.touch(t); }, { reach: 1.2 });
+    else if (t.door) job('Wall up this doorway', 2, 4, () => { t.door = false; t.done = 0; g.touch(t); }, { reach: 1.2, note: 'Then it needs wall material' });
+    if (t.style === 'log' && isUp(t) && walls.some(q => q.style === 'log' && isUp(q) && !q.chink)) {
+      const chink = () => { const q = walls.filter(q => !q.gone && q.style === 'log' && isUp(q) && !q.chink).sort((p, q) => Math.hypot(p.x - g.p.x, p.z - g.p.z) - Math.hypot(q.x - g.p.x, q.z - g.p.z))[0], mid = middle(g, b); return q && { label: 'Stuff moss between the logs', time: 1.2, met: 3, at: { x: q.x, z: q.z }, reach: 1.15, pose: 'kneel', sound: 'rustle', why: onSite(g, mid, 'debris') ? null : 'Needs moss beside it', note: 'Stops the draft. One armful for each metre of wall', done: () => { if (fetch(g, mid, 'debris')) { q.chink = 1; g.touch(q); if (!chink()) g.say(THINK.chinked, 'good'); } }, again: () => { const j = chink(); return j && !j.why ? j : null; } }; };
+      e.push(chink());
+    }
+  }
+  e.push({ label: 'Add a wall from here', time: 0, at, reach: 99, instant: true, done: () => extend(t.style, b), note: 'Drag out a line. Closed in all round, it makes another room' });
+  e.push({ label: 'Look it over', time: 0, at, reach: 4, done: () => g.say(words(g, b)) });
+  if (t.type === 'wall') job(t.done ? 'Take this piece of wall down' : 'Pull up this stake', t.done ? 3 : 0.3, 4, () => { const id = stepsOf(t).slice(0, t.done); g.removeThing(t); for (const k of id) g.drop(k, 1, 0.2, undefined, at.x, at.z); drop(g, b); }, { reach: 1.2, sound: 'wood', in: 'Take down' });
+  job(begun ? 'Take the whole building down' : 'Forget this plan', begun ? 4 + walls.reduce((n, q) => n + q.done, 0) * 0.8 : 0.3, 4.4, () => {
+    for (const q of walls) { for (const k of stepsOf(q).slice(0, q.done)) g.drop(k, 1, 0.2, undefined, near.x, near.z); g.removeThing(q); }
+    for (const r of roofs) { if (r.rafters) g.drop('pole', r.rafters, 0.2, undefined, near.x, near.z); if (r.cover) g.drop('debris', Math.ceil(r.cover / 2), 0.3, undefined, near.x, near.z); g.removeThing(r); }
+  }, { reach: 2.2, sound: 'wood', in: 'Take down', note: begun ? 'I get the wood back' : undefined });
+  return { title: S.name, note: next ? undefined : words(g, b), entries: e, target: t };
+}
+// A roof whose walls are gone has nothing to stand on.
+function drop(g, b) {
+  const { walls, roofs } = parts(g, b);
+  for (const r of roofs) if (!r.rafters ? !walls.length : !rooms(g).some(q => q.roof === r)) { if (r.rafters) { g.drop('pole', r.rafters, 0.2, undefined, r.x, r.z); g.say('Without that wall the roof comes down too.', 'bad'); } if (r.cover) g.drop('debris', Math.ceil(r.cover / 2), 0.3, undefined, r.x, r.z); g.removeThing(r); }
+}
+function words(g, b) {
+  const { walls, roofs } = parts(g, b), up = walls.filter(isUp).length, S = STYLES[walls[0] ? walls[0].style : roofs[0].style];
+  if (!walls.some(t => t.done)) return 'Only stakes so far. I can see it standing there, though.';
+  if (up < walls.length) return up ? 'Some of the walls are up. The rest are still on the ground.' : 'The first courses are down. A long way to go.';
+  if (roofs.some(r => roofShare(r) < 1)) return 'Walls all round. Now it needs a roof.';
+  return S === STYLES.log ? (walls.some(t => t.style === 'log' && !t.chink && !t.door) ? 'Solid. But I can feel the wind between the logs.' : 'Tight as a drum. I could stay the winter in this.') : S === STYLES.pole ? 'Poles all round, set close. Food would be safe in here.' : 'It’s only brush, but the wind has to work to get in.';
+}
+// Solid pieces, as circles to walk around. Doorways stay open.
+export function wallCircles(t, out, x, z, r) {
+  if (t.door || !t.done || Math.hypot(t.x - x, t.z - z) > r + 0.8) return;
+  const c = Math.cos(t.rot), s = Math.sin(t.rot); for (const k of [-0.48, -0.24, 0, 0.24, 0.48]) out.push({ x: t.x + c * k, z: t.z + s * k, r: 0.29 });
+}

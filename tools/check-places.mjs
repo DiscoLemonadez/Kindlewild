@@ -1,15 +1,19 @@
 // Where the places lie, and that the land around them holds together. node tools/check-places.mjs [runs]
 import { World, KINDS, CHUNK } from '../src/world.js'; import { Places } from '../src/places.js';
 let bad = 0; const ok = (c, t) => { if (!c) bad++; console.log(c ? 'ok  ' : 'FAILED', t); };
-const runs = +(process.argv[2] || 12), dist = {}, first = [];
+const runs = +(process.argv[2] || 40), dist = {}, close = [], first = [], apart = [], layouts = new Set();
 for (let seed = 1; seed <= runs; seed++) {
-  const w = new World(seed * 7919), s = w.findStart(), seen = {};
-  for (const p of w.places.around(s.x, s.z, 1500)) { const d = Math.hypot(p.x - s.x, p.z - s.z); if (!(seen[p.kind] < d)) seen[p.kind] = d; }
-  for (const k in seen) (dist[k] ||= []).push(Math.round(seen[k])); first.push(Math.round(Math.min(...Object.values(seen))));
+  const w = new World(seed * 7919), s = w.findStart(), seen = {}, all = w.places.around(s.x, s.z, 2200);
+  for (const p of all) { const d = Math.hypot(p.x - s.x, p.z - s.z); if (!(seen[p.kind] < d)) seen[p.kind] = d; for (const q of all) if (q !== p) apart.push(Math.hypot(p.x - q.x, p.z - q.z)); }
+  for (const k in seen) (dist[k] ||= []).push(Math.round(seen[k])); const near = all.map(p => Math.hypot(p.x - s.x, p.z - s.z)).sort((a, b) => a - b); first.push(Math.round(near[0])); close.push(near.filter(d => d < 300).length);
+  layouts.add(all.slice().sort((a, b) => Math.hypot(a.x - s.x, a.z - s.z) - Math.hypot(b.x - s.x, b.z - s.z)).slice(0, 5).map(p => p.kind + Math.round(Math.atan2(p.x - s.x, p.z - s.z))).join());
 }
-console.log('nearest of each, in metres:', dist); ok(Object.keys(dist).length === 5 && Object.values(dist).every(l => l.length === runs), 'all five kinds in every run'); ok(first.every(d => d > 60 && d < 380), `the nearest place is ${Math.min(...first)} to ${Math.max(...first)} m from the start`);
-ok(Object.values(dist).flat().every(d => d < 1100), 'none farther than 1100 m');
-const w = new World(7), s = w.findStart(), all = w.places.around(s.x, s.z, 1300);
+for (const k in dist) { const l = dist[k].sort((a, b) => a - b); console.log(k.padEnd(6), 'nearest one, in metres: middle', l[l.length >> 1], 'least', l[0], 'most', l[l.length - 1]); }
+ok(Object.keys(dist).length === 5 && Object.values(dist).every(l => l.length === runs), 'all five kinds are out there somewhere in every run');
+ok(first.every(d => d >= 130 && d < 521), `the nearest place is ${Math.min(...first)} to ${Math.max(...first)} m from the start`);
+const least = apart.reduce((a, b) => Math.min(a, b), 1e9);
+ok(close.every(n => n <= 1), 'never more than one place within 300 m of the start'); ok(least > 110, `no two places closer than ${Math.round(least)} m`); ok(layouts.size === runs, 'every seed has its own layout');
+const w = new World(7), s = w.findStart(), all = w.places.around(s.x, s.z, 2600);
 for (const kind of ['pond', 'bog', 'burn', 'ruin', 'cliff']) {
   const p = all.filter(q => q.kind === kind).sort((a, b) => Math.hypot(a.x - s.x, a.z - s.z) - Math.hypot(b.x - s.x, b.z - s.z))[0], n = {}; let lo = 9, hi = -9, wet = 0, all_ = 0, steep = 0;
   for (const o of w.near(p.x, p.z, p.r)) n[o.kind] = (n[o.kind] || 0) + 1;

@@ -1,9 +1,10 @@
-// Places worth walking to: a beaver pond, a bog, an old burn, a trapper's ruin and a cliff. One to each big square of the land,
-// in an order that keeps all five within a day's walking of anywhere. Where they are and how they lie follows from the seed alone.
+// Places worth walking to: a beaver pond, a bog, an old burn, a trapper's ruin and a cliff. The land is cut into big squares, and
+// the seed alone decides which hold a place, of what kind and where. Many hold nothing, so no two runs are laid out alike.
 // This file only shapes the land and says what grows there. What can be done in them is in visits.js.
 import { hash2, noise, fbm, rng, clamp, lerp, smooth } from './rng.js';
 
-const SQUARE = 300, ORDER = ['pond', 'burn', 'bog', 'ruin', 'cliff'];
+const SQUARE = 340, FILLED = 0.62, STRAY = 210;          // metres across a square, how many hold a place, and how far a place may lie about in it
+const SORTS = ['pond', 'pond', 'burn', 'burn', 'bog', 'bog', 'cliff', 'cliff', 'ruin'];          // a cabin is the rare find
 // r: about how far out it reaches, in metres. room: how far from a stream it has to be.
 export const PLACES = {
   pond:  { name: 'Beaver pond', r: 27 },
@@ -12,11 +13,16 @@ export const PLACES = {
   ruin:  { name: 'Trapper’s cabin', r: 9, room: 24 },
   cliff: { name: 'Stone cliff', r: 44, room: 70 },
 };
-const mod = (a, n) => ((a % n) + n) % n;
 
 export class Places {
-  constructor(world) { this.w = world; this.seed = world.seed; this.squares = new Map(); this.lists = new Map(); this.turn = Math.floor(hash2(1, 2, this.seed + 8101) * 5); this.flip = hash2(3, 4, this.seed + 8102) < 0.5 ? 1 : -1; }
-  kindOf(i, j) { return ORDER[mod(this.flip * i + 2 * j + this.turn, 5)]; }
+  constructor(world) { this.w = world; this.seed = world.seed; this.squares = new Map(); this.lists = new Map(); }
+  /** What one big square holds: a kind, or null for plain forest. A pond needs a stream in its square, or it is a bog instead. */
+  kindOf(i, j) {
+    if (hash2(i, j, this.seed + 8101) > FILLED) return null;
+    const kind = SORTS[Math.floor(hash2(i, j, this.seed + 8102) * SORTS.length)]; if (kind !== 'pond') return kind;
+    const at = this.onStream(i, j); return Math.abs(at.x - at.mx) < STRAY / 2 ? kind : 'bog';
+  }
+  onStream(i, j) { const mx = (i + 0.5) * SQUARE, k = Math.round(mx / 420), z = (j + 0.5) * SQUARE + (hash2(i, j, this.seed + 8103) - 0.5) * STRAY; return { mx, k, z, x: this.w.riverCentre(k, z) }; }
   /** The place in one big square, or null where nothing fitted. */
   square(i, j) {
     const key = i + ',' + j; let p = this.squares.get(key);
@@ -24,15 +30,16 @@ export class Places {
     return p;
   }
   make(i, j, kind) {
+    if (!kind) return null;
     const w = this.w, r = rng(Math.floor(hash2(i, j, this.seed + 8200) * 4294967296)), mx = (i + 0.5) * SQUARE, mz = (j + 0.5) * SQUARE, id = `${kind}:${i},${j}`;
     if (kind === 'pond') {                                     // always on a stream, with the dam at its lower end
-      const z = mz + (r() - 0.5) * 150, x = w.riverCentre(Math.round(mx / 420), z), size = 14 + r() * 4;
-      const dam = z + size * 1.02; return { id, kind, x, z, size, dam, damX: w.riverCentre(Math.round(mx / 420), dam), r: PLACES.pond.r, lodge: { x: x + (r() - 0.5) * 7, z: z - size * 0.35 } };
+      const { x, z, k } = this.onStream(i, j), size = 14 + r() * 4;
+      const dam = z + size * 1.02; return { id, kind, x, z, size, dam, damX: w.riverCentre(k, dam), r: PLACES.pond.r, lodge: { x: x + (r() - 0.5) * 7, z: z - size * 0.35 } };
     }
     let best = null; const ponds = [];
-    for (let a = -2; a <= 2; a++) for (let b = -1; b <= 1; b++) if (this.kindOf(i + a, j + b) === 'pond') ponds.push(this.square(i + a, j + b));
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (this.kindOf(i + a, j + b) === 'pond') ponds.push(this.square(i + a, j + b));
     for (let n = 0; n < 26; n++) {
-      const x = mx + (r() - 0.5) * 190, z = mz + (r() - 0.5) * 190, d = w.river(x, z).d; if (d < PLACES[kind].room || ponds.some(p => Math.hypot(p.x - x, p.z - z) < 70 + PLACES[kind].r)) continue;
+      const x = mx + (r() - 0.5) * STRAY, z = mz + (r() - 0.5) * STRAY, d = w.river(x, z).d; if (d < PLACES[kind].room || ponds.some(p => Math.hypot(p.x - x, p.z - z) < 70 + PLACES[kind].r)) continue;
       const tilt = Math.abs(w.plain(x + 8, z) - w.plain(x - 8, z)) + Math.abs(w.plain(x, z + 8) - w.plain(x, z - 8)), score = -tilt + r() * 0.5;
       if (!best || score > best.score) best = { x, z, score };
     }
@@ -52,7 +59,7 @@ export class Places {
   /** The places whose middle is within reach. */
   around(x, z, r, more = () => 0) {
     const out = [], ci = Math.floor(x / SQUARE), cj = Math.floor(z / SQUARE), n = Math.ceil((r + 175) / SQUARE);
-    for (let i = ci - n - 1; i <= ci + n + 1; i++) for (let j = cj - n; j <= cj + n; j++) { const p = this.square(i, j); if (p && Math.hypot(p.x - x, p.z - z) < r + more(p)) out.push(p); }
+    for (let i = ci - n; i <= ci + n; i++) for (let j = cj - n; j <= cj + n; j++) { const p = this.square(i, j); if (p && Math.hypot(p.x - x, p.z - z) < r + more(p)) out.push(p); }
     return out;
   }
 

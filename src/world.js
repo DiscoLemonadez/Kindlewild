@@ -266,11 +266,11 @@ export class World {
   findStart() {
     const r = rng(this.seed ^ 0x5bd1e995);
     let best = null;
-    for (let i = 0; i < 260; i++) {
+    for (let i = 0; i < 260 || (!best && i < 3000); i++) {
       const x = (r() - 0.5) * 2400, z = (r() - 0.5) * 2400;
       const d = this.bank(x, z);
       if (d < 16 || d > 70 || this.slope(x, z) > 0.16 || this.open(x, z) < 0.15 || this.open(x, z) > 0.7) continue;
-      if (this.places) { const near = this.places.around(x, z, 330).map(p => this.places.edge(p, x, z)); if (!near.length || Math.min(...near) < 60) continue; }          // somewhere to go, but not on the first evening's doorstep
+      if (this.places) { const near = this.places.around(x, z, 520).map(p => Math.hypot(p.x - x, p.z - z)); if (!near.length || Math.min(...near) < 130 || near.filter(d => d < 300).length > 1) continue; }          // somewhere to go, but not all of it on the doorstep
       const n = {};
       for (const o of this.near(x, z, 45)) n[o.kind] = (n[o.kind] || 0) + 1;
       let crowd = 0;

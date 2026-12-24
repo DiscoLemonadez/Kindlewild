@@ -20,6 +20,8 @@ import { newSeason } from './season.js';
 import * as T from './textures.js';
 import { isRoof, under, bedSpot, lie } from './shelter.js';
 import './shadows.js';
+import { shutIn } from './indoors.js';
+import { roomAt, rooms, roofShare } from './rooms.js';
 import { rng, hash2, noise, clamp, lerp, smooth } from './rng.js';
 
 const TILT = Math.PI / 4, YAW = Math.PI / 4;          // 45 degrees down, looking northwest to begin with
@@ -302,7 +304,7 @@ export class View {
     const year = this.year || (this.seasons(0), this.year), under = smooth(0.03, 0.14, year.snow), bare = 1 - year.leaves, dead = 1 - year.bloom; this.filledAt = { ...year };
     // A low sun throws long shadows, so trees outside the picture still count if their shadow falls into it.
     const q = this.sunDir, flat = Math.hypot(q.x, q.z) || 1, reach = Math.min(6, flat / q.y), sx = -q.x / flat * reach, sz = -q.z / flat * reach;
-    const cleared = this.g.things.filter(t => t.type !== 'stump').map(t => { const at = bedSpot(t); return [at.x, at.z, t.stack ? 1.05 : { fire: 0.95, hut: 1.45, tarp: 1.3, leanto: 1.3, bed: 1.1, pit: 0.8, blaze: 0.01, trap: 0.3, pile: 0.6, pack: 0.45, trunk: 0.4, post: 0.35, carcass: 1.3 }[t.type] || 0.5]; }).concat(rakedSpots(this.g)), pulled = pulledSpots(this.g);
+    const cleared = this.g.things.filter(t => t.type !== 'stump').map(t => { const at = bedSpot(t); return [at.x, at.z, t.stack ? 1.05 : { fire: 0.95, hut: 1.45, tarp: 1.3, leanto: 1.3, bed: 1.1, pit: 0.8, blaze: 0.01, trap: 0.3, pile: 0.6, pack: 0.45, trunk: 0.4, post: 0.35, carcass: 1.3 }[t.type] || 0.5]; }).filter(k => k).concat(rakedSpots(this.g), this.g.things.filter(t => t.type === 'roof').flatMap(t => Array.from({ length: t.w * t.d }, (_, i) => [t.x - t.w / 2 + 0.5 + i % t.w, t.z - t.d / 2 + 0.5 + Math.floor(i / t.w), 0.85]))), pulled = pulledSpots(this.g);
     const slack = hw * 0.06;                                // enough for the camera to turn a little before the next fill
     const see = (x, y, z, tall, wide, margin) => {
       const dx = x - f.x, dy = y - f.y, dz = z - f.z;
@@ -408,8 +410,12 @@ export class View {
   }
   // Snow may lie on what stands in the open, not on what is under a roof or in his hands.
   snowy(group, t) {
-    if (t.type === 'pack' || (!isRoof(t) && t.type !== 'hut' && this.g.things.some(q => q !== t && isRoof(q) && under(q, t.x, t.z)))) return;
-    group.traverse(o => { const g = o.geometry; if (o.isMesh && g && !g.attributes.aSnow && (g.userData.own || g.drawRange.count !== Infinity)) g.setAttribute('aSnow', new THREE.BufferAttribute(new Uint8Array(g.attributes.position.count).fill(1), 1)); });
+    const shut = t.type !== 'roof' && t.type !== 'wall' && roomAt(this.g, t.x, t.z);
+    if (t.type === 'pack' || (shut && roofShare(shut.roof) >= 1) || (!isRoof(t) && t.type !== 'hut' && this.g.things.some(q => q !== t && isRoof(q) && under(q, t.x, t.z)))) return;
+    // On a wall it lies only along the top.
+    let top = -1e9; if (t.type === 'wall') group.traverse(o => { if (o.isMesh) { o.geometry.computeBoundingBox(); top = Math.max(top, o.geometry.boundingBox.max.y); } });
+    const lies = g => { const n = g.attributes.position, a = new Uint8Array(n.count).fill(t.type === 'roof' ? 2 : 1); if (t.type === 'wall') for (let i = 0; i < n.count; i++) a[i] = n.getY(i) > top - 0.13 ? 2 : 0; return a; };
+    group.traverse(o => { const g = o.geometry; if (o.isMesh && g && !g.attributes.aSnow && (g.userData.own || g.drawRange.count !== Infinity)) g.setAttribute('aSnow', new THREE.BufferAttribute(lies(g), 1)); });
   }
   startFall({ o, t }) {
     const parts = this.M[o.kind + o.variant], pivot = new THREE.Group(), tree = new THREE.Group();
@@ -601,12 +607,12 @@ export class View {
     const n = 9000, r = rng(9), p = new Float32Array(n * 3), k = new Float32Array(n * 2);
     for (let i = 0; i < n; i++) { p.set([r(), r(), r()], i * 3); k.set([(i + 0.5) / n, r()], i * 2); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('aK', new THREE.BufferAttribute(k, 2));
-    this.flakeU = { uT: { value: 0 }, uC: { value: new THREE.Vector3() }, uGo: { value: new THREE.Vector2() }, uS: { value: 40 }, uA: { value: 0 }, uPx: { value: 30 }, uL: { value: new THREE.Color() }, uGlow: { value: 0 }, uHearth: season.uHearth };
+    this.flakeU = { uT: { value: 0 }, uC: { value: new THREE.Vector3() }, uGo: { value: new THREE.Vector2() }, uS: { value: 40 }, uA: { value: 0 }, uPx: { value: 30 }, uL: { value: new THREE.Color() }, uGlow: { value: 0 }, uHearth: season.uHearth, uFloor: season.uFloor };
     this.flakes = new THREE.Points(g, new THREE.ShaderMaterial({ uniforms: this.flakeU, transparent: true, depthWrite: false,
-      vertexShader: `attribute vec2 aK; uniform float uT, uS, uA, uPx, uGlow; uniform vec3 uC, uL; uniform vec2 uGo; uniform vec4 uHearth[4]; varying vec4 vC;
+      vertexShader: `attribute vec2 aK; uniform float uT, uS, uA, uPx, uGlow; uniform vec3 uC, uL; uniform vec2 uGo; uniform vec4 uHearth[4]; uniform vec4 uFloor[3]; varying vec4 vC;
         void main(){ vec3 q = position; float y = fract(q.y - uT * (0.042 + 0.030 * aK.y)); vec2 at = (fract(q.xz + (uGo * (0.75 + 0.5 * aK.y) - uC.xz) / uS + 0.5) - 0.5) * uS + uC.xz; at += vec2(sin(uT * 0.8 + q.z * 40.0), cos(uT * 0.63 + q.x * 40.0)) * 0.32;
           vec3 w = vec3(at.x, uC.y + y * 17.0, at.y); float warm = 0.0; for (int i = 0; i < 4; i++) if (uHearth[i].w > 0.0) warm += uHearth[i].w * exp(-0.35 * dot(w.xz - uHearth[i].xy, w.xz - uHearth[i].xy) / 3.0) * exp(-abs(y * 17.0 - 5.0) * 0.4);
-          float there = smoothstep(0.0, 0.12, uA * 1.12 - aK.x) * smoothstep(0.0, 0.08, y) * smoothstep(1.0, 0.92, y);
+          float there = smoothstep(0.0, 0.12, uA * 1.12 - aK.x) * smoothstep(0.0, 0.08, y) * smoothstep(1.0, 0.92, y); for (int i = 0; i < 3; i++) if (uFloor[i].z > 0.0 && y * 17.0 < 9.0) { vec2 e = abs(w.xz - uFloor[i].xy) - uFloor[i].zw; there *= smoothstep(0.0, 0.3, max(e.x, e.y)); }
           vC = vec4(uL + vec3(1.5, 0.62, 0.20) * min(warm, 1.0) * uGlow, there * (0.55 + 0.4 * aK.y)); gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); gl_PointSize = max(2.0, uPx * (0.055 + 0.060 * aK.y * aK.y)); }`,
       fragmentShader: 'varying vec4 vC; void main(){ float d = length(gl_PointCoord - 0.5) * 2.0; gl_FragColor = vec4(vC.rgb, vC.a * (1.0 - smoothstep(0.30, 1.0, d))); }' }));
     this.flakes.frustumCulled = false; this.flakes.renderOrder = 9; this.flakes.visible = false; this.scene.add(this.flakes);
@@ -678,6 +684,12 @@ export class View {
     // A roof hangs above the ground, so pointing at the cloth counts as well as pointing at what is under it.
     const lift = 1.6 / this.back.y, roof = { x: at.x + this.back.x * lift, z: at.z + this.back.z * lift };
     for (const t of g.things) {
+      if (t.type === 'wall') {          // its face counts, up to the top
+        if (Math.hypot(t.x - at.x, t.z - at.z) > 4) continue; const c = Math.cos(t.rot), s = Math.sin(t.rot), up = t.done ? 1.7 : 0.2; let hit = false;
+        for (let h = 0; h <= up && !hit; h += 0.2) { const k = h / this.back.y, x = at.x + this.back.x * k - t.x, z = at.z + this.back.z * k - t.z; hit = Math.abs(x * c - z * s) < 0.52 && Math.abs(x * s + z * c) < 0.17; }
+        if (hit) things.push([0.8, t]); continue;
+      }
+      if (t.type === 'roof') { const k = 2 / this.back.y, x = at.x + this.back.x * k - t.x, z = at.z + this.back.z * k - t.z; if (t.rafters && Math.abs(x) < t.w / 2 + 0.2 && Math.abs(z) < t.d / 2 + 0.2 && !(Math.abs(g.p.x - t.x) < t.w / 2 && Math.abs(g.p.z - t.z) < t.d / 2)) things.push([0.9, t]); continue; }
       let d = dist(t);
       if (isRoof(t)) { if (under(t, at.x, at.z, 0.15) || under(t, roof.x, roof.z, 0.1)) things.push([Math.min(1, d), t]); continue; }
       if (t.type === 'trunk') { const L = 6 * t.scale, k = clamp((at.x - t.x) * Math.sin(t.rot) + (at.z - t.z) * Math.cos(t.rot), 0, L); d = Math.hypot(t.x + Math.sin(t.rot) * k - at.x, t.z + Math.cos(t.rot) * k - at.z); }
@@ -908,13 +920,13 @@ export class View {
       flame.visible = size > 0;
       if (size) { flame.material.uniforms.uT.value = t; flame.material.uniforms.uH.value = clamp(f.heat / 9, 0.12, 1.3); const tall = 1.42 * size; flame.scale.set(0.95 * (0.4 + size * 0.6), tall, 1); flame.rotation.set(0, this.yaw, 0); flame.position.set(this.back.x * 0.10, 0.02 + tall * 0.48, this.back.z * 0.10); }          // it stands upright among the wood, so the nearest logs lie in front of it
       { const { coals, halo } = group.userData, u = coals.material.uniforms, hot = clamp(f.coals * (f.banked ? 0.10 : 0.42) + (lit ? 0.45 : 0), 0, 1), seen = group.userData.hot = lerp(group.userData.hot ?? hot, hot, 1 - Math.exp(-dt * 1.5)), day = this.g.env.light;
-        coals.visible = f.everLit || lit || hot > 0; u.uT.value = t; u.uHot.value = seen; u.uLit.value = 0.12 + 1.2 * day; halo.visible = seen > 0.02; halo.material.color.setRGB(1.0, 0.27, 0.04).multiplyScalar(seen * (0.52 - 0.30 * day) * (0.92 + 0.08 * Math.sin(t * 1.7)));
+        coals.visible = f.everLit || lit || hot > 0; u.uT.value = t; u.uHot.value = seen; u.uLit.value = 0.12 + 1.2 * day; { const room = roomAt(this.g, th.x, th.z); halo.visible = seen > 0.02 && (!room || room === roomAt(this.g, this.g.p.x, this.g.p.z)); } halo.material.color.setRGB(1.0, 0.27, 0.04).multiplyScalar(seen * (0.52 - 0.30 * day) * (0.92 + 0.08 * Math.sin(t * 1.7)));
         // The ground around it thaws, and stays bare until new snow covers it.
         const far = lit || hot > 0.3 ? clamp(1.0 + 0.42 * Math.sqrt(Math.max(0, shown)), 1.2, 2.7) : 0, was = this.thawed.get(th.id), r = was === undefined ? far : far > was ? was + (far - was) * (1 - Math.exp(-dt * 0.25)) : Math.max(far, was - (this.snowShown || 0) * dt * 0.012);
         this.thawed.set(th.id, r); if (r > 0.05 && warm.length < 4 && Math.hypot(th.x - this.focus.x, th.z - this.focus.z) < 60) warm.push([th.x, th.z, r, lit ? clamp(shown / 9, 0.25, 1) : hot * 0.3]); }
       if (k < 2 && (lit || f.coals > 0.4)) {
         const L = this.fires[k++], breath = (noise(t * 2.1, 3.7, 1) - 0.5) * 0.2 + (noise(t * 5.3, 9.1, 2) - 0.5) * 0.12, flick = 1 + breath;
-        L.position.set(th.x, th.y + 1.5 + size * 0.5, th.z); group.userData.glow = lerp(group.userData.glow ?? 0, this.look.fire * (lit ? 0.3 + clamp(shown / 9, 0, 1.6) * 1.2 : f.coals * 0.04), 1 - Math.exp(-dt * 3)); L.intensity = group.userData.glow * flick; L.distance = 14 + size * 13;
+        L.position.set(th.x, th.y + 1.5 + size * 0.5, th.z); group.userData.glow = lerp(group.userData.glow ?? 0, this.look.fire * (lit ? 0.3 + clamp(shown / 9, 0, 1.6) * 1.2 : f.coals * 0.04), 1 - Math.exp(-dt * 3)); L.intensity = group.userData.glow * flick; L.distance = 14 + size * 13; const room = roomAt(this.g, th.x, th.z); shutIn(L, room, room && roofShare(room.roof) >= 1);
       }
       if (f.smoke > 0.15 && Math.random() < dt * (2 + f.smoke * 3)) {
         const s = this.smoke.find(q => q.life <= 0);
@@ -922,6 +934,7 @@ export class View {
       }
     }
     for (; k < 2; k++) this.fires[k].intensity = 0;
+    const dry = rooms(this.g).filter(r => r.square && roofShare(r.roof) >= 1).sort((a, b) => Math.hypot(a.x - this.focus.x, a.z - this.focus.z) - Math.hypot(b.x - this.focus.x, b.z - this.focus.z)); season.uFloor.value.forEach((v, i) => (dry[i] ? v.set(dry[i].x, dry[i].z, dry[i].w / 2, dry[i].d / 2) : v.set(0, 0, 0, 0)));
     season.uHearth.value.forEach((h, i) => (warm[i] ? h.set(...warm[i]) : h.set(0, 0, 0, 0)));
     const shade = 0.065 + 0.675 * this.g.env.light;
     for (const s of this.smoke) if (s.life > 0) {

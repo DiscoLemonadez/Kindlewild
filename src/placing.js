@@ -14,11 +14,11 @@ PICTURE.firebase = () => ({ ...PICTURE.fire(), base: true }); PICTURE.firesnow =
 
 export class Placing {
   // recipe: { key, name, water }. at: where to begin, if it was chosen from the ground menu.
-  constructor(view, game, recipe, line, at) {
+  constructor(view, game, recipe, line, at, own) {
     Object.assign(this, { view, game, recipe, line, pointer: null, open: true, why: null, age: 1, free: false, start: at });
-    this.grid = onGrid(recipe.key); this.turned = Math.round(game.p.dir / QUARTER) * QUARTER; this.seen = 0;
+    this.grid = own || onGrid(recipe.key); this.turned = Math.round(game.p.dir / QUARTER) * QUARTER; this.seen = 0;
     if (this.grid) { this.tone = CREAM.clone(); this.paints = new Map(); this.group = new THREE.Group(); this.floor = this.makeFloor(); view.scene.add(this.group, this.floor); }
-    this.tell();
+    if (!own) this.tell();
   }
   // The same line the ground menu would offer at this spot.
   entry(at) { return menuFor(this.game, at, [], []).at(-1).entries.find(e => e.key === this.recipe.key); }
@@ -53,7 +53,7 @@ export class Placing {
     if (!this.grid) return this.open;
     if (this.aim) this.glide(dt);
     const stay = this.open || this.waiting(), want = this.open ? 1 : stay ? 0.55 : 0; this.seen += (want - this.seen) * (1 - Math.exp(-dt * 12));
-    this.tone.lerp(this.why && this.open ? BAD : CREAM, 1 - Math.exp(-dt * 14)); for (const [, m] of this.paints.values()) { m.opacity = 0.72 * this.seen; m.color.copy(this.tone); m.emissive.copy(this.tone).multiplyScalar(m.map ? 0.5 : 0.16); }
+    this.tone.lerp(this.why && this.open ? BAD : CREAM, 1 - Math.exp(-dt * 14)); for (const [, m] of this.paints.values()) { m.opacity = (this.faint || 0.72) * this.seen; m.color.copy(this.tone); m.emissive.copy(this.tone).multiplyScalar(m.map ? 0.5 : this.faint ? 0.02 : 0.16); }
     const u = this.floor.material.uniforms; u.uSeen.value = this.seen; u.uLines.value += ((this.open && !this.free ? 1 : 0) - u.uLines.value) * (1 - Math.exp(-dt * 10)); u.uTone.value.copy(this.tone);
     return stay || this.seen > 0.02;
   }
@@ -66,15 +66,17 @@ export class Placing {
     return this.paints.get(key);
   }
   empty() { for (const o of [...this.group.children]) { o.traverse(q => { if (q.geometry && q.geometry.userData.own) q.geometry.dispose(); }); this.group.remove(o); } }
-  model() {
-    const at = this.aim, w = this.game.world, g = this.view.props.build({ id: 't1', x: at.x, z: at.z, y: w.height(at.x, at.z), bedWet: 0, thatchWet: 0, ...PICTURE[this.recipe.key](), rot: 0 }), all = [];
+  model() { this.group.add(this.pale(PICTURE[this.recipe.key]())); }
+  // A finished thing, drawn in the pale color.
+  pale(t) {
+    const g = this.view.props.build({ id: 't1', x: this.aim.x, z: this.aim.z, bedWet: 0, thatchWet: 0, rot: 0, ...t }), all = [];
     g.traverse(o => { if (o.isMesh || o.isSprite || o.isPoints) all.push(o); });
     for (const o of all) {
       if (!o.isMesh || (o.material.transparent && !o.material.alphaTest)) { o.parent.remove(o); continue; }          // no bare earth or flames yet
       const [deep, pale] = this.ghost(o.material); o.material = pale; o.castShadow = o.receiveShadow = false; o.renderOrder = 6;
       const d = new THREE.Mesh(o.geometry, deep); d.renderOrder = 5; o.add(d);
     }
-    this.group.add(g);
+    return g;
   }
   // It slides from square to square and swings round, instead of jumping.
   glide(dt) {
@@ -83,8 +85,11 @@ export class Placing {
     const n = this.now, far = Math.hypot(at.x - n.x, at.z - n.z) > 6; n.x += (at.x - n.x) * (far ? 1 : k); n.z += (at.z - n.z) * (far ? 1 : k); n.rot += (at.rot - n.rot) * k;
     this.group.position.set(n.x, w.height(n.x, n.z) + 0.02, n.z); this.group.rotation.y = n.rot;
     const b = boxAt(this.recipe.key, { ...at, ...n }); u.uBox.value.set(b.x, b.z, b.w, b.d); u.uTurn.value.set(Math.cos(b.rot), Math.sin(b.rot));
-    // The squares lie on the land around it.
-    const cx = Math.round(at.x / CELL) * CELL, cz = Math.round(at.z / CELL) * CELL; if (this.laid === cx + ',' + cz) return; this.laid = cx + ',' + cz;
+    this.lay(at.x, at.z);
+  }
+  // The squares lie on the land around it.
+  lay(x, z) {
+    const w = this.game.world, cx = Math.round(x / CELL) * CELL, cz = Math.round(z / CELL) * CELL; if (this.laid === cx + ',' + cz) return; this.laid = cx + ',' + cz;
     const p = this.floor.geometry.attributes.position; this.floor.position.set(cx, 0, cz);
     for (let i = 0; i < p.count; i++) p.setY(i, w.height(cx + p.getX(i), cz + p.getZ(i)) + 0.05);
     p.needsUpdate = true;

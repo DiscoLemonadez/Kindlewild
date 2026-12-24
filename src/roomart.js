@@ -1,0 +1,76 @@
+// Draws walls, doorways and roofs a load at a time, so a building grows as the work is done.
+import * as THREE from 'three';
+import { stepsOf, rafters, covers, TALL } from './rooms.js';
+import { clamp, lerp } from './rng.js';
+
+export function roomShapes({ mesh, rod, gather, stick, bark, green, wood, end, boughs, layered, mound, mossy, dry, roofMats, view }) {
+  const COURSE = 0.218, R = 0.119;
+  // One length of log along x, from a to b, the same thickness all the way so the pieces of a long wall read as whole logs.
+  const logs = new Map(), log = (a, b) => { const k = a + ',' + b; if (!logs.has(k)) { const g = new THREE.CylinderGeometry(R, R, b - a, 10, 1, true).rotateZ(Math.PI / 2).translate((a + b) / 2, 0, 0), uv = g.attributes.uv, p = g.attributes.position; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 0.6, p.getX(i) * 0.6); logs.set(k, g); } return logs.get(k); };
+  const cap = new THREE.CircleGeometry(R, 12).rotateY(Math.PI / 2), slab = new THREE.BoxGeometry(1, 1, 1);
+  const box = (x, y, z, w, h, d, shade = 1) => ({ geo: slab, shade, matrix: new THREE.Matrix4().makeScale(w, h, d).setPosition(x, y, z) });
+  // Loose sprays laid over a face. put(k) gives a place, n the way out from it.
+  const sprays = (n, r, put, out, size) => { const list = [], x = new THREE.Vector3(), y = new THREE.Vector3(), z = new THREE.Vector3(); for (let i = 0; i < n; i++) { const p = put(i); z.copy(out).add(y.set((r() - 0.5) * 0.5, (r() - 0.5) * 0.5, (r() - 0.5) * 0.5)).normalize(); x.set((r() - 0.5) * 0.9, -1, (r() - 0.5) * 0.9).addScaledVector(z, -x.dot(z)).normalize(); y.crossVectors(z, x).normalize(); const s = size * (0.8 + r() * 0.5); list.push({ geo: boughs[Math.floor(r() * 3)], shade: 0.75 + r() * 0.5, matrix: new THREE.Matrix4().makeBasis(x.clone().multiplyScalar(s), y.clone().multiplyScalar(s * 0.62), z).setPosition(p[0], p[1], p[2]) }); } return list; };
+  const lit = geo => { const q = geo.attributes.normal, n = new THREE.Vector3(); for (let i = 0; i < q.count; i++) { n.fromBufferAttribute(q, i).multiplyScalar(0.55); n.y += 0.75; n.normalize(); q.setXYZ(i, n.x, n.y, n.z); } return geo; };
+
+  function wall(t, g, r) {
+    const inner = new THREE.Group(); inner.rotation.y = t.rot; g.add(inner); const w = view.g.world, here = w.height(t.x, t.z), base = t.base - here, c = Math.cos(t.rot), s = Math.sin(t.rot);
+    const low = x => w.height(t.x + c * x, t.z - s * x) - here, foot = Math.min(low(-0.5), low(0), low(0.5)) - 0.12, ends = s > 0.5 ? [...t.ends].reverse() : t.ends;
+    if (!t.done) {          // a stake at each end and a line of cord along the ground
+      const list = [-0.5, 0.5].map(x => rod([x, low(x) - 0.1, 0], [x + (r() - 0.5) * 0.04, low(x) + (t.door ? 0.62 : 0.34), 0], stick, 0.9)); if (!t.door) list.push(rod([-0.5, low(-0.5) + 0.27, 0], [0.5, low(0.5) + 0.27, 0], stick, 0.28, 1.5));
+      inner.add(mesh(gather(list), bark)); return;
+    }
+    const [logM, cutM, woodM, leafM, darkM] = roofMats(t, t.style === 'log' ? green : bark, end, wood, layered, mossy), all = stepsOf(t).length, list = [], top = base + TALL; dry(leafM);
+    if (t.door) {
+      // Two posts and a lintel, then a door of split poles, standing a little open.
+      for (const x of [-0.44, 0.44]) list.push(rod([x, foot, 0], [x, top, 0], stick, 2.6)); list.push(rod([-0.54, base + 1.56, 0], [0.54, base + 1.57, 0], stick, 2.6), rod([-0.5, top - 0.03, 0], [0.5, top - 0.03, 0], stick, 2.4));
+      inner.add(mesh(gather(list), logM));
+      if (t.done >= all) { const leaf = new THREE.Group(), p = []; for (let i = 0; i < 7; i++) p.push(rod([0.06 + i * 0.112, base + 0.04 + r() * 0.03, 0], [0.06 + i * 0.112, base + 1.48 + r() * 0.04, 0], stick, 2.3, 0.85 + r() * 0.3)); for (const y of [0.35, 1.2]) p.push(rod([0.03, base + y, 0.06], [0.79, base + y + 0.02, 0.06], stick, 1.3)); leaf.add(mesh(gather(p), woodM)); leaf.position.x = -0.4; leaf.rotation.y = 0.32; inner.add(leaf); }
+      return;
+    }
+    if (t.style === 'log') {
+      const up = s > 0.5 ? COURSE / 2 : 0, n = Math.round(t.done / all * 8), under = Math.max(0, Math.ceil((base - foot) / COURSE) - 1);          // extra courses where the land falls away, so it never floats
+      for (let k = -under; k < n; k++) {
+        const y = base + up + k * COURSE + 0.09, o = new THREE.Group(); o.add(mesh(log(ends[0] ? -0.7 : -0.5, ends[1] ? 0.7 : 0.5), logM));
+        for (const e of [0, 1]) if (ends[e]) { const c = mesh(cap, cutM); if (!e) c.rotation.y = Math.PI; c.position.x = e ? 0.701 : -0.701; o.add(c); }
+        o.position.set(0, y, 0); o.rotation.x = Math.abs(k * 7 + 3) % 6; inner.add(o);
+      }
+      if (n) { const h = n * COURSE, a = []; a.push(box(0, base + up + h / 2, 0, 1, h - 0.06, t.chink ? 0.17 : 0.05, t.chink ? 1 : 0.35)); inner.add(mesh(gather(a), darkM)); }
+      return;
+    }
+    if (t.style === 'pole') {
+      const n = t.done === 1 ? 5 : 10; for (let i = 0; i < n; i++) { const x = -0.45 + i * (n === 5 ? 0.2 : 0.1) + (r() - 0.5) * 0.015; list.push(rod([x, foot, (r() - 0.5) * 0.03], [x + (r() - 0.5) * 0.02, top - r() * 0.07, 0], stick, 2.15 + r() * 0.35, 0.8 + r() * 0.35)); }
+      for (const y of t.done > 1 ? [0.45, 1.35] : [0.45]) for (const z of t.done >= all ? [-0.075, 0.075] : [0.075]) list.push(rod([-0.52, base + y, z], [0.52, base + y + (r() - 0.5) * 0.03, z], stick, 1.2, 0.9));
+      inner.add(mesh(gather(list), logM)); if (t.done >= all) inner.add(mesh(gather([box(0, base + TALL / 2 - 0.08, 0, 1, TALL - 0.2, 0.03, 0.4)]), darkM));
+      return;
+    }
+    // Brush: stakes, sticks woven between them, then boughs hung over both faces.
+    for (const x of [-0.45, -0.15, 0.15, 0.45]) list.push(rod([x, foot, 0], [x + (r() - 0.5) * 0.05, top + (r() - 0.3) * 0.12, 0], stick, 1.3 + r() * 0.3));
+    const rows = Math.round(clamp(t.done / 2, 0, 1) * 15); for (let i = 0; i < rows; i++) for (const q of [-1, 1]) { const y = base + 0.08 + i * 0.11 + r() * 0.03, z = q * 0.03 * (i % 2 ? 1 : -1); list.push(rod([-0.55, y, z], [0.02, y + r() * 0.03, -z], stick, 0.6 + r() * 0.25, 0.75 + r() * 0.4), rod([-0.02, y, -z], [0.55, y + r() * 0.03, z], stick, 0.6 + r() * 0.25, 0.75 + r() * 0.4)); }
+    inner.add(mesh(gather(list), logM));
+    if (t.done >= all) { const cards = []; for (const q of [-1, 1]) cards.push(...sprays(54, r, i => [(r() - 0.5) * 1.04, base + 0.2 + Math.floor(i / 9) * 0.27 + r() * 0.12, q * (0.07 + r() * 0.06)], new THREE.Vector3(0, 0.25, q), 0.62)); const o = mesh(lit(gather(cards)), leafM); o.userData.rim = true; inner.add(o); }
+  }
+
+  // A low gable along the longer side: a ridge, rafters in pairs, then moss and boughs laid from the eaves up.
+  function roof(t, g, r) {
+    if (!t.rafters) return;
+    const inner = new THREE.Group(), turn = t.d > t.w; inner.rotation.y = turn ? Math.PI / 2 : 0; g.add(inner); const L = Math.max(t.w, t.d) / 2, S = Math.min(t.w, t.d) / 2, eave = t.base + TALL - view.g.world.height(t.x, t.z) + (t.style === 'log' ? 0.02 : -0.02), rise = 0.24 + S * 0.42, over = 0.26;
+    const [logM, endM, leafM, mossM] = roofMats(t, bark, t.style === 'log' ? green : bark, layered, mossy), need = rafters(t), list = [], y = v => eave + rise * (1 - Math.abs(v) / S); dry(leafM);
+    list.push(rod([-L - over, y(0), 0], [L + over, y(0) + 0.02, 0], stick, 2.6)); const pairs = Math.round(L * 2 / 0.42) + 1, shown = Math.ceil(t.rafters / need * pairs);
+    for (let i = 0; i < shown; i++) { const x = lerp(-L - 0.12, L + 0.12, i / (pairs - 1)); for (const q of [-1, 1]) list.push(rod([x, y(S + over) + 0.03, q * (S + over)], [x + (r() - 0.5) * 0.04, y(0) + 0.07, -q * 0.05], stick, 1.7 + r() * 0.3, 0.8 + r() * 0.35)); }
+    inner.add(mesh(gather(list), logM));
+    // The two end walls go up to the ridge.
+    if (t.rafters >= need) { const e = []; for (const q of [-1, 1]) for (let z = -S + 0.1; z < S; z += 0.1) { const h = y(z) - eave; if (h > 0.05) e.push(rod([q * L, eave - 0.06, z], [q * L, eave + h, z], stick, 2.1, 0.8 + r() * 0.3)); } inner.add(mesh(gather(e), endM)); }
+    if (!t.cover) return;
+    const share = t.cover / covers(t), slope = Math.hypot(S, rise), len = (S + over) / S * slope, sheets = [], cards = [], weights = [];
+    for (const q of [-1, 1]) {
+      const out = new THREE.Vector3(0, S, q * rise).normalize(), nx = Math.round(L * 5), nz = Math.max(3, Math.round(len * 5 * share)), geo = new THREE.PlaneGeometry(1, 1, nx, nz), p = geo.attributes.position, uv = geo.attributes.uv, col = [];
+      for (let i = 0; i < p.count; i++) { const a = p.getX(i) * 2 * (L + over - 0.03), k = (0.5 - p.getY(i)) * share, v = (S + over) * (1 - k), lump = 0.045 + 0.03 * Math.sin(a * 4.1 + q) * Math.sin(v * 5.3) + r() * 0.035; p.setXYZ(i, a, y(v) + 0.09 + lump, q * v); uv.setXY(i, a * 0.55, v * 0.55); const m = 0.85 + r() * 0.3; col.push(m, m, m); }
+      if (q > 0) geo.index.array.reverse(); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); geo.computeVertexNormals(); geo.userData.own = true; sheets.push(mesh(geo, mossM));
+      if (t.style === 'brush') cards.push(...sprays(Math.round(t.w * t.d * 34 * share), r, () => { const v = (S + over) * (1 - r() * share * 0.98); return [(r() * 2 - 1) * (L + over), y(v) + 0.15 + r() * 0.06, q * v]; }, out, 0.66));
+      else for (const k of [0.1, 0.5, 0.88]) if (k < share + 0.02) { const v = (S + over) * (1 - k); weights.push(rod([-L - over - 0.06, y(v) + 0.17, q * v], [L + over + 0.06, y(v) + 0.17 + (r() - 0.5) * 0.04, q * v + (r() - 0.5) * 0.08], stick, 1.7, 0.85 + r() * 0.3)); }          // poles that hold the moss down
+    }
+    for (const o of sheets) inner.add(o); if (weights.length) inner.add(mesh(gather(weights), logM)); if (!cards.length) return; const o = mesh(lit(gather(cards)), leafM); o.userData.rim = true; inner.add(o);
+  }
+  return { wall, roof };
+}
