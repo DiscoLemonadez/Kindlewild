@@ -494,7 +494,7 @@ export class View {
           c = mix(c + uSky * (0.030 + 0.16 * smoothstep(0.54, 0.70, rip)), vec3(0.62, 0.68, 0.66), foam * 0.6);
           gIce = 0.0; float clearness = mix(0.58, 0.95, deep) * smoothstep(0.0, 0.05, vD);
           // Ice grows out from the shallows. A dark lead stays open over the deepest water until it is thick.
-          if (uIce > 0.0002) { vec4 slow = texture2D(uNoise, vW.xz * 0.09), quick = texture2D(uNoise, vW.xz * 0.41); float reach = uIce * 3.6 + smoothstep(0.09, 0.19, uIce) * 0.55, over = reach - vD - 0.012 + ((slow.r - 0.5) * 0.55 + (quick.g - 0.5) * 0.22) * min(1.0, reach * 2.2);
+          if (uIce > 0.0002) { vec4 slow = texture2D(uNoise, vW.xz * 0.09), quick = texture2D(uNoise, vW.xz * 0.41); float reach = uIce * 3.6 + smoothstep(0.03, 0.09, uIce), over = reach - vD - 0.012 + ((slow.r - 0.5) * 0.55 + (quick.g - 0.5) * 0.22) * min(1.0, reach * 2.2);
             gIce = smoothstep(0.0, 0.022, over);
             vec3 sheet = mix(vec3(0.115, 0.185, 0.215), vec3(0.245, 0.320, 0.350), smoothstep(0.40, 0.62, slow.b * 0.6 + quick.r * 0.4));
             sheet = mix(sheet, vec3(0.36, 0.44, 0.48), 0.6 * (1.0 - smoothstep(0.02, 0.10, over)));                                       // new ice is white at its lip
@@ -756,7 +756,7 @@ export class View {
   }
 
   // Where his feet are: the ground, or the ice once it bears over that depth of water. The same reach as in the water's picture.
-  footing(x, z) { const h = this.g.world.height(x, z), ice = season.uIce.value; return h < 0 && ice > 0.03 ? lerp(h, 0, smooth(-h - 0.04, -h + 0.06, ice * 3.6 + smooth(0.09, 0.19, ice) * 0.55) * smooth(0.03, 0.07, ice)) : h; }
+  footing(x, z) { const h = this.g.world.height(x, z), ice = season.uIce.value; return h < 0 && ice > 0.03 ? lerp(h, 0, smooth(-h - 0.04, -h + 0.06, ice * 3.6 + smooth(0.03, 0.09, ice)) * smooth(0.03, 0.07, ice)) : h; }
   // Height of the ground as drawn, read from the pieces of land already built. Much quicker than working it out again.
   groundAt(x, z) {
     const cx = Math.floor(x / CHUNK), cz = Math.floor(z / CHUNK), L = this._tile, t = L && L.cx === cx && L.cz === cz && this.tiles.has(L.key) ? L : (this._tile = this.tiles.get(cx + ',' + cz));

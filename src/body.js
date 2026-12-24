@@ -57,8 +57,9 @@ export function stepBody(b, env, met, dt, asleep) {
   let clo = 0, windproof = 0;
   for (const k in CLOTHES) if (!b.off[k]) {
     const c = CLOTHES[k], soak = clamp(b.worn[k] / c.hold, 0, 1);
-    clo += c.clo * (1 - 0.6 * soak);
-    windproof = Math.max(windproof, (c.wind || 0) * (1 - soak * 0.4));
+    const torn = (b.torn && b.torn[k]) || 0;
+    clo += c.clo * (1 - 0.6 * soak) * (1 - 0.4 * torn);
+    windproof = Math.max(windproof, (c.wind || 0) * (1 - soak * 0.4) * (1 - 0.6 * torn));
   }
   if (b.stuff && !b.off.jacket) {                                                      // grass or moss in the jacket, until it is damp or flat
     b.stuff.wet = clamp(b.stuff.wet + ((b.worn.jacket / CLOTHES.jacket.hold) * 1.2 - b.stuff.wet) * (1 - Math.exp(-h / 1.5)), 0, 1);
@@ -104,7 +105,7 @@ export function stepBody(b, env, met, dt, asleep) {
     const c = CLOTHES[k];
     if (b.off[k]) continue;
     const outer = !b.off.jacket ? k === 'jacket' : !b.off.sweater ? k === 'sweater' : k === 'shirt';
-    const shed = !b.off.jacket ? (k === 'jacket' ? 0.35 : 0.8) : 0;
+    const shed = !b.off.jacket ? (k === 'jacket' ? 0.35 : 0.8) * (1 - 0.6 * ((b.torn && b.torn.jacket) || 0)) : 0;
     b.worn[k] += env.rain * (outer ? 0.5 : 0.28) * (1 - shed) * h;
     b.worn[k] += sweatL * (k === 'shirt' ? 0.3 : k === 'sweater' ? 0.12 : 0.05) * h;
     const drying = (0.012 + (outer ? 0.02 : 0.006) * dryAir + env.fire / 130 * 0.16 + env.sun * 0.05 + Math.min(env.wind, 10) * 0.004 * dryAir + (met > 2 ? 0.015 : 0)) * h;

@@ -2,6 +2,7 @@
 // frost: white on open ground now, 0 to 1. snow: depth on open ground in metres. ice: thickness on the stream in metres.
 // leaves: share still on the birches and bushes, 1 to 0. bloom: flowers and green plants, 1 to 0. berries: share of fruit still good, 1 to 0.
 // The land is worked out hour by hour, always the same hours, so it comes out the same however fast the clock runs.
+import { remember } from './journal.js';
 import { clamp, lerp, smooth, hash2 } from './rng.js';
 import { ITEMS } from './items.js';
 import { THINK } from './voice.js';
@@ -172,7 +173,7 @@ function breakThrough(g, x, z, bank) {
   g.addThing({ type: 'icehole', x, z, fdd: g.season.fdd, broken: true });
   b.feet = 1; b.worn.shirt = Math.max(b.worn.shirt, 0.6 * deep); b.worn.sweater = Math.max(b.worn.sweater, 0.4 * deep); b.worn.jacket = Math.max(b.worn.jacket, 0.4 * deep);
   b.core -= 0.5 * deep; b.breath = Math.min(b.breath, 25); b.fear = Math.min(100, b.fear + 25); b.mood = Math.max(0, b.mood - 8);
-  g.say(THINK.through, 'bad'); g.emit('hurt'); g.said = { ...(g.said || {}), soaked: g.t };
+  remember(g, 'close', 'ice'); g.say(THINK.through, 'bad'); g.emit('hurt'); g.said = { ...(g.said || {}), soaked: g.t };
 }
 
 // ---------- the season at work on camp ----------

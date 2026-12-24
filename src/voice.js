@@ -279,6 +279,7 @@ export const THINK = {
   lineBare: ['Bait’s gone, and no fish. Cheeky.', 'A clean hook. Something ate for free.'],
   lineGone: ['Hook and all. That was a big one.', 'Snapped line. I’d like to have seen that one.'],
   chewed: ['Chewed right through the cord. Had it, and lost it.', 'Bitten clean off. Wire wouldn’t do that.'],
+  torn: ['That’s a rip. I can feel the wind come in.', 'My sleeve caught, and now there’s a hole in it. It needs a needle.', 'These clothes are coming apart on me.'],
   // small gear
   candle: ['One small flame. It helps more than it should.', 'There. Company.'],
   candleOut: ['And the candle’s out.', 'Puff. Gone. It needs to be out of the wind.'],

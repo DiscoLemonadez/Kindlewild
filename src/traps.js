@@ -5,6 +5,7 @@ import { clamp, lerp, smooth, hash2 } from './rng.js';
 import { ageStack, streamTemp } from './food.js';
 import { useUp, wearNet } from './gear.js';
 import { hareUse } from './animals.js';
+import { lid } from './season.js';
 
 // rate: chance of a catch in one full day and night, by how good the place is. Hunger stays the hard part.
 // In the stream it is the rate in the best pool there is, before anything has been taken out of it.
@@ -64,12 +65,13 @@ function waterWords(g, q) {
 
 const near = (g, x, z, kind) => g.thingsNear(x, z, kind === 'line' ? 2 : 5, 'trap').some(t => kind !== 'line' || t.trap === 'line' || Math.hypot(t.x - x, t.z - z) < 1.5);
 export function trapEntries(g, put, at, inWater) {
+  const open = inWater && lid(g, at.x, at.z) < 0.022;                         // a hole he has already chopped
   const q = inWater && water(g, at.x, at.z), ice = g.season.ice || 0, frozen = inWater && ice > 0.02;
   for (const kind in TRAPS) {
     const T = TRAPS[kind]; if (T.water !== inWater) continue;
     const special = kind === 'line' ? (!g.has('hooks') ? null : hooksIn(g) < 1 ? 'All my hooks are out already' : bait(g) ? null : NOBAIT) : kind === 'weir' ? (q.width > 3.3 ? 'Too wide to wall off here. Find a narrow place' : null) : T.parts ? (g.has('netting') && !g.edge() ? 'Needs a cutting edge' : null) : null;
-    const stopped = frozen ? (kind !== 'line' ? 'The stream has frozen over' : breaker(g) ? null : 'Needs an axe or a stone to open the ice') : null;
-    put(inWater ? 'Fish' : 'Trap', T.set, T.time + (frozen ? 6 : 0), T.time > 15 ? 4.4 : 2.2, near(g, at.x, at.z, kind) ? 'Too close to my other trap' : needWhy(g, T.needs) || special || stopped, () => {
+    const stopped = frozen ? (kind !== 'line' ? 'The stream has frozen over' : open || breaker(g) ? null : 'Needs an axe or a stone to open the ice') : null;
+    put(inWater ? 'Fish' : 'Trap', T.set, T.time + (frozen && !open ? 6 : 0), T.time > 15 ? 4.4 : 2.2, near(g, at.x, at.z, kind) ? 'Too close to my other trap' : needWhy(g, T.needs) || special || stopped, () => {
       const t = { type: 'trap', trap: kind, x: at.x, z: at.z, rot: g.p.dir, sign: inWater ? 1 : sign(g, at.x, at.z), caught: null, n: 0, set: g.t, tied: kind === 'weir' || kind === 'gillnet' ? 1 : 0.86 + g.body.skills.knots * 0.05 };
       if (kind === 'gillnet') { const s = g.stack('gillnet'); t.wear = s.wear || 0; g.take('gillnet', 1, s); }
       else if (kind === 'line') { hookOut(g); t.bait = bait(g); g.take(t.bait); t.baited = g.t; }
@@ -82,19 +84,19 @@ export function trapEntries(g, put, at, inWater) {
       if (inWater && q.pool < 0.3 && kind !== 'weir') g.mull('shallow', 3, THINK.shallow);
     }, { key: kind, note: T.note, can: () => (needWhy(g, T.needs) || (kind === 'line' && !bait(g)) ? 'I don’t have what it takes any more.' : null), sound: kind === 'weir' ? 'stone' : inWater ? 'water' : 'carve', uses: Object.keys(T.needs) });
   }
-  if (inWater) fishEntries(g, put, at, q, frozen);
+  if (inWater) fishEntries(g, put, at, q, frozen, open);
 }
 // Which way the stream runs here, so that a net can be hung across it.
 const streamDir = (g, x, z) => { const w = g.world, k = Math.round((x) / 420); let best = k; for (const i of [k - 1, k + 1]) if (Math.abs(w.riverCentre(i, z) - x) < Math.abs(w.riverCentre(best, z) - x)) best = i; return Math.atan2(w.riverCentre(best, z + 1.5) - w.riverCentre(best, z - 1.5), 3); };
 
 // ---------- fishing by hand ----------
 function gotOne(g, q, n, how) { fishOut(g, q.key, TAKEN * n); g.give('fish', n, 0.6); g.first('catch', ''); g.cheer('catch', 8); g.gain('knots', 0.05); g.say(n > 1 ? THINK.haul : how, 'good'); }
-function fishEntries(g, put, at, q, frozen) {
+function fishEntries(g, put, at, q, frozen, open) {
   const b = g.body, light = g.env.light, shut = frozen ? 'The stream has frozen over' : null;
   put('Fish', 'Watch the water for fish', 1.5, 1.3, null, () => g.say(waterWords(g, q)), { pose: 'look', key: 'watch', note: 'Pools hold fish. Riffles don’t' });
   // A hand line: patience, and a bite now and then. It goes on until something takes it, or the bait is gone.
   const hand = () => {
-    const why = !g.has('hooks') ? 'Needs hooks and line' : hooksIn(g) < 1 ? 'All my hooks are out already' : !bait(g) ? NOBAIT : frozen && !breaker(g) ? 'Needs an axe or a stone to open the ice' : null; let bit = false;
+    const why = !g.has('hooks') ? 'Needs hooks and line' : hooksIn(g) < 1 ? 'All my hooks are out already' : !bait(g) ? NOBAIT : frozen && !open && !breaker(g) ? 'Needs an axe or a stone to open the ice' : null; let bit = false;
     return ['Fish', 'Fish with a hand line', 12, 1.35, why, () => {
       const id = bait(g); if (!id) { bit = true; return; }
       const rate = 0.62 * fishy(g, q) * BAIT[id] * feeding(g.env.light) * (g.env.weather.rain > 0.8 ? 0.6 : 1) * (0.9 + b.skills.knots * 0.03);

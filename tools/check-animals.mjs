@@ -2,6 +2,7 @@
 // node tools/check-animals.mjs [part ...]   parts: land hunt clean thieves moose save speed
 import { Game } from '../src/game.js'; import { menuFor, itemMenu, makeEntries } from '../src/actions.js'; import { home, hareUse, clear, sees, SORTS, beastMenu, readTrack, smell, moveBeasts, odds } from '../src/animals.js'; import { sign } from '../src/traps.js'; import { newFire } from '../src/fire.js'; import { CHUNK } from '../src/world.js';
 const want = process.argv.slice(2), on = k => !want.length || want.includes(k); let bad = 0; const ok = (c, t) => { if (!c) bad++; console.log(c ? 'ok  ' : 'FAILED', t); };
+const hit = g => (g.body.hurts || []).some(q => q.kind === 'bruise');
 const S = 1 / 60, far = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), kit = ['axe', 'ferro', 'tarp'];
 const well = g => Object.assign(g.body, { core: 37, quick: 1500, gut: 300, thirst: 0.2, tired: 10, mood: 60, breath: 100, numb: 0, germs: 0, sick: 0, shiver: 0 });
 const fine = g => { const at = g.weather.at.bind(g.weather); g.weather.at = t => ({ ...at(t), rain: 0, snow: 0, wind: 2.5, cloud: 0.3, temp: 12 }); };

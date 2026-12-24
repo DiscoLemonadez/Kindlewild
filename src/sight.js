@@ -76,7 +76,7 @@ export class Sight {
 
     // How far shapes can be made out: a long way by day, a few steps on a black night. Eyes used to firelight see less of the dark.
     const moon = g.weather.moon(g.t), glow = Math.min(1, (g.env.fire || 0) / 60), night = (10 - 2.5 * glow) + 11 * moon.light * smooth(0, 0.15, moon.alt) * (1 - w.cloud * 0.9);
-    const far = lerp(night, 66, Math.pow(clamp(g.env.light, 0, 1), 0.8)) * (1 - 0.45 * smooth(0, 0.9, w.rain)) * (1 - 0.4 * mist);
+    const far = lerp(night, 66, Math.pow(clamp(g.env.light, 0, 1), 0.8)) * (1 - 0.45 * smooth(0, 0.9, w.rain)) * (1 - 0.5 * smooth(0, 0.8, w.snow || 0)) * (1 - 0.4 * mist);
     const quick = this.fresh ? 1 : 1 - Math.exp(-dt * 5), slow = this.fresh ? 1 : 1 - Math.exp(-dt * 2.2), fading = dt / 240;
     const X = Math.floor(p.x / CELL) - N / 2, Z = Math.floor(p.z / CELL) - N / 2, { now, known, data, cx, cz } = this;
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {

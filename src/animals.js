@@ -1,6 +1,7 @@
 // What else lives here: tracks, small game, scavengers, and once in a long while something large.
 // g.beasts is the saved state. Everything that is alive now is in g.beasts.list, each { id, kind, x, z, dir, state }.
 // Small game has fixed homes that follow from the land, so tracks, snares and the animals themselves all tell the same story.
+import { remember } from './journal.js';
 import { CHUNK, KINDS } from './world.js';
 import { ITEMS } from './items.js';
 import { THINK } from './voice.js';
@@ -294,7 +295,7 @@ function moose(g, a, dt, d) {
   step(g, a, way(a, a.to), K.go, dt); if ((a.walked = (a.walked || 0) + dt) > 12) { a.walked = 0; a.to = null; a.wait = R(4, 9); }
 }
 // Knocked down and hurt for a week or two. Never the end of him by itself.
-function trample(g, a) { const b = g.body; g.hurt('bruise', 'chest', R(0.55, 1)); b.breath = Math.min(b.breath, 8); b.fear = Math.min(100, b.fear + 30); b.mood = Math.max(0, b.mood - 8); g.stop(true); g.say(THINK.trampled, 'bad'); g.emit('hurt'); }
+function trample(g, a) { const b = g.body; g.hurt('bruise', 'chest', R(0.55, 1)); remember(g, 'close', 'moose'); b.breath = Math.min(b.breath, 8); b.fear = Math.min(100, b.fear + 30); b.mood = Math.max(0, b.mood - 8); g.stop(true); g.say(THINK.trampled, 'bad'); g.emit('hurt'); }
 
 // ---------- every frame ----------
 export function moveBeasts(g, real) {

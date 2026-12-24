@@ -61,7 +61,15 @@ export function stepHurts(g, dt) {
   // Strong wind breaks the tops out of dead trees. The first one misses.
   const wind = env.weather.wind;
   if (wind > 10 && rnd() < h * 0.08 * smooth(10, 24, wind) && (rest || !g.moving)) for (const o of g.world.near(g.p.x, g.p.z, 8.5)) if (o.kind === 'snag' && !o.gone) { limb(g, o); break; }
+  // Work and brush wear holes in cloth, the outer layer first.
+  const busy = g.current && g.current.phase === 'work' && /chop|saw|reach/.test(g.current.pose || ''), brush = g.moving > 1 && (g.brushy = (g.brushy || 0) - dt) < 0 ? (g.brushy = 3, g._thick = [...g.world.near(g.p.x, g.p.z, 1.6)].some(o => !o.gone && /dwarf|willow|snag/.test(o.kind))) : g.moving > 1 && g._thick;
+  if (busy || brush) tear(g, h * (busy ? 0.012 : 0.02));
   stepIll(g, h);
+}
+export function tear(g, k) {
+  const b = g.body, piece = !b.off.jacket ? 'jacket' : !b.off.sweater ? 'sweater' : 'shirt', t = b.torn || (b.torn = { shirt: 0, sweater: 0, jacket: 0 }), was = t[piece];
+  t[piece] = Math.min(1, was + k); t.shirt = Math.min(1, t.shirt + k * 0.35);                   // knees and cuffs go with the rest
+  if (was < 0.3 && t[piece] >= 0.3 || was < 0.65 && t[piece] >= 0.65) g.say(THINK.torn, 'bad');
 }
 export function limb(g) {
   const b = g.body, roof = g.inside && g.inside.type === 'hut' ? g.inside : g.env.roof.thing, first = !b.limbs, a = rnd() * 6.28;
@@ -71,7 +79,7 @@ export function limb(g) {
   if (roof && roof.type === 'hut' && roof.debris > 3) { roof.debris--; soft = 0.35; g.touch(roof); }
   else if (roof && roof.type === 'leanto' && roof.thatch > 1) { roof.thatch--; soft = 0.6; g.touch(roof); }
   if (g.asleep) g.wake('');
-  hurt(g, 'bruise', ['armR', 'legL', 'chest', 'armL', 'head'][Math.floor(rnd() * 5)], (0.3 + rnd() * 0.4) * soft, THINK.limbHit);
+  hurt(g, 'bruise', ['armR', 'legL', 'chest', 'armL', 'head'][Math.floor(rnd() * 5)], (0.3 + rnd() * 0.4) * soft, THINK.limbHit); tear(g, 0.15 * soft);
 }
 
 // Called while he walks, for so many game minutes at this pace: ankles and heels.
