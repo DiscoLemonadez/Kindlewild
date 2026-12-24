@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { hunched } from './alive.js';
 import { CLOTHES } from './body.js';
+import { wornClothes } from './worn.js';
 import { WEAR, drawPack, flatPaint, newLight, outline } from './figure.js';
 
 const ease = (a, b, k) => a + (b - a) * k;
@@ -37,7 +38,7 @@ export class Person {
     const bend = (o, skeleton) => { o.frustumCulled = false; this.body.add(o); o.bind(skeleton, new THREE.Matrix4()); return o; }, skeleton = new THREE.Skeleton(bent.map(i => bones[i]));
     for (const n of nodes) for (const p of n.parts) { const o = bend(new THREE.SkinnedMesh(p.geo, paint(p)), skeleton); o.castShadow = o.receiveShadow = true; all.push(o); }
     this.worn = drawPack(art.pack, light, { straps_loose: false }); joints.pack_mount.add(this.worn.group); all.push(...this.worn.meshes);
-    this.pack = this.worn.group; this.coat = mats.coat; this.hat = mats.hat && { m: mats.hat, dry: mats.hat.color.clone() }; this.skin = mats.skin; this.below = {}; for (const n in mats) if (/trous|pant|leg|jean/i.test(n)) this.below[n] = { m: mats[n], dry: mats[n].color.clone() }; this.mats = Object.keys(mats); this.torso = joints.torso; this.head = joints.head; this.feet = [joints.foot_L, joints.foot_R];
+    this.pack = this.worn.group; this.coat = mats.coat; this.skin = mats.skin; this.below = {}; for (const n in mats) if (/trous|pant|leg|jean/i.test(n)) this.below[n] = { m: mats[n], dry: mats[n].color.clone() }; this.mats = Object.keys(mats); this.torso = joints.torso; this.head = joints.head; this.feet = [joints.foot_L, joints.foot_R];
     this.armL = [joints.upper_arm_L, joints.forearm_L]; this.armR = [joints.upper_arm_R, joints.forearm_R];
     this.legL = [joints.thigh_L, joints.shin_L]; this.legR = [joints.thigh_R, joints.shin_R];
     // The axe model stands on its handle; in the hand it points forward with the edge down.
@@ -47,11 +48,14 @@ export class Person {
 
     // Where something still hides the character, a soft outline shows through.
     const ghost = new THREE.MeshBasicMaterial({ color: 0xffe2b0, transparent: true, opacity: 0.2, depthFunc: THREE.GreaterDepth, depthWrite: false, stencilWrite: true, stencilRef: 1, stencilFunc: THREE.NotEqualStencilFunc, stencilZPass: THREE.ReplaceStencilOp });
-    for (const o of all) {
+    const finish = o => {
       o.renderOrder = 3;
       const s = o.isSkinnedMesh ? bend(new THREE.SkinnedMesh(o.geometry, ghost), skeleton) : new THREE.Mesh(o.geometry, ghost); s.renderOrder = 5; if (!o.isSkinnedMesh) o.add(s);
-      if (!this.worn.meshes.includes(o)) outline(o, this.body, light);
-    }
+      return [o, s, ...(this.worn.meshes.includes(o) ? [] : [outline(o, this.body, light)])];
+    };
+    const done = all.map(finish); this.hatParts = done.filter(([o]) => o.material === mats.hat).flat();
+    // Winter clothes are made the first time he puts them on.
+    this.dress = wornClothes(skeleton.bones, all.find(o => o.material === mats.coat).geometry, light, (geo, m) => { const o = bend(new THREE.SkinnedMesh(geo, m), skeleton); o.castShadow = o.receiveShadow = true; return finish(o); });
     // What is held in the arms, drawn small against the chest. When sitting or lying, the pack stands alongside.
     this.props = props; this.held = new THREE.Group(); this.held.position.set(0, 0.2, 0.3); this.held.scale.setScalar(0.72); this.torso.add(this.held); this.heldAs = '';
     this.beside = null; this.packAs = '';
@@ -67,7 +71,9 @@ export class Person {
     // Wet cloth is darker. His trousers take their water from the shirt they are worn with, and from wading.
     const soak = Math.min(1, g.body.worn[top] / (CLOTHES[top].hold * 0.6)), legs = Math.min(1, Math.max(soak * 0.8, g.body.feet * 0.7));
     this.coat.color.multiplyScalar(1 - 0.42 * soak);
-    if (this.hat) if (g.body.wear && g.body.wear.hood) this.hat.m.color.setRGB(0.135, 0.092, 0.055); else this.hat.m.color.copy(this.hat.dry);
+    const on = g.body.wear || {}, wet = id => (on[id] ? on[id].wet || 0 : 0);
+    for (const id of ['furmitts', 'hood', 'vest']) this.dress(id, !!on[id], wet(id));
+    this.dress('mitts', !!on.mitts && !on.furmitts, wet('mitts')); this.dress('liners', !!on.liners && !off.boots, wet('liners')); for (const o of this.hatParts) o.visible = !on.hood;
     for (const n in this.below) this.below[n].m.color.copy(this.below[n].dry).multiplyScalar(1 - 0.36 * legs);
     const s = Math.sin(this.phase), c = Math.cos(this.phase), t = this.phase;
     // Joint angles for this moment. Positive swings the limb forward.
@@ -115,6 +121,7 @@ export class Person {
         Object.assign(q, play ? { lean: 0.1 + v * 0.02, head: 0.2 + v * 0.05, aL: 0.95 + v * 0.05, sL: 0.42, eL: 1.15 + Math.sin(t * 1.3) * 0.12, aR: 0.6 + u * 0.05, eR: 1.3 + u * 0.14, sR: 0.05 } : { lean: 0.26, head: 0.3, aL: 0.8 + v * 0.05, eL: 1.1 + u * 0.08, sL: -0.16, aR: 0.8 - u * 0.1, eR: 1.1 + v * 0.12, sR: 0.16 });
       }
       if (what === 'lie') for (const n in LIE) if (!/^[lk][LR]$/.test(n)) q[n] += (LIE[n] - q[n]) * back;
+      if (what === 'lie' && g.has('robe')) Object.assign(q, { aL: q.aL * (1 - back), aR: q.aR * (1 - back), eL: ease(q.eL, 0.12, back), eR: ease(q.eR, 0.12, back), sL: ease(q.sL, 0.04, back), sR: ease(q.sR, -0.04, back) });      // arms under the robe
     }
     else { const br = Math.sin(t * 1.5) * 0.015; Object.assign(q, { lL: 0.1, lR: -0.07, kL: 0.1 }); q.lean += br; if (g.body.shiver > 40) q.twist = Math.sin(t * 38) * 0.025, q.aL = 0.7, q.aR = 0.7, q.eL = 1.7, q.eR = 1.7, q.sL = -0.35, q.sR = 0.35; }
 
@@ -150,7 +157,8 @@ export class Person {
     this.plant(g, y); if (back) this.recline(back);
     this.axe.visible = what === 'chop' && (g.has('axe') || g.has('hatchet'));
     const worn = !g.bag, rest = g.lying || g.sitting || seat || back > 0.02;
-    this.pack.visible = worn && !rest;
+    this.pack.visible = worn && !rest; { const s = this.worn.parts.straps_worn, k = on.vest ? 1.17 : 1; if (s) { s.scale.set(k, 1 + (k - 1) * 0.3, k); s.position.set(0, (1 - k) * 0.04, 0.14 * (1 - k)); } }          // straps lie over the vest
+    const robe = g.has('robe') && g.stack('robe'); this.dress('shawl', !!robe && !g.moving && low && back < 0.12 && this.down < 0.3 && this.since > 0.25, robe ? robe.wet : 0); this.dress('cover', !!robe && back > 0.6, robe ? robe.wet : 0);
     this.carry(g, worn, rest, what); this.busy(g, seat && a.prop);
   }
 

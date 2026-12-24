@@ -9,7 +9,7 @@ export const newLight = () => ({ tone: { value: new THREE.Color(1, 1, 1) }, ink:
 const stencil = { stencilWrite: true, stencilRef: 1, stencilZPass: THREE.ReplaceStencilOp };       // keeps the see-through outline off the visible parts
 
 // What each part of the body wears, painted on by place: zip and pockets, worn knees, boot soles, eyes.
-export const WEAR = { plain: 0, jacket: 1, sweater: 2, shirt: 3, pants: 4, boots: 5, skin: 6, asleep: 7, hat: 8 };
+export const WEAR = { plain: 0, jacket: 1, sweater: 2, shirt: 3, pants: 4, boots: 5, skin: 6, asleep: 7, hat: 8, fur: 9, robe: 10 };
 // Measured on the body as it was built: x to his left, y up from the soles, z forward, in metres.
 const DETAIL = `
   float ax = abs(vB.x), front = step(0.02, vB.z), chest = step(ax, 0.185), d = 1.0;
@@ -26,7 +26,11 @@ const DETAIL = `
   } else if (uWear > 3.5 && uWear < 4.5) { if (front > 0.5 && box(vec2(ax, vB.y), vec2(0.10, 0.50), vec2(0.055, 0.075)) < 0.0) d = 1.18; }
   else if (uWear > 4.5 && uWear < 5.5) { if (vB.y < 0.035) d = 0.55; else if (vB.y > 0.215) d = 1.5; }
   else if (uWear > 5.5 && uWear < 7.5) { if (vB.y > 1.6 && vB.z > 0.05) { vec2 e = vec2(ax - 0.040, vB.y - 1.752); if (uWear < 6.5 ? length(e * vec2(1.0, 0.8)) < 0.0125 : abs(e.y) < 0.004 && abs(e.x) < 0.016) d = 0.12; } }
-  else if (uWear > 7.5) { if (vB.y < 1.808) d = 0.74; }
+  else if (uWear > 8.5) {                                 // fur: short strokes lying downward, and on the robe the seams between skins
+    float w = atan(vB.x, vB.z) * 0.16, row = floor(vB.y / 0.034); vec2 q = vec2(w + row * 0.0067 + vB.y * 0.12, vB.y); float col = floor(q.x / 0.013), r = fract(sin(col * 12.99 + row * 78.23) * 43758.5);
+    vec2 in_ = vec2(fract(q.x / 0.013) - 0.5, fract(q.y / 0.034)); if (abs(in_.x) < 0.34 * in_.y) d = r < 0.34 ? 0.70 : r > 0.78 ? 1.26 : 1.0;
+    if (uWear > 9.5) { float seam = min(abs(mod(vB.y + 0.012 * sin(vB.x * 23.0), 0.36) - 0.18), abs(abs(vB.x + 0.012 * sin(vB.y * 21.0)) - 0.13)); if (seam < 0.006) d = 0.58; }
+  } else if (uWear > 7.5) { if (vB.y < 1.808) d = 0.74; }
   outgoingLight *= d;`;
 // One colour in three flat tones, lit from where the light comes from, times the light he stands in.
 export function flatPaint(rgb, { tone, from, soft }, wear = WEAR.plain) {
