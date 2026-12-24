@@ -9,7 +9,7 @@ if(!part||part==='1'){
   const tree=await run(()=>{const o=near('spruce')[0];game.p.x=o.x+1.5;game.p.z=o.z+1.8;game._cover=null;game.updateEnv(0);return [o.x,o.z]});
   await run(async()=>{view.zoom=view.zoomTo=20;view.focus.set(game.p.x,game.world.height(game.p.x,game.p.z)+.6,game.p.z);view.lastFill=null;await frames(5)});
   let s=await at(...tree);await page.mouse.click(s.x,s.y,{button:'right'});await page.waitForTimeout(250);await snap('cm1');
-  const first=await rows(0);console.log('    ',first.join(' | '));ok(/^Spruce/.test(first[0])&&first.includes('Ground')&&first.at(-1)==='Me','lists the tree, the ground and me');
+  const first=await rows(0);console.log('    ',first.join(' | '));ok(first.includes('Spruce')&&first.includes('Ground')&&first.at(-1)==='Me','lists the tree, the ground and me');
   ok(await page.locator('#ctx .col').count()===2,'the nearest one is already open');
   await page.locator('#ctx .col').nth(0).locator('button',{hasText:'Ground'}).hover();await page.waitForTimeout(250);console.log('    ',(await rows(1)).join(' | '));
   await page.locator('#ctx .col').nth(1).locator('button',{hasText:'Build'}).hover();await page.waitForTimeout(250);ok(await page.locator('#ctx .col').count()===3,'Ground, then Build, opens a third column');await snap('cm2');

@@ -11,11 +11,11 @@ export const PAINTS = {
   birch: { lo: 0.20, hi: 0.60, deep: [0.085, 0.076, 0.062], mid: [0.270, 0.250, 0.208], top: [0.410, 0.385, 0.325] },
   litter: { lo: 0.10, hi: 0.27, deep: [0.032, 0.021, 0.013], mid: [0.070, 0.047, 0.028], top: [0.120, 0.083, 0.050] },
 };
-// The season, shared by everything that is drawn: snow depth in metres, frost, leaves and flowers left (1 to 0), ice in metres, and up to four fires that keep the ground bare (x, z, how far).
-export const season = { uSnow: { value: 0 }, uFrost: { value: 0 }, uLeaves: { value: 1 }, uBloom: { value: 1 }, uIce: { value: 0 }, uHearth: { value: [0, 0, 0, 0].map(() => new THREE.Vector4()) } };
-export const LAND = `uniform float uSnow, uFrost; uniform vec4 uHearth[4]; varying vec4 vLand;
+// The season, shared by everything that is drawn: snow depth in metres, frost, leaves and flowers left (1 to 0), ice in metres, up to four fires that keep the ground bare (x, z, how far), and up to three floors under a roof (x, z, half their width and depth).
+export const season = { uSnow: { value: 0 }, uFrost: { value: 0 }, uLeaves: { value: 1 }, uBloom: { value: 1 }, uIce: { value: 0 }, uHearth: { value: [0, 0, 0, 0].map(() => new THREE.Vector4()) }, uFloor: { value: [0, 0, 0].map(() => new THREE.Vector4()) } };
+export const LAND = `uniform float uSnow, uFrost; uniform vec4 uHearth[4]; uniform vec4 uFloor[3]; varying vec4 vLand;
   float lump(vec3 p){ vec3 q = vec3(p.x * 0.8 + p.z * 0.6, p.y, p.z * 0.8 - p.x * 0.6); return 0.5 + 0.20 * sin(p.x * 5.1 + 2.3 * sin(p.z * 3.3 + p.y * 2.1)) + 0.17 * sin(q.z * 8.9 + p.y * 4.3 + 2.6 * sin(q.x * 6.1)) + 0.13 * sin(q.x * 17.0 + 3.0 * sin(q.z * 13.0 + p.y * 9.0)); }
-  float thaw(vec2 p, float ragged){ float m = 0.0; for (int i = 0; i < 4; i++) if (uHearth[i].z > 0.0) m = max(m, 1.0 - smoothstep(uHearth[i].z * 0.62, uHearth[i].z, distance(p, uHearth[i].xy) + ragged)); return m; }`;
+  float thaw(vec2 p, float ragged){ float m = 0.0; for (int i = 0; i < 4; i++) if (uHearth[i].z > 0.0) m = max(m, 1.0 - smoothstep(uHearth[i].z * 0.62, uHearth[i].z, distance(p, uHearth[i].xy) + ragged)); for (int i = 0; i < 3; i++) if (uFloor[i].z > 0.0) { vec2 e = abs(p - uFloor[i].xy) - uFloor[i].zw; m = max(m, 1.0 - smoothstep(-0.02, 0.12, max(e.x, e.y))); } return m; }`;
 export const SNOW = 'vec3(0.60, 0.64, 0.70)';
 // Turns what is there into snow, under the same light. The fire warms it to peach, never to raw orange, and red light over blue shade never turns it violet.
 export const whiten = (amount, white = SNOW) => `{ vec3 k = (reflectedLight.directDiffuse + reflectedLight.indirectDiffuse) / max(diffuseColor.rgb, vec3(0.004)); k.b = max(k.b, k.r * 0.34); k.g = max(k.g, max(k.r * 0.60, (k.r + k.b) * 0.465)); outgoingLight = mix(outgoingLight, k * ${white}, ${amount}); }`;
@@ -26,7 +26,7 @@ export function snowOn(s, { patch = 0.7, first = 0.96, hold = 0.52, low = 1.6, m
     #ifdef USE_INSTANCING
       vLand = vec4((instanceMatrix * vec4(position, 1.0)).xyz, position.y * length(instanceMatrix[1].xyz));
     #else
-      vLand = vec4((modelMatrix * vec4(position, 1.0)).xyz, aSnow > 0.5 ? 0.3 : 99.0);
+      vLand = vec4((modelMatrix * vec4(position, 1.0)).xyz, aSnow > 1.5 ? 2.0 : aSnow > 0.5 ? 0.3 : 99.0);
     #endif`);
   s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + LAND).replace('#include <opaque_fragment>', `
     if (uSnow + uFrost > 0.001 && vLand.w < 90.0) { float rise = dot(normalize(vNormal), normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz)), bit = lump(vLand.xyz * 1.3), clear = 1.0 - thaw(vLand.xz, 0.0) * step(vLand.w, 1.5);
@@ -37,7 +37,7 @@ export function snowOn(s, { patch = 0.7, first = 0.96, hold = 0.52, low = 1.6, m
 #include <opaque_fragment>`);
 }
 /** Snow alone, for a material without paint. */
-export function snowed(m, o) { m.onBeforeCompile = s => snowOn(s, o); m.customProgramCacheKey = () => 'snowed'; return m; }
+export function snowed(m, o) { m.onBeforeCompile = s => snowOn(s, o); m.customProgramCacheKey = () => 'snowed ' + JSON.stringify(o || 0); m.userData.snowed = o || {}; return m; }
 const v = a => `vec3(${a.map(x => x.toFixed(4)).join(', ')})`;
 // Red and blue without green is pink or purple, so green always keeps up with them. Cold light may stay a little bluer.
 const GREEN = c => `${c}.g = max(${c}.g, max(${c}.r, ${c}.b) * 0.57); ${c}.b = min(${c}.b, ${c}.g * mix(0.95, 0.84, smoothstep(0.9, 1.15, ${c}.r / max(${c}.g, 0.0001))));`;

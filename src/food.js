@@ -1,4 +1,5 @@
 // Food that keeps and food that does not: spoiling, drying, smoking, and places to store it out of reach.
+import { roomHold } from './rooms.js';
 import { ITEMS, single, aging, foodWord } from './items.js';
 import { bare } from './carry.js';
 import { KINDS } from './world.js';
@@ -53,7 +54,8 @@ export function stepFood(g, dt) {
 export function foodSafe(g, t) {
   const f = g.nearestFire(t.x, t.z, 4), fire = f && f.fire.heat > 1.5 ? 0.3 : 0;
   const own = t.type === 'pack' ? 0.15 : t.type === 'rack' ? (t.cover === 'netting' ? 0.55 : t.cover ? 0.3 : 0.2) : t.type === 'store' ? { hoist: t.rope ? 0.93 : 0.72, pit: 0.8, stream: 0.55, snow: 0.35 }[t.kind] : 0;
-  return clamp(own + fire * (1 - own), 0, 1);
+  const inn = roomHold(g, t.x, t.z), kept = 1 - (1 - own) * (1 - inn);          // behind walls, a door and a roof
+  return clamp(kept + fire * (1 - kept), 0, 1);
 }
 
 // ---------- eating and drinking ----------

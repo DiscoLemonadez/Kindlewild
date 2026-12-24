@@ -7,6 +7,8 @@ import { rng, clamp, lerp } from './rng.js';
 import { brushed, painted, season, snowed, snowOn } from './paint.js';
 import { makeSmall } from './small.js';
 import { campShapes } from './camp.js';
+import { roomShapes } from './roomart.js';
+import { roomAt } from './rooms.js';
 import { carcass } from './beasts.js';
 import { across, bedSpot, footprint, headroom, lie, ridgeHeight, under } from './shelter.js';
 
@@ -147,7 +149,7 @@ export function makeProps(view) {
     return o; };
   const roofMats = (t, ...base) => {
     const kept = roofs.get(t.id); if (kept) kept.mats.forEach(m => m.dispose());
-    const mats = base.map(m => { const c = m.clone(); if (m.userData.paint) painted(c, m.userData.paint); if (m.userData.brush) brushed(c, m.userData.brush, m.userData.brushSnow); c.userData = { cut: m.alphaTest }; return c; }), roof = { mats, seen: kept ? kept.seen : 1 };
+    const mats = base.map(m => { const c = m.clone(); if (m.userData.paint) painted(c, m.userData.paint); if (m.userData.snowed) snowed(c, m.userData.snowed); if (m.userData.brush) brushed(c, m.userData.brush, m.userData.brushSnow); c.userData = { cut: m.alphaTest }; return c; }), roof = { mats, seen: kept ? kept.seen : 1 };
     roofs.set(t.id, roof); showRoof(roof);
     return mats;
   };
@@ -158,6 +160,13 @@ export function makeProps(view) {
   // Does the roof cover the character, or stand between them and the camera?
   const hides = (t, p, y) => {
     if (t.type === 'hut') return view.g.inside === t;
+    // A wall goes when it is the near side of the room he is in, or stands just in front of him. The roof goes when he is under it or behind it.
+    if (t.type === 'wall' || t.type === 'roof') {
+      const b = view.back, l = Math.hypot(b.x, b.z), bx = b.x / l, bz = b.z / l, dx = t.x - p.x, dz = t.z - p.z, ahead = dx * bx + dz * bz, aside = Math.abs(dx * bz - dz * bx), r = roomAt(view.g, p.x, p.z);
+      if (t.type === 'roof') return (Math.abs(dx) < t.w / 2 && Math.abs(dz) < t.d / 2) || (ahead > 0 && ahead < 2.2 + Math.max(t.w, t.d) / 2 && aside < 0.6 + Math.max(t.w, t.d) / 2);
+      if (r && r.walls.includes(t)) return Math.abs(Math.sin(t.rot)) > 0.5 ? (t.x - r.x) * bx > 0.1 : (t.z - r.z) * bz > 0.1;
+      return ahead > 0 && ahead < 2.4 && aside < 1.1;
+    }
     if (t.type === 'leanto' && !t.ribs) return false;
     if (under(t, p.x, p.z, 0.1)) return true;
     const b = view.back;
@@ -178,7 +187,7 @@ export function makeProps(view) {
     for (const [id, roof] of roofs) {
       const shown = view.thingMeshes.get(id);
       if (!shown) { roof.mats.forEach(m => m.dispose()); roofs.delete(id); continue; }
-      const t = shown.t, want = Math.hypot(t.x - g.p.x, t.z - g.p.z) < 7 && hides(t, g.p, y) ? (t.type === 'tarp' ? 0.5 : t.type === 'leanto' ? 0.3 : 0.12) : 1;
+      const t = shown.t, want = Math.hypot(t.x - g.p.x, t.z - g.p.z) < 7 && hides(t, g.p, y) ? ({ tarp: 0.5, leanto: 0.3, wall: 0.16, roof: 0.03 }[t.type] ?? 0.12) : 1;
       if (roof.seen === want) continue;
       roof.seen += (want - roof.seen) * (1 - Math.exp(-dt * 6));
       if (Math.abs(roof.seen - want) < 0.004) roof.seen = want;
@@ -206,7 +215,9 @@ export function makeProps(view) {
   const knot = (e, wraps) => Array.from({ length: wraps }, (_, i) => ({ geo: ring, shade: 0.8 + (i % 2) * 0.2, matrix: new THREE.Matrix4().compose(new THREE.Vector3(0, e.y + (i - (wraps - 1) / 2) * 0.026, e.z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0.05 * (i % 2 ? 1 : -1), i, 0)), new THREE.Vector3(e.thick + 0.005, 0.15, e.thick + 0.005)) }));
 
   const camp = campShapes({ mesh, pole, rod, gather, stick, thin, unit, pebble, bark, rope, plain, stone, cloth, darkPit, bare, view, clump });
+  const mossy = snowed(new THREE.MeshLambertMaterial({ map: map.moss, vertexColors: true, side: THREE.DoubleSide, color: 0xb08f70 })), room = roomShapes({ mesh, rod, gather, stick, bark, green, wood, end, boughs, layered, mossy, dry, roofMats, view });
   const B = {
+    wall: room.wall, roof: room.roof,
     rack: camp.rack, store: camp.store,
     fire(t, g, r) {
       const f = t.fire;

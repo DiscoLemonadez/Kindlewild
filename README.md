@@ -17,6 +17,7 @@ Then open the address it prints.
 - `src/world.js` grows the land from the run's seed. Only what the player changes is saved.
 - `src/body.js`, `fire.js`, `weather.js`, `items.js` and `actions.js` hold the rules. They know nothing about drawing.
 - `src/layout.js` is the half-metre building grid: what space each thing takes, what is in its way, and what is cleared for it. `src/placing.js` shows the see-through picture that is pointed into place. `node tools/check-layout.mjs` checks it.
+- `src/rooms.js` holds walls, doorways and roofs on a one-metre grid, works out which walls close in a room, and what that room keeps out. `src/roomart.js` draws them a load at a time, `src/laying.js` drags out the floor plan, and `src/indoors.js` keeps firelight inside the walls. `node tools/check-rooms.mjs` checks them and `node tools/shots-rooms.mjs <folder> styles|grow|inside|drag day|night|snow` takes pictures.
 - `src/hurts.js` holds cuts, burns, blisters, sprains, frostnip and illness, how they are looked after, and what can be worn or stuffed in the jacket. `src/mind.js` holds spirits, tiredness and giving up. `node tools/check-body.mjs` proves what each one costs.
 - `src/season.js` works out frost, snow, ice and leaves from the weather, and what they do to camp. `node tools/check-season.mjs` checks the year, `node tools/winter-camp.mjs` plays four days in camp at five dates.
 - `src/game.js` ties the rules together: moving, queued jobs, sleep, saving.

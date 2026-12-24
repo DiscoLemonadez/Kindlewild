@@ -23,6 +23,7 @@ export function settle(key, x, z, rot = 0, free = false) {
 // A box on the ground: middle, half sizes, and which way it is turned.
 export const boxAt = (key, p) => { const [w, d] = SIZE[key] || [2, 2]; return { x: p.x, z: p.z, w: w * CELL / 2, d: d * CELL / 2, rot: p.rot || 0 }; };
 function boxOf(t) {
+  if (t.type === 'wall') return { x: t.x, z: t.z, w: 0.5, d: 0.04, rot: t.rot };
   if (t.type === 'trunk') { const L = 6 * t.scale; return { x: t.x + Math.sin(t.rot) * L / 2, z: t.z + Math.cos(t.rot) * L / 2, w: 0.25, d: L / 2, rot: t.rot }; }
   return boxAt(keyOf(t), t);
 }
@@ -41,7 +42,7 @@ const fromBox = (b, x, z) => { const [[ax, az], [bx, bz]] = axes(b), dx = x - b.
 /** How far a point is from the squares a thing stands on: 0 within them. Null for loose things and roofs. */
 export const fromThing = (t, x, z) => (onGrid(keyOf(t)) ? fromBox(boxOf(t), x, z) : null);
 
-const NAME = { fire: 'The fire', hut: 'The hut', bed: 'The bed', raised: 'The bed', rack: 'The rack', stack: 'The wood pile', post: 'A post', seat: 'A stump', cairn: 'The cairn', pit: 'The hole', trunk: 'A felled tree', trap: 'My trap' };
+const NAME = { fire: 'The fire', hut: 'The hut', bed: 'The bed', raised: 'The bed', rack: 'The rack', stack: 'The wood pile', post: 'A post', seat: 'A stump', cairn: 'The cairn', pit: 'The hole', trunk: 'A felled tree', trap: 'My trap', wall: 'The wall' };
 const HOT = new Set(['fire', 'firebase', 'firesnow']), OPEN_SKY = new Set(['fire', 'firebase', 'firesnow', 'hut', 'pit', 'cairn']), LOW = new Set(['pit', 'post', 'cairn', 'stack', 'seat']);
 // Why this cannot stand here, or null.
 export function layWhy(g, key, p) {
@@ -51,6 +52,7 @@ export function layWhy(g, key, p) {
   for (const o of w.near(p.x, p.z, Math.hypot(b.w, b.d) + 1)) if (KINDS[o.kind].solid && !o.gone && fromBox(b, o.x, o.z) < KINDS[o.kind].solid * o.scale + (LOW.has(key) ? 0.05 : 0.2)) return `A ${KINDS[o.kind].name.toLowerCase()} is in the way`;
   for (const t of g.things) {
     if (Math.hypot(t.x - p.x, t.z - p.z) > 14) continue;
+    if (t.type === 'roof') continue;
     if (isRoof(t)) { if (OPEN_SKY.has(key) && under(t, p.x, p.z, 0.3)) return 'Too close under the roof'; continue; }
     const k = keyOf(t);
     if (k === 'pack') continue;
@@ -75,7 +77,8 @@ export function fitted(g, key, x, z, rot, free) {
 // ---------- brush in the way ----------
 // Small growth and litter where it will stand comes out first. Sticks and stones are set down beside him, brush is thrown aside.
 const SMALL = { dwarf: 0.7, blueberry: 0.5, litter: 0.4, stones: 0.5 };
-export const brushUnder = (g, key, p) => { const b = boxAt(key, p); return [...g.world.near(p.x, p.z, Math.hypot(b.w, b.d) + 0.7)].filter(o => SMALL[o.kind] && !o.gone && fromBox(b, o.x, o.z) < 0.4); };
+export const brushUnder = (g, key, p) => brushIn(g, boxAt(key, p));
+export const brushIn = (g, b) => { const p = b; return [...g.world.near(p.x, p.z, Math.hypot(b.w, b.d) + 0.7)].filter(o => SMALL[o.kind] && !o.gone && fromBox(b, o.x, o.z) < 0.4); };
 export const brushTime = list => list.reduce((n, o) => n + SMALL[o.kind], 0);
 // Loose things lying where it will stand are shoved to its edge.
 export function moveOver(g, key, p) {

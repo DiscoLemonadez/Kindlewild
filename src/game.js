@@ -17,6 +17,7 @@ import { newBeasts, stepBeasts, moveBeasts } from './animals.js';
 import { cheer, stepMind, balks } from './mind.js';
 import { hurt, stepHurts, takeIn, onFoot, nearFire } from './hurts.js';
 import { isRoof, under, quality, settle, footprint, headroom, bedSpot, across, local } from './shelter.js';
+import { roomQuality, roomHeat, roomAt, wallCircles } from './rooms.js';
 import { remember, built, fromOld, slim, stepJournal } from './journal.js';
 
 export const MINUTES_PER_SECOND = 16 / 60;      // one real minute is sixteen in the game
@@ -260,12 +261,12 @@ export class Game {
   addThing(t, quiet) {
     if (!quiet) built(this, t);
     t.id = 't' + this.nextId++; t.v = 1; t.y = this.world.height(t.x, t.z);
-    this.things.push(t);
+    this.things.push(t); this._rooms = null;
     this.emit('thing', t);
     return t;
   }
-  touch(t) { t.v++; this.emit('thing', t); }
-  removeThing(t) { this.things = this.things.filter(o => o !== t); t.gone = true; this.emit('unthing', t); }
+  touch(t) { t.v++; if (t.type === 'wall' || t.type === 'roof') this._rooms = null; this.emit('thing', t); }
+  removeThing(t) { this.things = this.things.filter(o => o !== t); t.gone = true; this._rooms = null; this.emit('unthing', t); }
   thingsNear(x, z, r, type) { return this.things.filter(t => (!type || t.type === type) && Math.hypot(t.x - x, t.z - z) <= r); }
   nearestFire(x, z, r) {
     return this.thingsNear(x, z, r, 'fire').sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0];
@@ -274,13 +275,14 @@ export class Game {
   // ---- surroundings ----
   // The best roof over a spot, and what it stops. Its name is empty in the open.
   roofAt(x, z) {
-    let best = { rain: 0, wind: 0, warm: 0, back: 0, head: 9, name: '', thing: null };
+    const inn = roomQuality(this, x, z); if (inn && inn.rain > 0.3) return inn;
+    let best = inn || { rain: 0, wind: 0, warm: 0, back: 0, head: 9, name: '', thing: null };
     const from = this.weather.at(this.t).from;
     for (const t of this.things) if (isRoof(t) && (t.type === 'tarp' || t.ribs) && Math.hypot(t.x - x, t.z - z) < 4 && under(t, x, z)) {
       const q = quality(t, this.body.skills.shelter, Math.sin(from), Math.cos(from));
       if (t.sag) { q.rain *= 1 - 0.35 * t.sag; q.wind *= 1 - 0.4 * t.sag; }                       // bellied down under snow
       if (t.type === 'leanto' && this.season.snow > 0.02) { const k = roofSnow(this, t); q.wind += (0.92 - q.wind) * k * 0.5; q.warm += 3 * k * (t.thatch || 0) / 8; }
-      if (!best.thing || q.rain > best.rain) best = { ...q, head: headroom(t, x, z) * (1 - 0.35 * (t.sag || 0)), name: t.type === 'tarp' ? 'Under the tarp' : 'Under the bough lean-to', thing: t };
+      if (!(best.thing && best.head < 9) || q.rain > best.rain) best = { ...q, head: headroom(t, x, z) * (1 - 0.35 * (t.sag || 0)), name: t.type === 'tarp' ? 'Under the tarp' : 'Under the bough lean-to', thing: t };
     }
     return best;
   }
@@ -308,10 +310,10 @@ export class Game {
     }
     const c = this._cover, roof = this.roofAt(p.x, p.z), inn = this.inside;
     let wind = w.wind * (1 - c.wind) * (1 - roof.wind) * windBreak(this, p.x, p.z, w.from), rain = w.rain * (1 - c.rain) * (1 - roof.rain), snow = (w.snow || 0) * (1 - c.rain) * (1 - roof.rain);
-    let temp = w.temp - (c.bank < 12 && !sun.up ? 2 : 0) + c.wind * (sun.up ? 0 : 1.5) + roof.warm * (sun.up ? 0.35 : 1);
+    let temp = w.temp - (c.bank < 12 && !sun.up ? 2 : 0) + c.wind * (sun.up ? 0 : 1.5) + roof.warm * (sun.up ? 0.35 : 1) + roomHeat(this, roof);
     let bed = 0, cover = 0, fire = 0, fireThing = null;
     for (const t of this.things) if (t.type === 'fire') {
-      const d = Math.hypot(t.x - p.x, t.z - p.z), f = fireWatts(t.fire, Math.max(0.9, d));
+      const d = Math.hypot(t.x - p.x, t.z - p.z), f = fireWatts(t.fire, Math.max(0.9, d)) * (roof.room === undefined && !this.things.some(q => q.type === 'wall') || roomAt(this, t.x, t.z) === roomAt(this, p.x, p.z) ? 1 : 0.12);
       if (f > fire) { fire = f; fireThing = t; }
     }
     const lying = !!this.lying, wear = b.wear || {};
@@ -501,6 +503,7 @@ export class Game {
     const out = [];
     for (const o of this.world.near(x, z, r)) if (KINDS[o.kind].solid) out.push({ x: o.x, z: o.z, r: KINDS[o.kind].solid * o.scale + 0.24 });
     for (const t of this.things) {
+      if (t.type === 'wall') { wallCircles(t, out, x, z, r); continue; }
       if (isRoof(t) && t.side && (t.type === 'tarp' || t.ribs)) {      // the edge that meets the ground
         const v = across(t), f = footprint(t);
         for (let u = -f.half + 0.2; u <= f.half; u += 0.5) { const o = { x: t.x + Math.sin(t.rot) * u + v.x * t.side * f.to, z: t.z + Math.cos(t.rot) * u + v.z * t.side * f.to, r: 0.42 }; if (Math.hypot(o.x - x, o.z - z) < r + 0.42) out.push(o); }
@@ -697,7 +700,7 @@ export class Game {
   // What is true right now, for choosing a thought that fits.
   mind(env, b) {
     const close = (t, r) => Math.hypot(t.x - this.p.x, t.z - this.p.z) < r, job = this.current && this.current.phase !== 'walk' ? this.current : null;
-    const near = this.things.filter(t => close(t, 80)), roofs = this.things.filter(t => t.type === 'tarp' || t.type === 'hut' || t.type === 'leanto'), traps = this.things.filter(t => t.type === 'trap' && !TRAPS[t.trap].water);
+    const near = this.things.filter(t => close(t, 80)), roofs = this.things.filter(t => t.type === 'tarp' || t.type === 'hut' || t.type === 'leanto' || (t.type === 'roof' && t.cover)), traps = this.things.filter(t => t.type === 'trap' && !TRAPS[t.trap].water);
     const own = [...this.pack, ...near.filter(t => t.items).flatMap(t => t.items)], vessels = own.filter(s => ITEMS[s.id].holds);
     const w = env.weather;
     return {

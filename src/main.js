@@ -13,6 +13,8 @@ import { sheltered, isRoof } from './shelter.js';
 import { Panels } from './panels.js';
 import { Tying } from './tying.js';
 import { Placing } from './placing.js';
+import { Laying } from './laying.js';
+import { STYLES } from './rooms.js';
 import { RECIPES } from './recipes.js';
 import { chooser } from './kits.js';
 import { nightWords, coldest, pages, story } from './journal.js';
@@ -47,6 +49,7 @@ function begin(opts) {
     if (type === 'build') panels.ui.build(d);
     if (type === 'tie') { untie(); closePanel(); tying = new Tying(view, game, d, $('tie')); if (lastPick) tying.pointer = { x: lastPick.x, y: lastPick.y }; }
     if (type === 'sleep' && d && tying) tying.close();
+    if (type === 'plan') { closePanel(); untie(); tying = new Laying(view, game, d, $('tie'), d.at); if (lastPick && !d.at) tying.pointer = { x: lastPick.x, y: lastPick.y }; tying.look(); }
     if (type === 'noise') sound.snap();
     if (type === 'beast') sound.beast(d, view.right);
     if (type === 'shot') { sound.shot(d); view.beasts.shot(d); }
@@ -233,6 +236,7 @@ const panels = new Panels({
   build(r) {
     closePanel(); untie();
     if (r.tie) return game.emit('tie', { type: r.tie, first: null });
+    if (r.plan) return game.emit('plan', { style: r.plan });
     placeIt(r);
   },
 });
@@ -317,7 +321,7 @@ function bindView(c) {
   c.addEventListener('pointerdown', e => {
     if (!playing || !game) return;
     sound.start();
-    if (tying && tying.open) { if (e.button === 0) tying.click(e.clientX, e.clientY); else if (e.button === 2) tying.close(); return; }
+    if (tying && tying.open) { if (e.button === 0) tying.press ? tying.press(e.clientX, e.clientY) : tying.click(e.clientX, e.clientY); else if (e.button === 2) tying.close(); return; }
     if (e.button === 2) { if (game.asleep && !(game.sleepMode.out > game.t)) game.wake('I sit up and listen.'); return menuAt(e.clientX, e.clientY); }
     if (menu) return closeMenu();
     if (e.button !== 0 || game.asleep) return;
@@ -325,6 +329,7 @@ function bindView(c) {
     const at = view.ground(e.clientX, e.clientY);
     game.order({ label: 'Walking', time: 0, at, reach: 0.25, done() {} }, !e.shiftKey);
   });
+  addEventListener('pointerup', e => { if (e.button === 0 && tying && tying.open && tying.release) tying.release(e.clientX, e.clientY); });
   c.addEventListener('pointermove', e => { lastPick = { x: e.clientX, y: e.clientY, fresh: true }; if (tying) tying.pointer = { x: e.clientX, y: e.clientY }; });
   c.addEventListener('pointerleave', () => { lastPick = null; view.cursor = null; view.point(null); if (tying) tying.pointer = null; $('tag').hidden = true; });
   c.addEventListener('wheel', e => { e.preventDefault(); view.zoomTo = Math.max(ZOOM.near, Math.min(ZOOM.far, view.zoomTo * Math.exp(Math.sign(e.deltaY) * Math.min(0.14, Math.abs(e.deltaY) * 0.0014)))); }, { passive: false });
@@ -392,7 +397,7 @@ function tick(now) {
       if (lastPick.fresh || lastPick.way !== view.right.x || game.moving || now - (lastPick.at || 0) > 250) {
         lastPick.fresh = false; lastPick.at = now; lastPick.way = view.right.x;
         const p = view.pick(lastPick.x, lastPick.y), t = p.things[0], o = p.objects[0], q = p.beasts[0]; view.cursor = p.at;
-        const name = q ? (Array.isArray(q) ? (q[7] ? 'Blood' : 'Tracks') : BEASTS[q.kind].name) : t ? { fire: 'Fire', hut: 'Debris hut', bed: t.logs ? 'Raised bed' : 'Bough bed', tarp: 'Tarp shelter', leanto: 'Bough lean-to', post: 'Post', pit: 'Hole', trap: 'Trap', pile: t.items && t.items.length === 1 && ITEMS[t.items[0].id] ? (t.items[0].id === 'round' && t.items[0].n > 1 ? 'Log lengths' : ITEMS[t.items[0].id].name) : 'Pile of things', pack: 'My pack', trunk: 'Felled tree', carcass: 'Dead moose', stump: 'Stump', rack: 'Drying rack', store: t.kind === 'hoist' ? 'Hung food' : 'Food cache' }[t.type] : o ? KINDS[o.kind].name : game.world.bank(p.at.x, p.at.z) < 0.2 ? 'Stream' : '';
+        const name = q ? (Array.isArray(q) ? (q[7] ? 'Blood' : 'Tracks') : BEASTS[q.kind].name) : t ? { wall: t.style && STYLES[t.style].name, roof: t.style && STYLES[t.style].name, fire: 'Fire', hut: 'Debris hut', bed: t.logs ? 'Raised bed' : 'Bough bed', tarp: 'Tarp shelter', leanto: 'Bough lean-to', post: 'Post', pit: 'Hole', trap: 'Trap', pile: t.items && t.items.length === 1 && ITEMS[t.items[0].id] ? (t.items[0].id === 'round' && t.items[0].n > 1 ? 'Log lengths' : ITEMS[t.items[0].id].name) : 'Pile of things', pack: 'My pack', trunk: 'Felled tree', carcass: 'Dead moose', stump: 'Stump', rack: 'Drying rack', store: t.kind === 'hoist' ? 'Hung food' : 'Food cache' }[t.type] : o ? KINDS[o.kind].name : game.world.bank(p.at.x, p.at.z) < 0.2 ? 'Stream' : '';
         const on = t || o;
         setCursor($('view'), name ? 'act' : 'arrow');
         view.point(q || on);
