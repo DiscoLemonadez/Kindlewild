@@ -4,7 +4,7 @@ import { logGeo, endGeo, rockGeo, shared } from './models.js';
 import { drawPack, newLight } from './figure.js';
 import { packShows } from './person.js';
 import { rng, clamp, lerp } from './rng.js';
-import { across, bedSpot, footprint, headroom, ridgeHeight, under } from './shelter.js';
+import { across, bedSpot, footprint, headroom, lie, ridgeHeight, under } from './shelter.js';
 
 const FLAME = {
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
@@ -35,6 +35,7 @@ export function makeProps(view) {
   const cloth = new THREE.MeshLambertMaterial({ color: 0x9a8c69, side: THREE.DoubleSide, vertexColors: true });
   const bough = new THREE.MeshLambertMaterial({ map: map.foliage, alphaTest: 0.4, side: THREE.DoubleSide }), leafy = bough.clone();
   leafy.color.setRGB(1.5, 1.0, 0.75);                      // moss and old leaves, browner than what still grows
+  const darkPit = new THREE.MeshLambertMaterial({ color: 0x120c08 }), wetPit = new THREE.MeshLambertMaterial({ color: 0x23404a }), rimPit = new THREE.MeshLambertMaterial({ color: 0x3f2c1c, side: THREE.DoubleSide }), clod = new THREE.MeshLambertMaterial({ color: 0x35261a });
   const packLights = {};
   const thatch = mat({ map: map.foliage, alphaTest: 0.4 });
   const mound = new THREE.MeshLambertMaterial({ map: map.duff, vertexColors: true });
@@ -146,6 +147,7 @@ export function makeProps(view) {
     fire(t, g, r) {
       const f = t.fire;
       g.add(bare(0.85, t));
+      if (t.pit) { const hole = mesh(new THREE.CircleGeometry(0.46, 18).rotateX(-Math.PI / 2), darkPit, false); hole.position.y = 0.045; g.add(hole); for (let i = 0; i < 16; i++) { const a = i / 16 * 6.283, s = mesh(pebble[i % 3], clod); s.scale.set(0.12, 0.08 + r() * 0.04, 0.1); s.position.set(Math.cos(a) * 0.55, 0.04, Math.sin(a) * 0.55); g.add(s); } }
       const coals = mesh(new THREE.CircleGeometry(0.27, 14).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x0f0b09, emissive: 0xff3a08, emissiveIntensity: 0 }), false);
       coals.position.y = 0.055; g.add(coals); g.userData.coals = coals;
       let k = 0;
@@ -156,7 +158,7 @@ export function makeProps(view) {
         else if (p.cls === 'sticks') for (let i = 0; i < 6; i++) { const q = a + i * 1.05, d = 0.27; g.add(pole([Math.cos(q) * d, 0.05, Math.sin(q) * d], [Math.cos(q + 2.9) * 0.05, 0.4 + r() * 0.06, Math.sin(q + 2.9) * 0.05], stick, m, 0.75)); }
         else { const thick = p.cls === 'round' ? 0.1 : 0.062, o = p.cls === 'round' ? mesh(new THREE.CylinderGeometry(thick, thick, 0.75, 8), m) : mesh(wedge, m); o.rotation.set(1.25 + r() * 0.2, 0, 0); const h = new THREE.Group(); h.rotation.y = a; o.position.set(0, 0.13 + (k % 3) * 0.05, 0.17); h.add(o); g.add(h); }
       }
-      for (let i = 0; i < f.wind * 3; i++) { const a = (view.g ? 0 : 0) + 2.2 + i * 0.42, s = mesh(pebble[i % 3], stone); s.scale.set(0.15, 0.14 + (i % 2) * 0.03, 0.15); s.position.set(Math.cos(a) * 0.6, 0.05, Math.sin(a) * 0.6); g.add(s); }
+      for (let i = 0; i < (f.wind - (t.pit ? 2 : 0)) * 3; i++) { const a = (view.g ? 0 : 0) + 2.2 + i * 0.42, s = mesh(pebble[i % 3], stone); s.scale.set(0.15, 0.14 + (i % 2) * 0.03, 0.15); s.position.set(Math.cos(a) * 0.6, 0.05, Math.sin(a) * 0.6); g.add(s); }
       for (let i = 0; i < f.stones; i++) { const a = i * 1.5 + 0.6, s = mesh(pebble[i % 3], stone); s.scale.setScalar(0.085); s.position.set(Math.cos(a) * 0.22, 0.09, Math.sin(a) * 0.22); g.add(s); }
       const flame = new THREE.Mesh(card, new THREE.ShaderMaterial({ ...FLAME, uniforms: { uT: { value: 0 }, uH: { value: 1 } }, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }));
       flame.renderOrder = 6; flame.visible = false; g.add(flame); g.userData.flame = flame;
@@ -182,8 +184,16 @@ export function makeProps(view) {
     },
     // Drawn after the ground and without depth, so feet and a sleeper always show on top of it.
     bed(t, g, r) {
+      const lift = t.logs ? 0.24 : 0;
+      if (t.logs) {
+        const frame = new THREE.Group(); frame.rotation.y = t.rot; g.add(frame);
+        for (const x of [-0.42, 0.42]) { const o = mesh(logGeo(1.9, 0.11, x > 0 ? 1 : 2), bark), e = mesh(endGeo(1.9, 0.11), end), w = new THREE.Group(); w.add(o, e); w.rotation.y = Math.PI / 2; w.position.set(x, 0, 0); frame.add(w); }
+        const n = (t.slats || 0) * 8, bars = [];
+        for (let i = 0; i < n; i++) { const z = -0.85 + (i + 0.5) / n * 1.7; bars.push(rod([-0.56 - r() * 0.06, 0.23 + r() * 0.02, z], [0.56 + r() * 0.06, 0.23 + r() * 0.02, z + (r() - 0.5) * 0.08], stick, 0.9, 0.8 + r() * 0.3)); }
+        if (n) frame.add(mesh(gather(bars), bark));
+      }
       const cards = [], q = new THREE.Quaternion(), e = new THREE.Euler();
-      for (let i = 0; i < t.bed * 9; i++) cards.push({ geo: boughs[i % 3], shade: 0.9 + r() * 0.5, matrix: new THREE.Matrix4().compose(new THREE.Vector3((r() - 0.5) * 0.55, 0.06 + i * 0.004, (r() - 0.5) * 1.7), q.setFromEuler(e.set(-Math.PI / 2 + 0.12, 0, r() * 6.28)), new THREE.Vector3(0.95, 0.95, 0.95)) });
+      for (let i = 0; i < t.bed * 9; i++) cards.push({ geo: boughs[i % 3], shade: 0.9 + r() * 0.5, matrix: new THREE.Matrix4().compose(new THREE.Vector3((r() - 0.5) * 0.55, lift + 0.06 + i * 0.004, (r() - 0.5) * 1.7), q.setFromEuler(e.set(-Math.PI / 2 + 0.12, 0, r() * 6.28)), new THREE.Vector3(0.95, 0.95, 0.95)) });
       if (!cards.length) return;
       const o = mesh(gather(cards), bedding, false); o.rotation.y = t.rot; o.renderOrder = 1; g.add(o);
     },
@@ -251,6 +261,33 @@ export function makeProps(view) {
         inner.add(mesh(wall, boughMat));
       }
     },
+    // A dark hole with the soil thrown up around it.
+    pit(t, g, r) {
+      g.add(bare(0.8, t));
+      const R = 0.26 + t.depth * 0.07, hole = mesh(new THREE.CircleGeometry(R, 18).rotateX(-Math.PI / 2), t.seep ? wetPit : darkPit, false); hole.position.y = 0.05; hole.renderOrder = 2; g.add(hole);
+      const lip = mesh(new THREE.RingGeometry(R * 0.96, R * 1.22, 18).rotateX(-Math.PI / 2), rimPit, false); lip.position.y = 0.055; lip.renderOrder = 2; g.add(lip);
+      for (let i = 0; i < 4 + t.depth * 5; i++) { const a = 0.5 + r() * 2.4, d = R + 0.16 + r() * 0.24, s = mesh(pebble[i % 3], clod); s.scale.set(0.07 + r() * 0.07, 0.05 + r() * 0.03 * t.depth, 0.07 + r() * 0.06); s.position.set(Math.cos(a) * d, 0.05, Math.sin(a) * d); g.add(s); }
+    },
+    trap(t, g, r) {
+      const inner = new THREE.Group(); inner.rotation.y = t.rot || 0; g.add(inner);
+      if (t.trap === 'snare') {
+        for (const s of [-1, 1]) inner.add(pole([s * 0.2, -0.05, 0], [s * 0.18, 0.5, 0], stick, bark, 0.7));
+        inner.add(pole([-0.26, 0.47, 0], [0.26, 0.49, 0], stick, bark, 0.6));
+        const loop = mesh(new THREE.TorusGeometry(0.1, 0.008, 5, 16), rope); loop.position.y = 0.24; inner.add(loop, pole([0, 0.34, 0], [0, 0.48, 0], unit, rope, 0.007));
+      } else if (t.trap === 'deadfall') {
+        const slab = mesh(pebble[0], stone); slab.scale.set(0.34, 0.09, 0.28); slab.position.set(0, t.n ? 0.08 : 0.2, 0); slab.rotation.z = t.n ? 0 : 0.5; inner.add(slab);
+        if (!t.n) inner.add(pole([0.2, 0, 0], [0.17, 0.32, 0], stick, bark, 0.7));
+      } else if (t.trap === 'basket') {
+        for (let i = 0; i < 11; i++) { const a = i / 11 * 6.283; inner.add(pole([Math.cos(a) * 0.24, 0.26 + Math.sin(a) * 0.2, -0.45], [Math.cos(a) * 0.06, 0.24 + Math.sin(a) * 0.05, 0.5], thin, bark, 1.7)); }
+        for (const [z, k] of [[-0.42, 0.24], [-0.1, 0.18], [0.22, 0.12]]) { const h = mesh(new THREE.TorusGeometry(k, 0.012, 5, 16), rope); h.position.set(0, 0.25, z); h.scale.y = 0.85; inner.add(h); }
+      } else {
+        for (const s of [-1, 1]) inner.add(pole([s * 1.1, -0.2, 0], [s * 1.1, 0.75, 0], stick, bark, 1));
+        const cords = [rod([-1.1, 0.6, 0], [1.1, 0.6, 0], unit, 0.012)];
+        for (let i = 0; i < 13; i++) { const x = -1.1 + i * 2.2 / 13; cords.push(rod([x, 0.6, 0], [x + 0.34, 0.05, 0], unit, 0.006), rod([x + 0.34, 0.6, 0], [x, 0.05, 0], unit, 0.006)); }
+        inner.add(mesh(gather(cords), rope));
+        for (let i = 0; i < 5; i++) { const f = mesh(pebble[i % 3], stone); f.scale.setScalar(0.07); f.position.set(-0.9 + i * 0.45, 0.6, 0); inner.add(f); }
+      }
+    },
     post(t, g, r) {
       const lean = (r() - 0.5) * 0.06;
       g.add(disc(0.34)); g.add(pole([0, -0.1, 0], [lean, 2.3, lean * 0.5], stick, green, 2.3));
@@ -259,6 +296,7 @@ export function makeProps(view) {
     trunk(t, g, r) {
       const total = t.kind === 'snag' ? 4 : t.kind === 'birch' ? 4 : 5, L = Math.max(0.5, (t.rounds / total) * 6.4 * t.scale), R = 0.14 * t.scale, m = t.kind === 'snag' ? bark : t.kind === 'birch' ? birch : green;
       const inner = new THREE.Group(); inner.rotation.y = t.rot - Math.PI / 2; g.add(inner);
+      const on = lie(view.g.world, t, L); inner.rotation.z = on.tilt; inner.position.y = on.lift + 0.02;
       const o = mesh(logGeo(L, R, 5, t.limbs * 5), m), e = mesh(endGeo(L, R), end); o.position.x = e.position.x = L / 2 + 0.5; inner.add(o, e);
       for (let i = 0; i < t.boughs * 9; i++) { const c = sprig(i); c.position.set(0.9 + L * (0.25 + r() * 0.8), 0.16 + r() * 0.5, (r() - 0.5) * 0.9); c.rotation.set(-1.2 + r(), r() * 6, r() * 6); c.scale.setScalar(0.9); inner.add(c); }
       if (t.kind === 'birch') for (let i = 0; i < t.limbs * 6; i++) { const c = mesh(greenLeaf, bough, false); c.position.set(0.9 + L * (0.4 + r() * 0.6), 0.2 + r() * 0.5, (r() - 0.5) * 1.1); c.rotation.set(-1.2 + r(), r() * 6, r() * 6); c.scale.setScalar(0.8); inner.add(c); }
@@ -282,6 +320,7 @@ export function makeProps(view) {
         else if (s.id === 'pole') for (let i = 0; i < n; i++) { const o = pole([-1.3, 0.06, i * 0.1], [1.4, 0.1, i * 0.1 + 0.1], stick, green, 1.8); g.add(o); }
         else if (s.id === 'boughs' || s.id === 'debris') for (let i = 0; i < n * 5; i++) { const o = s.id === 'boughs' ? sprig(i) : clump(i); o.position.set((r() - 0.5) * 0.7, 0.05 + i * 0.014, (r() - 0.5) * 0.7); o.rotation.set(-1.4 + r() * 0.4, 0, r() * 6.28); o.scale.setScalar(0.75); g.add(o); }
         else if (s.id === 'sticks' || s.id === 'twigs') for (let i = 0; i < n * 6; i++) { const z = (r() - 0.5) * 0.3, y = 0.03 + r() * 0.07 * n; g.add(pole([-0.4, y, z], [0.4, y + 0.02, z + (r() - 0.5) * 0.2], s.id === 'twigs' ? thin : stick, bark, 0.8)); }
+        else if (s.id === 'digstick' || s.id === 'shovel') { g.add(pole([-0.5, 0.05, 0.3], [0.5, 0.07, 0.36], stick, wood, 1)); if (s.id === 'shovel') { const o = mesh(new THREE.BoxGeometry(0.34, 0.03, 0.2), wood); o.position.set(0.62, 0.07, 0.37); g.add(o); } }
         else if (s.id === 'stone') for (let i = 0; i < n; i++) { const o = mesh(pebble[i % 3], stone); o.scale.setScalar(0.11); o.position.set((r() - 0.5) * 0.5, 0.03, (r() - 0.5) * 0.5); g.add(o); }
         else { const file = { axe: 'axe', pot: 'pot', bag: 'bedroll' }[s.id], o = file ? model(file) : mesh(new THREE.BoxGeometry(0.3, 0.12, 0.2), s.id === 'bark' || s.id === 'barkpot' ? birchFlat : cloth); if (s.id === 'axe') o.rotation.z = -1.5; o.position.set((r() - 0.5) * 0.4, 0.07 + lift, (r() - 0.5) * 0.4); o.rotation.y = r() * 3; lift += 0.05; g.add(o); }
       }

@@ -1,5 +1,5 @@
 // Ties a tarp between two real trees with the mouse, walks under it, and turns the view.
-import {page,done,snap,start} from './ui.mjs';
+import {page,done,snap,start,line as pick} from './ui.mjs';
 const fail=[],check=(name,ok,more='')=>{console.log(ok?'PASS':'FAIL',name,more);if(!ok)fail.push(name)};
 await start('7');
 // stand between two trees that will take a tarp
@@ -9,7 +9,7 @@ const pair=await page.evaluate(async()=>{const S=await import('./src/shelter.js'
   view.zoom=view.zoomTo=15;view.focus.set(game.p.x,game.world.height(game.p.x,game.p.z)+.6,game.p.z);view.lastFill=null;await frames(6);return best});
 const on=(o,up=.4)=>page.evaluate(([o,up])=>view.toScreen(o.x,game.world.height(o.x,o.z)+up,o.z),[o,up]);
 const line=()=>page.evaluate(()=>document.getElementById('tie').hidden?null:document.getElementById('tie').innerText.replace(/\n/g,' | '));
-const begin=async()=>{const s=await on(pair.a);await page.mouse.move(s.x,s.y);await page.mouse.click(s.x,s.y,{button:'right'});await page.locator('#ctx button',{hasText:'Tie one end of the tarp here'}).first().click();await page.waitForTimeout(300)};
+const begin=async()=>{const s=await on(pair.a);await page.mouse.move(s.x,s.y);await page.mouse.click(s.x,s.y,{button:'right'});await (await pick('Tie one end of the tarp here')).click();await page.waitForTimeout(300)};
 await begin();check('picking starts',!!await line(),await line());
 await page.keyboard.press('Escape');check('Esc cancels',!await line()&&await page.evaluate(()=>document.getElementById('front').hidden));
 await begin();

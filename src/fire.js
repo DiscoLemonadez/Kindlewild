@@ -54,7 +54,7 @@ export function stepFire(f, dt, air) {
   const was = f.heat;
   f.heat += (total - f.heat) * Math.min(1, dt / 1.2);
   f.smoke += (smoke - f.smoke) * Math.min(1, dt / 1.5);
-  if (f.stones) f.stoneHeat = clamp(f.stoneHeat + (f.heat > 4 ? dt / 40 : -dt / 25), 0, 1);
+  if (f.stones) f.stoneHeat = clamp(f.stoneHeat + (f.heat > 4 ? dt / 22 : -dt / 25), 0, 1);
   if (was > 0.4 && f.heat <= 0.4 && !isLit(f)) events.push('out');
   if (flames(f)) f.everLit = true;
   return events;

@@ -1,0 +1,33 @@
+// Everything that can be made or built, for the crafting screen: what it takes, and how to start it.
+// key: a line in the ground menu, started where the player points. make: made by hand, right here. tie: strung between two trees.
+import { TRAPS, lacks } from './traps.js';
+import { makeEntries } from './actions.js';
+
+export const RECIPES = [
+  { group: 'Tools', name: 'Digging stick', icon: 'digstick', needs: { sticks: 1 }, edge: true, make: 'Digging stick', text: 'A hard stick cut to a chisel point. Digs almost twice as fast as bare hands.' },
+  { group: 'Tools', name: 'Wooden shovel', icon: 'shovel', needs: { split: 1 }, edge: true, make: 'Wooden shovel', text: 'Carved from one split log. The fastest way to move soil.' },
+  { group: 'Tools', name: 'Root cord', icon: 'cord', needs: { roots: 1 }, make: 'Root cord', text: 'Spruce roots, split and twisted. For lashing, snares and nets.' },
+  { group: 'Tools', name: 'Bow drill set', icon: 'bowdrill', needs: { sticks: 1, cord: 1 }, edge: true, make: 'Bow drill set', text: 'Makes fire by friction, with patience.' },
+  { group: 'Fire', name: 'Feather sticks', icon: 'curls', needs: { split: 1 }, edge: true, make: 'Feather sticks', text: 'Tinder shaved from the dry heart of split wood. Sticks work too.', or: ['sticks'] },
+  { group: 'Fire', name: 'Fire place', icon: 'twigs', needs: {}, key: 'fire', text: 'A patch scraped to bare earth. Lay tinder, then twigs, light it, then add sticks and split wood.' },
+  { group: 'Fire', name: 'Fire pit', icon: 'stone', needs: {}, key: 'pit', text: 'Dig a hole, then right-click it to make it a fire pit. The wind hardly touches a fire down there.' },
+  { group: 'Shelter', name: 'Tarp shelter', icon: 'tarp', needs: { tarp: 1 }, tie: 'tarp', text: 'Strung between two trees or posts. Up in minutes. Keeps the rain off, not the cold.' },
+  { group: 'Shelter', name: 'Bough lean-to', icon: 'boughs', needs: { pole: 1, cord: 1 }, later: { sticks: 4, boughs: 8 }, tie: 'leanto', text: 'A ridgepole between two trees, ribs down one side, then boughs like shingles.' },
+  { group: 'Shelter', name: 'Debris hut', icon: 'debris', needs: { pole: 1 }, later: { sticks: 6, twigs: 4, debris: 9 }, key: 'hut', text: 'One long pole, ribs, brush, and an arm\'s depth of moss and leaves. The warmest thing to sleep in.' },
+  { group: 'Shelter', name: 'Post', icon: 'pole', needs: { pole: 1 }, key: 'post', text: 'A pole set in the ground, to tie a tarp or ridgepole to where no tree stands.' },
+  { group: 'Camp', name: 'Bough bed', icon: 'boughs', needs: { boughs: 1 }, later: { boughs: 3 }, key: 'bed', text: 'Four layers keep the cold ground away.' },
+  { group: 'Camp', name: 'Raised bed', icon: 'round', needs: { round: 2 }, later: { sticks: 2, boughs: 4 }, key: 'raised', text: 'Two logs, sticks laid across, boughs on top. Warmer and drier than lying on the ground.' },
+  { group: 'Camp', name: 'Log seat', icon: 'round', needs: { round: 1 }, key: 'seat', text: 'Somewhere dry to sit by the fire.' },
+  { group: 'Camp', name: 'Hole', icon: 'shovel', needs: {}, key: 'pit', text: 'For a fire pit, for a firm post, or for cleaner water beside the stream.' },
+  { group: 'Water', name: 'Bark container', icon: 'barkpot', needs: { bark: 2 }, edge: true, make: 'Bark container', text: 'Fill it at the stream. Heat four dry stones in a good fire, right-click the fire, and drop them in to boil the water.' },
+  { group: 'Food', name: 'Snare', icon: 'cord', needs: TRAPS.snare.needs, key: 'snare', text: 'Catches hares, mostly at night. Look for tracks first, and check it in the morning.' },
+  { group: 'Food', name: 'Deadfall trap', icon: 'stone', needs: TRAPS.deadfall.needs, key: 'deadfall', text: 'Stones propped on a notched stick, for squirrels.' },
+  { group: 'Food', name: 'Fish trap', icon: 'fish', needs: TRAPS.basket.needs, key: 'basket', water: true, text: 'A woven basket set in the stream. Fish swim in and cannot find the way out.' },
+  { group: 'Food', name: 'Gill net', icon: 'fish', needs: TRAPS.net.needs, key: 'net', water: true, text: 'Slow to knot, and the best there is for fish.' },
+  { group: 'Pastime', name: 'Carved figure', icon: 'figure', needs: { split: 1 }, edge: true, make: 'Small carved figure', or: ['sticks'], text: 'Good company, and good for the spirits.' },
+];
+// What still stands in the way, in words, or null.
+export function missing(g, r) {
+  if (r.make) return makeEntries(g).find(e => e.label === r.make)?.why ?? (makeEntries(g).some(e => e.label === r.make) ? null : 'I have one');
+  const l = lacks(g, r.needs); return l.length ? `Needs ${l.join(' and ')}` : null;
+}

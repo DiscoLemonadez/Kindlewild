@@ -26,7 +26,7 @@ for (const seed of [7, 42]) {
     // out in every direction, and back in from behind the low wall
     let stuck = 0; for (let k = 0; k < 8; k++) { const x = t.x + Math.sin(k * 0.785) * 5, z = t.z + Math.cos(k * 0.785) * 5; if ([...g.world.near(x, z, 1.5)].some(o => KINDS[o.kind].solid) || g.world.bank(x, z) < 0.5) continue; if (!go(x, z, 0.5) || !go(b.x, b.z)) stuck++; } ok(!stuck, `in and out, stuck ${stuck}`);
   }
-  feed('boughs', 2); thing(t, /Lay down boughs/); ok(t.bed === 1, 'bed laid');
+  feed('boughs', 2); thing(t, /Lay down boughs/); ok(t.bed === 2, 'bed laid, two layers in one go');
   const at = S.bedSpot(t); g.lieDown(t); g.updateEnv(0); ok(g.env.roof.thing === t, 'lying under it'); g.getUp();
   const save = JSON.parse(JSON.stringify(g.serialize())), h = new Game({ save }); ok(h.things.some(q => q.type === 'tarp' && q.a.id === t.a.id), 'saved and loaded');
   g.pack = []; g.drop('split', 3, 0.1, undefined, at.x, at.z); g.drop('split', 3, 0.1, undefined, t.x + 9, t.z);
@@ -36,8 +36,8 @@ for (const seed of [7, 42]) {
 
   console.log('--- falling anchor'); const u = hang('tarp', ...p), tree = g.world.find(u.a.id); g.put('axe'); obj(tree, /steady/); ok(!g.things.includes(u) && g.things.some(q => q.type === 'pile' && q.items.some(i => i.id === 'tarp')), 'tarp falls with its tree');
 
-  console.log('--- posts'); let spot; for (let r = 4; r < 30 && !spot; r++) for (let a = 0; a < 6.3 && !spot; a += 0.4) { const x = g.p.x + Math.sin(a) * r, z = g.p.z + Math.cos(a) * r, e = q => !(menuFor(g, q, [], []).at(-1).entries.find(e => /Set the pole/.test(e.label)) || { why: 1 }).why; feed('pole'); if (e({ x, z }) && e({ x: x + 3, z }) && !S.whyNot(g, 'tarp', { id: 'p', x, z }, { id: 'q', x: x + 3, z })) spot = { x, z }; }
-  for (const x of [0, 3]) { feed('pole'); ground({ x: spot.x + x, z: spot.z }, /Set the pole/); } const posts = g.things.filter(q => q.type === 'post'); ok(posts.length === 2, 'two posts');
+  console.log('--- posts'); let spot; for (let r = 4; r < 30 && !spot; r++) for (let a = 0; a < 6.3 && !spot; a += 0.4) { const x = g.p.x + Math.sin(a) * r, z = g.p.z + Math.cos(a) * r, e = q => !(menuFor(g, q, [], []).at(-1).entries.find(e => /Set a post/.test(e.label)) || { why: 1 }).why; feed('pole'); if (e({ x, z }) && e({ x: x + 3, z }) && !S.whyNot(g, 'tarp', { id: 'p', x, z }, { id: 'q', x: x + 3, z })) spot = { x, z }; }
+  for (const x of [0, 3]) { feed('pole'); ground({ x: spot.x + x, z: spot.z }, /Set a post/); } const posts = g.things.filter(q => q.type === 'post'); ok(posts.length === 2, 'two posts');
   let asked; g.on((k, d) => { if (k === 'tie') asked = d; }); feed('tarp'); thing(posts[0], /Tie one end/); ok(asked && asked.first.id === posts[0].id, 'post offers the tie');
   const v = hang('tarp', ...posts.map(S.anchorOf)); ok(!!v, 'tarp between posts'); ok(menuFor(g, posts[0], [], [posts[0]])[0].entries.find(e => /Pull up/.test(e.label)).why, 'a tied post stays');
 }

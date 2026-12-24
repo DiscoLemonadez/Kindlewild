@@ -11,6 +11,7 @@ export const ITEMS = {
   blanket: { name: 'Wool blanket', lb: 4, gear: 2, info: 'Warm even when damp.' },
   pemmican:{ name: 'Pemmican', lb: 0.125, gear: 3, pack: 40, kcal: 350, info: 'Dried meat and fat. Every bite counts.' },
   bottle:  { name: 'Water bottle', lb: 0.3, gear: 1, holds: 1, info: 'Carries water. It cannot go on the fire.' },
+  steel:   { name: 'Steel bottle', lb: 0.8, gear: 2, holds: 1, metal: true, info: 'Carries water, and can stand in the fire with the cap off to boil it.' },
   lamp:    { name: 'Headlamp', lb: 0.2, gear: 1, info: 'About 40 hours of light, then nothing.' },
 
   // tinder
@@ -24,15 +25,24 @@ export const ITEMS = {
   round:   { name: 'Log length', lb: 22, fuel: 'round', info: 'Too thick to catch without a strong fire under it. Better split.' },
   pole:    { name: 'Long pole', lb: 14, info: 'Straight and strong enough to hold up a shelter.' },
   // materials
+  digstick:{ name: 'Digging stick', lb: 1.8, digs: 1.7, info: 'A hard stick cut to a chisel point. It breaks up soil that hands cannot.' },
+  shovel:  { name: 'Wooden shovel', lb: 3, digs: 2.8, info: 'Carved from one split log. Lifts loose soil fast, as long as nobody pries with it.' },
   boughs:  { name: 'Spruce boughs', lb: 6, info: 'Springy. Layered thick, they keep the cold ground away.' },
   debris:  { name: 'Moss and leaves', lb: 4, info: 'Traps still air. The deeper the pile, the warmer the hut.' },
   roots:   { name: 'Spruce roots', lb: 0.6, info: 'Long and tough. Split and twisted, they make cord.' },
   cord:    { name: 'Root cord', lb: 0.2, info: 'Strong enough for lashing.' },
   stone:   { name: 'Stone', lb: 4, info: 'From dry ground, so it should not burst in the fire.' },
-  barkpot: { name: 'Bark container', lb: 0.4, holds: 1.2, info: 'Folded birch bark. It holds water, and hot stones will boil it.' },
+  barkpot: { name: 'Bark container', lb: 0.4, holds: 1.2, info: 'Folded birch bark. Fill it at the stream. Four hot stones from the fire, dropped in, will boil it.' },
   bowdrill:{ name: 'Bow drill set', lb: 1.4, info: 'Spindle, board, bow and cord. Patience is the other part.' },
   figure:  { name: 'Carved figure', lb: 0.4, info: 'A little rough around the ears. It is good company.' },
-  // food
+  // catches and food
+  hare:    { name: 'Snowshoe hare', lb: 3, kill: ['meat', 3], info: 'Lean. Has to be skinned and cleaned before it is food.' },
+  squirrel:{ name: 'Red squirrel', lb: 0.5, kill: ['meat', 1], info: 'Hardly a mouthful, once it is cleaned.' },
+  fish:    { name: 'Whitefish', lb: 2.2, kill: ['fillet', 3], info: 'Has to be gutted before it is food.' },
+  meat:    { name: 'Raw meat', lb: 0.5, kcal: 250, raw: 'cooked', info: 'Should go over the fire before I eat it.' },
+  fillet:  { name: 'Raw fish', lb: 0.5, kcal: 245, raw: 'cookfish', info: 'Should go over the fire before I eat it.' },
+  cooked:  { name: 'Roasted meat', lb: 0.4, kcal: 250, info: 'Hot, smoky, and worth every step it took.' },
+  cookfish:{ name: 'Roasted fish', lb: 0.4, kcal: 245, info: 'Falls off the bone.' },
   berries: { name: 'Blueberries', lb: 0.55, kcal: 145, water: 0.2, info: 'Sweet, and gone too soon. Berries alone will not keep anyone going.' },
 };
 

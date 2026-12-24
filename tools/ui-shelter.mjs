@@ -1,5 +1,5 @@
 // Plays the shelter update in the real page: a bough lean-to by mouse, a fire along its open side, a night's sleep under it, saving, and picks that cannot work.
-import {page,done,snap,start,act} from './ui.mjs';
+import {page,done,snap,start,act,line as pick} from './ui.mjs';
 const fail=[],check=(name,ok,more='')=>{console.log(ok?'PASS':'FAIL',name,more);if(!ok)fail.push(name)};
 await start('3');
 const pair=await page.evaluate(async()=>{const S=await import('./src/shelter.js');window.S=S;let best;const all=S.anchorsNear(game,game.p.x,game.p.z,40);
@@ -9,14 +9,14 @@ const pair=await page.evaluate(async()=>{const S=await import('./src/shelter.js'
   view.zoom=view.zoomTo=15;view.focus.set(game.p.x,game.world.height(game.p.x,game.p.z)+.6,game.p.z);view.lastFill=null;await frames(6);return best});
 const on=(o,up=.4)=>page.evaluate(([o,up])=>view.toScreen(o.x,game.world.height(o.x,o.z)+up,o.z),[o,up]);
 const line=()=>page.evaluate(()=>document.getElementById('tie').hidden?'':document.getElementById('tie').innerText.replace(/\n/g,' | '));
-let s=await on(pair.a);await page.mouse.move(s.x,s.y);await page.mouse.click(s.x,s.y,{button:'right'});await page.locator('#ctx button',{hasText:'Lash one end'}).first().click();
+let s=await on(pair.a);await page.mouse.move(s.x,s.y);await page.mouse.click(s.x,s.y,{button:'right'});await (await pick('Lash one end')).click();
 // a tree that is out of reach says why
 const bad=await page.evaluate(async a=>{await frames(3);const o=S.anchorsNear(game,a.x,a.z,7).find(o=>o.id!==a.id&&S.whyNot(game,'leanto',a,o));return o&&{...o,why:S.whyNot(game,'leanto',a,o)}},pair.a);
 if(bad){const q=await on(bad);await page.mouse.move(q.x,q.y);await page.waitForTimeout(500);check('a bad pick says why',(await line()).length>0,bad.why+' -> '+await line());await snap('us1')}
 s=await on(pair.b);await page.mouse.move(s.x,s.y);await page.waitForTimeout(400);await page.mouse.click(s.x,s.y);await page.evaluate(()=>idle());
 const T=()=>page.evaluate(()=>{const t=game.things.find(t=>t.type==='leanto');return t&&JSON.parse(JSON.stringify(t))});
 const t0=await T();check('ridgepole is up',!!t0);
-await act([t0.x,t0.z],'Lean ribs down');await act([t0.x,t0.z],'Lean more ribs');
+for(let i=0;i<4&&(await T()).ribs<2;i++)await act([t0.x,t0.z],/Lean (ribs|more)/);
 for(let i=0;i<4;i++){await page.evaluate(()=>{game.pack=game.pack.filter(s=>s.id!=='pole');game.give('boughs',1,.1)});await act([t0.x,t0.z],'Thatch it')}
 await page.evaluate(()=>{const t=game.things.find(t=>t.type==='leanto');t.thatch=8;t.bed=4;game.touch(t);game.t=22*60;game.body.tired=70;});
 const t=await T();check('thatched',t.thatch===8&&t.ribs===2);

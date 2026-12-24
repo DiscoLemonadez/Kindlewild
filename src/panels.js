@@ -1,8 +1,9 @@
 // The pack screen and the body screen.
 import { ITEMS, wetWord } from './items.js';
 import { POCKETS, PACK_LB, spanOf, sizeOf, allowed, fits, fill, inPack } from './carry.js';
-import { CLOTHES, bodyParts, coreF, feelings, weightKg, waterShare } from './body.js';
-import { selfMenu, itemMenu, emptyArms, packDown, pickUpJob } from './actions.js';
+import { CLOTHES, bodyParts, feelings, heatWords, vitals } from './body.js';
+import { RECIPES, missing } from './recipes.js';
+import { selfMenu, itemMenu, makeEntries, emptyArms, packDown, pickUpJob } from './actions.js';
 import { sheltered } from './shelter.js';
 import { icon } from './icons.js';
 
@@ -27,9 +28,13 @@ export function words(s) {
 }
 const pounds = lb => (lb < 1 ? lb.toFixed(1) : String(Math.round(lb))) + ' lb';
 
-/* ui: { menu(groups, x, y) opens a right-click menu, close() } */
+/* ui: { menu(groups, x, y) opens a right-click menu, close(), open(name) shows another screen, build(recipe) picks a spot for it } */
 export class Panels {
-  constructor(ui) { this.ui = ui; this.tab = 'main'; this.drag = null; this.part = null; }
+  constructor(ui) { this.ui = ui; this.tab = 'main'; this.drag = null; this.part = null; this.recipe = RECIPES[0]; }
+  // The three screens, one click apart.
+  screens(now) {
+    return el('div', { className: 'screens', role: 'tablist' }, ...[['pack', 'Pack'], ['body', 'Body'], ['craft', 'Crafting']].map(([id, text]) => { const b = el('button', { textContent: text, onclick: () => this.ui.open(id) }); b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', id === now); return b; }), this.x());
+  }
 
   // ---------- pack ----------
   pack(p, g) {
@@ -46,7 +51,7 @@ export class Panels {
     i.style.width = Math.min(100, lb / w.maxLb * 100) + '%'; bar.append(i);
     for (const k of [w.workLb, w.heavyLb]) { const m = el('u'); m.style.left = k / w.maxLb * 100 + '%'; bar.append(m); }
     const head = el('header', {}, el('div', {}, el('h2', { textContent: 'Pack' }), el('p', {}, el('b', { textContent: pounds(lb) }), ` of ${w.maxLb} lb. ${state}.`)),
-      el('div', { className: 'scale' }, bar, el('small', { textContent: `Comfortable to ${w.workLb} lb, heavy to ${w.heavyLb}, limit ${w.maxLb}` })), this.x());
+      el('div', { className: 'scale' }, bar, el('small', { textContent: `Comfortable to ${w.workLb} lb, heavy to ${w.heavyLb}, limit ${w.maxLb}` })));
 
     const arms = g.pack.some(s => s.in === 'arms');
     const body = el('section', { className: 'onme' }, el('h3', { textContent: 'On me' }),
@@ -68,7 +73,7 @@ export class Panels {
       side.append(el('h3', { textContent: 'My pack is not here' }), el('p', { textContent: `I set it down ${this.whereabouts(g, bag)}. What is in it stays there until I go back.` }));
     }
     const ground = this.ground(g);
-    p.className = 'wide'; p.replaceChildren(head, el('div', { className: 'two' }, body, side), ground);
+    p.className = 'wide'; p.replaceChildren(this.screens('pack'), head, el('div', { className: 'two' }, body, side), ground);
     if (at) p.querySelector(`[data-key="${at}"]`)?.focus({ preventScroll: true });
   }
   whereabouts(g, bag) {
@@ -173,11 +178,12 @@ export class Panels {
   // ---------- body ----------
   body(p, g) {
     this.g = g; this.p = p;
-    const b = g.body, parts = bodyParts(b, g.env), roof = sheltered(g.env), lost = (g.who.weightLb / 2.2046 + 1.5 - weightKg(b)) * 2.2046;
+    const b = g.body, parts = bodyParts(b, g.env), roof = sheltered(g.env);
     const worst = Object.keys(parts).sort((a, c) => parts[c].level - parts[a].level)[0], pick = this.part || (parts[worst].level ? worst : 'chest');
     const fig = figure(g, parts, pick);
     for (const q of fig.querySelectorAll('[data-part]')) { q.onclick = () => { this.part = q.dataset.part; this.body(p, g); }; q.append(document.createElementNS('http://www.w3.org/2000/svg', 'title')); q.lastChild.textContent = `${parts[q.dataset.part].name}. ${parts[q.dataset.part].text}`; }
-    const meter = (name, text, v, bad) => { const m = el('div', { className: 'meter' }), i = el('i', { className: bad ? 'over' : '' }); i.style.width = Math.max(0, Math.min(100, v * 100)) + '%'; m.append(i); return el('div', { className: 'vital' }, el('span', { textContent: name }), el('b', { textContent: text }), m); };
+    // A word, and where it stands between the worst and the best.
+    const scale = v => el('div', { className: `vital l${v.level}` }, el('span', { textContent: v.name }), el('b', { textContent: v.words[v.at] }), el('div', { className: 'steps5', title: v.words.join(', ') }, ...v.words.map((_, i) => el('i', { className: i === v.at ? 'on' : '' }))), el('small', { textContent: v.note }));
     const line = (a, c, title) => el('div', { className: 'row', title: title || '' }, a, el('span', { textContent: c }));
     const self = selfMenu(g), dress = k => self.entries.find(e => e.label.endsWith(CLOTHES[k].name.toLowerCase())), holding = g.pack.filter(s => s.in === 'arms'), belt = g.pack.filter(s => s.in === 'belt');
     const list = a => { const n = {}; for (const s of a) n[s.id] = (n[s.id] || 0) + s.n; return Object.keys(n).map(id => ITEMS[id].name.toLowerCase() + (n[id] > 1 ? ` × ${n[id]}` : '')).join(', '); };
@@ -185,22 +191,46 @@ export class Panels {
     const care = self.entries.filter(e => /Wring|Bind|Empty my boots/.test(e.label));
     const bad = Object.keys(parts).filter(k => parts[k].level && k !== pick).sort((a, c) => parts[c].level - parts[a].level);
     p.className = 'wide body'; const was = p.dataset.shows; p.dataset.shows = 'body'; const all = [
-     
-      el('header', {}, el('div', {}, el('h2', { textContent: g.who.name }), el('p', { textContent: feelings(b).filter(f => f.level > 0).map(f => f.note).slice(0, 2).join(' ') || 'All in working order.' })), this.x()),
+      this.screens('body'),
+      el('header', {}, el('div', {}, el('h2', { textContent: g.who.name }), el('p', { textContent: feelings(b).filter(f => f.level > 0).map(f => f.note).slice(0, 2).join(' ') || 'All in working order.' })), ),
       el('div', { className: 'two' },
         el('section', { className: 'me' }, fig, el('div', { className: `spot l${parts[pick].level}` }, el('b', { textContent: parts[pick].name }), el('span', { textContent: parts[pick].text })), ...bad.slice(0, 3).map(k => el('button', { className: `spot l${parts[k].level}`, onclick: () => { this.part = k; this.body(p, g); } }, el('b', { textContent: parts[k].name }), el('span', { textContent: parts[k].text })))),
         el('section', { className: 'about' },
-          meter('Core temperature', `${coreF(b).toFixed(1)}°F`, (coreF(b) - 86) / 13, coreF(b) < 95.5), meter('Quick energy', `${Math.round(b.quick)} kcal`, b.quick / 1700, b.quick < 400),
-          meter('Water missing', `${b.thirst.toFixed(1)} L`, waterShare(b) / 0.115, waterShare(b) > 0.03), meter('Tiredness', b.tired < 30 ? 'fresh' : b.tired < 62 ? 'wearing down' : b.tired < 85 ? 'tired' : 'exhausted', b.tired / 100, b.tired > 70), meter('Breath', '', b.breath / 100, b.breath < 25),
+          el('div', { className: 'vitals' }, ...vitals(b, g.env).map(scale)),
+          el('h3', { textContent: 'Warming and cooling me' }), el('div', { className: 'tags' }, ...heatWords(b, g.env, g.met || 0).map(([t, k]) => el('span', { className: k > 0 ? 'up' : k < 0 ? 'down' : '', textContent: t }))),
+          el('h3', { textContent: 'On my mind' }), ...g.log.slice(-4).reverse().map(l => el('p', { className: 'thought ' + (l.tone || ''), textContent: l.text })),
           el('h3', { textContent: 'Wearing' }),
           ...['jacket', 'sweater', 'shirt'].map(k => { const c = CLOTHES[k], e = dress(k), wet = wetWord(b.worn[k] / c.hold), r = el('div', { className: 'row wear' }, el('span', { className: b.off[k] ? 'off' : '', textContent: c.name }), el('span', { textContent: b.off[k] ? 'taken off' : wet })); if (e) r.append(button(b.off[k] ? 'Put on' : 'Take off', () => g.order(e))); return r; }),
           line('Boots', b.feet > 0.45 ? 'soaked' : b.feet > 0.15 ? 'damp' : 'dry'), line('Pack', g.bag ? 'set down' : `${pounds(PACK_LB + g.weigh(g.pack.filter(s => inPack(s.in))))}`),
           el('h3', { textContent: 'Holding' }), ...(holding.length ? [line('In my arms', list(holding))] : []), line('On my belt', belt.length ? list(belt) : 'nothing'),
           ...(care.length ? [el('h3', { textContent: 'Care' }), el('div', { className: 'acts' }, ...care.map(e => button(e.label, () => g.order(e))))] : []),
-          el('h3', { textContent: 'The rest' }), line('Shelter', roof ? roof.word.toLowerCase() : 'in the open', roof ? roof.note : ''), line('Spirits', b.mood > 70 ? 'good' : b.mood > 45 ? 'steady' : b.mood > 25 ? 'low' : 'very low'),
-          line('Burned and eaten', `${Math.round(b.burned)} and ${Math.round(b.eaten)} kcal`), line('Weight', lost > 0.1 ? `${lost.toFixed(1)} lb lost` : 'as I arrived'),
+          el('h3', { textContent: 'Shelter' }), el('p', { textContent: roof ? `${roof.word}. ${roof.note}` : 'In the open.' }),
           el('h3', { textContent: 'Skills, out of 10' }), el('div', { className: 'skills' }, ...Object.keys(S).map(k => line(S[k], b.skills[k].toFixed(1))))))];
     if (was !== 'body') p.replaceChildren(...all); else [...p.children].forEach((c, k) => patch(c, all[k]));
+  }
+
+  // ---------- crafting ----------
+  craft(p, g) {
+    const r = this.recipe;
+    const sig = JSON.stringify(['craft', r.name, RECIPES.map(q => missing(g, q)), Object.keys({ ...r.needs, ...r.later }).map(k => g.count(k)), g.edge()]);
+    if (sig === this.sig && p.dataset.shows === 'craft') return;
+    const was = p.dataset.shows === 'craft' && p.querySelector('.recipes'), top = was ? was.scrollTop : 0, focus = was && document.activeElement && document.activeElement.dataset.recipe;
+    this.sig = sig; p.dataset.shows = 'craft'; p.className = 'wide craft';
+    const list = el('div', { className: 'recipes' });
+    for (const group of [...new Set(RECIPES.map(q => q.group))]) list.append(el('h3', { textContent: group }), el('div', { className: 'cards' }, ...RECIPES.filter(q => q.group === group).map(q => {
+      const b = el('button', { className: missing(g, q) ? 'no' : '', onclick: () => { this.recipe = q; this.craft(p, g); } }, svg(icon(q.icon, sizeOf(q.icon).h > sizeOf(q.icon).w)), el('span', { textContent: q.name }));
+      b.setAttribute('aria-pressed', q === r); b.dataset.recipe = q.name; return b;
+    })));
+    const why = missing(g, r), have = (id, n) => { const got = g.count(id), alt = got < n && (r.or || []).some(k => g.count(k) >= n); return el('div', { className: 'need ' + (got >= n || alt ? 'ok' : 'short') }, svg(icon(id, sizeOf(id).h > sizeOf(id).w)), el('span', { textContent: ITEMS[id].name + (alt ? ', or sticks' : '') }), el('b', { textContent: alt ? 'have it' : `${Math.min(got, 99)} of ${n}` })); };
+    const go = button(r.make ? 'Make it' : r.tie ? 'Choose the two ends' : 'Choose a place', () => (r.make ? g.order(makeEntries(g).find(e => e.label === r.make)) : this.ui.build(r)), why);
+    go.classList.add('main');
+    p.replaceChildren(this.screens('craft'), el('div', { className: 'two' }, list, el('section', { className: 'recipe' },
+      el('h2', { textContent: r.name }), el('p', { textContent: r.text }),
+      ...(Object.keys(r.needs).length || r.edge ? [el('h3', { textContent: 'To start' }), ...Object.keys(r.needs).map(k => have(k, r.needs[k])), ...(r.edge ? [el('div', { className: 'need ' + (g.edge() ? 'ok' : 'short') }, svg(icon('knife', true)), el('span', { textContent: 'An axe or a knife' }), el('b', { textContent: g.edge() ? 'have it' : 'missing' }))] : [])] : [el('h3', { textContent: 'Needs nothing but time' })]),
+      ...(r.later ? [el('h3', { textContent: 'To finish it' }), ...Object.keys(r.later).map(k => have(k, r.later[k]))] : []),
+      el('div', { className: 'acts' }, go), ...(why ? [el('p', { className: 'soft', textContent: why + '.' })] : []),
+      el('p', { className: 'soft', textContent: 'What lies on the ground beside me counts too.' }))));
+    p.querySelector('.recipes').scrollTop = top; if (focus) p.querySelector(`[data-recipe="${focus}"]`)?.focus({ preventScroll: true });
   }
 }
 

@@ -74,6 +74,7 @@ export function stepBody(b, env, met, dt, asleep) {
 
   const gain = workW * (met > 2 ? 0.8 : 1) + env.fire;
   let balance = gain - loss, sweatL = 0;
+  b.spare = (b.spare ?? 40) + (balance - (b.spare ?? 40)) * (1 - Math.exp(-dt / 2.5));       // heat to spare, in watts, eased the way skin feels it
   b.shiver = 0;
   if (balance < 0 || b.core < 36.7) {
     // Shivering burns quick energy, weakens with exhaustion, and stops when the body gets too cold.
@@ -170,16 +171,27 @@ export function hindrance(b) {
   return k;
 }
 
-// Plain words for how the body feels. Only what is out of the ordinary shows.
+// How warm the body feels, from freezing to overheating. Nobody out here has a thermometer.
+export const WARMTH = ['Freezing', 'Numb with cold', 'Very cold', 'Shivering', 'Slight chill', 'Brisk', 'Comfortable', 'Warm', 'Sweating', 'Overheating'];
+export function warmth(b) {
+  const f = coreF(b), s = b.spare ?? 40, at = (step, level, note) => ({ step, level, word: WARMTH[step], note });
+  if (f < 87) return at(0, 3, 'The shivering has stopped. Nothing makes sense. Get heat now.');
+  if (f < 92) return at(1, 3, 'Hands will not do what they are told. Fire, shelter, dry clothes, right now.');
+  if (f < 95.5) return at(2, 2, 'Cold right through. Fine work is nearly impossible.');
+  if (b.shiver > 45) return at(3, 2, 'The body is burning food to stay warm.');
+  if (f > 100.8) return at(9, 2, 'Slow down, or take off a layer before it soaks through.');
+  if (b.shiver > 8 || s < -12) return at(4, 1, 'Moving, a fire, or another layer would fix it.');
+  if (s < 18) return at(5, 0, 'Cool on the skin. Fine while I keep busy.');
+  if (s < 75) return at(6, 0, 'Neither warm nor cold.');
+  if (s < 190) return at(7, 0, 'Warm, and starting to work up some heat.');
+  return at(8, 1, 'Sweat soaks into the wool, and it will feel cold later.');
+}
+
+// Plain words for how the body feels. How warm it is always shows. The rest only when it is out of the ordinary.
 export function feelings(b) {
   const out = [], add = (level, word, note) => out.push({ level, word, note });
-  const f = coreF(b), wet = wetness(b), w = waterShare(b);
-  if (f < 87) add(3, 'Freezing', 'The shivering has stopped. Nothing makes sense. Get heat now.');
-  else if (f < 92) add(3, 'Dangerously cold', 'Hands will not do what they are told.');
-  else if (f < 95.5) add(2, 'Very cold', 'Shaking hard. Fine work is nearly impossible.');
-  else if (b.shiver > 45) add(2, 'Shivering', 'The body is burning food to stay warm.');
-  else if (b.shiver > 8) add(1, 'Chilly', 'Moving, a fire, or another layer would fix it.');
-  if (f > 100.8) add(1, 'Overheated', 'Slow down, or take off a layer before it soaks through.');
+  const wet = wetness(b), w = waterShare(b);
+  { const q = warmth(b); add(q.level, q.word, q.note); }
   if (wet > 0.65) add(2, 'Soaked', 'Wet clothes have lost most of their warmth.');
   else if (wet > 0.3) add(1, 'Wet clothes', 'They will steal heat once the work stops.');
   else if (wet > 0.12) add(0, 'Damp clothes', 'A little damp. A fire or a breeze will dry them.');
@@ -199,6 +211,39 @@ export function feelings(b) {
   else if (b.fear > 30) add(0, 'Uneasy', 'A light would help.');
   if (b.sick > 0) add(2, 'Sick stomach', 'That water was a mistake.');
   if (b.mood < 25) add(1, 'Low', 'What was the point of coming here?');
+  return out;
+}
+
+// Everything about the body in words. Each is a place on a short scale, the bad end first, with what it means.
+export function vitals(b, env) {
+  const w = waterShare(b), wet = wetness(b), lost = lostShare(b), pick = (v, ...steps) => { const i = steps.findIndex(s => v < s); return i < 0 ? steps.length : i; };
+  const row = (name, words, at, notes, bad) => ({ name, words, at, note: notes[at], level: at <= bad[0] ? 2 : at <= bad[1] ? 1 : 0 }), q = warmth(b);
+  return [
+    { name: 'Warmth', words: WARMTH, at: q.step, note: q.note, level: q.level },
+    row('Clothes', ['Soaked', 'Wet', 'Damp', 'Dry'], 3 - pick(wet, 0.12, 0.3, 0.65), ['Wet clothes have lost most of their warmth. Hang on to a fire.', 'They steal heat once the work stops.', 'A fire or a breeze will dry them.', 'Holding their warmth.'], [0, 1]),
+    row('Food', ['Empty', 'Hungry', 'Peckish', 'Not hungry', 'Well fed'], pick(b.quick, 150, 600, 1000, 1350), ['Quick energy is gone. Cold, slow and clumsy.', 'The stomach has given up growling.', 'Food keeps coming to mind.', 'Running on what I ate before.', 'Plenty to work on.'], [0, 1]),
+    row('Water', ['Badly dried out', 'Very thirsty', 'Thirsty', 'Dry mouth', 'Not thirsty'], 4 - pick(w, 0.006, 0.014, 0.045, 0.075), ['Dizzy. The head pounds with every step.', 'A headache is starting.', 'I need to drink soon.', 'A drink would be good.', 'Fine for now.'], [1, 2]),
+    row('Energy', ['Exhausted', 'Tired', 'Slowing down', 'Fresh'], 3 - pick(b.tired, 30, 62, 85), ['Asleep on both feet.', 'Everything takes longer.', 'Still going, with less in it.', 'Ready for work.'], [0, 1]),
+    row('Breath', ['Gasping', 'Breathing hard', 'Easy'], pick(b.breath, 25, 65), ['Rest a moment.', 'Hard work. It comes back when I slow down.', 'Slow and even.'], [-1, 0]),
+    row('Hands', ['Numb', 'Stiff', 'Nimble'], 2 - pick(b.numb, 0.15, 0.4), ['Small things keep slipping. Fire making is a gamble.', 'Cold fingers. Fine work is slower.', 'They do what I tell them.'], [0, -1]),
+    row('Feet', ['Soaked', 'Damp', 'Dry'], 2 - pick(b.feet, 0.15, 0.45), ['Cold, and blisters later.', 'Damp socks. Not bad yet.', 'Dry and warm enough.'], [-1, 0]),
+    row('Nerves', ['Afraid', 'Uneasy', 'Calm'], 2 - pick(b.fear, 30, 60), ['Every sound out there is something.', 'A light would help.', 'Only trees and weather.'], [-1, 0]),
+    row('Spirits', ['Very low', 'Low', 'Steady', 'Good'], pick(b.mood, 25, 45, 70), ['What was the point of coming here?', 'A warm meal, or something made by hand, would help.', 'One thing at a time.', 'It is beautiful out here.'], [0, 1]),
+    ...(lost > 0.01 ? [row('Weight', ['Skin and bone', 'Very thin', 'Thinner', 'Belt one hole in'], 3 - pick(lost, 0.05, 0.12, 0.25), ['Barely the strength to stand.', 'Ribs showing. Strength is going.', 'Clothes hang loose.', 'The body has started to live on itself.'], [1, 2])] : []),
+  ];
+}
+// What is warming and cooling the body now: [words, good for warmth, bad, or neither].
+export function heatWords(b, env, moving) {
+  const t = env.temp, out = [[t < 15 ? 'Bitter cold air' : t < 32 ? 'Freezing air' : t < 45 ? 'Cold air' : t < 58 ? 'Cool air' : t < 72 ? 'Mild air' : 'Warm air', t < 45 ? -1 : t > 66 ? 1 : 0]];
+  if (env.wind > 2) out.push([env.wind > 10 ? 'Hard wind' : env.wind > 5 ? 'Steady wind' : 'Light breeze', -1]);
+  if (env.rain > 0.05) out.push([env.rain > 0.6 ? 'Heavy rain on me' : 'Rain on me', -1]);
+  if (wetness(b) > 0.12) out.push([wetness(b) > 0.3 ? 'Wet clothes' : 'Damp clothes', -1]);
+  if (b.off.jacket || b.off.sweater) out.push(['Layers taken off', -1]);
+  if (env.fire > 12) out.push([env.fire > 60 ? 'Heat of the fire' : 'Some heat from the fire', 1]);
+  if (env.sun > 0.15) out.push(['Sun on my back', 1]);
+  if (moving > 4) out.push(['Hard work', 1]); else if (moving > 2) out.push(['Moving about', 1]);
+  if (env.lying) out.push(env.bed > 0.8 ? ['A thick bed under me', 1] : ['Cold ground under me', -1]);
+  if (env.lying && env.cover > 1) out.push(['Well covered', 1]);
   return out;
 }
 

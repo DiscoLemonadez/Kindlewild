@@ -48,6 +48,13 @@ export function quality(t, skill = 5, windX = 0, windZ = 0) {
   return { rain: clamp(Math.pow(full, 0.8) * (0.88 + skill * 0.01), 0, 0.96), wind: full * lerp(0.25, 0.85, facing), warm: 4 * full * dry, back: 0.3 * full };
 }
 
+// How a felled trunk of this length lies on the land: its tilt, and how far to lift it so no part sinks in.
+export function lie(world, t, L) {
+  const base = world.height(t.x, t.z), h = k => world.height(t.x + Math.sin(t.rot) * k, t.z + Math.cos(t.rot) * k) - base, tilt = Math.atan2(h(L + 0.5) - h(0.5), L);
+  let lift = -1; for (let k = 0.5; k <= L + 0.51; k += L / 8) lift = Math.max(lift, h(k) - Math.tan(tilt) * k);
+  return { tilt, lift };
+}
+
 // ---------- choosing where to tie ----------
 export const anchorOf = o => ({ id: o.id, kind: o.kind || o.type, x: o.x, z: o.z });
 export function canTie(o) { return !o.gone && (o.type === 'post' || !!TIES[o.kind]) && !(o.kind && o.scale < 0.55); }
@@ -65,7 +72,7 @@ export function blockedBy(g, t, lo, hi) {
   const half = Math.min(1.45, t.span / 2);
   const hit = o => { const p = local({ ...t, side: 0 }, o.x, o.z); return Math.abs(p.u) < half + 0.1 && p.v > lo && p.v < hi; };
   for (const o of g.world.near(t.x, t.z, 4)) if (KINDS[o.kind].solid && o.kind !== 'willow' && !o.gone && o.id !== t.a.id && o.id !== t.b.id && hit(o)) return `A ${KINDS[o.kind].name.toLowerCase()} is in the way`;
-  for (const o of g.things) if (o !== t && !['pile', 'bed', 'stump'].includes(o.type) && o.id !== t.a.id && o.id !== t.b.id && hit(o)) return { fire: 'The fire is right underneath', hut: 'The hut is in the way', trunk: 'A felled tree is in the way', post: 'A post is in the way' }[o.type] || 'Another shelter is in the way';
+  for (const o of g.things) if (o !== t && !['pile', 'bed', 'stump', 'pack'].includes(o.type) && o.id !== t.a.id && o.id !== t.b.id && hit(o)) return { fire: 'The fire is right underneath', hut: 'The hut is in the way', trunk: 'A felled tree is in the way', post: 'A post is in the way', pit: 'The hole is right underneath' }[o.type] || 'Another shelter is in the way';
   return null;
 }
 // Why these two will not do, or null if they will.
@@ -83,7 +90,7 @@ export function whyNot(g, type, a, b) {
 export function hang(g, type, a, b) {
   const t = between(type, a, b), sk = 1.2 - g.body.skills.shelter * 0.05, tarp = type === 'tarp';
   return {
-    label: tarp ? 'String up the tarp' : 'Lash up a ridgepole', time: (tarp ? 11 : 16) * sk, met: tarp ? 2.8 : 3.8, at: { x: t.x, z: t.z }, reach: 1.4, pose: 'reach', sound: tarp ? 'rustle' : 'wood',
+    label: tarp ? 'String up the tarp' : 'Lash up a ridgepole', time: (tarp ? 3.5 : 5) * sk, met: tarp ? 2.8 : 3.8, at: { x: t.x, z: t.z }, reach: 1.4, pose: 'reach', sound: tarp ? 'rustle' : 'wood',
     can: () => (tarp ? (g.has('tarp') ? null : 'I no longer have the tarp.') : g.has('pole') && g.has('cord') ? null : 'I need a long pole and cord for that.') || whyNot(g, type, a, b),
     done: () => {
       if (tarp) g.take('tarp'); else { g.take('pole'); g.take('cord'); }

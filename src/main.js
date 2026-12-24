@@ -8,9 +8,10 @@ import { ITEMS, BUDGET, DEFAULT_KIT } from './items.js';
 import { BUILDER, coreF, feelings, weightKg } from './body.js';
 import { KINDS, wide, LAND } from './world.js';
 import { seedFromText } from './rng.js';
-import { sheltered } from './shelter.js';
+import { sheltered, isRoof } from './shelter.js';
 import { Panels } from './panels.js';
 import { Tying } from './tying.js';
+import { Placing } from './placing.js';
 import { setCursor } from './cursor.js';
 
 const $ = id => document.getElementById(id), SAVE = 'boreal-run-v1', PREFS = 'boreal-prefs-v1';
@@ -35,7 +36,7 @@ function begin(opts) {
   game.on((type, d) => {
     if (type === 'say') { showSay(d); if (d.tone === 'bad') setSpeed(1); }           // trouble brings time back to normal
     if (type === 'sleep') { setSpeed(1); $('night').hidden = !d; $('night').firstElementChild.textContent = 'Sleeping…'; }
-    if (type === 'pack' || type === 'queue') { if (panel === 'pack') drawPanel(); }
+    if (type === 'pack' || type === 'queue') { if (panel === 'pack' || panel === 'craft') drawPanel(); }
     if (type === 'thing' || type === 'unthing') stale = true;
     if (type === 'open') { panel = 'pack'; drawPanel(); }
     if (type === 'move') { moving = [moveMenu(game, d), lastMenu.x, lastMenu.y]; }
@@ -57,8 +58,8 @@ function leave() { save(); untie(); playing = false; game = null; $('hud').hidde
 function showSay({ text, tone }) {
   const p = el('p', { textContent: text, className: tone });
   $('says').append(p);
-  while ($('says').children.length > 5) $('says').firstChild.remove();
-  setTimeout(() => (p.style.opacity = 0), 9000 + text.length * 40); setTimeout(() => p.remove(), 12500 + text.length * 40);
+  while ($('says').children.length > 3) $('says').firstChild.remove();
+  setTimeout(() => (p.style.opacity = 0), 5500 + text.length * 45); setTimeout(() => p.remove(), 7200 + text.length * 45);
 }
 
 // ---------- screens ----------
@@ -104,12 +105,14 @@ function help(back) {
   front(true, el('h2', { textContent: 'How to play' }), html(`
     <ol class="steps">
       <li><b>Moving.</b> <kbd>W A S D</kbd> or left-click the ground. Pick a pace with <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd>. Faster burns more and soaks you in sweat. The mouse wheel zooms, and <kbd>Q</kbd> <kbd>E</kbd> turn the view.</li>
-      <li><b>Doing things.</b> Right-click a tree, a bush, the ground, the stream, or anything you made. Rest the pointer on a choice to see its time, effort and risk. Hold <kbd>Shift</kbd> while choosing to line up several jobs.</li>
-      <li><b>Your things.</b> <kbd>I</kbd> opens your pack. Each pocket has its own tab. Drag things between pockets, press <kbd>R</kbd> to turn one while dragging, and click one to use, inspect or put it down. The main compartment is driest, the hip belt quickest to reach. You can set the whole pack down to move lighter, but what is in it stays there. <kbd>B</kbd> shows your body, part by part, and your clothes. <kbd>Esc</kbd> stops what you are doing.</li>
+      <li><b>Doing things.</b> Right-click any spot. The menu lists what is there, such as the tree, the ground and yourself, and each one opens its own list of actions. Most work carries on until it is done or your pack is full, and <kbd>Esc</kbd> stops it. Hold <kbd>Shift</kbd> while choosing to line up several jobs. Wood and stones lying beside you can be used without picking them up.</li>
+      <li><b>Making things.</b> <kbd>C</kbd> opens crafting, with everything you can make or build and what it takes, from beds and shelters to snares and fish traps. Pick one, then click where it should go.</li>
+      <li><b>Your things.</b> <kbd>Tab</kbd> opens your pack and your body. Each pocket has its own tab. Drag things between pockets, press <kbd>R</kbd> to turn one while dragging, and click one to use, inspect or put it down. The main compartment is driest, the hip belt quickest to reach. You can set the whole pack down to move lighter, but what is in it stays there. <kbd>B</kbd> goes straight to your body: how warm, hungry and tired you are, and your clothes.</li>
       <li><b>Lighting a fire.</b> Peel loose bark from a white birch for tinder, and snap dead twigs off a spruce. Right-click open ground to clear a place, then right-click that place to lay the tinder, then the twigs, and light it. Feed it sticks, and only then split wood. Damp wood smokes and sulks. Rain ruins everything left on the ground.</li>
+      <li><b>Water.</b> Right-click the stream to drink or to fill something. Raw water can make you sick, so boil it. A cooking pot or steel bottle goes right on the fire. Without one, fold a bark container from birch bark, heat four dry stones in a good fire, then right-click the fire to drop them in.</li>
       <li><b>Shelter.</b> Right-click a tree and tie one end of the tarp there, then click the tree or post for the other end. With a long pole and cord you can build a bough lean-to the same way, or prop up a debris hut. Rest the pointer on <b>Sheltered</b>, top right, to see how much rain, wind and cold your roof keeps off.</li>
       <li><b>Telling time.</b> There is no clock. Watch which way the shadows fall and how long they are, or right-click the ground and choose <b>Check the sky</b>.</li>
-      <li><b>The night.</b> Stay dry, keep wind off, and put something thick between you and the ground. Dark comes about half an hour after you arrive. <kbd>T</kbd> or the <b>2x</b> and <b>3x</b> buttons speed up time. You get hungry, cold and tired faster too, and time slows back down when something goes wrong.</li>
+      <li><b>The night.</b> Stay dry, keep wind off, and put something thick between you and the ground. Dark comes about half an hour after you arrive. <kbd>T</kbd> or the <b>2x</b> and <b>5x</b> buttons speed up time. You get hungry, cold and tired faster too, and time slows back down when something goes wrong.</li>
     </ol>
     <p class="soft">Turn the music or all other sound off under <b>Menu</b>. Recordings: birds by kvgarlic, stream by gluckose, wind by Felix Blume, fire by ezwa, and rain by alex36917 (<a style="color:inherit" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, trimmed and filtered).</p>`), go('Back', back, true));
 }
@@ -145,36 +148,89 @@ function over({ cause, day }) {
 
 // ---------- right-click menu ----------
 let menu = null, moving = null, stale = false, lastMenu = { x: 0, y: 0 };
-function closeMenu() { menu = null; $('ctx').hidden = true; view && view.mark(null); }
+function closeMenu() { menu = null; clearTimeout(hoverWait); $('ctx').hidden = true; $('ctx').replaceChildren(); view && view.mark(null); }
+// The menu opens in columns: first what is there, then what can be done with it, then more of the same kind.
+let hoverWait = 0, toLeft = false;
 function openMenu(groups, x, y, at) {
-  const box = $('ctx'); menu = { at }; lastMenu = { x, y };
-  box.replaceChildren(...groups.filter(g => g.entries.length).flatMap(g => [
-    el('h3', { textContent: g.title }), ...(g.note ? [el('p', { textContent: g.note })] : []),
-    ...g.entries.map(e => {
-      const b = el('button', { className: e.minor ? 'minor' : '' }, e.label), info = e.why || [price(game, e), e.note].filter(Boolean).join('. ');
-      b.setAttribute('role', 'menuitem');
-      if (info) b.append(el('small', { textContent: info + (/[.?!]$/.test(info) ? '' : '.') }));
-      if (e.why) b.setAttribute('aria-disabled', 'true');
-      b.onclick = ev => { if (e.why) return; closeMenu(); if (e.instant) { e.done(); if (moving) { openMenu([moving[0]], moving[1], moving[2]); moving = null; } refresh(); } else game.order({ ...e }, !ev.shiftKey); };
-      return b;
-    }),
-  ]));
-  box.hidden = false; box.scrollTop = 0;
-  const r = box.getBoundingClientRect();
-  box.style.left = Math.max(8, Math.min(x + 4, innerWidth - r.width - 8)) + 'px';
-  box.style.top = Math.max(8, Math.min(y + 4, innerHeight - r.height - 8)) + 'px';
-  $('tag').hidden = true;
+  closeMenu(); menu = { at }; lastMenu = { x, y };
+  // Lines of one kind share a row that opens its own column. What cannot be done now goes last.
+  const nest = list => {
+    const out = [], by = {};
+    for (const e of list) if (!e.in) out.push(e); else (by[e.in] || (out.push(by[e.in] = { label: e.in, sub: [] }), by[e.in])).sub.push(e);
+    for (const k in by) by[k].sub.sort((a, b) => !!a.why - !!b.why);
+    return out.sort((a, b) => !!a.why - !!b.why);
+  };
+  groups = groups.filter(g => g.entries.length);
+  const box = $('ctx'); box.hidden = false; $('tag').hidden = true;
+  toLeft = false;
+  if (groups.length === 1) column(0, { ...groups[0], rows: groups[0].entries.some(e => e.in && e.in !== 'Make') ? nest(groups[0].entries) : groups[0].entries }, x + 4, y + 4);
+  else {
+    // Three columns need room on one side: go right if they fit, else left, nudging a little if the click was in between.
+    const right = innerWidth - 8 - 768, left = 8 + 578; toLeft = false;
+    if (left <= innerWidth - 194) { if (x + 4 > right) { if (x + 4 - right < left - x - 4) x = right - 4; else { toLeft = true; x = Math.max(x, left - 4); } } }
+    const first = column(0, { rows: groups.map(g => ({ label: g.title, note: g.note, sub: nest(g.entries) })) }, x + 4, y + 4);
+    first.querySelector('button').open();                                      // the nearest thing is open from the start
+  }
   if (at) view.mark(at, 1);
+}
+function column(level, { title, note, rows }, x, y, beside) {
+  const box = $('ctx'); while (box.children.length > level) box.lastChild.remove();
+  const info = el('p', { className: 'info' }), col = el('div', { className: 'col' + (level || title ? '' : ' first') });
+  col.setAttribute('role', 'menu');
+  if (title) col.append(el('h3', { textContent: title })); if (note) col.append(el('p', { textContent: note }));
+  const list = el('div', { className: 'rows' }); col.append(list);
+  for (const e of rows) {
+    const b = el('button', { className: (e.minor ? 'minor' : '') + (e.sub ? ' sub' : '') }, e.label);
+    b.setAttribute('role', 'menuitem');
+    if (e.why) { b.setAttribute('aria-disabled', 'true'); b.append(el('small', { textContent: e.why + (/[.?!]$/.test(e.why) ? '' : '.') })); }
+    const tell = () => { const t = e.sub ? e.note || '' : e.why ? '' : [price(game, e), e.note].filter(Boolean).join('. '); info.textContent = t && t + (/[.?!]$/.test(t) ? '' : '.'); };
+    const mark = () => { for (const q of list.children) q.classList.toggle('on', q === b); };
+    if (e.sub) {
+      b.setAttribute('aria-haspopup', 'menu');
+      b.open = () => { clearTimeout(hoverWait); if (b.classList.contains('on') && box.children.length > level + 1) return; mark(); const r = b.getBoundingClientRect(), c = col.getBoundingClientRect(); return column(level + 1, { rows: e.sub, note: e.note }, c.right + 3, r.top - 5, c); };
+      b.onclick = b.open;
+    } else b.onclick = ev => { if (e.why) return; closeMenu(); if (e.instant) { e.done(); if (moving) { openMenu([moving[0]], moving[1], moving[2]); moving = null; } refresh(); } else game.order({ ...e }, !ev.shiftKey); };
+    b.onfocus = tell;
+    b.onpointerenter = ev => { tell(); if (ev.pointerType === 'touch') return; clearTimeout(hoverWait); hoverWait = setTimeout(() => { if (e.sub) b.open(); else { mark(); while (box.children.length > level + 1) box.lastChild.remove(); } }, e.sub ? 70 : 220); };
+    list.append(b);
+  }
+  if (rows.some(e => !e.sub)) col.append(info);
+  box.append(col);
+  const r = col.getBoundingClientRect();
+  if (beside && (toLeft ? beside.left - r.width - 3 >= 8 : x + r.width > innerWidth - 8)) x = beside.left - r.width - 3;
+  col.style.left = Math.max(8, Math.min(x, innerWidth - r.width - 8)) + 'px';
+  col.style.top = Math.max(8, Math.min(y, innerHeight - r.height - 8)) + 'px';
+  return col;
+}
+// Arrow keys move through the columns, and Enter chooses.
+function menuKey(e) {
+  const k = e.key; if (!/^Arrow/.test(k)) return false;
+  const cols = [...$('ctx').children], at = document.activeElement, c = Math.max(0, cols.findIndex(q => q.contains(at))), rows = [...cols[c].querySelectorAll('button')], i = rows.indexOf(at);
+  if (k === 'ArrowDown') rows[(i + 1) % rows.length].focus();
+  if (k === 'ArrowUp') rows[(i - 1 + rows.length) % rows.length].focus();
+  if (k === 'ArrowRight' && at.open) { at.open(); $('ctx').children[c + 1]?.querySelector('button').focus(); }
+  if (k === 'ArrowLeft' && c) (cols[c - 1].querySelector('.on') || cols[c - 1].querySelector('button')).focus();
+  e.preventDefault(); return true;
 }
 
 // ---------- side panels ----------
-const panels = new Panels({ menu: (groups, x, y) => openMenu(groups, x, y), close: () => closePanel() });
+let lastScreen = 'pack';
+const panels = new Panels({
+  menu: (groups, x, y) => openMenu(groups, x, y), close: () => closePanel(), open: name => { if (panel !== name) toggle(name); },
+  build(r) {
+    closePanel(); untie();
+    if (r.tie) return game.emit('tie', { type: r.tie, first: null });
+    tying = new Placing(view, game, r, $('tie')); if (lastPick) tying.pointer = { x: lastPick.x, y: lastPick.y };
+  },
+});
 function closePanel() { if (panels.stop) panels.stop(); panel = null; $('panel').dataset.shows = ''; $('panel').hidden = true; }
 function toggle(name) { if (panel === name) closePanel(); else { panel = name; drawPanel(); $('panel').scrollTop = 0; } }
 function refresh() { if (panel) drawPanel(); }
 function drawPanel() {
   const p = $('panel'), g = game; p.hidden = false;
+  if (panel === 'pack' || panel === 'body') lastScreen = panel;
   if (panel === 'pack') panels.pack(p, g);
+  else if (panel === 'craft') panels.craft(p, g);
   else if (panel === 'body') panels.body(p, g);
   else if (panel === 'log') {
     p.className = ''; p.dataset.shows = 'log';
@@ -209,12 +265,14 @@ addEventListener('keydown', e => {
     return;
   }
   if (!playing) return;
+  if (menu && menuKey(e)) return;
   if (k === 'r' && panels.turn()) return;
   if (['tab', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k) && !menu) e.preventDefault();
   if (/^[wasd]$|^arrow/.test(k) && !e.ctrlKey && !e.metaKey && !(menu && k.startsWith('arrow'))) { keys.add(k); closeMenu(); }
   if ((k === 'q' || k === 'e') && !e.ctrlKey && !e.metaKey && !e.altKey) turn(k === 'e' ? 1 : -1, e.repeat);
-  if (k === '1') setPace('walk'); if (k === '2') setPace('hike'); if (k === '3') setPace('run'); if (k === 't' && !e.repeat && !e.ctrlKey && !e.metaKey && !game.asleep) setSpeed(speed % 3 + 1);
-  if (k === 'i' || k === 'tab') toggle('pack'); if (k === 'b') toggle('body'); if (k === 'j') toggle('log');
+  if (k === '1') setPace('walk'); if (k === '2') setPace('hike'); if (k === '3') setPace('run'); if (k === 't' && !e.repeat && !e.ctrlKey && !e.metaKey && !game.asleep) setSpeed(speed === 1 ? 2 : speed === 2 ? 5 : 1);
+  if (k === 'tab') { if (panel === 'pack' || panel === 'body' || panel === 'craft') closePanel(); else toggle(lastScreen); }
+  if (k === 'i') toggle('pack'); if (k === 'b') toggle('body'); if (k === 'c' && !e.ctrlKey && !e.metaKey) toggle('craft'); if (k === 'j') toggle('log');
 });
 addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
 addEventListener('blur', () => keys.clear());
@@ -224,8 +282,10 @@ function bindView(c) {
   $('ctx').addEventListener('contextmenu', e => e.preventDefault());
   const menuAt = (x, y) => {
     const p = view.pick(x, y), self = Math.hypot(p.at.x - game.p.x, p.at.z - game.p.z) < 0.55;
-    const groups = menuFor(game, p.at, p.objects, p.things);
-    if (self || game.lying) groups.unshift(selfMenu(game));
+    // A roof overhead counts as being here, wherever under it the pointer is.
+    for (const t of game.thingsNear(p.at.x, p.at.z, 3)) if ((isRoof(t) || t.type === 'hut') && !p.things.includes(t)) p.things.push(t);
+    const groups = menuFor(game, p.at, p.objects, p.things, true), me = selfMenu(game);
+    if (self || game.lying) groups.unshift(me); else groups.push(me);
     const t = p.things[0] || p.objects[0];
     openMenu(groups, x, y, t || p.at);
   };
@@ -244,7 +304,7 @@ function bindView(c) {
   c.addEventListener('pointerleave', () => { lastPick = null; view.cursor = view.hover = null; if (tying) tying.pointer = null; $('tag').hidden = true; });
   c.addEventListener('wheel', e => { e.preventDefault(); view.zoomTo = Math.max(ZOOM.near, Math.min(ZOOM.far, view.zoomTo * Math.exp(Math.sign(e.deltaY) * Math.min(0.14, Math.abs(e.deltaY) * 0.0014)))); }, { passive: false });
 }
-$('day').onclick = () => toggle('log'); $('bPack').onclick = () => toggle('pack'); $('bBody').onclick = () => toggle('body'); $('bMenu').onclick = pause;
+$('day').onclick = () => toggle('log'); $('bPack').onclick = () => toggle('pack'); $('bBody').onclick = () => toggle('body'); $('bCraft').onclick = () => toggle('craft'); $('bMenu').onclick = pause;
 $('jobstop').onclick = () => game && game.stop();
 $('pace').onclick = e => e.target.dataset.p && setPace(e.target.dataset.p);
 $('speed').onclick = e => { if (e.target.dataset.x && game && !game.asleep) setSpeed(+e.target.dataset.x); if (e.detail) e.target.blur(); };
@@ -307,7 +367,7 @@ function tick(now) {
       if (lastPick.fresh || lastPick.way !== view.right.x || game.moving || now - (lastPick.at || 0) > 250) {
         lastPick.fresh = false; lastPick.at = now; lastPick.way = view.right.x;
         const p = view.pick(lastPick.x, lastPick.y), t = p.things[0], o = p.objects[0]; view.cursor = p.at;
-        const name = t ? { fire: 'Fire', hut: 'Debris hut', bed: 'Bough bed', tarp: 'Tarp shelter', leanto: 'Bough lean-to', post: 'Post', pile: 'On the ground', pack: 'My pack', trunk: 'Felled tree', stump: 'Stump' }[t.type] : o ? KINDS[o.kind].name : game.world.bank(p.at.x, p.at.z) < 0.2 ? 'Stream' : '';
+        const name = t ? { fire: 'Fire', hut: 'Debris hut', bed: t.logs ? 'Raised bed' : 'Bough bed', tarp: 'Tarp shelter', leanto: 'Bough lean-to', post: 'Post', pit: 'Hole', trap: 'Trap', pile: 'On the ground', pack: 'My pack', trunk: 'Felled tree', stump: 'Stump' }[t.type] : o ? KINDS[o.kind].name : game.world.bank(p.at.x, p.at.z) < 0.2 ? 'Stream' : '';
         const on = t || o;
         view.hover = on ? { x: on.x, z: on.z, size: hoverSize(on) } : null;
         setCursor($('view'), name ? 'act' : 'arrow');

@@ -8,6 +8,7 @@ import { newFire, stepFire, fireWatts, isLit, flames } from './fire.js';
 import { clamp, lerp } from './rng.js';
 import { findPath } from './path.js';
 import { POCKETS, PACK_LB, inPack, sizeOf, findRoom, fits, allowed, tryOrder, spanOf, bare, shuffle } from './carry.js';
+import { stepTraps } from './traps.js';
 import { isRoof, under, quality, footprint, headroom, bedSpot, across, local } from './shelter.js';
 
 export const MINUTES_PER_SECOND = 16 / 60;      // one real minute is sixteen in the game
@@ -17,8 +18,13 @@ export const PACES = {
   hike: { name: 'Hike', speed: 2.4, met: 6 },
   run:  { name: 'Run', speed: 4.1, met: 9 },
 };
+// How many real seconds a job of so many game minutes takes to play. Small jobs are over in a moment and long ones never drag:
+// the clock runs ahead while the hands are busy, so the day still pays for the work.
+export const playSeconds = min => Math.min(min / MINUTES_PER_SECOND, 1.1 + 2 * Math.sqrt(min));
 const FAST = 45;                                 // only sleep passes this quickly
 const KIT_STACK = id => (id === 'pemmican' ? { id, n: ITEMS.pemmican.pack, wet: 0 } : ITEMS[id].holds ? { id, n: 1, wet: 0, water: 0, clean: false } : { id, n: 1, wet: 0 });
+
+const digOf = s => (s.in ? POCKETS[s.in].dig : 0);          // things on the ground are right there
 
 export class Game {
   constructor({ seed, kit, save }) {
@@ -84,15 +90,20 @@ export class Game {
   get bag() { return this.things.find(t => t.type === 'pack') || null; }
   // The set-down pack, if it is close enough to reach into. A menu asks for the spot where the job would be done.
   bagNear() { const b = this.bag, at = this.from || this.p; return b && Math.hypot(b.x - at.x, b.z - at.z) < (this.from ? 3 : 4.5) ? b : null; }
+  // What can be used without picking it up first: everything carried, and what lies on the ground beside the work.
+  atHand() {
+    const at = this.from || this.p, r = this.from ? 2.8 : 4.3, piles = this.things.filter(t => t.type === 'pile' && Math.hypot(t.x - at.x, t.z - at.z) < r);
+    return piles.length ? [...this.goods(), ...piles.flatMap(t => t.items)] : this.goods();
+  }
   goods() { const b = this.bagNear(); return b ? [...this.pack, ...b.items] : this.pack; }
   load() { return (this.bag ? 0 : PACK_LB) + this.weigh(this.pack); }
   weigh(list) { return list.reduce((s, i) => s + (ITEMS[i.id].lb * (1 + (i.wet || 0) * (ITEMS[i.id].fuel ? 0.35 : 0.5)) + (i.water || 0) * 2.2) * i.n, 0); }
-  count(id) { return this.goods().reduce((s, i) => s + (i.id === id ? i.n : 0), 0); }
+  count(id) { return this.atHand().reduce((s, i) => s + (i.id === id ? i.n : 0), 0); }
   has(id) { return this.count(id) > 0; }
   // The one that comes to hand first.
-  stack(id) { return this.goods().filter(i => i.id === id).sort((a, b) => POCKETS[a.in].dig - POCKETS[b.in].dig || a.n - b.n)[0]; }
-  dig(id) { const s = this.stack(id); return s ? POCKETS[s.in].dig : 0; }
-  edge() { return Math.max(0, ...this.goods().map(i => ITEMS[i.id].edge || 0)); }
+  stack(id) { return this.atHand().filter(i => i.id === id).sort((a, b) => digOf(a) - digOf(b) || a.n - b.n)[0]; }
+  dig(id) { const s = this.stack(id); return s ? digOf(s) : 0; }
+  edge() { return Math.max(0, ...this.atHand().map(i => ITEMS[i.id].edge || 0)); }
   static merge(list, id, n, wet = 0, extra) {
     if (n <= 0) return;
     const plain = !extra && !ITEMS[id].holds && !ITEMS[id].gear;
@@ -107,7 +118,7 @@ export class Game {
       if (!this.put(id, wet)) break;
       kept++;
     }
-    if (kept < n) { const full = this.load() + ITEMS[id].lb <= this.who.maxLb; this.drop(id, n - kept, wet); this.say(full ? 'I have no room left to pack that. I left it on the ground.' : 'That is more than I can carry. I left it on the ground.'); }
+    if (kept < n) { this.full = true; const full = this.load() + ITEMS[id].lb <= this.who.maxLb; this.drop(id, n - kept, wet); this.say(full ? 'I have no room left to pack that. I left it on the ground.' : 'That is more than I can carry. I left it on the ground.'); }
     this.emit('pack');
   }
   // Everything in the arms goes into the pack. What finds no room is left on the ground. Returns the names of those things.
@@ -199,11 +210,12 @@ export class Game {
   }
   take(id, n = 1, first) {
     let wet = 0, got = 0;
-    const by = s => (s === first ? -1 : POCKETS[s.in].dig);
-    for (const s of this.goods().filter(s => s.id === id).sort((a, b) => by(a) - by(b) || a.n - b.n)) if (got < n) {
+    const by = s => (s === first ? -1 : digOf(s));
+    for (const s of this.atHand().filter(s => s.id === id).sort((a, b) => by(a) - by(b) || a.n - b.n)) if (got < n) {
       const k = Math.min(n - got, s.n);
       wet += s.wet * k; got += k; s.n -= k;
     }
+    for (const t of this.things.filter(t => t.type === 'pile' && t.items.some(s => s.n < 1))) { t.items = t.items.filter(s => s.n > 0); if (t.items.length) this.touch(t); else this.removeThing(t); }
     this.tidy();
     return { n: got, wet: got ? wet / got : 0 };
   }
@@ -280,7 +292,7 @@ export class Game {
       fire *= 0.75;
       Object.assign(roof, { rain: q.rain, wind: q.wind, warm: q.warm, back: 0, head: 9, name: 'Inside the debris hut', thing: inn });
     } else if (roof.back && fireThing && local(roof.thing, fireThing.x, fireThing.z).v < 0) fire *= 1 + roof.back;      // the wall throws the heat back
-    if (inn && inn.type !== 'hut') bed = (inn.bed || 0) * 0.55 * (1 - 0.5 * (inn.bedWet || 0));
+    if (inn && inn.type !== 'hut') bed = (inn.bed || 0) * 0.55 * (1 - 0.5 * (inn.bedWet || 0)) + (inn.slats || 0) * 0.45;      // a raised bed keeps the body off the ground
     if (lying || this.sitting) {
       if (this.has('bag')) { const s = this.stack('bag').wet; cover += lying ? 3.6 * (1 - 0.7 * s) : 0.8; bed += lying ? 0.5 : 0; }
       if (this.has('blanket')) cover += 1.2 * (1 - 0.35 * this.stack('blanket').wet);
@@ -374,7 +386,10 @@ export class Game {
   finish(a) {
     if (a.store && a.store.part) delete a.store.part[a.label];
     this.current = null;
+    this.full = false;
     a.done && a.done();
+    // Work that comes in rounds goes on until it is done, the hands are full, or the player stops it.
+    if (a.again && !this.current && !this.lying && !this.over && !this.full && this.body.breath > 6) { const next = a.again(); if (next) this.queue.unshift(next); }
     if (!this.current && !this.lying) this.nextAction();
     this.emit('queue');
   }
@@ -440,7 +455,7 @@ export class Game {
         for (let u = -f.half + 0.2; u <= f.half; u += 0.5) { const o = { x: t.x + Math.sin(t.rot) * u + v.x * t.side * f.to, z: t.z + Math.cos(t.rot) * u + v.z * t.side * f.to, r: 0.42 }; if (Math.hypot(o.x - x, o.z - z) < r + 0.42) out.push(o); }
         continue;
       }
-      const size = t.type === 'post' ? 0.3 : t.type === 'fire' ? 0.62 : t.type === 'hut' && t.ribs ? 1.05 : 0;
+      const size = t.type === 'post' ? 0.3 : t.type === 'fire' ? 0.62 : t.type === 'pit' && t.depth > 1 ? 0.5 : t.type === 'hut' && t.ribs ? 1.05 : 0;
       if (size && Math.hypot(t.x - x, t.z - z) < r + size) out.push({ x: t.x, z: t.z, r: size });
     }
     return out;
@@ -479,7 +494,8 @@ export class Game {
   update(real) {
     if (this.over) return;
     real = Math.min(real, 0.25);
-    const rate = this.asleep ? FAST : 1;
+    const slept = this.asleep, job = this.current, busy = !slept && job && job.phase === 'work' && job.time > 0 && !this.input.x && !this.input.z;
+    const need = busy ? Math.max(0.01, this.cost(job)) : 0, rate = slept ? FAST : busy ? Math.max(1, need / playSeconds(need) / MINUTES_PER_SECOND) : 1;
     let left = real * MINUTES_PER_SECOND * rate;
     let met = this.lying ? 0.95 : this.sitting ? 1.2 : 1.4;
     this.moving = 0;
@@ -525,13 +541,13 @@ export class Game {
       const dt = Math.min(0.5, left);
       left -= dt; this.t += dt;
       this.simulate(dt, met);
-      if (!this.asleep && rate > 1) break;
+      if (slept && !this.asleep) break;
     }
   }
 
   simulate(dt, met) {
     const b = this.body, env = this.updateEnv(dt);
-    this.weatherWood(dt);
+    this.weatherWood(dt); stepTraps(this, dt);
     for (const t of this.things) if (t.type === 'fire') {
       if (t.canopy === undefined) { t.canopy = this.world.canopy(t.x, t.z); t.still = this.world.windShelter(t.x, t.z); }
       const roof = this.roofAt(t.x, t.z), w = env.weather;

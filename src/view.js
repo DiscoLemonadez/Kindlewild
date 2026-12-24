@@ -7,7 +7,7 @@ import { Person } from './person.js';
 import { lightFigure, outlineThing, thingLine } from './figure.js';
 import { look, blend } from './looks.js';
 import * as T from './textures.js';
-import { isRoof, under, bedSpot } from './shelter.js';
+import { isRoof, under, bedSpot, lie } from './shelter.js';
 import './shadows.js';
 import { rng, hash2, noise, clamp, lerp, smooth } from './rng.js';
 
@@ -242,7 +242,7 @@ export class View {
     this.shownTrees = [];
     // A low sun throws long shadows, so trees outside the picture still count if their shadow falls into it.
     const q = this.sunDir, flat = Math.hypot(q.x, q.z) || 1, reach = Math.min(6, flat / q.y), sx = -q.x / flat * reach, sz = -q.z / flat * reach;
-    const cleared = this.g.things.filter(t => t.type !== 'stump').map(t => { const at = bedSpot(t); return [at.x, at.z, { fire: 0.95, hut: 1.45, tarp: 1.3, leanto: 1.3, bed: 1.1, pile: 0.6, pack: 0.45, trunk: 0.4, post: 0.35 }[t.type] || 0.5]; });
+    const cleared = this.g.things.filter(t => t.type !== 'stump').map(t => { const at = bedSpot(t); return [at.x, at.z, { fire: 0.95, hut: 1.45, tarp: 1.3, leanto: 1.3, bed: 1.1, pit: 0.8, trap: 0.3, pile: 0.6, pack: 0.45, trunk: 0.4, post: 0.35 }[t.type] || 0.5]; });
     const slack = hw * 0.06;                                // enough for the camera to turn a little before the next fill
     const see = (x, y, z, tall, wide, margin) => {
       const dx = x - f.x, dy = y - f.y, dz = z - f.z;
@@ -345,7 +345,7 @@ export class View {
     pivot.add(tree); pivot.position.set(o.x, o.y, o.z);
     this.scene.add(pivot);
     const hide = this.thingMeshes.get(t.id); if (hide) hide.group.visible = false;
-    this.falling.push({ id: t.id, group: pivot, axis: new THREE.Vector3(Math.cos(t.rot), 0, -Math.sin(t.rot)), a: 0.02, v: 0.05 });
+    this.falling.push({ id: t.id, group: pivot, axis: new THREE.Vector3(Math.cos(t.rot), 0, -Math.sin(t.rot)), a: 0.02, v: 0.05, stop: Math.min(1.75, 1.5 - lie(this.g.world, t, 6 * o.scale).tilt) });
   }
 
   // ---------- materials ----------
@@ -485,7 +485,7 @@ export class View {
   pick(px, py) {
     const at = this.ground(px, py), g = this.g, w = g.world, objects = [], things = [];
     const dist = o => Math.hypot(o.x - at.x, o.z - at.z);
-    const reach = { hut: 1.5, trunk: 1.4, post: 0.6, fire: 0.85, pile: 0.75, pack: 0.6, bed: 1.1, stump: 0.6 };
+    const reach = { hut: 1.5, trunk: 1.4, post: 0.7, fire: 0.95, trap: 0.9, pit: 0.85, pile: 0.9, pack: 0.6, bed: 1.1, stump: 0.6 };
     // A roof hangs above the ground, so pointing at the cloth counts as well as pointing at what is under it.
     const lift = 1.6 / this.back.y, roof = { x: at.x + this.back.x * lift, z: at.z + this.back.z * lift };
     for (const t of g.things) {
@@ -514,8 +514,8 @@ export class View {
     }
     objects.sort((a, b) => a[0] - b[0]); things.sort((a, b) => a[0] - b[0]);
     const list = objects.map(o => o[1]).slice(0, 2);
-    if (front && !list.includes(front[1]) && !things.length) list.unshift(front[1]);
-    return { at, objects: list.slice(0, 2), things: things.map(t => t[1]).slice(0, 2) };
+    if (front && !list.includes(front[1])) { if (things.length) list.push(front[1]); else list.unshift(front[1]); }
+    return { at, objects: list.slice(0, 3), things: things.map(t => t[1]).slice(0, 3) };
   }
 
   // ---------- light ----------
@@ -588,7 +588,7 @@ export class View {
     c.addScaledVector(sx, Math.round(a / tex) * tex - a).addScaledVector(sy, Math.round(b / tex) * tex - b);
     this.sun.target.position.copy(c); this.sun.position.copy(c).addScaledVector(q, 95);
 
-    this.person.update(g, y, dt * (this.speed || 1));
+    this.person.update(g, y + (g.lying && g.inside && g.inside.logs ? 0.24 : 0), dt * (this.speed || 1));
     // The headlamp's pool of light swings after the head instead of jumping with it.
     const ease = 1 - Math.exp(-dt * 6), beam = new THREE.Vector3(p.x + Math.sin(p.dir) * 1.2, y + 2.1, p.z + Math.cos(p.dir) * 1.2);
     this.lamp.intensity += ((g.lampOn ? 22 * smooth(0.85, 0.6, g.env.light) : 0) - this.lamp.intensity) * ease;
@@ -601,8 +601,8 @@ export class View {
     this.updateFires(dt);
     for (const f of this.falling) {
       f.v += Math.sin(f.a) * 3.4 * dt; f.a += f.v * dt;
-      if (f.a > 1.5) { f.done = true; this.scene.remove(f.group); const m = this.thingMeshes.get(f.id); if (m) m.group.visible = true; this.onThud && this.onThud(); }
-      f.group.quaternion.setFromAxisAngle(f.axis, Math.min(1.5, f.a));
+      if (f.a > f.stop) { f.done = true; this.scene.remove(f.group); const m = this.thingMeshes.get(f.id); if (m) m.group.visible = true; this.onThud && this.onThud(); }
+      f.group.quaternion.setFromAxisAngle(f.axis, Math.min(f.stop, f.a));
     }
     this.falling = this.falling.filter(f => !f.done);
     this.rainU.uC.value.set(this.focus.x, this.focus.y - 4, this.focus.z); this.rainU.uS.value = this.zoom * 1.5 + 8;
