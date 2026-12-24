@@ -8,7 +8,7 @@ import { paintShader, season, snowOn } from './paint.js';
 export const shared = { uTime: { value: 0 }, uWind: { value: 0.3 }, uWet: { value: 0 }, uRain: { value: 0 }, uSky: { value: new THREE.Color() }, uGust: { value: new THREE.Vector4(0, 1, 0, 0) }, ...season };           // uGust: which way the wind blows, how hard, and how far its waves have travelled
 
 // Leaves let go one card at a time, each going thin from its edges first.
-const LEAVES = fall => `{ float left = mix(${fall.toFixed(2)}, 1.0, uLeaves), bite = 0.5 + 0.25 * sin(vMapUv.x * 210.0 + 2.0 * sin(vMapUv.y * 160.0)) + 0.25 * sin(vMapUv.y * 240.0 + 2.0 * sin(vMapUv.x * 130.0)); if (left < 0.999 && vCard * 0.8 + bite * 0.2 > left) discard; }`;
+export const LEAVES = fall => `{ float left = mix(${typeof fall === 'number' ? fall.toFixed(2) : fall}, 1.0, uLeaves), bite = 0.5 + 0.25 * sin(vMapUv.x * 210.0 + 2.0 * sin(vMapUv.y * 160.0)) + 0.25 * sin(vMapUv.y * 240.0 + 2.0 * sin(vMapUv.x * 130.0)); if (left < 0.999 && vCard * 0.8 + bite * 0.2 > left) discard; }`;
 // Give every separate leaf card its own number from 0 to 1.
 function cards(geo) {
   const n = geo.attributes.position.count, up = Array.from({ length: n }, (_, i) => i), root = i => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; }, x = geo.index.array;
@@ -47,6 +47,16 @@ function fallShadow(map, fall) {
 }
 
 // Material for anything instanced: sways in the wind, and can turn partly see-through.
+// How a plant is buried by snow and moved by the wind. M is the matrix that places it. src/select.js uses this too, so its line moves with the plant.
+export const bend = (sway, bury, M) => `transformed.y -= ${bury} / tallness;
+          vec3 o = ${M}[3].xyz; float k = pow(max(transformed.y, 0.0), 1.4) * ${sway} * (0.35 + uWind);
+          float ph = uTime * 1.3 + o.x * 0.35 + o.z * 0.27;
+          transformed.x += (sin(ph) + 0.5 * sin(ph * 2.3 + transformed.y)) * k;
+          transformed.z += cos(ph * 0.83) * k * 0.7;
+          // Gusts cross the land in slow, uneven waves. Everything they reach leans with them, then comes back.
+          float along = dot(o.xz, uGust.xy), over = dot(o.xz, vec2(-uGust.y, uGust.x)), wave = 0.5 + 0.5 * sin(along * 0.16 - uGust.w + 1.6 * sin(over * 0.07 + uGust.w * 0.21)); wave *= wave;
+          vec2 push = uGust.xy * uGust.z * (0.25 + 1.75 * wave) * pow(max(transformed.y, 0.0), 1.4) * (${sway} * 1.9);
+          float cr = ${M}[0].x, sr = ${M}[2].x, big = max(0.2, length(vec2(cr, sr))); transformed.xz += vec2(push.x * cr - push.y * sr, push.x * sr + push.y * cr) / big;`;
 // fall: its leaves drop in autumn, down to this share. sink: how far snow buries it, as a share of the depth, or in metres when negative.
 // aFade holds how see-through this one is, and how far it has appeared (used when near and far models change places).
 export function plantMaterial({ paint, ...opts }, { sway = 0, leaf = false, fall = null, sink = 0, tree = false, strip = false } = {}) {
@@ -61,15 +71,7 @@ export function plantMaterial({ paint, ...opts }, { sway = 0, leaf = false, fall
         vFade = vec3(aFade, 0.0);
         #ifdef USE_INSTANCING
         { float tallness = length(instanceMatrix[1].xyz); vFade.z = position.y * tallness;
-          ${sink ? `transformed.y -= ${sink > 0 ? `min(uSnow * 1.7, 0.5) * ${sink.toFixed(3)}` : `min(uSnow, ${(-sink).toFixed(3)})`} / tallness;` : ''}
-          vec3 o = instanceMatrix[3].xyz; float k = pow(max(transformed.y, 0.0), 1.4) * ${sway.toFixed(4)} * (0.35 + uWind);
-          float ph = uTime * 1.3 + o.x * 0.35 + o.z * 0.27;
-          transformed.x += (sin(ph) + 0.5 * sin(ph * 2.3 + transformed.y)) * k;
-          transformed.z += cos(ph * 0.83) * k * 0.7;
-          // Gusts cross the land in slow, uneven waves. Everything they reach leans with them, then comes back.
-          float along = dot(o.xz, uGust.xy), over = dot(o.xz, vec2(-uGust.y, uGust.x)), wave = 0.5 + 0.5 * sin(along * 0.16 - uGust.w + 1.6 * sin(over * 0.07 + uGust.w * 0.21)); wave *= wave;
-          vec2 push = uGust.xy * uGust.z * (0.25 + 1.75 * wave) * pow(max(transformed.y, 0.0), 1.4) * ${(sway * 1.9).toFixed(4)};
-          float cr = instanceMatrix[0].x, sr = instanceMatrix[2].x, big = max(0.2, length(vec2(cr, sr))); transformed.xz += vec2(push.x * cr - push.y * sr, push.x * sr + push.y * cr) / big; }
+${bend(sway.toFixed(4), sink ? `(${sink > 0 ? `min(uSnow * 1.7, 0.5) * ${sink.toFixed(3)}` : `min(uSnow, ${(-sink).toFixed(3)})`})` : '0.0', 'instanceMatrix')} }
         #endif`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vFade; uniform float uWet; ' + (fall !== null ? 'varying float vCard; uniform float uLeaves;' : '') + (strip ? 'varying float vOff;' : ''))
@@ -88,6 +90,7 @@ export function plantMaterial({ paint, ...opts }, { sway = 0, leaf = false, fall
     if (leaf) s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'if (diffuseColor.b < diffuseColor.r * 0.5) { outgoingLight.g = max(outgoingLight.g, outgoingLight.r * 0.52); outgoingLight.b = max(outgoingLight.b, outgoingLight.r * 0.10); }\n#include <opaque_fragment>');
     if (leaf) s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;');
   };
+  m.userData.plant = { sway, leaf, sink, fall: fall === null ? 1 : fall };
   m.customProgramCacheKey = () => `plant${sway}${leaf}${tree}${strip}${fall}${sink}${paint || ''}`; if (paint) m.userData.paint = paint;
   return m;
 }

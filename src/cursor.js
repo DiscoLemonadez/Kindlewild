@@ -1,25 +1,16 @@
-// Mouse pointers drawn for this game: big, cream, with a dark edge, so they read over dark forest, snow and firelight.
-const INK = '#17140f', CREAM = '#fbf1d8', ACCENT = '#f2b54a', RED = '#e0563a';
+// Mouse pointers drawn for this game: a small dot on the exact spot. A dark edge keeps it clear over dark forest, snow and firelight.
+const INK = '#17140f', CREAM = '#fbf1d8', ACCENT = '#f5b54c', RED = '#e8674a';
 
 const SHAPES = {
-  arrow: { at: [3, 3], draw: c => arrow(c, CREAM) },
-  act: { at: [3, 3], draw: c => { arrow(c, CREAM); c.beginPath(); c.arc(24, 23, 5.2, 0, 7); edged(c, ACCENT, 2.5); } },
-  tie: { at: [16, 16], draw: loop },
-  no: { at: [16, 16], draw: c => { c.globalAlpha = 0.75; loop(c); c.globalAlpha = 1; line(c, [[6, 26], [26, 6]], RED); } },
+  arrow: c => dot(c, 2.4, CREAM),
+  act: c => dot(c, 3.2, ACCENT),
+  tie: c => { dot(c, 2.4, CREAM); line(c, () => c.arc(16, 16, 8, 0, Math.PI * 2), CREAM, [4.6, 3.78]); },              // a loop of cord
+  no: c => line(c, () => { c.moveTo(12, 12); c.lineTo(20, 20); c.moveTo(20, 12); c.lineTo(12, 20); }, RED),
 };
-function edged(c, fill, w) { c.lineJoin = 'round'; c.lineWidth = w; c.strokeStyle = INK; c.stroke(); c.fillStyle = fill; c.fill(); }
-function arrow(c, fill) {
-  c.beginPath(); [[3, 3], [3, 25], [8.6, 20], [12.4, 28.6], [16.6, 26.8], [12.9, 18.4], [20.4, 18]].forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.closePath();
-  edged(c, fill, 3.6);
-}
-function line(c, pts, colour) {
-  for (const [w, s] of [[6, INK], [2.8, colour]]) { c.beginPath(); pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.lineCap = 'round'; c.lineWidth = w; c.strokeStyle = s; c.stroke(); }
-}
-// A loop of cord with four short ticks around the exact spot.
-function loop(c) {
-  for (const [w, s] of [[5.4, INK], [2.6, CREAM]]) { c.beginPath(); c.arc(16, 16, 8, 0, 7); c.lineWidth = w; c.strokeStyle = s; c.stroke(); }
-  for (const [x, y] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) line(c, [[16 + x * 10.5, 16 + y * 10.5], [16 + x * 13.2, 16 + y * 13.2]], CREAM);
-  c.beginPath(); c.arc(16, 16, 1.9, 0, 7); edged(c, ACCENT, 2);
+function dot(c, r, colour) { for (const [w, s] of [[r + 1.1, INK], [r, colour]]) { c.beginPath(); c.arc(16, 16, w, 0, 7); c.fillStyle = s; c.fill(); } }
+function line(c, path, colour, dash) {
+  c.lineCap = dash ? 'butt' : 'round';
+  for (const [w, s] of [[4, INK], [1.9, colour]]) { c.beginPath(); path(); c.setLineDash(dash && s !== INK ? dash : []); c.lineWidth = w; c.strokeStyle = s; c.stroke(); }
 }
 
 let made = null;
@@ -29,7 +20,7 @@ export function cursors() {
   if (made) return made;
   made = {};
   for (const k in SHAPES) {
-    const { at, draw } = SHAPES[k], one = picture(draw, 1), two = picture(draw, 2), spot = `${at[0]} ${at[1]}`, end = k === 'tie' || k === 'no' ? 'crosshair' : 'default';
+    const draw = SHAPES[k], one = picture(draw, 1), two = picture(draw, 2), spot = '16 16', end = k === 'tie' || k === 'no' ? 'crosshair' : 'default';
     const plain = `url("${one}") ${spot}, ${end}`, sharp = [`image-set(url("${one}") 1x, url("${two}") 2x) ${spot}, ${end}`, `-webkit-image-set(url("${one}") 1x, url("${two}") 2x) ${spot}, ${end}`];
     made[k] = sharp.find(s => window.CSS && CSS.supports('cursor', s)) || plain;
   }

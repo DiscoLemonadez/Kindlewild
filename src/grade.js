@@ -24,10 +24,10 @@ export class Grade {
       uAt: V3(), uBack: V3(), uRight: V3(), uUp: V3(), uHalf: { value: new THREE.Vector2() }, uRange: { value: new THREE.Vector2() }, uSun: V3(),
       uClouds: N(), uDrift: { value: new THREE.Vector2() }, uMist: N(), uMistC: C(), uLow: N(), uShaft: N(), uShaftC: C(), uGlow: N(1),
       uExposure: N(1), uSat: N(1), uEmber: N(0), uCool: C(), uWarm: C(), uContrast: N(1), uEdge: N(0.3), uAO: N(0.5),
-      tSoft: N(null), tSee: N(null), uSee: { value: new THREE.Vector3() }, uVeilC: C(), uDim: { value: new THREE.Vector2(0.4, 0.6) },        // what he sees: 1 / size of the map, half a cell, and how strongly it shows
+      tPick: N(null), uPick: N(0), uLine: N(1.6), uFirm: N(0.5), tSoft: N(null), tSee: N(null), uSee: { value: new THREE.Vector3() }, uVeilC: C(), uDim: { value: new THREE.Vector2(0.4, 0.6) },        // what he sees: 1 / size of the map, half a cell, and how strongly it shows
     };
     this.last = pass(u, `
-      varying vec2 vUv; uniform sampler2D tIn, tDepth, tNear, tWide, tNoise, tSoft, tSee; uniform vec3 uSee, uVeilC; uniform vec2 uDim; uniform vec2 uPx, uHalf, uRange, uDrift; uniform vec3 uAt, uBack, uRight, uUp, uSun, uMistC, uShaftC, uCool, uWarm;
+      varying vec2 vUv; uniform sampler2D tIn, tDepth, tNear, tWide, tNoise, tSoft, tSee, tPick; uniform float uPick, uLine, uFirm; uniform vec3 uSee, uVeilC; uniform vec2 uDim; uniform vec2 uPx, uHalf, uRange, uDrift; uniform vec3 uAt, uBack, uRight, uUp, uSun, uMistC, uShaftC, uCool, uWarm;
       uniform float uTime, uClouds, uMist, uLow, uShaft, uGlow, uExposure, uSat, uEmber, uContrast, uEdge, uAO;
       float far(vec2 p){ return mix(uRange.x, uRange.y, texture2D(tDepth, p).r); }
       vec2 sight(vec2 p){ vec2 q = p * uSee.x; float e = uSee.y;
@@ -68,6 +68,12 @@ export class Grade {
         c = mix(vec3(l), c, mix(uSat, max(uSat, 1.12), warm)); c = mix(c, c * vec3(1.06, 0.945, 0.85), warm); c.g = mix(c.g, min(c.g, c.r * 0.66 + 0.02), warm);          // straw and leaves by a fire go amber, not lemon
         c = max(c, 0.0) * mix(uCool, uWarm, hi);
         c = pow(max(c, 0.0), vec3(1.0 / 2.2)); c = mix(c, c * c * (3.0 - 2.0 * c), uContrast);
+        // A thin, soft line around the one thing under the pointer.
+        if (uPick > 0.0) { float self = texture2D(tPick, vUv).a, hard = 0.0, soft = 0.0;
+          if (self < 1.0) { for (int i = 0; i < 12; i++) { float a = float(i) * 0.5236; vec2 o = vec2(cos(a), sin(a)) * uPx * uLine; hard += texture2D(tPick, vUv + o).a; soft += texture2D(tPick, vUv + o * 2.6).a; }
+            hard *= 1.0 - smoothstep(6.5, 9.0, soft);                                                   // gaps inside it, as between sticks, stay as they are
+            c = mix(c, vec3(0.0), (1.0 - self) * uPick * smoothstep(0.0, 6.0, soft) * 0.30 * uFirm); c = mix(c, vec3(0.99, 0.93, 0.78), (1.0 - self) * uPick * smoothstep(0.3, 5.5, hard) * 0.9 * uFirm); }
+          c *= 1.0 + 0.07 * self * uPick * uFirm; }
         c += (fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
         gl_FragColor = vec4(c, 1.0);
       }`);
@@ -90,6 +96,7 @@ export class Grade {
     this.soften(this.near[1], this.near, 2); this.soften(this.near[1], this.wide, 3);
     if (u.uSee.value.z > 0) { this.soften(this.full, this.soft, 2); u.tSoft.value = this.soft[1].texture; }
     Object.assign(u.tIn, { value: this.full.texture }); u.tDepth.value = this.full.depthTexture; u.tNear.value = this.near[1].texture; u.tWide.value = this.wide[1].texture;
+    if (this.pick) this.pick.render(r, cam, this.full, u);
     this.draw(this.last, null);
   }
 }

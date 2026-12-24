@@ -6,6 +6,7 @@ import { rakedSpots } from './clearing.js';
 import { makeModels, shared, strippedGeo } from './models.js';
 import { makeProps } from './props.js';
 import { Person } from './person.js';
+import { Select } from './select.js';
 import { lightFigure, outlineThing, thingLine } from './figure.js';
 import { look as lookOf, blend } from './looks.js';
 import { Grade } from './grade.js';
@@ -45,7 +46,7 @@ export class View {
     this.sunDir = new THREE.Vector3(0.4, 0.8, 0.4);
     this.focus = new THREE.Vector3();
     this.slide = this.slideTo = 0; this.slid = new THREE.Vector3();      // how far he stands left of the middle while a screen is open, as a share of the width
-    this.cursor = null; this.hover = null;                 // where the mouse points, and the thing it is on: { x, z, size }
+    this.cursor = null; this.hover = null;                 // where the mouse points, and whether it is on a thing
 
     this.sun = new THREE.DirectionalLight(0xffffff, 3);
     this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048);
@@ -66,7 +67,7 @@ export class View {
     this.thingMeshes = new Map();
     this.person = new Person(this.scene, art, this.props);
     this.makeRain(); this.makeSnowfall(); this.makeSmoke(); this.makeHighlight();
-    this.grading = Grade.works(this.r) ? new Grade(this.r, this.noiseTex) : null;      // without it, the plain picture is shown
+    this.select = new Select(); this.grading = Grade.works(this.r) ? new Grade(this.r, this.noiseTex) : null; if (this.grading) this.grading.pick = this.select;      // without it, the plain picture is shown
     this.sight = new Sight(); this.alive = new Alive(this); this.beasts = new Beasts(this); this.time = 0;
     this.falling = [];
     this.lastFill = null;
@@ -409,7 +410,8 @@ export class View {
           vec2 hash22(vec2 p){ return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5); }
           // One brush stroke in each cell of a grid: x is how much of it covers this point, y a number of its own.
           vec2 stroke(vec2 w, float turn, float grid, vec2 half_, float swing, float way){ vec2 p = mat2(cos(turn), -sin(turn), sin(turn), cos(turn)) * w * grid, at = floor(p), h = hash22(at), f = fract(p) - 0.5 - (h - 0.5) * 0.44; float a = (h.x - 0.5) * swing + way, aa = length(fwidth(p)) * 0.6;
-            f = mat2(cos(a), -sin(a), sin(a), cos(a)) * f; f.x += f.y * f.y * (h.y - 0.5) * 1.6; float w2 = half_.x * (1.0 - smoothstep(-half_.y, half_.y, f.y) * 0.85);
+            f = mat2(cos(a), -sin(a), sin(a), cos(a)) * f; f.x += f.y * f.y * (h.y - 0.5) * 1.6; float w2 = half_.x * (half_.x < 0.2 ? 1.0 - smoothstep(-half_.y, half_.y, f.y) * 0.85 : sqrt(max(0.0, 1.0 - f.y * f.y / (half_.y * half_.y))) * (0.35 + 0.8 * h.x) * (1.0 + 0.5 * sin(f.y * 17.0 + h.y * 40.0)));   // blades come to a point, pads of moss are round
+           
             return vec2((1.0 - smoothstep(w2 - aa, w2 + aa, abs(f.x))) * (1.0 - smoothstep(half_.y - aa, half_.y + aa, abs(f.y))) * (1.0 - smoothstep(0.5, 1.3, aa * 4.0)), h.y); }`)
         .replace('#include <color_fragment>', `
           // Broad painted patches: a few flat colours that meet in soft, uneven edges.
@@ -425,7 +427,7 @@ export class View {
           float way = (big.a - 0.5) * 3.0;
           // Needles: thin, dry strokes lying every way. Moss: small soft pads, lit above and dark below.
           { vec2 a = stroke(vW.xz, 0.4, 3.7, vec2(0.050, 0.40), 6.0, 0.0), b = stroke(vW.xz + 3.7, 1.9, 4.6, vec2(0.050, 0.38), 6.0, 0.0); needles = mix(needles, mix(vec3(0.040, 0.031, 0.018), vec3(0.150, 0.108, 0.056), step(0.45, a.y)), a.x * 0.62); needles = mix(needles, mix(vec3(0.112, 0.080, 0.042), vec3(0.046, 0.036, 0.021), step(0.5, b.y)), b.x * 0.60); }
-          { vec2 a = stroke(vW.xz, 0.9, 3.6, vec2(0.30, 0.26), 2.0, way), b = stroke(vW.xz + vec2(0.05, 0.07), 0.9, 3.6, vec2(0.30, 0.26), 2.0, way); mossy = mix(mossy, vec3(0.040, 0.058, 0.022), b.x * 0.55 * step(0.35, b.y)); mossy = mix(mossy, vec3(0.084, 0.110, 0.038), a.x * 0.60 * step(0.35, a.y)); }
+          { vec2 a = stroke(vW.xz, 0.9, 3.6, vec2(0.30, 0.34), 6.0, way), b = stroke(vW.xz + vec2(0.05, 0.07), 0.9, 3.6, vec2(0.30, 0.34), 6.0, way); mossy = mix(mossy, vec3(0.040, 0.058, 0.022), b.x * 0.36 * step(0.35, b.y)); mossy = mix(mossy, vec3(0.084, 0.110, 0.038), a.x * 0.42 * step(0.35, a.y)); }
           // Turf: short blades leaning one way, some in shade and some in light. They also break up the edge of each patch.
           vec2 bladeA = stroke(vW.xz, 0.9, 2.7, vec2(0.075, 0.44), 1.3, way), bladeB = stroke(vW.xz + 1.3, 1.3, 3.3, vec2(0.075, 0.44), 1.3, way);
           turf = mix(turf, turf * 0.70, bladeB.x * 0.7 * step(0.2, bladeB.y)); turf = mix(turf, turf * vec3(1.38, 1.32, 1.22), bladeA.x * 0.65 * step(0.35, bladeA.y));
@@ -576,24 +578,33 @@ export class View {
     this.ring = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.5, 36).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xf4ead0, transparent: true, opacity: 0.55, depthWrite: false, depthTest: false }));
     this.ring.renderOrder = 7; this.ring.visible = false; this.scene.add(this.ring);
     // The mouse's own ring has soft edges, inside and out.
-    const g = new THREE.RingGeometry(0.34, 0.56, 44, 2).rotateX(-Math.PI / 2), p = g.attributes.position, c = new Float32Array(p.count * 4);
-    for (let i = 0; i < p.count; i++) c.set([1, 0.95, 0.83, Math.abs(Math.hypot(p.getX(i), p.getZ(i)) - 0.45) < 0.05 ? 1 : 0], i * 4);
+    const g = new THREE.RingGeometry(0, 0.47, 56, 12).rotateX(-Math.PI / 2), p = g.attributes.position, c = new Float32Array(p.count * 4);
+    for (let i = 0; i < p.count; i++) { const d = Math.hypot(p.getX(i), p.getZ(i)); c.set([1, 0.95, 0.83, d > 0.46 ? 0 : d > 0.42 ? 1 : 0.14], i * 4); }
     g.setAttribute('color', new THREE.BufferAttribute(c, 4));
     this.spot = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0, depthWrite: false, depthTest: false, toneMapped: false }));
     this.spot.renderOrder = 7; this.spot.visible = false; this.spot.frustumCulled = false; this.scene.add(this.spot);
   }
-  // A quiet ring on the ground under the mouse. It settles onto whatever the mouse is over.
+  // A quiet ring on the ground under the mouse.
   moveSpot(dt) {
-    const m = this.spot, to = this.cursor && (this.hover || this.cursor), k = 1 - Math.exp(-dt * 22), soft = 1 - Math.exp(-dt * 12);
-    const want = !to || this.ring.visible ? 0 : this.hover ? 0.5 : 0.32;
+    const m = this.spot, to = this.cursor, k = 1 - Math.exp(-dt * 22), soft = 1 - Math.exp(-dt * 12);
+    const want = !to || this.ring.visible || this.hover ? 0 : 0.55;                  // it lies on bare ground only, never with the line around a thing
     if (to) {
-      const size = this.hover ? this.hover.size || 1 : 0.55;
-      if (m.material.opacity < 0.01 || Math.hypot(m.position.x - to.x, m.position.z - to.z) > 12) { m.position.x = to.x; m.position.z = to.z; m.scale.setScalar(size); }
-      m.position.x += (to.x - m.position.x) * k; m.position.z += (to.z - m.position.z) * k; m.scale.setScalar(m.scale.x + (size - m.scale.x) * soft);
+      if (m.material.opacity < 0.01 || Math.hypot(m.position.x - to.x, m.position.z - to.z) > 12) { m.position.x = to.x; m.position.z = to.z; }
+      m.position.x += (to.x - m.position.x) * k; m.position.z += (to.z - m.position.z) * k;
       m.position.y = this.g.world.height(m.position.x, m.position.z) + 0.05;
     }
     m.material.opacity += (want - m.material.opacity) * soft;
     m.visible = m.material.opacity > 0.005;
+  }
+  // Draw the line around this plant, stone, built thing or animal, or around nothing. Tracks and water have no shape to draw around.
+  point(o) {
+    let what = null;
+    if (o && !Array.isArray(o)) {
+      const made = o.type ? this.thingMeshes.get(o.id) : this.beasts.shown.get(o.id), parts = this.M[o.kind + o.variant];
+      if (made) what = { id: o.id, group: made.group };
+      else if (parts) what = { id: o.kind + o.x + ',' + o.z, of: o, parts: parts.filter(p => !p.berries), gone: World.stripped(o), matrix: new THREE.Matrix4().fromArray(View.place(o, o.y, o.kind === 'rock' ? o.scale * 0.8 : o.scale)) };
+    }
+    this.hover = !!(what && this.grading); this.select.set(what);
   }
   mark(at, size = 1) {
     this.ring.visible = !!at;
@@ -776,7 +787,7 @@ export class View {
     this.falling = this.falling.filter(f => !f.done);
     this.rainU.uC.value.set(this.focus.x, this.focus.y - 4, this.focus.z); this.rainU.uS.value = this.zoom * 1.5 + 8; this.flakeU.uC.value.copy(this.rainU.uC.value); this.flakeU.uS.value = 72;
     this.lightPeople(dt); thingLine(this.person.light, innerWidth, innerHeight, 1.3);
-    if (this.grading) { this.air(dt); this.see(dt); this.grading.render(this.scene, this.cam); } else this.r.render(this.scene, this.cam);
+    if (this.grading) { this.air(dt); this.see(dt); this.select.step(dt || 0.016); this.grading.u.uLine.value = 1.5 * this.r.getPixelRatio(); this.grading.render(this.scene, this.cam); } else this.r.render(this.scene, this.cam);
   }
 
   // Where his feet are: the ground, or the ice once it bears over that depth of water. The same reach as in the water's picture.

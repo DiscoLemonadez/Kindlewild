@@ -313,7 +313,7 @@ function bindView(c) {
     game.order({ label: 'Walking', time: 0, at, reach: 0.25, done() {} }, !e.shiftKey);
   });
   c.addEventListener('pointermove', e => { lastPick = { x: e.clientX, y: e.clientY, fresh: true }; if (tying) tying.pointer = { x: e.clientX, y: e.clientY }; });
-  c.addEventListener('pointerleave', () => { lastPick = null; view.cursor = view.hover = null; if (tying) tying.pointer = null; $('tag').hidden = true; });
+  c.addEventListener('pointerleave', () => { lastPick = null; view.cursor = null; view.point(null); if (tying) tying.pointer = null; $('tag').hidden = true; });
   c.addEventListener('wheel', e => { e.preventDefault(); view.zoomTo = Math.max(ZOOM.near, Math.min(ZOOM.far, view.zoomTo * Math.exp(Math.sign(e.deltaY) * Math.min(0.14, Math.abs(e.deltaY) * 0.0014)))); }, { passive: false });
 }
 $('day').onclick = () => toggle('log'); $('bPack').onclick = () => toggle('pack'); $('bBody').onclick = () => toggle('body'); $('bCraft').onclick = () => toggle('craft'); $('bMenu').onclick = pause;
@@ -361,7 +361,6 @@ function hud(now) {
   if (panel === 'body' && now - drawnAt > 700 && !$('panel').matches(':active')) { drawnAt = now; drawPanel(); }
   if (panel === 'pack' && (stale || at !== drawnFrom || now - drawnAt > 3000) && !$('panel').matches(':active')) { drawnAt = now; drawnFrom = at; stale = false; drawPanel(); }
 }
-const hoverSize = o => o.type === undefined && !KINDS[o.kind] ? 1.2 : o.type ? ({ fire: 1.6, hut: 2.6, tarp: 1.5, leanto: 1.5, bed: 2, trunk: 1.4, pack: 1 }[o.type] || 1.2) : KINDS[o.kind].tree ? 1.2 : Math.max(1, Math.min(2.4, wide(o) * 1.6));
 function tick(now) {
   requestAnimationFrame(tick);
   const ms = Math.min(250, now - last || 16), dt = ms / 1000; last = now;
@@ -373,20 +372,22 @@ function tick(now) {
   if (tying && !tying.frame(dt)) untie();
   if (game && playing) {
     if (tying && tying.open) {
-      $('tag').hidden = true; view.hover = null;
+      $('tag').hidden = true; view.point(null);
       if (lastPick) { view.cursor = view.ground(lastPick.x, lastPick.y); lastPick.fresh = true; }
       setCursor($('view'), tying.why ? 'no' : 'tie');
     } else if (lastPick && !menu && !game.asleep) {
       if (lastPick.fresh || lastPick.way !== view.right.x || game.moving || now - (lastPick.at || 0) > 250) {
         lastPick.fresh = false; lastPick.at = now; lastPick.way = view.right.x;
         const p = view.pick(lastPick.x, lastPick.y), t = p.things[0], o = p.objects[0], q = p.beasts[0]; view.cursor = p.at;
-        const name = q ? (Array.isArray(q) ? (q[7] ? 'Blood' : 'Tracks') : BEASTS[q.kind].name) : t ? { fire: 'Fire', hut: 'Debris hut', bed: t.logs ? 'Raised bed' : 'Bough bed', tarp: 'Tarp shelter', leanto: 'Bough lean-to', post: 'Post', pit: 'Hole', trap: 'Trap', pile: 'On the ground', pack: 'My pack', trunk: 'Felled tree', carcass: 'Dead moose', stump: 'Stump', rack: 'Drying rack', store: t.kind === 'hoist' ? 'Hung food' : 'Food cache' }[t.type] : o ? KINDS[o.kind].name : game.world.bank(p.at.x, p.at.z) < 0.2 ? 'Stream' : '';
+        const name = q ? (Array.isArray(q) ? (q[7] ? 'Blood' : 'Tracks') : BEASTS[q.kind].name) : t ? { fire: 'Fire', hut: 'Debris hut', bed: t.logs ? 'Raised bed' : 'Bough bed', tarp: 'Tarp shelter', leanto: 'Bough lean-to', post: 'Post', pit: 'Hole', trap: 'Trap', pile: t.items && t.items.length === 1 && ITEMS[t.items[0].id] ? (t.items[0].id === 'round' && t.items[0].n > 1 ? 'Log lengths' : ITEMS[t.items[0].id].name) : 'Pile of things', pack: 'My pack', trunk: 'Felled tree', carcass: 'Dead moose', stump: 'Stump', rack: 'Drying rack', store: t.kind === 'hoist' ? 'Hung food' : 'Food cache' }[t.type] : o ? KINDS[o.kind].name : game.world.bank(p.at.x, p.at.z) < 0.2 ? 'Stream' : '';
         const on = t || o;
-        view.hover = q ? { x: q.x ?? q[1], z: q.z ?? q[2], size: q.kind === 'moose' ? 2.6 : 0.9 } : on ? { x: on.x, z: on.z, size: hoverSize(on) } : null;
         setCursor($('view'), name ? 'act' : 'arrow');
-        $('tag').hidden = !name; $('tag').textContent = name; $('tag').style.left = lastPick.x + 'px'; $('tag').style.top = lastPick.y + 'px';
+        view.point(q || on);
+        const id = name + (on ? on.x + ',' + on.z : ''); if (id !== lastPick.id) { lastPick.id = id; lastPick.since = now; }
+        $('tag').textContent = name; $('tag').style.left = lastPick.x + 'px'; $('tag').style.top = lastPick.y + 'px';
       }
-    } else { $('tag').hidden = true; if (!menu) { view.hover = null; setCursor($('view'), 'arrow'); } }
+      $('tag').hidden = !$('tag').textContent || now - (lastPick.since || now) < 350;                 // the name waits until he rests on a thing
+    } else { $('tag').hidden = true; if (!menu) { view.point(null); setCursor($('view'), 'arrow'); } }
     if (now - hudAt > 120) { hudAt = now; hud(now); }
     if (now - saveAt > 30000) { saveAt = now; save(); }
     if (speed) sound.update(game, view.zoom, view.person, dt);
