@@ -55,6 +55,8 @@ function thin(g, id) { (g.beasts.gone || (g.beasts.gone = {}))[id] = g.t + R(10,
 // A snare can only catch what lives nearby, and catching it empties the place.
 function caught(g, t) {
   let best = null; for (const h of homes(g, t.x, t.z, 34, t.caught)) if (lives(g, h) && (!best || far(h, t) < far(best, t))) best = h;
+  // A good run is used by several hares, so one gone does not always empty it.
+  if (best && t.caught === 'hare' && Math.random() < 0.6) { t.counted = true; g.beasts.list = g.beasts.list.filter(a => a.home !== best.id); return; }
   if (best) { thin(g, best.id); t.counted = true; g.beasts.list = g.beasts.list.filter(a => a.home !== best.id); } else if (Math.random() < 0.6) { t.n = 0; t.caught = null; g.touch(t); } else t.counted = true;
 }
 
@@ -184,8 +186,9 @@ export function fall(g, a) {
 }
 
 // ---------- thieves ----------
-const SMELL = { guts: 2, hare: 1, squirrel: 0.5, grouse: 0.8, fish: 1.2, meat: 1, fillet: 1, fat: 0.7, cooked: 0.6, cookfish: 0.7, hide: 0.3, scraped: 0.2, bone: 0.1, drymeat: 0.15, dryfish: 0.2, pemmican: 0.12, trailmix: 0.08, berries: 0.04 };
+const SMELL = { guts: 2, hare: 1, squirrel: 0.5, grouse: 0.8, fish: 1.2, grayling: 0.7, bigfish: 1.4, meat: 1, fillet: 1, fat: 0.7, cooked: 0.6, cookfish: 0.7, hide: 0.3, scraped: 0.2, bone: 0.1, drymeat: 0.15, dryfish: 0.2, pemmican: 0.12, trailmix: 0.08, berries: 0.04, cranberries: 0.02, hips: 0.02, innerbark: 0.02 };
 export const CARRY = { jay: 1, fox: 3, marten: 2, wolverine: 9 };
+const WHOLE = ['hare', 'fish', 'grayling', 'bigfish', 'grouse', 'hide'];
 const reeks = id => SMELL[id] ?? (ITEMS[id] && ITEMS[id].kcal ? 0.15 : 0);
 // How strongly one place smells of food, and how much of it a thief could get at.
 export function smell(g, t, climbs = false) {
@@ -200,7 +203,7 @@ function rob(g, t, kind) {
   if (t.type === 'trap') { if (!t.n) return null; what = t.caught; t.n = 0; t.caught = null; t.robbed = true; took = 1; g.touch(t); }
   else if (t.type === 'carcass') { t.eaten = (t.eaten || 0) + CARRY[kind]; return { what: 'meat', n: CARRY[kind] }; }
   else {
-    while (n > 0) { const s = (t.items || []).filter(i => i.n > 0 && reeks(i.id) > 0.05 && (kind !== 'jay' || !['hare', 'fish', 'grouse', 'hide'].includes(i.id))).sort((x, y) => reeks(y.id) - reeks(x.id))[0]; if (!s) break; const k = Math.min(n, ['hare', 'fish', 'grouse', 'hide'].includes(s.id) ? 1 : s.n); s.n -= k; n -= ['hare', 'fish'].includes(s.id) ? 9 : k; took += k; what ||= s.id; }
+    while (n > 0) { const s = (t.items || []).filter(i => i.n > 0 && reeks(i.id) > 0.05 && (kind !== 'jay' || !WHOLE.includes(i.id))).sort((x, y) => reeks(y.id) - reeks(x.id))[0]; if (!s) break; const k = Math.min(n, WHOLE.includes(s.id) ? 1 : s.n); s.n -= k; n -= ['hare', 'fish', 'bigfish'].includes(s.id) ? 9 : k; took += k; what ||= s.id; }
     if (!took) return null; t.items = t.items.filter(i => i.n > 0); if (t.items.length || t.type !== 'pile' || t.stack) g.touch(t); else g.removeThing(t); g.emit('pack');
   }
   b.raid.taken += took;
