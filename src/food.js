@@ -8,10 +8,11 @@ import { clamp, lerp, hash2 } from './rng.js';
 import { THINK } from './voice.js';
 import { stepGear, useUp } from './gear.js';
 import { PLANTS, LEAN, stepLean, useful, fishRun } from './forage.js';
+import { wholeFire } from './whole.js';
 
 // How fast each kind goes off, as a share of its life lost in a day at 70 F. Dried food hardly moves while it is dry.
-const SPOIL = { meat: 1, cooked: 0.6, hare: 0.7, squirrel: 0.8, grouse: 0.7, fillet: 1.3, cookfish: 0.8, fish: 1.1, grayling: 1.1, bigfish: 1.1, guts: 2, berries: 0.5, cranberries: 0.05, hips: 0.06, innerbark: 0.1, grubs: 0.4, fat: 0.25, tallow: 0.006, drymeat: 0.006, dryfish: 0.006, pemmican: 0.004, trailmix: 0.005 };
-export const isFood = id => id in SPOIL;
+const SPOIL = { meat: 1, marrow: 0.5, hide: 0.3, cooked: 0.6, hare: 0.7, squirrel: 0.8, grouse: 0.7, fillet: 1.3, cookfish: 0.8, fish: 1.1, grayling: 1.1, bigfish: 1.1, guts: 2, berries: 0.5, cranberries: 0.05, hips: 0.06, innerbark: 0.1, grubs: 0.4, fat: 0.25, tallow: 0.006, drymeat: 0.006, dryfish: 0.006, pemmican: 0.004, trailmix: 0.005 };
+export const isFood = id => id in SPOIL && id !== 'hide';
 const HANGS = { meat: 'drymeat', fillet: 'dryfish' };
 // Cold slows it down: twice as slow for every 13 degrees, and almost stopped once it is frozen.
 const warmthRate = T => Math.pow(2, (T - 70) / 13) * clamp((T - 27) / 5, 0.01, 1);
@@ -37,7 +38,7 @@ export function stepFood(g, dt) {
   for (const s of g.pack) ageStack(s, lerp(air, 60, 0.15), days);
   for (const s of g.goods()) {
     if (s.brew && (s.water < 0.01 || !s.clean)) delete s.brew;
-    if (!g.asleep && SPOIL[s.id] > 0.02 && s.age > 0.6 && s.age < 0.75 && !s.frozen) g.mull('turning', 14, THINK.turning);
+    if (!g.asleep && isFood(s.id) && SPOIL[s.id] > 0.02 && s.age > 0.6 && s.age < 0.75 && !s.frozen) g.mull('turning', 14, THINK.turning);
   }
   for (const t of g.things) {
     if (t.type === 'rack') stepRack(g, t, min, days);
@@ -104,6 +105,7 @@ export const noBerries = (g, o) => ((o.left && o.left.berries) || 0) >= berriesO
 
 // ---------- at the fire ----------
 export function cookEntries(g, t, f, job) {
+  wholeFire(g, t, f, job);
   const seen = new Set();
   for (const v of g.atHand()) if (ITEMS[v.id].holds && (ITEMS[v.id].metal || v.id === 'barkpot') && !seen.has(v.id)) {
     seen.add(v.id); const it = ITEMS[v.id], what = it.name.toLowerCase(), bark = v.id === 'barkpot';
