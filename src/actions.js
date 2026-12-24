@@ -366,7 +366,7 @@ function fireMenu(g, t, at, e, job) {
   if (!lit) job(t.pit ? 'Fill it in' : 'Scatter it and clear the place', 2.5, 3, () => { g.removeThing(t); g.drop('stone', (f.ring ? 5 : 0) + Math.max(0, f.wind - (t.pit ? 2 : 0)) * 3 + f.stones, 0.1, undefined, t.x, t.z); for (const p of f.pieces) if (p.cls !== 'tinder' && p.left > 0.6) { const id = p.cls === 'round' ? 'round' : p.cls; g.drop(id, 1, p.wet, undefined, t.x, t.z); } if (f.stones) g.drop('stone', f.stones, 0, undefined, t.x, t.z); }, { pose: 'kneel', sound: 'dig' });
   const next = nextStep(g, f, e), first = next.find(q => !q.why);
   if (first) { e.splice(e.indexOf(first), 1); e.unshift(first); }
-  return { title: t.pit ? 'Fire pit' : 'Fire', note: [fireWords(f), !first && next[0] ? `${next[0].why}.` : ''].filter(Boolean).join(' '), entries: e, target: t };
+  return { title: t.pit ? 'Fire pit' : 'Fire', note: [fireWords(f), !first && next[0] ? `${next[0].why.replace('I have none', `I have no ${/tinder/.test(next[0].label) ? 'tinder' : 'twigs'}`)}.` : ''].filter(Boolean).join(' '), entries: e, target: t };
 }
 
 // What most likely comes next at a fire, best first. The menu puts it on top.

@@ -21,7 +21,7 @@ await page.click('.tabs [data-pocket="main"]');up=await drag('twigs',await tab('
 if(!half||half==='2'){
 await page.click('.tabs [data-pocket="straps"]');await snap('pk3');ok(await page.locator('[data-grid="straps"] .tile').count()===1,'bedroll on the straps');
 await page.click('[data-grid="straps"] .tile');await page.click('#ctx button:has-text("Move it to")');console.log('     menu:',(await page.locator('#ctx').innerText()).replace(/\n+/g,', '));ok(await page.locator('#ctx button:has-text("Lid")').count()===0&&await page.locator('#ctx button:has-text("arms")').count()===0,'the menu offers only pockets it fits, and never my arms');await page.keyboard.press('Escape');
-const lb=await run(()=>game.load());await page.click('.act:has-text("Set it down")');await run(()=>idle());ok(await run(()=>!!game.bag),'pack set down');ok(await run(()=>game.load())<lb-8,'lighter without it');
+await run(()=>game.move(game.stack('ferro'),'pockets'));const lb=await run(()=>game.load());await page.click('.act:has-text("Set it down")');await run(()=>idle());ok(await run(()=>!!game.bag),'pack set down');ok(await run(()=>game.load())<lb-8,'lighter without it');
 await page.waitForTimeout(300);await snap('pk4');ok(await page.locator('text=set down beside me').count()===1,'still open to me beside it');
 await page.click('.x');await run(async()=>{view.zoomTo=view.zoom=15;await frames(4)});await snap('pk5');
 await run(()=>{game.p.x+=30;game.updateEnv(0)});await page.keyboard.press('i');await page.waitForTimeout(300);ok(await page.locator('text=not here').count()===1,'out of reach from 30 m');ok(await run(()=>!game.has('bark')&&game.has('ferro')),'only what is on me is usable');

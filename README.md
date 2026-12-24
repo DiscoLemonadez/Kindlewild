@@ -12,7 +12,8 @@ Then open the address it prints.
 
 ## Where things are
 
-- `src/carry.js` says where things are carried: the pockets of the pack, their grids, and how big everything is. `src/panels.js` draws the pack and body screens, and `src/icons.js` the pictures in them.
+- `src/carry.js` says where things are carried: the pockets of the pack, their grids, and how big everything is. `src/panels.js` draws the pack and body screens, and `src/icons.js` the pictures in them. `src/gear.js` is the screen where the gear is chosen: its groups and the ready kits.
+- `src/journal.js` keeps the short journal of each day and says, truthfully, what each night was like. The morning card, the day log and the last card all read from it.
 - `src/world.js` grows the land from the run's seed. Only what the player changes is saved.
 - `src/body.js`, `fire.js`, `weather.js`, `items.js` and `actions.js` hold the rules. They know nothing about drawing.
 - `src/game.js` ties the rules together: moving, queued jobs, sleep, saving.
