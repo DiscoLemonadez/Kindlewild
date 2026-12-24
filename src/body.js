@@ -1,6 +1,7 @@
 // The body, in real units: kilocalories, litres, watts and degrees.
 import { clamp, lerp, smooth } from './rng.js';
 import { furClo, furWords } from './furs.js';
+import { ifHurts } from './injuries.js';
 
 export const BUILDER = {
   id: 'builder', name: 'The Builder', height: '6 ft 2 in', weightLb: 205, fat: 0.22,
@@ -220,7 +221,7 @@ export function feelings(b) {
   if (wet > 0.65) add(2, 'Soaked', 'Wet clothes have lost most of their warmth.');
   else if (wet > 0.3) add(1, 'Wet clothes', 'They will steal heat once the work stops.');
   else if (wet > 0.12) add(0, 'Damp clothes', 'A little damp. A fire or a breeze will dry them.');
-  if (b.off.boots) add(1, 'Barefoot', 'Cold, slow, and one sharp stone from trouble.'); else if (b.feet > 0.45) add(1, 'Wet boots', 'Cold feet, and blisters later.');
+  if (b.off.boots) add(1, 'Barefoot', ifHurts('Cold, slow, and one sharp stone from trouble.', 'Cold, and slow going.')); else if (b.feet > 0.45) add(1, 'Wet boots', ifHurts('Cold feet, and blisters later.', 'Cold feet. They need a fire.'));
   if (w > 0.075) add(3, 'Badly dried out', 'Dizzy. The head pounds with every step.');
   else if (w > 0.045) add(2, 'Very thirsty', 'A headache is starting.');
   else if (w > 0.014) add(w > 0.025 ? 1 : 0, 'Thirsty', 'Water soon.');
@@ -255,7 +256,7 @@ export function vitals(b, env) {
     row('Energy', ['Exhausted', 'Tired', 'Slowing down', 'Fresh'], 3 - pick(b.tired, 30, 62, 85), ['Asleep on both feet.', 'Everything takes longer.', 'Still going, with less in it.', 'Ready for work.'], [0, 1]),
     row('Breath', ['Gasping', 'Breathing hard', 'Easy'], pick(b.breath, 25, 65), ['Rest a moment.', 'Hard work. It comes back when I slow down.', 'Slow and even.'], [-1, 0]),
     row('Hands', ['Numb', 'Stiff', 'Nimble'], 2 - pick(b.numb, 0.15, 0.4), ['Small things keep slipping. Fire making is a gamble.', 'Cold fingers. Fine work is slower.', 'They do what I tell them.'], [0, -1]),
-    row('Feet', ['Soaked', 'Damp', 'Dry'], 2 - pick(b.feet, 0.15, 0.45), ['Cold, and blisters later.', 'Damp socks. Not bad yet.', 'Dry and warm enough.'], [-1, 0]),
+    row('Feet', ['Soaked', 'Damp', 'Dry'], 2 - pick(b.feet, 0.15, 0.45), [ifHurts('Cold, and blisters later.', 'Cold. They need a fire.'), 'Damp socks. Not bad yet.', 'Dry and warm enough.'], [-1, 0]),
     row('Nerves', ['Afraid', 'Uneasy', 'Calm'], 2 - pick(b.fear, 30, 60), ['Every sound out there is something.', 'A light would help.', 'Only trees and weather.'], [-1, 0]),
     row('Spirits', ['Very low', 'Low', 'Steady', 'Good'], pick(b.mood, 25, 45, 70), ['What was the point of coming here?', 'A warm meal, or something made by hand, would help.', 'One thing at a time.', 'It’s beautiful out here.'], [0, 1]),
     ...(b.sick > 0 || b.fever > 0.1 ? [row('Health', ['Very ill', 'Ill', 'Shaky'], 2 - pick(Math.max(b.sick, b.fever), 0.2, 0.6), ['Too weak to do much but lie still and drink.', 'Rest, boiled water and warmth. It takes days.', 'Not right yet. Go easy.'], [1, 2])] : []),

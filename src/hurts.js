@@ -6,6 +6,7 @@ import { aging } from './items.js';
 import { clamp, smooth } from './rng.js';
 import { hindrance, waterShare } from './body.js';
 import { GARMENTS, feetCovered } from './furs.js';
+import { INJURY } from './injuries.js';
 
 const rnd = () => Math.random();
 const PART = { head: 'head', chest: 'ribs', armL: 'left arm', armR: 'right arm', handL: 'left hand', handR: 'right hand', legL: 'left shin', legR: 'right shin', footL: 'left heel', footR: 'right heel' };
@@ -14,6 +15,7 @@ export const hurtName = q => (q.kind === 'sprain' ? 'ankle' : q.kind === 'frost'
 
 /* One hurt: { kind, part, size 0..1, dirt 0..1, bug 0..1 (how far it has gone bad), cover (hours left in the dressing), aid, age in hours } */
 export function hurt(g, kind, part, size, how) {
+  if (!INJURY.on) return;
   const b = g.body, all = b.hurts || (b.hurts = []), old = all.find(q => q.kind === kind && q.part === part);
   if (old) { old.size = clamp(Math.max(old.size, size) + 0.1, 0, 1); old.dirt = Math.max(old.dirt, 0.3); old.cover = 0; }
   else all.push({ kind, part, size: clamp(size, 0.05, 1), dirt: OPEN[kind] ? (kind === 'cut' ? 0.25 + rnd() * 0.35 : 0.2 + rnd() * 0.15) : 0, bug: 0, cover: 0, age: 0 });
@@ -27,7 +29,11 @@ function mirror(b) {
   b.hand = b.handSeen = q ? q.size : 0; b.bound = !!q && q.cover > 0;
 }
 
+// With injuries off, nothing is left on him, not even from a run saved before.
+export function soothe(b) { b.hurts = []; b.hand = b.handSeen = b.nipH = b.nipF = b.rub = 0; b.bound = false; }
+
 export function stepHurts(g, dt) {
+  if (!INJURY.on) soothe(g.body);
   const b = g.body, env = g.env, h = dt / 60, all = b.hurts || (b.hurts = []);
   if (b.hand > (b.handSeen || 0) + 0.01) { all.push({ kind: 'cut', part: 'handL', size: b.hand, dirt: b.bound ? 0.08 : 0.4, bug: 0, cover: b.bound ? 24 : 0, age: 0 }); mirror(b); }      // from a run saved before hurts were kept one by one
   const rest = g.asleep || g.lying || g.sitting, fed = b.quick > 400, work = g.met > 2.6;
@@ -57,8 +63,8 @@ export function stepHurts(g, dt) {
     b[key] = clamp((b[key] || 0) + h * (on > 0 ? on : -1.5), 0, 1);
     if (b[key] >= 1) { b[key] = 0.4; const q = b.hurts.find(q => q.kind === 'frost' && q.part === part); if (q) q.size = Math.min(0.9, q.size + 0.07); else hurt(g, 'frost', part, 0.25); g.mull('nip' + part, 3, part[0] === 'h' ? THINK.nipHands : THINK.nipFeet, 'bad'); }
   };
-  nip('nipH', env.temp < 22 && b.numb > 0.5 && env.fire < 30 ? 0.5 + (22 - env.temp) / 30 : 0, 'handR');
-  const boots = b.off.boots ? 31 : (b.feet > 0.3 ? 26 : -4) - feetCovered(b); nip('nipF', env.temp < boots && env.fire < 30 && !(g.inside && g.inside.type === 'hut') && !(env.lying && env.cover > 3) ? 0.35 + (boots - env.temp) / 45 : 0, 'footL');
+  if (INJURY.on) nip('nipH', env.temp < 22 && b.numb > 0.5 && env.fire < 30 ? 0.5 + (22 - env.temp) / 30 : 0, 'handR');
+  const boots = b.off.boots ? 31 : (b.feet > 0.3 ? 26 : -4) - feetCovered(b); if (INJURY.on) nip('nipF', env.temp < boots && env.fire < 30 && !(g.inside && g.inside.type === 'hut') && !(env.lying && env.cover > 3) ? 0.35 + (boots - env.temp) / 45 : 0, 'footL');
 
   // Strong wind breaks the tops out of dead trees. The first one misses.
   const wind = env.weather.wind;
@@ -76,7 +82,7 @@ export function tear(g, k) {
 export function limb(g) {
   const b = g.body, roof = g.inside && g.inside.type === 'hut' ? g.inside : g.env.roof.thing, first = !b.limbs, a = rnd() * 6.28;
   b.limbs = (b.limbs || 0) + 1; g.emit('noise');
-  if (first || rnd() < 0.5) { g.drop('sticks', 2, 0.15, undefined, g.p.x + Math.sin(a) * 1.8, g.p.z + Math.cos(a) * 1.8); if (g.asleep) g.wake(''); b.fear = Math.min(100, b.fear + 12); g.say(THINK.limbMiss, 'bad'); return; }
+  if (first || !INJURY.on || rnd() < 0.5) { g.drop('sticks', 2, 0.15, undefined, g.p.x + Math.sin(a) * 1.8, g.p.z + Math.cos(a) * 1.8); if (g.asleep) g.wake(''); b.fear = Math.min(100, b.fear + 12); g.say(THINK.limbMiss, 'bad'); return; }
   let soft = 1;
   if (roof && roof.type === 'hut' && roof.debris > 3) { roof.debris--; soft = 0.35; g.touch(roof); }
   else if (roof && roof.type === 'leanto' && roof.thatch > 1) { roof.thatch--; soft = 0.6; g.touch(roof); }
@@ -86,6 +92,7 @@ export function limb(g) {
 
 // Called while he walks, for so many game minutes at this pace: ankles and heels.
 export function onFoot(g, min, pace) {
+  if (!INJURY.on) return;
   const b = g.body, dark = g.env.dark && !g.lampOn && !(g.env.lit && g.env.fire > 9), slope = pace === 'walk' ? 0 : g.world.slope(g.p.x, g.p.z);
   const risk = (pace === 'run' ? (dark ? 0.03 : 0.0008) + 0.014 * smooth(0.15, 0.5, slope) : pace === 'hike' ? (dark ? 0.004 : 0) + 0.002 * smooth(0.2, 0.6, slope) : dark ? 0.0005 : 0) * (1 + smooth(70, 100, b.tired)) * (1 + g.load() / 120);
   if (risk && rnd() < risk * min) { hurt(g, 'sprain', rnd() < 0.5 ? 'footL' : 'footR', 0.3 + rnd() * 0.4, THINK.sprain); g.stop(true); }
@@ -97,7 +104,7 @@ export function onFoot(g, min, pace) {
 }
 // Hands close to a lit fire. Rare, and likelier when they are numb or he is half asleep.
 export function nearFire(g, a) {
-  if (!a.at || !(a.time > 0) || a.pose !== 'kneel') return;
+  if (!INJURY.on || !a.at || !(a.time > 0) || a.pose !== 'kneel') return;
   const f = g.nearestFire(a.at.x, a.at.z, 0.6);
   if (f && f.fire.heat > 3 && rnd() < 0.001 * hindrance(g.body) * (1 + g.body.numb)) hurt(g, 'burn', rnd() < 0.5 ? 'handL' : 'handR', 0.2 + rnd() * 0.3, THINK.burn);
 }

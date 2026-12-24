@@ -1,5 +1,5 @@
 // The whole animal: fur, smoked hide, winter clothes, marrow, the stone lamp. Everything is done through the menus. node tools/check-whole.mjs
-import { lodgeSteps } from '../src/lodges.js';
+import { lodgeSteps } from '../src/lodges.js'; import { INJURY } from '../src/injuries.js';
 import { Game } from '../src/game.js'; import { menuFor, itemMenu, makeEntries, selfMenu } from '../src/actions.js'; import { newFire, isLit } from '../src/fire.js'; import { icon } from '../src/icons.js'; import { RECIPES, missing } from '../src/recipes.js'; import { foodWord } from '../src/items.js';
 let bad = 0; const ok = (c, t) => { if (!c) bad++; console.log(c ? 'ok  ' : 'FAILED', t); };
 let sky; const start = () => { const g = new Game({ seed: 7, kit: ['axe', 'knife', 'ferro', 'pot'] }), at = g.weather.at.bind(g.weather); sky = { temp: 50, wind: 2, rain: 0, snow: 0, cloud: 0.4 }; g.weather.at = t => ({ ...at(t), ...sky }); return g; };
@@ -26,12 +26,12 @@ const at = (g, t, re) => tries(g, menuFor(g, t, [], [t]).flatMap(m => m.entries)
   ok(g.body.wear.furmitts.stiff === 1 && !g.body.wear.hood.stiff, `soaked: the mittens stiffen, the smoked hood does not (${g.body.wear.furmitts.wet.toFixed(2)}, ${g.body.wear.hood.wet.toFixed(2)})`);
   sky.rain = 0; hours(g, 60); me(g, /Take off the hide mittens/); ok(g.stack('furmitts').stiff === 1, 'still stiff in the pack'); ok(make(g, /soft again/) === 'done' && !g.stack('furmitts').stiff, 'worked soft again'); }
 
-{ console.log('--- what winter clothes are worth');
+{ console.log('--- what winter clothes are worth'); INJURY.on = true;      // frostnip is off in the game for now, but it still measures the clothes
   // Two hours of standing about in the cold, and the time until fingers and toes are at risk.
   const cold = (wear, temp) => { const g = start(); sky.temp = temp; sky.wind = 4; g.body.wear = Object.fromEntries(wear.map(k => [k, { wet: 0 }])); g._cover = null; Object.assign(g.body, { quick: 1400 }); let lost = 0; for (let i = 0; i < 180; i++) { g.body.quick = 1400; g.body.tired = 10; g.simulate(1, 1.4); lost += g.body.shiver; } return { core: g.body.core, shiver: lost / 180, numb: g.body.numb, nip: (g.body.hurts || []).filter(q => q.kind === 'frost').map(q => q.part) }; };
   const all = ['furmitts', 'hood', 'vest', 'liners'], show = r => `core ${r.core.toFixed(1)}, shivering ${r.shiver.toFixed(0)} W, numb ${r.numb.toFixed(2)}, frostnip ${r.nip.join(' ') || 'none'}`;
   const a = cold([], 5), m = cold(['mitts'], 5), b = cold(all, 5), c = cold([], -20), d = cold(all, -20); console.log(`    at 5 F for three hours\n      nothing extra: ${show(a)}\n      wool hat and mitts: ${show(m)}\n      all the furs: ${show(b)}\n    at -20 F\n      nothing extra: ${show(c)}\n      all the furs: ${show(d)}`);
-  ok(b.shiver < a.shiver * 0.75 && b.numb < a.numb, 'furs save a good part of the shivering'); ok(d.shiver > 15, 'and they are no magic: standing still at -20 F is still cold'); ok(d.nip.length < c.nip.length || (c.nip.length && !d.nip.length), 'toes and fingers last longer');
+  ok(b.shiver < a.shiver * 0.75 && b.numb < a.numb, 'furs save a good part of the shivering'); ok(d.shiver > 15, 'and they are no magic: standing still at -20 F is still cold'); ok(d.nip.length < c.nip.length || (c.nip.length && !d.nip.length), 'toes and fingers last longer'); INJURY.on = false;
   const feet = k => { const g = start(); g.body.grease = k; g._cover = { ...g._cover, bank: 9 }; return import('../src/furs.js').then(m => m.bootLeak(g.body)); }; ok(await feet(1) < 0.5 && await feet(0) === 1, 'greased boots let in less than half the water'); }
 
 { console.log('--- marrow, cord, candles, boots');

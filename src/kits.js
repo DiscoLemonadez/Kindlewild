@@ -2,6 +2,7 @@
 import { ITEMS, BUDGET, POINTS } from './items.js';
 import { sizeOf } from './carry.js';
 import { icon } from './icons.js';
+import { INJURY } from './injuries.js';
 
 const GROUPS = [
   ['Cutting and digging', 5, ['axe', 'saw', 'knife', 'whetstone', 'spade']],
@@ -15,7 +16,7 @@ const GROUPS = [
 // The first three make the kit. The rest come along, in this order, as far as the points reach.
 export const KITS = [
   ['Woodcutter', ['axe', 'ferro', 'tarp', 'knife', 'pot', 'whetstone', 'rope', 'blanket', 'hooks', 'mitts', 'aid'], 'Wood without end, and a dry place to burn it. Food has to come later.'],
-  ['Fisher', ['gillnet', 'knife', 'ferro', 'hooks', 'steel', 'candle', 'tarp', 'salt', 'blanket', 'mitts', 'aid', 'sewing'], 'The net works while I do other things. A roof comes second.'],
+  ['Fisher', ['gillnet', 'knife', 'ferro', 'hooks', 'steel', 'candle', 'tarp', 'salt', 'blanket', 'mitts', 'aid', 'sewing', 'rope'], 'The net works while I do other things. A roof comes second.'],
   ['Trapper', ['wire', 'knife', 'ferro', 'steel', 'slingshot', 'blanket', 'sewing', 'tarp', 'salt', 'mitts', 'whetstone', 'netting'], 'Light on the back. Snares at night, and water boiled right in the bottle.'],
   ['Warm nights', ['bag', 'ferro', 'tarp', 'mitts', 'pot', 'blanket', 'saw', 'candle', 'poncho', 'pemmican', 'lamp', 'sewing'], 'Sleep first, everything else after. Blades come last.'],
 ];
@@ -25,7 +26,8 @@ const the = k => `the ${ITEMS[k].name.toLowerCase()}`;
 const pic = k => { const t = document.createElement('template'); t.innerHTML = icon(k, sizeOf(k).h > sizeOf(k).w); return t.content.firstElementChild; };
 
 // A saved choice may be from another version: keep what still exists and still fits.
-export function cleanKit(ids, most = BUDGET) { const out = []; for (const k of ids || []) if (ITEMS[k] && ITEMS[k].gear && !out.includes(k) && cost([...out, k]) <= most) out.push(k); return out; }
+const idle = k => k === 'aid' && !INJURY.on;                 // nothing to treat, so it is not offered
+export function cleanKit(ids, most = BUDGET) { const out = []; for (const k of ids || []) if (ITEMS[k] && ITEMS[k].gear && !idle(k) && !out.includes(k) && cost([...out, k]) <= most) out.push(k); return out; }
 // What has to come out to make room for this one: any single thing that is enough, or else the fewest things that are.
 export function mustGo(kit, k, most = BUDGET) {
   const short = ITEMS[k].gear - (most - cost(kit)), alone = kit.filter(q => ITEMS[q].gear >= short).sort((a, b) => ITEMS[a].gear - ITEMS[b].gear);
@@ -55,8 +57,9 @@ export function chooser(el, start, most) {
     draw(); about(k);
   };
   const cards = {};
-  for (const [name, span, ids] of GROUPS) {
-    const row = el('div', { className: 'set' }), g = el('section', {}, el('h3', { textContent: name }), row); g.style.setProperty('--n', span);
+  for (const [name, span, all] of GROUPS) {
+    const ids = all.filter(k => !idle(k));
+    const row = el('div', { className: 'set' }), g = el('section', {}, el('h3', { textContent: name }), row); g.style.setProperty('--n', span - all.length + ids.length);
     for (const k of ids) {
       const b = cards[k] = el('button', { onclick: () => press(k), onpointerenter: () => about(k), onpointerleave: rest, onfocus: () => b.matches(':focus-visible') && about(k) }, pic(k), el('span', { textContent: ITEMS[k].name }), el('b', { textContent: ITEMS[k].gear }));
       b.dataset.k = k; row.append(b);
@@ -64,13 +67,13 @@ export function chooser(el, start, most) {
     box.append(g);
   }
   // Something priced but not in any group would be impossible to choose, so it gets a group of its own.
-  const rests = Object.keys(ITEMS).filter(k => ITEMS[k].gear && !cards[k]); if (rests.length) console.warn('No gear group for', rests.join());
+  const rests = Object.keys(ITEMS).filter(k => ITEMS[k].gear && !cards[k] && !idle(k)); if (rests.length) console.warn('No gear group for', rests.join());
   for (const [name, ids, why] of KITS) kits.append(cards['kit ' + name] = el('button', { onclick: () => { kit = cleanKit(ids, most); draw(); say(name, `${why} ${names(kit)}.`); }, onpointerenter: () => say(name, `${why} ${names(cleanKit(ids, most))}.`), onpointerleave: rest }, el('span', { textContent: name }), el('i', {}, ...cleanKit(ids, POINTS[0]).map(pic))));
   kits.append(el('button', { className: 'none', textContent: 'Clear', onclick: () => { kit = []; draw(); rest(); } }));
   function draw() {
     const used = cost(kit), left = most - used;
     points.replaceChildren(el('b', { textContent: left ? `${left} of ${most} points left` : 'Nothing left to spend' }), el('span', {}, ...Array.from({ length: most }, (_, i) => el('i', { className: i < used ? 'on' : '' }))));
-    for (const [, , ids] of GROUPS) for (const k of ids) { const on = kit.includes(k); cards[k].setAttribute('aria-pressed', on); cards[k].className = !on && ITEMS[k].gear > left ? 'no' : ''; }
+    for (const [, , ids] of GROUPS) for (const k of ids) if (cards[k]) { const on = kit.includes(k); cards[k].setAttribute('aria-pressed', on); cards[k].className = !on && ITEMS[k].gear > left ? 'no' : ''; }
     for (const [name, ids] of KITS) { const all = cleanKit(ids, most); cards['kit ' + name].setAttribute('aria-pressed', all.length === kit.length && all.every(k => kit.includes(k))); }
     for (const b of many.querySelectorAll('button')) b.setAttribute('aria-pressed', +b.textContent === most);
   }

@@ -18,7 +18,8 @@ import { stepWhole, lampBy, lampWarm } from './whole.js'; import { handsCovered,
 import { newBeasts, stepBeasts, moveBeasts } from './animals.js';
 import { cheer, stepMind, balks } from './mind.js';
 import { stepEvening, intoBasket } from './evening.js';
-import { hurt, stepHurts, takeIn, onFoot, nearFire } from './hurts.js';
+import { hurt, stepHurts, soothe, takeIn, onFoot, nearFire } from './hurts.js';
+import { INJURY } from './injuries.js';
 import { newNav, stepNav, veer, treeGone } from './nav.js';
 import { isRoof, under, quality, settle, footprint, headroom, bedSpot, across, local } from './shelter.js';
 import { roomQuality, roomHeat, sameAir, wallCircles } from './rooms.js';
@@ -89,6 +90,7 @@ export class Game {
     this.env = null;
     this.input = { x: 0, z: 0 };
     this.moving = 0;
+    if (!INJURY.on) soothe(this.body);
     this.updateEnv(0); stepSeason(this, 0);
   }
 
@@ -462,6 +464,7 @@ export class Game {
     s[skill] = Math.min(10, s[skill] + amount * k * Math.max(0.15, 1 - s[skill] / 11));
   }
   cutHand(chance, how) {
+    if (!INJURY.on) return false;
     const b = this.body;
     const c = chance * hindrance(b) * (this.env.dark && !this.env.lit ? 2.5 : 1) * (1 + clamp((b.tired - 75) / 25, 0, 1));
     if (Math.random() < c) {
