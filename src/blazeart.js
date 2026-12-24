@@ -3,8 +3,11 @@ import * as THREE from 'three';
 import { FLAME } from './props.js';
 import { BURNS } from './blaze.js';
 import { bedSpot, isRoof } from './shelter.js';
+import { TALL } from './rooms.js';
 import { clamp, lerp } from './rng.js';
 
+// How high a roof is at this spot: the same low gable that roomart.js builds, its ridge along the longer side.
+const gable = (t, x, z) => { const S = Math.min(t.w, t.d) / 2; return t.base + TALL + (0.24 + S * 0.42) * Math.max(0, 1 - Math.abs(t.d > t.w ? x - t.x : z - t.z) / S); };
 const card = new THREE.PlaneGeometry(1, 1), MOST = 7;
 function flamesOf(view) {
   if (view.blaze) return view.blaze;
@@ -25,7 +28,7 @@ export function drawBlaze(view, dt, k) {
       const m = cards[used++], along = i ? (i / (n - 1) - 0.5) * 2 * W : 0, side = i ? Math.sin(i * 2.4) * D : 0, x = !i ? hot.x : big ? mid.x + along : mid.x + Math.sin(t.rot) * along + Math.cos(t.rot) * side, z = !i ? hot.z : big ? mid.z + side : mid.z + Math.cos(t.rot) * along - Math.sin(t.rot) * side;
       const tall = (t.blaze ? 1.5 + 0.5 * Math.sin(i * 3.1) : 0.6) * (0.4 + 0.6 * size) * (0.92 + 0.08 * Math.sin(time * 5 + i)); m.visible = size > 0.02;
       m.material.uniforms.uT.value = time + m.userData.at; m.material.uniforms.uH.value = 1; m.scale.set(tall * 0.8, tall, 1); m.rotation.set(0, view.yaw, 0);
-      m.position.set(x + view.back.x * 0.25, (big ? top : g.world.height(x, z) + (t.blaze ? 0.35 : 0.5)) + tall * 0.42, z + view.back.z * 0.25);
+      m.position.set(x + view.back.x * (big ? 0.5 : 0.25), (big ? gable(t, x, z) : g.world.height(x, z) + (t.blaze ? 0.35 : 0.5)) + tall * 0.42, z + view.back.z * (big ? 0.5 : 0.25));
     }
     if (t.blaze && k < 2) { const L = view.fires[k++]; L.position.set(mid.x, t.y + 2, mid.z); L.intensity = lerp(L.intensity, view.look.fire * 2.6 * (0.9 + 0.1 * Math.sin(time * 9)), 1 - Math.exp(-dt * 3)); L.distance = 26; }
     if (Math.random() < dt * (t.blaze ? 14 : 3 + 6 * t.smolder)) {

@@ -54,7 +54,7 @@ export function menuFor(g, spot, objects, things, near = false, beasts = []) {
   for (const a of beasts) { const m = beastMenu(g, a); if (m) groups.push(m); }
   const hunt = beasts.some(a => g.beasts.hunt && (a.id === g.beasts.hunt.a || (a[6] === g.beasts.hunt.id && !g.beasts.hunt.close))) ? [] : huntNow(g);
   if (hunt.length) groups.push({ title: 'The hunt', entries: hunt, target: null });
-  for (const t of things) { const m = thingMenu(g, t); if (m) groups.push(m); }
+  for (const t of things) { const m = thingMenu(g, t); if (m && !(m.burning && groups.some(q => q.burning))) groups.push(m); }      // a wall and its roof burn as one
   for (const o of objects) { const m = objectMenu(g, o); if (m) groups.push(m); }
   const wet = near && !things.some(t => t.type === 'icehole') && waterSpot(g, spot.x, spot.z);      // a click on the bank offers the stream as well
   if (wet) groups.push(groundMenu(g, wet, false));
@@ -276,7 +276,7 @@ function thingLines(g, t) {
   const kill = carcassMenu(g, t, at, e, job); if (kill) return kill;
   if (t.type === 'trap') return trapMenu(g, t, at, e, job);
   if (t.type === 'pit') return pitMenu(g, t, at, e, job);
-  if (t.type === 'wall' || t.type === 'roof') { const burning = douseEntries(g, t, at); if (burning.length) return { title: 'It’s on fire', entries: burning, target: t }; }
+  if (t.type === 'wall' || t.type === 'roof') { const burning = douseEntries(g, t, at); if (burning.length) { const blaze = t.blaze || g.things.some(q => q.type === 'roof' && q.blaze && (q.b || q.id) === t.b); return { title: blaze ? 'It’s on fire' : 'It’s smoldering', burning: true, entries: burning, target: t }; } }
   if (t.type === 'wall' || t.type === 'roof') return buildingMenu(g, t, t.type === 'wall' ? at : { x: g.p.x, z: g.p.z }, e, job, (style, b) => g.emit('plan', { style, line: true, b }));
   if (t.type === 'hut' || t.type === 'bed' || isRoof(t)) return shelterMenu(g, t, at, e, job);
   return null;

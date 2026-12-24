@@ -101,7 +101,7 @@ export class Person {
     } else if (what === 'look') q = { ...q, twist: Math.sin(t * 1.1) * 0.35, head: -0.1, aR: 1.9, eR: 1.9, sR: 0.2 };
     else if (what === 'flail') {                                  // in the water to the chest, arms reaching for anything
       const u = Math.sin(t * 7), v = Math.cos(t * 6.1);
-      q = { ...q, y: -0.62 + u * 0.05, lean: 0.35 + v * 0.12, roll: u * 0.2, twist: v * 0.4, head: -0.45, lL: 0.9 + u * 0.4, lR: 0.7 - u * 0.4, kL: 1.3, kR: 1.2, aL: 1.7 + u * 0.7, aR: 1.7 - v * 0.7, eL: 0.4, eR: 0.5, sL: -0.5, sR: 0.5 };
+      q = { ...q, y: -0.92 + u * 0.05, lean: 0.35 + v * 0.12, roll: u * 0.2, twist: v * 0.4, head: -0.45, lL: 0.9 + u * 0.4, lR: 0.7 - u * 0.4, kL: 1.3, kR: 1.2, aL: 1.7 + u * 0.7, aR: 1.7 - v * 0.7, eL: 0.4, eR: 0.5, sL: -0.5, sR: 0.5 };
     } else if (what === 'slide') {                              // on his back, heels first
       const u = Math.sin(t * 9); q = { ...q, y: -0.72, lean: -0.55, twist: u * 0.12, head: 0.3, lL: 1.35, lR: 1.1 + u * 0.12, kL: 0.5, kR: 0.75, aL: 0.5 + u * 0.3, aR: 0.4 - u * 0.3, eL: 0.4, eR: 0.4, sL: -0.9, sR: 0.9 };
     } else if (what === 'crawl') {

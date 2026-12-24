@@ -655,10 +655,11 @@ export class Game {
   // Remarks the character makes once, when the world changes. Never an alarm.
   mull(k, hours, text, tone) {
     const s = this.said || (this.said = {});
-    if (this.asleep || (s[k] && this.t - s[k] < hours * 60)) return;
+    if (this.asleep || (this.plight && tone !== 'bad') || (s[k] && this.t - s[k] < hours * 60)) return;
     s[k] = this.t; this.say(text, tone);
   }
   hints(env, b) {
+    if (this.plight || this.things.some(t => t.smolder > 0 && t.told && Math.hypot(t.x - this.p.x, t.z - this.p.z) < 16)) return;      // nothing else is on his mind
     const once = (...a) => this.mull(...a);
     if (env.weather.rain > 0.12) once('rain', 5, THINK.rain);
     const bag = this.bag;
@@ -667,7 +668,7 @@ export class Game {
     if (this.hour > 12 && !env.dark && this.weather.sun(this.t + 70).light < 0.25) once('dusk', 12, THINK.dusk);
     seasonHints(this, env);
     if (b.shiver > 45) once('shiver', 3, THINK.shiver, 'bad');
-    if (wetness(b) > 0.35 && env.weather.rain < 0.05 && this.met > 4) once('sweat', 4, THINK.sweat);
+    if (wetness(b) > 0.35 && env.weather.rain < 0.05 && this.met > 4 && this.t - ((this.said || {}).soaked ?? -1e9) > 240) once('sweat', 4, THINK.sweat);
     if (waterShare(b) > 0.02) once('thirst', 6, THINK.thirst);
     if (b.quick < 450) once('hunger', 5, THINK.hunger);
     if (b.numb > 0.4) once('numb', 3, THINK.numbed, 'bad');
@@ -675,7 +676,7 @@ export class Game {
     const blade = this.current && this.current.pose === 'chop' && this.current.phase !== 'walk' && (this.stack('axe') || this.stack('hatchet'));
     if (blade && (blade.dull || 0) > 0.55) once('dull', 4, THINK.dull);
     if (coreF(b) < 91) once('danger', 1.5, THINK.worn, 'bad');
-    if (this._cover.bank < 7) once('stream', 72, THINK.stream);
+    if (this._cover.bank < 7 && !(this.season.ice > 0.03)) once('stream', 72, THINK.stream);
     this.muse(env, b);
   }
 

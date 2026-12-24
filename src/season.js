@@ -174,7 +174,7 @@ export function stepOn(g, x, z, moved, bank) {
   }
   return true;
 }
-function breakThrough(g, x, z, bank) {
+export function breakThrough(g, x, z, bank) {
   const b = g.body, deep = clamp(-bank / 1.4, 0.35, 1);
   g.stop(true); g.inWater = true; g.onThin = null;
   g.addThing({ type: 'icehole', x, z, fdd: g.season.fdd, broken: true });

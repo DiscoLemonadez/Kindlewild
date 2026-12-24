@@ -7,7 +7,7 @@ const pick = (grp, re) => { const e = grp.entries.find(e => re.test(e.label)); i
 const thing = (t, re) => pick(menuFor(g, t, [], [t])[0], re), item = (id, re) => pick(itemMenu(g, g.stack(id)), re);
 const ground = (at, re) => pick(menuFor(g, at, [], []).at(-1), re), obj = (o, re) => pick(menuFor(g, o, [o], [])[0], re);
 const fresh = seed => { g = new Game({ seed, kit: ['axe', 'ferro', 'tarp'] }); g.weather.day(0).spells = []; g.updateEnv(0); };
-const go = (x, z, reach = 0.25) => { g.order({ label: 'Walk', time: 0, at: { x, z }, reach, done() {} }); run(120); return Math.hypot(g.p.x - x, g.p.z - z) < reach + 0.1; };
+const go = (x, z, reach = 0.25, tries = 3) => { g.order({ label: 'Walk', time: 0, at: { x, z }, reach, done() {} }); run(120); if (g.plight && tries) { while (g.plight) g.update(0.1); return go(x, z, reach, tries - 1); } return Math.hypot(g.p.x - x, g.p.z - z) < reach + 0.1; };
 const pairs = (type, r = 40) => { const A = S.anchorsNear(g, g.p.x, g.p.z, r), out = []; A.forEach((a, i) => { for (let j = i + 1; j < A.length; j++) if (!S.whyNot(g, type, a, A[j])) out.push([a, A[j]]); }); return out.sort((p, q) => dist(p) - dist(q)); };
 const dist = ([a, b]) => Math.hypot((a.x + b.x) / 2 - g.p.x, (a.z + b.z) / 2 - g.p.z);
 const hang = (type, a, b) => { g.order(S.hang(g, type, a, b)); run(); return g.things.filter(t => t.type === type).at(-1); };
@@ -36,7 +36,7 @@ for (const seed of [7, 42]) {
 
   console.log('--- falling anchor'); const u = hang('tarp', ...p), tree = g.world.find(u.a.id); g.put('axe'); obj(tree, /steady/); ok(!g.things.includes(u) && g.things.some(q => q.type === 'pile' && q.items.some(i => i.id === 'tarp')), 'tarp falls with its tree');
 
-  console.log('--- posts'); let spot; for (let r = 4; r < 30 && !spot; r++) for (let a = 0; a < 6.3 && !spot; a += 0.4) { const mid = q => (Math.floor(q * 2) + 0.5) / 2, x = mid(g.p.x + Math.sin(a) * r), z = mid(g.p.z + Math.cos(a) * r), e = q => !(menuFor(g, q, [], []).at(-1).entries.find(e => /Set a post/.test(e.label)) || { why: 1 }).why; feed('pole'); if (e({ x, z }) && e({ x: x + 3, z }) && !S.whyNot(g, 'tarp', { id: 'p', x, z }, { id: 'q', x: x + 3, z })) spot = { x, z }; }
+  console.log('--- posts'); let spot; for (let r = 4; r < 30 && !spot; r++) for (let a = 0; a < 6.3 && !spot; a += 0.4) { const mid = q => (Math.floor(q * 2) + 0.5) / 2, x = mid(g.p.x + Math.sin(a) * r), z = mid(g.p.z + Math.cos(a) * r), e = q => !(menuFor(g, q, [], []).at(-1).entries.find(e => /Set a post/.test(e.label)) || { why: 1 }).why; feed('pole'); if (e({ x, z }) && e({ x: x + 3, z }) && [-0.5, 0, 0.5].every(d => [-0.5, 0, 0.5].every(c => !S.whyNot(g, 'tarp', { id: 'p', x, z: z + d }, { id: 'q', x: x + 3, z: z + c })))) spot = { x, z }; }
   for (const x of [0, 3]) { feed('pole'); ground({ x: spot.x + x, z: spot.z }, /Set a post/); } const posts = g.things.filter(q => q.type === 'post'); ok(posts.length === 2, 'two posts');
   let asked; g.on((k, d) => { if (k === 'tie') asked = d; }); if (!g.pack.some(s => s.id === 'tarp')) g.put('tarp', 0.1); thing(posts[0], /Tie one end/); ok(asked && asked.first.id === posts[0].id, 'post offers the tie');
   const v = hang('tarp', ...posts.map(S.anchorOf)); ok(!!v, 'tarp between posts'); ok(menuFor(g, posts[0], [], [posts[0]])[0].entries.find(e => /Pull up/.test(e.label)).why, 'a tied post stays');

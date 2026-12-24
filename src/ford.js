@@ -8,6 +8,7 @@ import { iceAt } from './season.js';
 import { lie } from './shelter.js';
 import { remember } from './journal.js';
 import { clamp, lerp, smooth } from './rng.js';
+import { KINDS } from './world.js';
 
 const rnd = () => Math.random(), SPACING = 420;
 const nearK = (w, x, z) => { const k0 = Math.round(x / SPACING); let k = k0, best = 1e9; for (let i = k0 - 1; i <= k0 + 1; i++) { const d = Math.abs(w.riverCentre(i, z) - x); if (d < best) { best = d; k = i; } } return k; };
@@ -72,6 +73,8 @@ export function logUnder(g, x, z) {
 }
 // How high the top of the log is at this spot.
 export function logTop(g, q) { const { tilt, lift } = lie(g.world, q.t, trunkLength(q.t) - 0.5); return g.world.height(q.t.x, q.t.z) + lift + Math.tan(tilt) * q.k + 0.2; }
+// A boulder standing where the log would lie. Looked up only at the water: on land he can step down and walk round.
+const inTheWay = (g, x, z, a, L) => { for (let k = 0.4; k < L; k += 0.4) { const u = x + Math.sin(a) * k, v = z + Math.cos(a) * k; if (g.world.bank(u, v) < 0.2 && [...g.world.near(u, v, 1.2)].some(o => o.kind === 'rock' && Math.hypot(o.x - u, o.z - v) < KINDS.rock.solid * o.scale + 0.45)) return true; } return false; };
 // Which way a tree has to fall to reach the far bank, or null.
 export function fallAcross(g, o, rounds) {
   const w = g.world; if (w.bank(o.x, o.z) > 5) return null;
@@ -79,7 +82,7 @@ export function fallAcross(g, o, rounds) {
   for (let a = 0; a < 6.28; a += 0.13) {
     const at = k => w.bank(o.x + Math.sin(a) * k, o.z + Math.cos(a) * k); if (at(L) < 0.15 || at(L - 0.6) < 0) continue;
     let wet = 0, len = 0; for (let k = 0.4; k < L; k += 0.4) { const d = at(k); wet = Math.min(wet, d); if (d < 0) len += 0.4; }
-    if (wet < -0.4 && (!best || len < best.len)) best = { a, len };
+    if (wet < -0.4 && (!best || len < best.len) && !inTheWay(g, o.x, o.z, a, L)) best = { a, len };
   }
   return best && best.a;
 }
@@ -107,7 +110,7 @@ export function wadeOn(g, x, z, moved, dt, bank, dry, on) {
     return;
   }
   g.fording.t = g.t; g.fording.m += moved;
-  if (g.fording.m > 0.6 && rnd() < 1 - Math.exp(-risk * moved)) { g.say(THINK.swept, 'bad'); sweep(g, x, z); }
+  if (g.fording.m > 0.25 && rnd() < 1 - Math.exp(-risk * moved)) { g.say(THINK.swept, 'bad'); sweep(g, x, z); }
 }
 function soak(g, k) {
   const b = g.body; if (!b.off.boots) b.feet = 1;
@@ -179,6 +182,16 @@ export function banks(g, x, z) {
   if (w.bank(g.p.x, g.p.z) < -0.2 || Math.abs(c - x) > 9) return null;
   const from = edge(side), to = edge(-side); return from && to ? { from, to } : null;
 }
+// The nearest place to wade where no boulder stands in the way.
+export function crossing(g, x, z) {
+  let first = null;
+  for (const o of [0, 0.7, -0.7, 1.4, -1.4, 2.1, -2.1, 2.8, -2.8, 3.5, -3.5]) {
+    const q = banks(g, x, z + o); if (!q) continue; first ||= q;
+    const n = Math.ceil(Math.abs(q.to.x - q.from.x) / 0.3); let free = true; for (let i = 0; i <= n && free; i++) free = !g.obstacles(lerp(q.from.x, q.to.x, i / n), q.from.z, 0.4).length;
+    if (free) return q;
+  }
+  return first;
+}
 export function reading(g, q) {
   let deep = 0, risk = 0, fast = 0, wet = 0; const L = Math.hypot(q.to.x - q.from.x, q.to.z - q.from.z) || 1;
   for (let s = 0; s <= L; s += 0.4) { const x = lerp(q.from.x, q.to.x, s / L), z = lerp(q.from.z, q.to.z, s / L), d = depthAt(g, x, z); if (d <= 0) continue; wet += 0.4; if (d > deep) deep = d; fast = Math.max(fast, currentAt(g, x, z)); risk += sweepRisk(g, x, z, g.p.pace) * 0.4; }
@@ -190,10 +203,15 @@ const bootsOff = g => ({ label: 'Take my boots off', time: 1, met: 1.6, at: null
 const bootsOn = g => ({ label: 'Put my boots back on', time: 1.5, met: 1.6, at: null, pose: 'kneel', done: () => { delete g.body.off.boots; g.emit('pose'); g.say(THINK.bootsOn); } });
 export const bootEntry = g => { const w = g.world.bank(g.p.x, g.p.z) < -0.1; return g.body.off.boots ? { ...bootsOn(g), why: w ? 'Not while I’m standing in water' : null, note: 'Dry, and tied to my pack' } : { ...bootsOff(g), note: 'To keep them dry when I wade' }; };
 export function fordEntries(g, at) {
-  const e = [], q = iceAt(g, at.x, at.z) < 0.02 && banks(g, at.x, at.z); if (!q || g.body.off.boots && g.world.bank(g.p.x, g.p.z) < 0) return e;
+  const way = g.fordWay, in_ = g.world.bank(g.p.x, g.p.z) < -0.2;
+  if (in_ && way && Math.hypot(way.from.x - g.p.x, way.from.z - g.p.z) < 14) {      // stopped halfway
+    const go = (label, to, note) => ({ in: 'Cross', label, time: 0, at: to, reach: 0.35, straight: true, note, done: () => { if (g.body.off.boots && way.boots) g.queue.unshift(bootsOn(g)); } });
+    return [go('Keep going', way.to, fordWords(g, reading(g, { from: { x: g.p.x, z: g.p.z }, to: way.to }))), go('Turn back', way.from)];
+  }
+  const e = [], q = iceAt(g, at.x, at.z) < 0.02 && crossing(g, at.x, at.z); if (!q || g.body.off.boots && g.world.bank(g.p.x, g.p.z) < 0) return e;
   const r = reading(g, q), note = fordWords(g, r) + (staff(g) || r.risk < 0.02 ? '' : '. A long pole would steady me');
-  const over = then => { g.queue.unshift({ label: 'Wade across', time: 0, at: q.to, reach: 0.35, straight: true, sure: r.risk < 0.02, done: () => {} }, ...then); };
-  const line = (label, more, then, first) => e.push({ in: 'Cross', label, time: 0, at: q.from, reach: 0.5, note: more, done: () => { over(then()); if (first) g.queue.unshift(first()); } });
+  const over = then => { g.fordWay = { from: q.from, to: q.to, boots: then.length > 0 }; g.queue.unshift({ label: 'Wade across', time: 0, at: q.to, reach: 0.35, straight: true, sure: r.risk < 0.02, done: () => {} }, ...then); };
+  const line = (label, more, then, first) => e.push({ in: 'Cross', label, time: 0, at: q.from, reach: 0.15, note: more, done: () => { over(then()); if (first) g.queue.unshift(first()); } });
   if (!g.body.off.boots) line('Take my boots off and wade across', `${note}. My boots stay dry`, () => [bootsOn(g)], () => bootsOff(g));
   line('Wade straight across', g.body.off.boots ? note : `${note}. Quicker, with wet boots after`, () => []);
   e.push({ in: 'Cross', label: 'Throw a stick in and watch it', time: 1, met: 1.4, at: q.from, reach: 1.2, pose: 'look', note: 'How deep, and how strong', done: () => g.say(`${fordWords(g, r)}.${(g.season.high || 0) > 0.45 ? ' It’s running high. It’ll drop in a day or two.' : ''}`) });
@@ -202,5 +220,5 @@ export function fordEntries(g, at) {
 export function logEntry(g, t) {
   if (!spans(g, t)) return null;
   const L = trunkLength(t), end = k => ({ x: t.x + Math.sin(t.rot) * k, z: t.z + Math.cos(t.rot) * k }), a = end(0.15), b = end(L - 0.15), near = Math.hypot(a.x - g.p.x, a.z - g.p.z) < Math.hypot(b.x - g.p.x, b.z - g.p.z), from = near ? a : b, to = near ? b : a, risk = 1 - Math.exp(-logRisk(g, t) * L);
-  return { label: 'Walk across on the log', time: 0, at: from, reach: 0.3, note: [risk < 0.05 ? 'Steady enough' : risk < 0.15 ? 'Slow and careful' : 'Slippery. It’s a long way to be soaked', t.limbs > 0 ? 'The branches are in the way' : ''].filter(Boolean).join('. '), done: () => g.queue.unshift({ label: 'Cross the log', time: 0, at: to, reach: 0.25, onLog: true, done: () => {} }) };
+  return { label: 'Walk across on the log', time: 0, at: from, reach: 0.3, why: inTheWay(g, t.x, t.z, t.rot, L) ? 'A boulder is in the way' : null, note: [risk < 0.05 ? 'Steady enough' : risk < 0.15 ? 'Slow and careful' : 'Slippery. It’s a long way to be soaked', t.limbs > 0 ? 'The branches are in the way' : ''].filter(Boolean).join('. '), done: () => g.queue.unshift({ label: 'Cross the log', time: 0, at: to, reach: 0.25, onLog: true, done: () => {} }) };
 }
