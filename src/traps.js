@@ -45,7 +45,7 @@ export function trapMenu(g, t, at, e, job) {
   job('Check it', 0.8, 2.2, () => {
     if (!t.n) { g.say(t.robbed ? THINK.robbed : T.water ? THINK.noFish : THINK.noTrap); t.robbed = false; return; }
     const n = t.n; t.n = 0; t.caught = null; g.touch(t); g.give(T.prey, n); g.first('catch', '');
-    g.body.mood = clamp(g.body.mood + 10, 0, 100); g.say(T.prey === 'fish' ? (n > 1 ? `${n} whitefish. That’s a real meal.` : 'A whitefish, cold and silver.') : T.prey === 'hare' ? 'A hare. Thank you. I set the snare again.' : 'A squirrel. Small, but it’s meat.', 'good');
+    g.body.mood = clamp(g.body.mood + 10, 0, 100); g.say(T.prey === 'fish' ? (n > 1 ? `${n} whitefish. That’s a real meal.` : THINK.fishGot) : T.prey === 'hare' ? THINK.hare : THINK.squirrelGot, 'good');
   }, by);
   if (!T.water) e.push({ label: 'Look for tracks', time: 0.6, met: 1.5, at, reach: 1.4, pose: 'look', done: () => g.say(signWords(t.sign)) });
   job('Take it apart', 1.5, 2.2, () => { g.removeThing(t); for (const k in T.needs) g.give(k, T.needs[k], 0.3); }, by);

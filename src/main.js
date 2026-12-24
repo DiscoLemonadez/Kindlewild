@@ -255,7 +255,7 @@ function turn(way, held) {
 function setPace(p) { if (game) game.p.pace = p; }
 // The whole world runs faster together: work, walking, weather, fire, hunger and cold.
 let speed = 1;
-function setSpeed(x) { speed = x; view.speed = sound.speed = x; for (const b of $('speed').children) { b.classList.toggle('on', +b.dataset.x === x); b.setAttribute('aria-pressed', +b.dataset.x === x); } }
+function setSpeed(x) { speed = x; view.speed = sound.speed = x; if (game) game.speed = x; for (const b of $('speed').children) { b.classList.toggle('on', +b.dataset.x === x); b.setAttribute('aria-pressed', +b.dataset.x === x); } }
 addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT') return;
   const k = e.key.toLowerCase();

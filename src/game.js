@@ -1,6 +1,6 @@
 // The run: one person, one clock, and everything they have changed.
 // No drawing happens here, so it can also be stepped by a test script.
-import { THINK, pick } from './voice.js';
+import { THINK, NOTICE, MUSE, pick } from './voice.js';
 import { World, KINDS } from './world.js';
 import { Weather } from './weather.js';
 import { ITEMS, single } from './items.js';
@@ -9,7 +9,7 @@ import { newFire, stepFire, fireWatts, isLit, flames, draft } from './fire.js';
 import { clamp, lerp } from './rng.js';
 import { findPath } from './path.js';
 import { POCKETS, PACK_LB, inPack, sizeOf, findRoom, fits, allowed, tryOrder, spanOf, bare, shuffle } from './carry.js';
-import { stepTraps } from './traps.js';
+import { TRAPS, stepTraps } from './traps.js';
 import { isRoof, under, quality, footprint, headroom, bedSpot, across, local } from './shelter.js';
 
 export const MINUTES_PER_SECOND = 16 / 60;      // one real minute is sixteen in the game
@@ -73,7 +73,8 @@ export class Game {
   emit(type, data) { for (const f of this.listeners) f(type, data); }
   // One line, or a list of ways to say it.
   say(text, tone = '') {
-    text = pick(text);
+    text = pick(text, this.heard || (this.heard = {}));
+    this.quiet = 0;
     this.log.push({ t: this.t, text, tone });
     if (this.log.length > 60) this.log.shift();
     this.emit('say', { text, tone });
@@ -500,6 +501,7 @@ export class Game {
   update(real) {
     if (this.over) return;
     real = Math.min(real, 0.25);
+    this.quiet = (this.quiet || 0) + real / (this.speed || 1); this.sinceMuse = (this.sinceMuse || 0) + real / (this.speed || 1);
     const slept = this.asleep, job = this.current, busy = !slept && job && job.phase === 'work' && job.time > 0 && !this.input.x && !this.input.z;
     const need = busy ? Math.max(0.01, this.cost(job)) : 0, rate = slept ? FAST : busy ? Math.max(1, need / playSeconds(need) / MINUTES_PER_SECOND) : 1;
     let left = real * MINUTES_PER_SECOND * rate;
@@ -574,12 +576,12 @@ export class Game {
     if (b.dead) { this.end(b.dead); return; }
 
     if (this.asleep) {
-      if (b.core < 35.4 && this.warned < 2) { this.warned = 2; this.wake('Too cold to sleep. Get up. If I stay here I won’t wake up.', 'bad'); }
-      else if (b.shiver > 120 && this.warned < 1 && this.t - this.sleptFrom > 95) { this.warned = 1; this.wake('Shivered myself awake. The cold’s getting in somewhere.', 'bad'); }
-      else if (waterShare(b) > 0.05 && this.warned < 1) { this.warned = 1; this.wake('My mouth is too dry to sleep.', 'bad'); }
-      else if (env.light > 0.4 && (b.tired <= 1 || (this.t - this.sleptFrom > 420 && b.tired < 45) || this.t - this.sleptFrom > 640)) this.wake(b.tired < 15 ? 'I’m rested.' : 'Morning. I have slept better.');
+      if (b.core < 35.4 && this.warned < 2) { this.warned = 2; this.wake(THINK.coldSleep, 'bad'); }
+      else if (b.shiver > 120 && this.warned < 1 && this.t - this.sleptFrom > 95) { this.warned = 1; this.wake(THINK.coldWake, 'bad'); }
+      else if (waterShare(b) > 0.05 && this.warned < 1) { this.warned = 1; this.wake(THINK.dryWake, 'bad'); }
+      else if (env.light > 0.4 && (b.tired <= 1 || (this.t - this.sleptFrom > 420 && b.tired < 45) || this.t - this.sleptFrom > 640)) this.wake(b.tired < 15 ? THINK.rested : THINK.sleptOk);
       else if (env.dark && this.t - this.sleptFrom > 30 && Math.random() < dt * 0.0011) {
-        this.wake(['A branch snaps somewhere in the dark. Then nothing.', 'An owl, close by. I lie still and listen.', 'Something small runs over the leaves and is gone.'][Math.floor(Math.random() * 3)]);
+        this.wake(THINK.noise);
         this.emit('noise'); b.fear = Math.min(100, b.fear + 8);
       }
     }
@@ -591,11 +593,13 @@ export class Game {
   }
 
   // Remarks the character makes once, when the world changes. Never an alarm.
+  mull(k, hours, text, tone) {
+    const s = this.said || (this.said = {});
+    if (this.asleep || (s[k] && this.t - s[k] < hours * 60)) return;
+    s[k] = this.t; this.say(text, tone);
+  }
   hints(env, b) {
-    const s = this.said || (this.said = {}), once = (k, hours, text, tone) => {
-      if (s[k] && this.t - s[k] < hours * 60) return;
-      s[k] = this.t; if (!this.asleep) this.say(text, tone);
-    };
+    const once = (...a) => this.mull(...a);
     if (env.weather.rain > 0.12) once('rain', 5, THINK.rain);
     const bag = this.bag;
     if (bag && env.weather.rain > 0.12 && this.roofAt(bag.x, bag.z).rain < 0.5) once('packrain', 5, THINK.packRain, 'bad');
@@ -611,6 +615,44 @@ export class Game {
     if (blade && (blade.dull || 0) > 0.55) once('dull', 4, THINK.dull);
     if (coreF(b) < 91) once('danger', 1.5, THINK.worn, 'bad');
     if (this._cover.bank < 7) once('stream', 72, THINK.stream);
+    this.muse(env, b);
+  }
+
+  // Idle thoughts: something he has just come across, or whatever is on his mind. Counted in the player's own seconds, so that
+  // they come at the same calm pace at every speed, and always after a silence.
+  muse(env, b) {
+    if (this.asleep || this.lying || this.quiet < 14) return;
+    const c = this._cover;
+    if (this.quiet > 22 && env.lit && !this.current) {
+      const seen = {};
+      for (const o of this.world.near(this.p.x, this.p.z, 4.5)) seen[o.kind] = 1;
+      if (c.open > 0.85) seen.open = 1; else if (c.wind > 0.8) seen.still = 1;
+      for (const k in seen) if (NOTICE[k] && !(this.said || {})['see ' + k]) { this.mull('see ' + k, 1, NOTICE[k]); this.sinceMuse = Math.min(this.sinceMuse, 30); return; }
+    }
+    if (this.sinceMuse < (this.museGap || 60)) return;
+    this.museGap = 60 + Math.random() * 50; this.sinceMuse = 0;
+    const m = this.mind(env, b), said = this.said || {}, heard = this.heard || {}, ways = [];
+    for (const [k, v] of Object.entries(MUSE)) {
+      const since = this.t - (said['muse ' + k] ?? -1e9), done = (heard['muse ' + k] || []).length >= v.lines.length;
+      if (since < (done ? 48 : v.nudge ? 4 : 1.5) * 60 || (m.trouble && !v.grim) || !v.when(m)) continue;      // a thought he has worn out rests for two days
+      ways.push(...Array(v.nudge ? 5 : v.close ? 3 : 1).fill(k));
+    }
+    if (ways.length) { const k = ways[Math.floor(Math.random() * ways.length)]; this.mull('muse ' + k, 0, MUSE[k].lines); }
+  }
+  // What is true right now, for choosing a thought that fits.
+  mind(env, b) {
+    const close = (t, r) => Math.hypot(t.x - this.p.x, t.z - this.p.z) < r, job = this.current && this.current.phase !== 'walk' ? this.current : null;
+    const near = this.things.filter(t => close(t, 80)), roofs = this.things.filter(t => t.type === 'tarp' || t.type === 'hut' || t.type === 'leanto'), traps = this.things.filter(t => t.type === 'trap' && !TRAPS[t.trap].water);
+    const own = [...this.pack, ...near.filter(t => t.items).flatMap(t => t.items)], vessels = own.filter(s => ITEMS[s.id].holds);
+    const w = env.weather;
+    return {
+      hour: this.hour, day: this.day, dark: env.dark, rain: w.rain, cloud: w.cloud, wind: env.wind, temp: env.temp, sun: env.sun, moon: this.weather.moon(this.t).light,
+      roof: env.roof.rain || 0, fire: env.fire, bank: this._cover.bank, everFire: this.things.some(t => t.type === 'fire' && t.fire.everLit), camp: roofs.length > 0, nearCamp: roofs.some(t => close(t, 8)),
+      bed: near.some(t => t.bed > 0) || own.some(s => s.id === 'bag'), wood: own.reduce((n, s) => n + (s.id === 'round' || s.id === 'split' ? s.n : s.id === 'sticks' ? s.n * 0.5 : 0), 0),
+      dry: waterShare(b), vessel: vessels.length > 0, rawWater: vessels.some(s => s.water > 0.05 && !s.clean), traps: traps.length > 0, edge: own.some(s => ITEMS[s.id].edge),
+      load: env.load, walking: this.moving > 0, pace: this.p.pace, pose: job && job.pose, sound: job && job.sound, busy: !!job, sitting: !!this.sitting,
+      trouble: b.shiver > 25 || b.quick < 250 || waterShare(b) > 0.04 || b.sick > 0.3, mood: b.mood, fear: b.fear, tired: b.tired, quick: b.quick, hand: b.hand,
+    };
   }
 
   dawn() {
@@ -626,8 +668,8 @@ export class Game {
   end(cause) { this.over = { cause, day: this.day, t: this.t }; this.asleep = false; this.current = null; this.queue = []; this.emit('over', this.over); }
 
   serialize() {
-    const { seed, t, p, body, pack, things, nextId, fuel, stats, log, over, said, lampOn, lastDay } = this;
+    const { seed, t, p, body, pack, things, nextId, fuel, stats, log, over, said, heard, lampOn, lastDay } = this;
     const here = this.back ? { ...p, x: this.back.x, z: this.back.z } : p;
-    return JSON.parse(JSON.stringify({ v: 1, land: this.world.land, state: { seed, t, p: here, body, pack, things, nextId, fuel, stats, log, over, said, lampOn, lastDay }, changes: this.world.changes, weather: this.weather.days }));
+    return JSON.parse(JSON.stringify({ v: 1, land: this.world.land, state: { seed, t, p: here, body, pack, things, nextId, fuel, stats, log, over, said, heard, lampOn, lastDay }, changes: this.world.changes, weather: this.weather.days }));
   }
 }

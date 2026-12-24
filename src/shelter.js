@@ -1,6 +1,7 @@
 // Roofs: what they hang from, what ground they cover, and how much weather each one really stops.
 // A tarp or a bough lean-to hangs on a line between two anchors, a and b: trees or posts the player picks.
 // Along the line is u, across it is v, both in metres from the middle. `side` is the side that reaches the ground (0 if neither does).
+import { THINK } from './voice.js';
 import { KINDS } from './world.js';
 import { clamp, lerp } from './rng.js';
 
@@ -96,7 +97,7 @@ export function hang(g, type, a, b) {
       if (tarp) g.take('tarp'); else { g.take('pole'); g.take('cord'); }
       g.addThing({ ...t, bed: 0, bedWet: 0, ...(tarp ? {} : { ribs: 0, thatch: 0, thatchWet: 0 }) });
       g.gain('shelter', tarp ? 0.05 : 0.12);
-      g.say(tarp ? 'Tight as a drum. The rain can run off both sides.' : 'Chest high and solid. Now it needs ribs down one side.');
+      g.say(tarp ? THINK.tarpUp : THINK.poleUp);
       if (tarp) g.first('roof', '');
     },
   };
