@@ -1,9 +1,10 @@
 // A sensible person plays the whole game for many days, only through the menus a player has. It looks for bugs and shows the balance.
 // node tools/play-days.mjs [seed] [fisher|wood|trapper|all] [days] [first day, 0 is August 15] [real seconds a step]
-// SHOW=1 prints every thought and order, LEAVE=1 leaves food lying about, RAW=1 never boils water. A start after day 50 begins with a hut and a woodpile.
+// SHOW=1 prints every thought and order, LUCK=2 plays the same land with other dice, LEAVE=1 leaves food lying about, RAW=1 never boils water. A start after day 50 begins with a hut and a woodpile.
 import { Game } from '../src/game.js'; import { menuFor, itemMenu, selfMenu, makeEntries } from '../src/actions.js'; import { ITEMS } from '../src/items.js';
 import { newFire, isLit, flames, lasts } from '../src/fire.js'; import { coreF, waterShare, wetness, weightKg } from '../src/body.js'; import { stepSeason, clearPatch } from '../src/season.js';
 import { water, stock } from '../src/traps.js'; import { hang, anchorsNear, whyNot, anchorOf } from '../src/shelter.js'; import { berriesOn } from '../src/food.js'; import { BEASTS } from '../src/animals.js';
+{ let a = (+process.env.LUCK || 1) * 7919 + (+process.argv[2] || 7); Math.random = () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }      // the same luck every time, so that a bad run can be looked at again. LUCK=2 for another
 const KITS = { fisher: ['gillnet', 'knife', 'ferro'], wood: ['axe', 'ferro', 'tarp'], trapper: ['wire', 'knife', 'ferro', 'steel'] };
 const seed = +process.argv[2] || 7, which = process.argv[3] || 'all', DAYS = +process.argv[4] || 20, FROM = +process.argv[5] || 0, DT = +process.argv[6] || 0.1;
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), WOOD = ['sticks', 'split', 'round'];
@@ -50,7 +51,7 @@ function play(name) {
   const rain = () => g.env.weather.rain, night = () => g.env.light < 0.3, late = () => g.env.light < 0.55 && g.hour > 12;
   const tidyWood = () => { if (!f || dist(g.p, f) > 14) return; walk({ x: f.x + 0.9, z: f.z + 1.6 }, 0.5); for (const id of ['round', 'split', 'sticks', 'twigs', 'stone', 'debris', 'boughs', 'pole']) for (const s of g.pack.filter(s => s.id === id)) { if (id === 'twigs' && have('twigs') <= 6 && dist(g.p, f) > 4) continue; give(itemMenu(g, s).entries.find(e => /^Put (down all|it down)/.test(e.label))); } };
   const pile = () => (f ? g.things.filter(t => t.type === 'pile' && dist(t, f) < 4.3).reduce((k, t) => k + t.items.reduce((a, s) => a + (s.id === 'split' ? s.n : s.id === 'sticks' ? s.n * 0.6 : s.id === 'round' ? s.n * 4 : 0), 0), 0) : 0);
-  const kindling = () => { while (have('bark') < 4) if (!near(['birch'], /loose bark/)) break; if (!have('bark') && !have('grass')) go(/Gather dry grass/, g.p); let i = 0; while (have('twigs') < 4 && i++ < 5) if (!near(['spruce', 'snag'], /dead twigs|small dead/)) break; };
+  const kindling = () => { while (have('bark') < 6) if (!near(['birch'], /loose bark/, 110)) break; if (!have('bark') && !have('grass')) go(/Gather dry grass/, g.p); let i = 0; while (have('twigs') < 4 && i++ < 5) if (!near(['spruce', 'snag'], /dead twigs|small dead/)) break; };
   function gatherWood(mins) {
     const e = g.t + mins; let any = false; if (!canGo()) return false;
     while (g.t < e && !g.over && !night() && carried() < 95) {
@@ -72,7 +73,7 @@ function play(name) {
   function light() {
     if (!f || flames(f.fire)) return !!f; if (g.env.weather.rain * (1 - (f.canopy || 0)) * (1 - g.roofAt(f.x, f.z).rain) > 0.3) return false; { let i = 0; while (sticksNear() < 2.5 && i++ < 4 && !g.over) if (!near(['snag'], /thicker/, 60, 40, home) && !near(['spruce', 'litter', 'log'], /dead branches|Gather sticks|Break off branches/, 60, 40, home)) break; } on(f, /Dig it out/); let i = 0;
     while (!flames(f.fire) && i++ < 10 && !g.over) {
-      if (!isLit(f.fire) || !f.fire.pieces.length) { kindling(); if (!f.fire.pieces.some(p => p.cls === 'tinder') && !on(f, /(Lay|Add) (birch bark|dry grass|feather)/)) { if (!make(/Feather/)) return false; continue; } }
+      if (!isLit(f.fire) || !f.fire.pieces.length) { kindling(); if ((f.fails > 1 || !f.fire.pieces.some(p => p.cls === 'tinder')) && (f.fails > 1 && (g.has('curls') || make(/Feather/)) ? !on(f, /(Lay|Add) feather/) : !on(f, /(Lay|Add) (birch bark|dry grass|feather)/))) { if (!make(/Feather/)) return false; continue; } }
       if (!f.fire.pieces.some(p => p.cls === 'twigs')) on(f, /(Lay|Add) twigs/); if (f.fire.pieces.filter(p => p.cls === 'sticks').length < 2) on(f, /(Lay|Add) thumb/);
       if (isLit(f.fire)) { on(f, /^Blow/); wait(4); if (flames(f.fire)) break; if (on(f, /(Lay|Add) birch/)) on(f, /^Blow/); wait(2); } else if (!on(f, /ferro/, 30)) return false; else wait(4);
     }
@@ -141,9 +142,11 @@ function play(name) {
     const cold = winter || g.env.weather.temp < 38 || !hut || hut.debris < 6, re = cold ? /waking to feed|^Sleep$/ : /^Sleep$/, tarp = g.things.find(t => t.type === 'tarp'), at = hut && hut.ribs >= 3 && hut.debris > 2 ? hut : tarp;
     if (!(at ? on(at, re) : go(re, f ? { x: f.x - 1.5, z: f.z } : g.p))) return false; const e = g.t + 720; while (g.asleep && !g.over && g.t < e) step(0.1); if (g.lying && !g.asleep) self(/^Get up/); return true;
   }
+  // Wet, cold, and no fire to be had: wring out, stuff the jacket with moss, and wait inside.
+  const hole = () => { if (!hut || hut.debris < 5) return false; self(/^Wring out/); if (!b.stuff) { if (!g.has('debris') && !g.has('grass')) go(/^Rake up/, { x: hut.x - 3, z: hut.z }, null, null, 3); self(/^Stuff/); } on(hut, /^Crawl in/); wait(60); return true; };
   const tick = () => {
     if (g.lying && !g.asleep) self(/^Get up/); if (g.asleep) { step(); return 'asleep'; }
-    if (f && b.shiver > 40 && !flames(f.fire) && g.t - (note.tried || 0) > 15) { note.tried = g.t; if (light()) return 'light'; } if (b.hurts.length && care()) return 'care'; if (b.tired > 88 && waterShare(b) < 0.03 && sleep()) return 'sleep'; if (drink()) return 'drink'; if (eat()) return 'eat';
+    if (f && b.shiver > 40 && !flames(f.fire) && g.t - (note.tried || 0) > 15) { note.tried = g.t; if (light() || hole()) return 'light'; } if (b.hurts.length && care()) return 'care'; if (b.tired > 88 && waterShare(b) < 0.03 && sleep()) return 'sleep'; if (drink()) return 'drink'; if (eat()) return 'eat';
     if (b.feet > 0.4 && self(/^Empty my boots/)) return 'boots'; if (g.goods().some(s => s.id === 'axe' && s.dull > 0.5) && (g.count('stone') || (stones(1), g.count('stone'))) && item('axe', /^Sharpen the edge/)) return 'sharpen';
     if (name === 'fisher' && g.has('gillnet') && !night() && set()) return 'net'; if (traps()) return 'traps'; if (cook()) return 'cook';
     if (f && wantFire() && (hut || late() || b.shiver > 5)) { if (dist(g.p, f) > 6 && (late() || night() || b.shiver > 5)) walk({ x: f.x + 0.9, z: f.z + 1.6 }); if (!flames(f.fire)) { if (g.t - (note.tried || 0) > 40) { note.tried = g.t; if (light()) return 'light'; } } else if (dist(g.p, f) < 25 && lasts(f.fire) < 1.2 && feed(2.5)) return 'feed'; }
@@ -151,7 +154,7 @@ function play(name) {
     if (b.sick > 0.3 || b.shiver > 25 || wetness(b) > 0.45) { if (f && isLit(f.fire)) { feed(2); sitBy(); wait(20); return 'warm up'; } }
     if (!night() || !hut || hut.debris < 4) { if (shelter()) return 'shelter'; }
     const need = winter ? 45 : g.day - day0 < 2 ? 10 : 22; if (!night() && pile() < need && gatherWood(g.has('axe') ? 90 : 60)) return 'wood';
-    if (!night() && have('bark') < 4) { kindling(); } if (!night() && set()) return 'set'; if (rack()) return 'rack'; if (!night() && hearth()) return 'hearth'; if (berries()) return 'berries';
+    if (!night() && have('bark') < 5 && g.t - (note.bark || 0) > 700) { note.bark = g.t; kindling(); } if (!night() && set()) return 'set'; if (rack()) return 'rack'; if (!night() && hearth()) return 'hearth'; if (berries()) return 'berries';
     if (process.env.LEAVE && g.pack.some(s => ['cookfish', 'cooked', 'dryfish', 'drymeat'].includes(s.id))) { walk({ x: f.x + 0.9, z: f.z + 1.6 }); for (const id of ['cookfish', 'cooked', 'dryfish', 'drymeat']) item(id, /^Put (down all|it down)/); }
     if (f && isLit(f.fire) && (late() || night())) { if (b.mood < 60 && (g.has('sticks') || g.has('split')) && g.t - (note.carved || 0) > 1000) { note.carved = g.t; walk(f, 1.3); if (make(/carved figure/)) return 'carve'; } sitBy(); wait(15); return 'sit'; }
     if (rain() > 0.3 && hut && hut.debris > 5) { on(hut, /^Crawl in/); wait(30); return 'shelter from rain'; }

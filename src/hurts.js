@@ -87,10 +87,10 @@ export function onFoot(g, min, pace) {
   const b = g.body, dark = g.env.dark && !g.lampOn && !(g.env.lit && g.env.fire > 9), slope = pace === 'walk' ? 0 : g.world.slope(g.p.x, g.p.z);
   const risk = (pace === 'run' ? (dark ? 0.03 : 0.0008) + 0.014 * smooth(0.15, 0.5, slope) : pace === 'hike' ? (dark ? 0.004 : 0) + 0.002 * smooth(0.2, 0.6, slope) : dark ? 0.0005 : 0) * (1 + smooth(70, 100, b.tired)) * (1 + g.load() / 120);
   if (risk && rnd() < risk * min) { hurt(g, 'sprain', rnd() < 0.5 ? 'footL' : 'footR', 0.3 + rnd() * 0.4, THINK.sprain); g.stop(true); }
-  // An hour on soaked boots raises a blister. Dry ones take most of a day of walking.
+  // An hour and a half on soaked boots raises a blister. Dry ones take days of walking, and skin that has blistered once comes back harder.
   const bad = (b.hurts || []).find(q => q.kind === 'blister');
-  b.rub = Math.max(0, (b.rub || 0) + min / 60 * (0.07 + 0.8 * b.feet) * (pace === 'walk' ? 1 : 1.5) * (1 + g.load() / 200) * (bad && bad.cover > 0 ? 0.4 : 1));
-  if (b.rub > 1) { b.rub = 0; if (bad) bad.size = Math.min(0.8, bad.size + 0.12); else hurt(g, 'blister', rnd() < 0.5 ? 'footL' : 'footR', 0.3, THINK.blister); }
+  b.rub = Math.max(0, (b.rub || 0) + min / 60 * (0.03 + 0.7 * b.feet) * (pace === 'walk' ? 1 : 1.5) * (1 + g.load() / 200) * (bad && bad.cover > 0 ? 0.4 : 1));
+  if (b.rub > 1 + 1.5 * (b.tough || 0)) { b.rub = 0; b.tough = Math.min(4, (b.tough || 0) + 1); if (bad) bad.size = Math.min(0.8, bad.size + 0.12); else hurt(g, 'blister', rnd() < 0.5 ? 'footL' : 'footR', 0.3, THINK.blister); }
 }
 // Hands close to a lit fire. Rare, and likelier when they are numb or he is half asleep.
 export function nearFire(g, a) {
