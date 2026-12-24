@@ -17,7 +17,7 @@ const menu = async (at, label) => { const s = await page.evaluate(([x, z]) => { 
 // The strongest wide water within a few minutes' walk.
 const river = () => page.evaluate(() => { const g = game, w = g.world, z0 = g.p.z; let best = null, most = 0; for (let z = z0 - 100; z < z0 + 100; z += 3) for (const k of [-1, 0, 1]) { const x = w.riverCentre(k, z), q = F.crossing(g, x, z); if (!q) continue; const r = F.reading(g, q); if (r.risk + r.wet * 0.05 > most) { most = r.risk + r.wet * 0.05; best = [x, z]; } } return best; });
 if (set === 'river') {
-  const at = await page.evaluate(() => { game.season.high = 1.2; }) || await river(); await page.evaluate(([x, z]) => { const q = F.reading(game, F.crossing(game, x, z)); window.Q = F.crossing(game, x, z); console.log(F.fordWords(game, q)); stand(Q.from.x, Q.from.z); }, at); await page.waitForTimeout(900);
+  const at = await page.evaluate(() => { Object.defineProperty(game.season, 'high', { get: () => 1.2, set() {}, enumerable: true }); }) || await river(); await page.evaluate(([x, z]) => { const q = F.reading(game, F.crossing(game, x, z)); window.Q = F.crossing(game, x, z); console.log(F.fordWords(game, q)); stand(Q.from.x, Q.from.z); }, at); await page.waitForTimeout(900);
   const b = await menu(at, /Wade straight across/); await shot('menu'); if (b) await b.click();
   await page.evaluate(() => until(() => F.depthAt(game, game.p.x, game.p.z) > 0.4)); await shot('wading');
   ok(await page.evaluate(() => { until(() => !game.current); return F.depthAt(game, game.p.x, game.p.z) > 0.3; }), 'stops where it pulls hard'); await page.waitForTimeout(900); const on = await menu(at, /Keep going/); await shot('halfway'); if (on) await on.click();
