@@ -41,6 +41,7 @@ export class View {
     this.farness = 0; this.reach = 0;                       // which tree models are shown, and how wide the shadow picture is
     this.sunDir = new THREE.Vector3(0.4, 0.8, 0.4);
     this.focus = new THREE.Vector3();
+    this.slide = this.slideTo = 0; this.slid = new THREE.Vector3();      // how far he stands left of the middle while a screen is open, as a share of the width
     this.cursor = null; this.hover = null;                 // where the mouse points, and the thing it is on: { x, z, size }
 
     this.sun = new THREE.DirectionalLight(0xffffff, 3);
@@ -109,7 +110,7 @@ export class View {
     this.falling = [];
     this.g = g; this.sight.forget(); this.alive.forget(); this.beasts.forget(); g.sees = this.grading ? (x, z) => this.sight.seen(x, z) : null; this.vista = 0; this.windShown = undefined;
     this.lastFill = null;
-    this.focus.set(g.p.x, g.world.height(g.p.x, g.p.z), g.p.z);
+    this.focus.set(g.p.x, g.world.height(g.p.x, g.p.z), g.p.z); this.slide = this.slideTo = 0; this.slid.set(0, 0, 0);
     for (const t of g.things) this.syncThing(t);
     g.on((type, d) => {
       if (this.g !== g) return;
@@ -513,6 +514,7 @@ export class View {
     const u = dx * this.right.x + dz * this.right.z, v = dx * this.up.x + dy * this.up.y + dz * this.up.z;
     return { x: (u / hw + 1) / 2 * innerWidth, y: (1 - v / hh) / 2 * innerHeight };
   }
+  // The animals are drawn elsewhere: beastsAt(px, py, at), once there is one, gives those under the pointer, nearest first.
   // What the pointer is on: things made, plants at that spot, and the nearest tree standing over it.
   pick(px, py) {
     const at = this.ground(px, py), g = this.g, w = g.world, objects = [], things = [];
@@ -606,11 +608,13 @@ export class View {
     const g = this.g, p = g.p, w = g.world;
     shared.uTime.value += dt; this.time = shared.uTime.value;
     this.zoom += (this.reachOut(dt) - this.zoom) * Math.min(1, dt * 8);
-    this.glide(dt);
+    this.glide(dt); this.slide += (this.slideTo - this.slide) * (1 - Math.exp(-dt * 7)); if (Math.abs(this.slideTo - this.slide) < 2e-4) this.slide = this.slideTo;
     if (this.speed === 0) dt = 0;                           // paused: the view can still turn and zoom, but nothing moves
     const y = w.height(p.x, p.z);
+    this.focus.sub(this.slid);                             // everything drawn and picked goes by the focus, so moving it is all it takes
     this.focus.lerp(new THREE.Vector3(p.x, y + 0.6, p.z), Math.min(1, dt * 7 * (this.speed || 1)));
     if (this.focus.distanceTo(new THREE.Vector3(p.x, y, p.z)) > 12) this.focus.set(p.x, y + 0.6, p.z);
+    this.focus.add(this.slid.copy(this.right).multiplyScalar(this.slide * this.zoom));
     this.stream(this.tiles.size === 0);
     // Lighter trees once they are small on screen, with a gap between the two switching points so they never flip back and forth.
     if (this.zoom > 38) this.farWanted = 1; else if (this.zoom < 34) this.farWanted = 0;
