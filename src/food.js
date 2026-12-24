@@ -6,11 +6,12 @@ import { KINDS } from './world.js';
 import { isLit } from './fire.js';
 import { clamp, lerp, hash2 } from './rng.js';
 import { THINK } from './voice.js';
-import { cranberries } from './visits.js';
+import { mats } from './visits.js';
 import { stepGear, useUp } from './gear.js';
+import { PLANTS, LEAN, stepLean, useful, fishRun } from './forage.js';
 
 // How fast each kind goes off, as a share of its life lost in a day at 70 F. Dried food hardly moves while it is dry.
-const SPOIL = { meat: 1, cooked: 0.6, hare: 0.7, squirrel: 0.8, grouse: 0.7, fillet: 1.3, cookfish: 0.8, fish: 1.1, guts: 2, berries: 0.5, cranberries: 0.04, grubs: 0.4, fat: 0.25, tallow: 0.006, drymeat: 0.006, dryfish: 0.006, pemmican: 0.004, trailmix: 0.005 };
+const SPOIL = { meat: 1, cooked: 0.6, hare: 0.7, squirrel: 0.8, grouse: 0.7, fillet: 1.3, cookfish: 0.8, fish: 1.1, grayling: 1.1, bigfish: 1.1, guts: 2, berries: 0.5, cranberries: 0.05, hips: 0.06, innerbark: 0.1, grubs: 0.4, fat: 0.25, tallow: 0.006, drymeat: 0.006, dryfish: 0.006, pemmican: 0.004, trailmix: 0.005 };
 export const isFood = id => id in SPOIL;
 const HANGS = { meat: 'drymeat', fillet: 'dryfish' };
 // Cold slows it down: twice as slow for every 13 degrees, and almost stopped once it is frozen.
@@ -32,6 +33,8 @@ export function stepFood(g, dt) {
   g.foodDue = (g.foodDue || 0) + dt; if (g.foodDue < 1) return;
   const min = g.foodDue, days = min / 1440, air = g.env.weather.temp; g.foodDue = 0;
   g.body.fruit = Math.max(0, (g.body.fruit || 0) - min / 110);      // berries on the stomach
+  stepLean(g.body, min);
+  if (!g.asleep && fishRun(g) > 0.5 && g.env.light > 0.2 && g._cover && g._cover.bank < 8) g.mull('fishRun', 40, THINK.fishRun, 'good');
   for (const s of g.pack) ageStack(s, lerp(air, 60, 0.15), days);
   for (const s of g.goods()) {
     if (s.brew && (s.water < 0.01 || !s.clean)) delete s.brew;
@@ -60,22 +63,24 @@ export function foodSafe(g, t) {
 }
 
 // ---------- eating and drinking ----------
+// Returns how many of its calories do him any good.
 export function bite(g, id, x) {
   const a = x.age || 0, b = g.body;
-  if ((id === 'berries' || id === 'cranberries') && (b.fruit = (b.fruit || 0) + 1) > 9) { b.thirst += 0.15; if (b.fruit > 11) g.infect(0.08, 'food'); g.cheer('sick', -5); g.say(THINK.berrySore, 'bad'); }
+  if (PLANTS[id] && (b.fruit = (b.fruit || 0) + PLANTS[id]) > 9) { b.thirst += 0.15; if (b.fruit > 11) g.infect(0.08, 'food'); g.cheer('sick', -5); g.say(THINK.berrySore, 'bad'); }
   if (x.salt > 0.4) b.thirst += 0.04;
   if (id === 'grubs') g.mull('ategrub', 5, THINK.ateGrub);
   if (a > 0.55 && SPOIL[id]) {
     if (a > 0.75) { g.cheer('bad food', -4); g.say(THINK.ateBad, 'bad'); }
     if (Math.random() < clamp((a - 0.5) * 1.8, 0, 0.9)) g.infect(0.25 + clamp((a - 0.55) / 0.45, 0, 1) * 0.6, 'food');
   }
+  return useful(g, ITEMS[id].kcal, LEAN[id]);
 }
 export const sore = g => ((g.body.fruit || 0) > 13 ? 'My stomach won’t take any more of those today' : null);
 // A share of the broth or tea goes down with the water.
 export function sip(g, s, n) {
   const q = s.brew, b = g.body; if (!q || !(s.water > 0)) return;
-  const k = Math.min(1, n / s.water), got = q.kcal * k;
-  b.gut += got; b.eaten += got; q.kcal -= got;
+  const k = Math.min(1, n / s.water), took = q.kcal * k, got = useful(g, took, q.lean);
+  b.gut += got; b.eaten += got; q.kcal -= took;
   if (g.t < q.hot && b.core < 37) b.core = Math.min(37, b.core + 0.3 * n);      // half a litre of hot drink warms a big man about a sixth of a degree
   g.cheer('hot drink', (g.t < q.hot ? 3 : 1) * n * 2);
   if (q.kind === 'broth' && g.t - q.made > 2 * 1440 * (g.env.weather.temp < 40 ? 3 : 1)) { g.say(THINK.ateBad, 'bad'); if (Math.random() < 0.6) g.infect(0.5, 'food'); }
@@ -91,7 +96,7 @@ export function pourBrew(from, to, n) {
 // Every bush is different, the birds have been at some of them, and the season thins them all out.
 const crops = new Map();
 export function berriesOn(g, o) {
-  if (o.kind === 'cranberry') return cranberries(g, o);
+  if (o.kind === 'cranberry') return mats(g, o);
   const key = g.seed + o.id; let r = crops.get(key);
   if (r === undefined) { r = hash2(Math.round(o.x * 10), Math.round(o.z * 10), g.seed + 611); crops.set(key, r); }
   const n = r < 0.33 ? 0 : r < 0.72 ? 1 : r < 0.95 ? 2 : 3;
@@ -109,7 +114,7 @@ export function cookEntries(g, t, f, job) {
     const brew = (kind, name, kcal) => { v.clean = true; v.brew = { kind, name, kcal, made: g.t, hot: g.t + 60 }; if (bark) f.stoneHeat = 0.35; g.gain('fire', 0.03); g.first('water', ''); g.say(kind === 'tea' ? THINK.teaMade : THINK.brothMade, 'good'); g.emit('pack'); };
     if (v.id !== 'steel') for (const [id, n, kcal, name] of [['fillet', 1, 280, 'fish broth'], ['meat', 1, 285, 'meat broth'], ['bone', 2, 130, 'bone broth'], ['guts', 1, 110, 'thin gut soup']]) if (g.count(id) >= n) {
       const with_ = id === 'fillet' || id === 'meat' ? (g.has('bone') ? 'bone' : g.has('guts') ? 'guts' : null) : null;
-      job(`Simmer ${name} in the ${what}`, 22, 1.5, () => { const x = g.take(id, n); let more = 0; if (with_) { g.take(with_); more = 70; } brew('broth', name, kcal + more); if (x.age > 0.75) v.brew.made = -1e6; }, { why: water, uses: [id, v.id], pose: 'kneel', sound: 'boil', note: with_ ? `With the ${ITEMS[with_].name.toLowerCase()} in it too. Hot food and water in one` : 'Hot food and water in one' });
+      job(`Simmer ${name} in the ${what}`, 22, 1.5, () => { const x = g.take(id, n); let more = 0; if (with_) { g.take(with_); more = 70; } brew('broth', name, kcal + more); if (x.age > 0.75) v.brew.made = -1e6; if (id === 'meat') v.brew.lean = 0.75; }, { why: water, uses: [id, v.id], pose: 'kneel', sound: 'boil', note: with_ ? `With the ${ITEMS[with_].name.toLowerCase()} in it too. Hot food and water in one` : 'Hot food and water in one' });
     }
     if (g.has('boughs')) job(`Steep spruce needles in the ${what}`, 7, 1.5, () => { g.take('boughs'); brew('tea', 'spruce tea', 4); }, { why: water, uses: ['boughs', v.id], pose: 'kneel', sound: 'boil', note: 'Warm and green, and good for the teeth' });
     if (v.id === 'pot' && g.has('fat')) job(`Render the fat in the ${what} (${g.count('fat')})`, 7, 1.6, () => { const x = g.take('fat'); g.give('tallow', 1, 0, { age: (x.age || 0) * 0.5 }); g.mull('render', 3, THINK.rendered); }, { rep: 'render', uses: ['fat', 'pot'], why: v.water > 0.05 ? 'The pot has to be empty first' : hot, pose: 'kneel', sound: 'boil', note: 'Melted, strained and set hard, it keeps for months' });
@@ -252,7 +257,7 @@ export function foodPit(g, t, at, job, by) {
 export function foodEntries(g, put, at, inWater) {
   const needs = (id, n, what) => (g.count(id) >= n ? null : what);
   if (inWater) {
-    if (g.has('netbag')) put('Fish', 'Sink food in the stream in the net bag', 1.5, 2, g.season.ice > 0.02 ? 'The stream has frozen over' : g.goods().some(eatable) ? null : 'I have no food to keep cold', () => { if (!g.take('netbag').n) return; const t = g.addThing({ type: 'store', kind: 'stream', x: at.x, z: at.z, rot: g.p.dir, items: [] }); putIn(g, t, s => eatable(s) && !/^dry|pemmican|trailmix|tallow|berries/.test(s.id)); g.say(THINK.sunk); }, { key: 'sink', sound: 'water', uses: ['netbag'], note: 'The water is as cold as a cellar. Meat and fish keep for days longer' });
+    if (g.has('netbag')) put('Fish', 'Sink food in the stream in the net bag', 1.5, 2, g.season.ice > 0.02 ? 'The stream has frozen over' : g.goods().some(eatable) ? null : 'I have no food to keep cold', () => { if (!g.take('netbag').n) return; const t = g.addThing({ type: 'store', kind: 'stream', x: at.x, z: at.z, rot: g.p.dir, items: [] }); putIn(g, t, s => eatable(s) && !/^dry|pemmican|trailmix|tallow|berries|hips|innerbark/.test(s.id)); g.say(THINK.sunk); }, { key: 'sink', sound: 'water', uses: ['netbag'], note: 'The water is as cold as a cellar. Meat and fish keep for days longer' });
     return;
   }
   const w = g.world, solid = [...w.near(at.x, at.z, 0.9)].some(o => KINDS[o.kind].solid), close = g.thingsNear(at.x, at.z, 1.5).some(t => !['pile', 'pack', 'fire', 'tarp', 'leanto'].includes(t.type)) || g.thingsNear(at.x, at.z, 0.95, 'fire').length > 0;

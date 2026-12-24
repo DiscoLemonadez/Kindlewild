@@ -17,7 +17,7 @@ export const KITS = [
   ['Woodcutter', ['axe', 'ferro', 'tarp', 'knife', 'pot', 'whetstone', 'rope', 'blanket', 'hooks', 'mitts', 'aid'], 'Wood without end, and a dry place to burn it. Food has to come later.'],
   ['Fisher', ['gillnet', 'knife', 'ferro', 'hooks', 'steel', 'candle', 'tarp', 'salt', 'blanket', 'mitts', 'aid', 'sewing'], 'The net works while I do other things. A roof comes second.'],
   ['Trapper', ['wire', 'knife', 'ferro', 'steel', 'slingshot', 'blanket', 'sewing', 'tarp', 'salt', 'mitts', 'whetstone', 'netting'], 'Light on the back. Snares at night, and water boiled right in the bottle.'],
-  ['Warm nights', ['bag', 'ferro', 'tarp', 'mitts', 'pot', 'blanket', 'saw', 'candle', 'poncho', 'pemmican', 'lamp'], 'Sleep first, everything else after. Blades come last.'],
+  ['Warm nights', ['bag', 'ferro', 'tarp', 'mitts', 'pot', 'blanket', 'saw', 'candle', 'poncho', 'pemmican', 'lamp', 'sewing'], 'Sleep first, everything else after. Blades come last.'],
 ];
 const cost = ids => ids.reduce((s, k) => s + ITEMS[k].gear, 0), list = a => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} or ${a.at(-1)}`);
 const names = ids => ids.map(k => ITEMS[k].name).join(', ');

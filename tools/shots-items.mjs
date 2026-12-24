@@ -10,7 +10,7 @@ await page.evaluate(()=>{
   const [X,Z]=best,L=(cls,left)=>({cls,wet:.3,left,lit:true,warm:0}),pile=(id,n=1)=>({type:'pile',items:[{id,n,wet:.1,water:0}]});
   const blaze=(more={})=>({type:'fire',fire:{pieces:[L('twigs',.6),L('sticks',.7),L('split',.7)],coals:3,heat:9,smoke:1.6,wind:0,banked:false,stones:0,stoneHeat:0,everLit:true,...more}});
   const S={small:[...['axe','knife','saw','ferro','pot','steel','bottle','bag','blanket','tarp','lamp','barkpot','bowdrill','figure','stoneknife','hatchet'].map(i=>pile(i)),pile('cord',2),pile('roots',3),pile('digstick'),pile('shovel')],
-    food:[...['hare','squirrel','fish'].map(i=>pile(i)),...['meat','fillet','cooked','cookfish','berries','pemmican','strips','bark','grass','curls','chert','slate','sandstone','flake','twigs'].map(i=>pile(i,3)),pile('boughs',2),pile('debris',2)],
+    food:[...['hare','squirrel','grayling','fish','bigfish'].map(i=>pile(i)),...['meat','fillet','cooked','cookfish','berries','cranberries','hips','innerbark','pemmican','strips','bark','grass','curls','chert','slate','sandstone','flake','twigs'].map(i=>pile(i,3)),pile('boughs',2),pile('debris',2)],
     big:[{type:'pit',depth:2},{type:'pit',depth:3,seep:true},{type:'cairn'},{type:'trap',trap:'snare'},{type:'trap',trap:'deadfall',n:0},{type:'trap',trap:'basket'},{type:'bed',rot:.3,bed:3,bedWet:0},{type:'bed',rot:.3,bed:0,logs:2,slats:2,bedWet:0},{type:'stump',kind:'birch',scale:1},{type:'pack',rot:.4,items:[]}],fire:[blaze()]};
   let put=[];window.lay=(set,night)=>{put.forEach(t=>g.removeThing(t));put=[];const wide=set==='big'?1.9:1.0,cols=set==='big'?4:7,sx=1/Math.SQRT2;
     // Rows run across the screen, away from him.

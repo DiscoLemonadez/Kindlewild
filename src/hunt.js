@@ -104,7 +104,7 @@ function bring(g, h) {
 const ARMS = {
   bow: { p: 0.55, best: 13, most: 30, in: 13, label: 'Shoot an arrow', hurt: 0.5, kill: 0.75, big: 0.8 }, sling: { p: 0.42, best: 8, most: 18, in: 8, label: 'Shoot with the slingshot', hurt: 0.02, kill: 0.62, big: 0.8 },
   stone: { p: 0.25, best: 5, most: 12, in: 5, label: 'Throw a stone', hurt: 0.03, kill: 0.5, big: 0.8 }, stick: { p: 0.2, best: 4.5, most: 10, in: 4.5, label: 'Throw a stick', hurt: 0.01, kill: 0.45, big: 0.8 },
-  spear: { p: 0.62, best: 2.8, most: 6, in: 2.8, label: 'Throw the spear', hurt: 0.6, kill: 0.85, big: 0.85 },
+  spear: { p: 0.4, best: 2.4, most: 4.5, in: 2.4, label: 'Throw the spear', hurt: 0.6, kill: 0.85, big: 0.85 },
 };
 const loose = g => [...g.world.near(g.p.x, g.p.z, 3)].find(o => o.kind === 'stones');
 const ready = { stone: g => g.has('stone') || g.has('pebble') || !!loose(g), stick: g => g.has('sticks') || g.has('digstick'), sling: g => g.has('slingshot') && g.has('pebble'), bow: g => g.has('bow') && g.has('arrow'), spear: g => g.has('spear') };

@@ -7,13 +7,14 @@ import { useUp, wearNet } from './gear.js';
 import { hareUse } from './animals.js';
 import { lid } from './season.js';
 import { stillWater } from './visits.js';
+import { fishRun, landFish } from './forage.js';
 
 // rate: chance of a catch in one full day and night, by how good the place is. Hunger stays the hard part.
 // In the stream it is the rate in the best pool there is, before anything has been taken out of it.
 export const TRAPS = {
-  snare:    { name: 'Snare', needs: { cord: 1, twigs: 1 }, time: 3, water: false, prey: 'hare', rate: [0.03, 0.09, 0.2], set: 'Set a snare', done: 'The loop hangs a hand above the ground. Now I leave it alone.', note: 'For hares. Works far better on fresh tracks. Now and then one chews through the cord' },
-  wiresnare:{ name: 'Wire snare', needs: { wire: 1, twigs: 1 }, time: 2, water: false, prey: 'hare', rate: [0.032, 0.095, 0.21], set: 'Set a wire snare', done: 'It holds its shape by itself. Nothing chews through that.', note: 'For hares. Holds its loop, and can’t be chewed' },
-  mesh:     { name: 'Net snare', needs: { netting: 1, sticks: 1 }, parts: 1, time: 5, water: false, prey: 'hare', rate: [0.03, 0.1, 0.22], set: 'Hang a net snare across a run', done: 'It hangs loose enough to tangle whatever runs into it.', note: 'Loose mesh across a hare’s path. Uses part of the roll of netting' },
+  snare:    { name: 'Snare', needs: { cord: 1, twigs: 1 }, time: 3, water: false, prey: 'hare', rate: [0.012, 0.048, 0.072], set: 'Set a snare', done: 'The loop hangs a hand above the ground. Now I leave it alone.', note: 'For hares. Works far better on fresh tracks. Now and then one chews through the cord' },
+  wiresnare:{ name: 'Wire snare', needs: { wire: 1, twigs: 1 }, time: 2, water: false, prey: 'hare', rate: [0.013, 0.05, 0.076], set: 'Set a wire snare', done: 'It holds its shape by itself. Nothing chews through that.', note: 'For hares. Holds its loop, and can’t be chewed' },
+  mesh:     { name: 'Net snare', needs: { netting: 1, sticks: 1 }, parts: 1, time: 5, water: false, prey: 'hare', rate: [0.013, 0.05, 0.08], set: 'Hang a net snare across a run', done: 'It hangs loose enough to tangle whatever runs into it.', note: 'Loose mesh across a hare’s path. Uses part of the roll of netting' },
   deadfall: { name: 'Deadfall trap', needs: { stone: 2, sticks: 1 }, time: 4, water: false, prey: 'squirrel', rate: [0.05, 0.12, 0.22], set: 'Build a deadfall trap', done: 'One nudge and the stones come down.', note: 'For squirrels. Stones propped on a notched stick. It wants bait' },
   basket:   { name: 'Fish trap', needs: { twigs: 3, cord: 1 }, time: 12, water: true, prey: 'fish', rate: 0.5, room: 2, wear: 0.045, set: 'Weave and set a fish trap', done: 'The mouth faces downstream. Easy to swim into, hard to leave.', note: 'A woven basket set in the stream' },
   net:      { name: 'Knotted net', needs: { cord: 4, stone: 2 }, time: 14, water: true, prey: 'fish', rate: 0.9, room: 3, wear: 0.055, mesh: true, set: 'Knot and set a gill net', done: 'Stones hold the bottom, and the current hangs it open.', note: 'Slow to knot. It wants a pool, and somebody to look after it' },
@@ -45,13 +46,13 @@ export function water(g, x, z) {
 }
 const REFILL = 12 * 1440;                         // others move in from up and down the stream, over weeks
 export function stock(g, key) { const s = g.stats.spots && g.stats.spots[key]; return s ? 1 - (1 - s.left) * Math.exp(-(g.t - s.t) / REFILL) : 1; }
-export function fishOut(g, key, share) { (g.stats.spots ||= {})[key] = { left: Math.max(0.03, stock(g, key) - share), t: g.t }; }
-const TAKEN = 0.11;
+export function fishOut(g, key, share) { (g.stats.spots ||= {})[key] = { left: Math.max(0.03, stock(g, key) - share * (1 - 0.6 * fishRun(g))), t: g.t }; }
+const TAKEN = 0.055, MANY = 2.2;                  // most fish are small, so there are more of them
 // How well a place fishes for something left in the water, 0 to about 1.2.
-const fishy = (g, q) => (0.1 + 0.9 * q.pool) * q.rich * stock(g, q.key);
+const fishy = (g, q) => (0.1 + 0.9 * q.pool) * q.rich * stock(g, q.key) * MANY * (1 + 1.2 * fishRun(g));
 // They feed when the light is low.
 const feeding = l => (l > 0.75 ? 0.55 : l > 0.12 ? 1.7 : 0.75);
-const BAIT = { guts: 1, grubs: 1, meat: 0.8, fillet: 0.85, berries: 0.3 };
+const BAIT = { guts: 1, grubs: 1, meat: 0.8, fillet: 0.85, berries: 0.3, cranberries: 0.2 };
 const bait = g => Object.keys(BAIT).find(id => g.has(id));
 const NOBAIT = 'Needs bait. Guts, grubs from a rotten log, or a scrap of meat';
 const breaker = g => ['axe', 'hatchet', 'spade', 'stone'].find(id => g.has(id));
@@ -61,6 +62,7 @@ const hookOut = (g, n = 1) => { const s = g.goods().find(q => q.id === 'hooks' &
 function waterWords(g, q) {
   if (q.still && !q.rich) return 'Black water over black muck. Nothing swims in this.';
   const s = stock(g, q.key), out = [q.still ? 'Deep, brown and still. Something is making rings out there.' : q.pool > 0.62 ? 'Deep and slow. If I were a fish, I’d live here.' : q.pool > 0.35 ? 'Knee deep, with some slack water. A few fish might rest here.' : 'Quick and shallow. Fish go through here, but they don’t stay.'];
+  if (!q.still && fishRun(g) > 0.4) out.push('They’re on the move. Dark backs, one after another, all going downstream.');
   if (s < 0.45) out.push('I’ve taken most of what was in here. Better to rest it and try another bend.'); else if (q.pool > 0.35 && q.rich * s > 0.85) out.push('Something just turned over down there. Big, too.'); else if (q.pool > 0.35 && q.rich < 0.65) out.push('It looks right, but nothing moves in it.');
   if (q.width < 2.6) out.push('It’s narrow enough to block with stones.');
   return out.join(' ');
@@ -93,7 +95,7 @@ export function trapEntries(g, put, at, inWater) {
 const streamDir = (g, x, z) => { const w = g.world, k = Math.round((x) / 420); let best = k; for (const i of [k - 1, k + 1]) if (Math.abs(w.riverCentre(i, z) - x) < Math.abs(w.riverCentre(best, z) - x)) best = i; return Math.atan2(w.riverCentre(best, z + 1.5) - w.riverCentre(best, z - 1.5), 3); };
 
 // ---------- fishing by hand ----------
-function gotOne(g, q, n, how) { fishOut(g, q.key, TAKEN * n); g.give('fish', n, 0.6); g.first('catch', ''); g.cheer('catch', 8); g.gain('knots', 0.05); g.say(n > 1 ? THINK.haul : how, 'good'); }
+function gotOne(g, q, n, how) { fishOut(g, q.key, TAKEN * n); landFish(g, n, 0.6); g.first('catch', ''); g.cheer('catch', 8); g.gain('knots', 0.05); g.say(n > 1 ? THINK.haul : how, 'good'); }
 function fishEntries(g, put, at, q, frozen, open) {
   const b = g.body, light = g.env.light, shut = frozen ? 'The stream has frozen over' : null;
   put('Fish', 'Watch the water for fish', 1.5, 1.3, null, () => g.say(waterWords(g, q)), { pose: 'look', key: 'watch', note: 'Pools hold fish. Riffles don’t' });
@@ -136,7 +138,7 @@ function stepLand(g, t, min, w) {
   if (t.n) { const s = { id: T.prey, n: 1, age: t.age || 0 }; ageStack(s, w.temp, min / 1440); t.age = s.age; }
   if (t.bait && g.t - t.baited > 3 * 1440 / (1 + w.rain)) { t.bait = null; }
   const k = t.trap === 'deadfall' && !t.bait ? 0.6 : 1;
-  if (t.n < 1 && !t.broken && Math.random() < T.rate[t.sign] * k * (t.tied || 1) * (g.env.dark ? 0.085 : 0.02) * min / 60) {
+  if (t.n < 1 && !t.broken && Math.random() < T.rate[t.sign] * k * (0.95 + 0.05 * (g.body.skills.hunt || 1)) * (t.tied || 1) * (g.env.dark ? 0.085 : 0.02) * min / 60) {
     if (t.trap === 'snare' && Math.random() < 0.12) { t.broken = true; g.touch(t); return; }      // it was caught, and it had teeth
     t.n = 1; t.caught = T.prey; t.since = g.t; t.age = 0; t.bait = null; g.touch(t);
   } else if (t.n && g.t - t.since > 30 * 60) { t.n = 0; t.caught = null; t.robbed = true; g.touch(t); }
@@ -154,7 +156,7 @@ function stepWater(g, t, min, days, w) {
   if (t.trap === 'line') { if (t.bait && g.t - t.baited > 1.6 * 1440) t.bait = null; if (!t.bait || t.broken) return; }
   if (t.trap === 'weir' && (t.work || 0) < 4) return;
   if (t.n >= T.room) return;
-  const place = t.trap === 'weir' ? 0.75 * q.rich * stock(g, q.key) : fishy(g, q), sound = (1 - Math.pow(t.wear || 0, 1.5)) * (1 - 0.8 * (t.weed || 0)) * (t.bait ? BAIT[t.bait] || 0.5 : 1);
+  const place = t.trap === 'weir' ? 0.75 * q.rich * stock(g, q.key) * MANY * (1 + 1.2 * fishRun(g)) : fishy(g, q), sound = (1 - Math.pow(t.wear || 0, 1.5)) * (1 - 0.8 * (t.weed || 0)) * (t.bait ? BAIT[t.bait] || 0.5 : 1);
   if (Math.random() < 1 - Math.exp(-T.rate * (t.tied || 1) * place * sound * feeding(g.env.light) * days)) {
     if (t.trap === 'line' && Math.random() < 0.1) { t.broken = true; g.touch(t); return; }
     t.age = (t.age || 0) * t.n / (t.n + 1); t.n++; t.caught = 'fish'; t.since = g.t; if (t.trap === 'line') t.bait = null; fishOut(g, q.key, TAKEN); if (T.mesh) t.wear = Math.min(1, (t.wear || 0) + 0.015); g.touch(t);
@@ -162,7 +164,7 @@ function stepWater(g, t, min, days, w) {
 }
 
 // ---------- the menu of one ----------
-const collect = (g, t) => { if (!t.n) return 0; const T = TRAPS[t.trap], n = t.n; t.n = 0; t.caught = null; g.touch(t); g.give(T.prey, n, T.water ? 0.6 : 0, t.age ? { age: t.age } : undefined); t.age = 0; return n; };
+const collect = (g, t) => { if (!t.n) return 0; const T = TRAPS[t.trap], n = t.n; t.n = 0; t.caught = null; g.touch(t); if (T.water) landFish(g, n, 0.6, t.age ? { age: t.age } : undefined); else g.give(T.prey, n, 0, t.age ? { age: t.age } : undefined); t.age = 0; return n; };
 export function trapMenu(g, t, at, e, job) {
   const T = TRAPS[t.trap], by = { pose: 'kneel', sound: T.water ? 'water' : 'rustle', reach: 1.4 }, stuck = t.iced ? (breaker(g) ? null : 'It’s frozen in. An axe or a stone would break the ice') : null, slow = t.iced ? 6 : 0;
   const building = t.trap === 'weir' && (t.work || 0) < 4;
@@ -186,7 +188,7 @@ export function trapMenu(g, t, at, e, job) {
   if (t.trap === 'line' && t.broken) job('Tie on a new hook', 1.5, 1.8, () => { hookOut(g); t.broken = false; g.touch(t); }, { ...by, uses: ['hooks'], why: hooksIn(g) > 0 ? null : 'I have no hooks left' });
   if ((t.trap === 'line' || t.trap === 'deadfall') && !t.broken && !t.bait && !t.n) {
     const food = Object.keys(BAIT).filter(id => g.has(id));
-    for (const id of food) job(`Bait it with ${ITEMS[id].name.toLowerCase()}`, 0.8, 1.8, () => { g.take(id); t.bait = id; t.baited = g.t; g.touch(t); }, { ...by, uses: [id], note: id === 'berries' && T.water ? 'Fish hardly look at them' : '' });
+    for (const id of food) job(`Bait it with ${ITEMS[id].name.toLowerCase()}`, 0.8, 1.8, () => { g.take(id); t.bait = id; t.baited = g.t; g.touch(t); }, { ...by, uses: [id], note: /berries/.test(id) && T.water ? 'Fish hardly look at them' : '' });
     if (!food.length) e.push({ label: 'Bait it', at, why: T.water ? NOBAIT : 'Needs bait. Berries, guts or a scrap of meat' });
   }
   if (t.trap === 'snare' && t.broken) job('Tie a new loop', 2, 2, () => { g.take('cord'); t.broken = false; g.touch(t); }, { ...by, uses: ['cord'], why: g.has('cord') ? null : 'Needs cord. Twist some from willow bark or spruce roots' });

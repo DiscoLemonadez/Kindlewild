@@ -6,6 +6,7 @@ import { hurt } from './hurts.js';
 import { frozenGround } from './season.js';
 import { clamp, hash2, smooth } from './rng.js';
 import { THINK } from './voice.js';
+import { cranberries } from './forage.js';
 
 const rnd = Math.random;
 const placeAt = (g, slack = 0) => (g.world.places ? g.world.places.at(g.p.x, g.p.z, slack) : null);
@@ -42,9 +43,9 @@ const OFFERS = {
     m.job('Gather what the beaver left', 2, 2.9, () => { m.take('sticks'); g.give('sticks', 2, g.looseWet('sticks', 0.02)); g.give('twigs', 1, g.looseWet('twigs', 0.05)); }, { why: m.used('sticks') < 1 ? null : 'Only chips are left', note: 'Cut to length already, and peeled clean', pose: 'kneel', sound: 'rustle' });
   },
   cranberry(g, o, m) {
-    const crop = cranberries(g, o), left = crop - m.used('berries');
-    m.inspect(() => crop < 1 ? 'Cranberry vines, thin as thread, and nothing on them.' : left < 1 ? 'Picked clean.' : 'Cranberries, lying on the moss like beads. Sour enough to hurt. Frost doesn’t spoil these. It makes them better.');
-    m.job('Pick cranberries', 8, 2.3, () => { m.take('berries'); g.give('cranberries', 1 + (rnd() < 0.35 + g.body.skills.plants / 20 ? 1 : 0)); if (m.used('berries') >= crop) o.left.berries = 9; g.gain('plants', 0.08); g.first('food', ''); g.mull('cranberry', 6, THINK.cranberry); g.emit('fell', { o, picked: true }); }, { rep: 'berries', why: left < 1 ? (crop < 1 ? 'No berries on this one' : 'Picked clean') : null, note: 'Keeps for weeks', pose: 'kneel', sound: 'rustle' });
+    const crop = mats(g, o), ripe = cranberries(g), left = crop - m.used('berries');
+    m.inspect(() => ripe < 0.4 && crop < 1 ? 'Cranberry vines, thin as thread. The berries are hard and green, or not there at all. They come late.' : crop < 1 ? 'Cranberry vines, thin as thread, and nothing on them.' : left < 1 ? 'Picked clean.' : 'Cranberries, lying on the moss like beads. Sour enough to hurt. Frost doesn’t spoil these. It makes them better.');
+    m.job('Pick cranberries', 8, 2.3, () => { m.take('berries'); g.give('cranberries', 1 + (rnd() < 0.35 + g.body.skills.plants / 20 ? 1 : 0)); if (m.used('berries') >= crop) o.left.berries = 9; g.gain('plants', 0.08); g.first('food', ''); g.mull('cranberry', 6, THINK.cranberry); g.emit('fell', { o, picked: true }); }, { rep: 'berries', why: left < 1 ? (crop < 1 ? (ripe < 0.4 ? 'Not ripe. They come late in summer' : 'No berries on this one') : 'Picked clean') : null, note: 'Keeps for weeks', pose: 'kneel', sound: 'rustle' });
     m.job('Pull up a bundle of peat moss', 2, 2.4, () => { m.take('peat'); g.give('peat', 2, 0.6); }, { rep: 'peat', why: m.used('peat') < 2 ? null : 'Down to black muck', note: 'Clean, and it soaks up anything. Good on a wound', pose: 'kneel', sound: 'rustle' });
   },
   cabin(g, o, m) {
@@ -84,8 +85,8 @@ function rotten(g, risk) {
   const q = rnd(); if (q > risk) return;
   if (q < risk * 0.6) g.cutHand(0.3, THINK.nail); else { hurt(g, 'sprain', rnd() < 0.5 ? 'footL' : 'footR', 0.25 + rnd() * 0.25, THINK.floor); g.stop(true); }
 }
-/** Cranberries ripen late, hang on through the frost, and are still there under the snow. */
-export function cranberries(g, o) { const r = lot(g, o, 4); return g.season.leaves > 0.9 && g.season.berries < 0.5 ? 0 : r < 0.3 ? 0 : r < 0.75 ? 1 : 2; }
+/** How many handfuls one mat of vines holds now. They ripen when all other cranberries do, but a bog has far more of them. */
+export function mats(g, o) { const r = lot(g, o, 4); return Math.round((r < 0.25 ? 0 : r < 0.7 ? 1 : 2) * cranberries(g)); }
 
 // ---------- water that stands ----------
 /** Where the water at a spot has no current: 'pond', 'bog', or null. */

@@ -450,7 +450,7 @@ export class Game {
     if (a.pose) this.marks.add(0, p.x, p.z, 0.6, Math.min(0.06, a.time * 0.01));
   }
   gain(skill, amount) {
-    const s = this.body.skills, k = { axe: 1.25, shelter: 1.25 }[skill] || 1;
+    const s = this.body.skills, k = { axe: 1.25, shelter: 1.25, hunt: 0.3 }[skill] || 1;
     s[skill] = Math.min(10, s[skill] + amount * k * Math.max(0.15, 1 - s[skill] / 11));
   }
   cutHand(chance, how) {
