@@ -13,6 +13,7 @@ import { POCKETS, PACK_LB, inPack, sizeOf, findRoom, fits, allowed, tryOrder, sp
 import { TRAPS, stepTraps } from './traps.js';
 import { newSeason, stepSeason, seasonHints, footing, stepOn, windBreak, roofSnow, snowOn, clearSnow } from './season.js';
 import { stepFood, comeDown } from './food.js';
+import { stepWhole, lampBy, lampWarm } from './whole.js'; import { handsCovered, hideCover, bootLeak } from './furs.js';
 import { newBeasts, stepBeasts, moveBeasts } from './animals.js';
 import { cheer, stepMind, balks } from './mind.js';
 import { hurt, stepHurts, takeIn, onFoot, nearFire } from './hurts.js';
@@ -318,11 +319,11 @@ export class Game {
     }
     const lying = !!this.lying, wear = b.wear || {};
     if (wear.poncho) { rain *= 0.2; wind *= 0.92; }
-    const mitts = wear.mitts ? 1 - 0.4 * (wear.mitts.wet || 0) : this.pack.some(s => s.id === 'mitts') ? 0.5 : 0;      // from the pack he only pulls them on now and then
+    const mitts = handsCovered(this); this.glow = lampBy(this);
     if (inn && lying && inn.hot > 0) cover += 1.4 * inn.hot;                 // stones from the fire, tucked in
     if (inn && inn.type === 'hut') {
       const q = this.hutQuality(inn);
-      wind *= 1 - q.wind; rain *= 1 - q.rain; snow *= 1 - q.rain; temp += q.warm; cover += q.cover; bed = q.bed;
+      wind *= 1 - q.wind; rain *= 1 - q.rain; snow *= 1 - q.rain; temp += q.warm + lampWarm(this); cover += q.cover; bed = q.bed;
       fire *= 0.75;
       Object.assign(roof, { rain: q.rain, wind: q.wind, warm: q.warm, back: 0, head: 9, name: 'Inside the debris hut', thing: inn });
     } else if (roof.back && fireThing && local(roof.thing, fireThing.x, fireThing.z).v < 0) fire *= 1 + roof.back;      // the wall throws the heat back
@@ -330,12 +331,12 @@ export class Game {
     if (lying || this.sitting) {
       if (this.has('bag')) { const s = this.stack('bag').wet; cover += lying ? 3.6 * (1 - 0.7 * s) : 0.8; bed += lying ? 0.5 : 0; }
       if (this.has('blanket')) cover += 1.2 * (1 - 0.35 * this.stack('blanket').wet);
-      const hides = lying ? Math.min(3, this.count('hide') + this.count('leather')) : 0; cover += hides * 0.35;
+      cover += hideCover(this, lying);
       if (this.heaped && !(inn && inn.type === 'hut')) for (const [id, most, k] of [['debris', 6, 0.32], ['boughs', 4, 0.2]]) if (this.has(id)) cover += Math.min(most, this.count(id)) * k * (1 - 0.6 * this.stack(id).wet);      // whatever is raked over him
     }
     const moonlit = this.weather.moon(this.t).light * (1 - w.cloud);
     const dark = sun.light < 0.25;
-    const lit = !dark || (fireThing && flames(fireThing.fire) && fire > 9) || this.lampOn || this.candleOn || moonlit > 0.55;
+    const lit = !dark || (fireThing && flames(fireThing.fire) && fire > 9) || this.lampOn || this.candleOn || !!this.glow || moonlit > 0.55;
     this.env = {
       temp, wind, rain, snow, fire, bed, cover, lying, mitts, load: this.load(), dark, lit,
       sun: sun.light > 0.6 && roof.rain < 0.5 ? (1 - w.cloud) * (sun.light) * clamp(Math.sin(Math.max(0, sun.alt)) * 1.8, 0, 1) * (0.35 + 0.65 * c.open) : 0,
@@ -386,7 +387,7 @@ export class Game {
       soak('bedWet', r * (1 - (t.type === 'hut' ? this.hutQuality(t) : this.roofAt(at.x, at.z)).rain) * 0.35, 0.03);
     }
     for (const s of this.pack) this.wetItem(s, this.env.rain * POCKETS[s.in].rain, this.env.fire * (inPack(s.in) ? 0.5 : 1), dt);
-    if (this.body.wear && this.body.wear.mitts) this.wetItem(Object.assign(this.body.wear.mitts, { id: 'mitts' }), this.env.rain * 0.8, this.env.fire, dt);
+    stepWhole(this, dt);
   }
   wetItem(s, rain, heat, dt) {
     const hours = { tinder: 1.5, twigs: 1.5, sticks: 8, split: 22, round: 200 }[ITEMS[s.id].fuel] || 8;
@@ -537,7 +538,7 @@ export class Game {
     const bank = this.world.bank(nx, nz), dry = stepOn(this, nx, nz, moved, bank);
     if (bank < -0.25 && !dry) {
       const b = this.body, was = b.feet;
-      b.feet = Math.min(1, b.feet + dt * 0.35);
+      b.feet = Math.min(1, b.feet + dt * 0.35 * bootLeak(b));
       if (bank < -0.9) b.worn.shirt = Math.min(0.5, b.worn.shirt + dt * 0.03);
       if (was < 0.3 && b.feet >= 0.3) this.say(THINK.boots, 'bad');
     }

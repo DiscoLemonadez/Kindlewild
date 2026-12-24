@@ -6,6 +6,7 @@ import { packShows } from './person.js';
 import { rng, clamp, lerp } from './rng.js';
 import { brushed, painted, season, snowed, snowOn } from './paint.js';
 import { makeSmall } from './small.js';
+import { wholeShapes } from './wholeart.js';
 import { campShapes } from './camp.js';
 import { roomShapes } from './roomart.js';
 import { roomAt } from './rooms.js';
@@ -218,7 +219,7 @@ export function makeProps(view) {
   const mossy = snowed(new THREE.MeshLambertMaterial({ map: map.moss, vertexColors: true, side: THREE.DoubleSide, color: 0xb08f70 })), room = roomShapes({ mesh, rod, gather, stick, bark, green, wood, end, boughs, layered, mossy, dry, roofMats, view });
   const B = {
     wall: room.wall, roof: room.roof,
-    rack: camp.rack, store: camp.store,
+    rack: camp.rack, store: camp.store, ...wholeShapes({ mesh, gather, plain }),
     fire(t, g, r) {
       const f = t.fire;
       g.add(bare(0.85, t));

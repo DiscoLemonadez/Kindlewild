@@ -37,7 +37,7 @@ export class Person {
     const bend = (o, skeleton) => { o.frustumCulled = false; this.body.add(o); o.bind(skeleton, new THREE.Matrix4()); return o; }, skeleton = new THREE.Skeleton(bent.map(i => bones[i]));
     for (const n of nodes) for (const p of n.parts) { const o = bend(new THREE.SkinnedMesh(p.geo, paint(p)), skeleton); o.castShadow = o.receiveShadow = true; all.push(o); }
     this.worn = drawPack(art.pack, light, { straps_loose: false }); joints.pack_mount.add(this.worn.group); all.push(...this.worn.meshes);
-    this.pack = this.worn.group; this.coat = mats.coat; this.skin = mats.skin; this.below = {}; for (const n in mats) if (/trous|pant|leg|jean/i.test(n)) this.below[n] = { m: mats[n], dry: mats[n].color.clone() }; this.mats = Object.keys(mats); this.torso = joints.torso; this.head = joints.head; this.feet = [joints.foot_L, joints.foot_R];
+    this.pack = this.worn.group; this.coat = mats.coat; this.hat = mats.hat && { m: mats.hat, dry: mats.hat.color.clone() }; this.skin = mats.skin; this.below = {}; for (const n in mats) if (/trous|pant|leg|jean/i.test(n)) this.below[n] = { m: mats[n], dry: mats[n].color.clone() }; this.mats = Object.keys(mats); this.torso = joints.torso; this.head = joints.head; this.feet = [joints.foot_L, joints.foot_R];
     this.armL = [joints.upper_arm_L, joints.forearm_L]; this.armR = [joints.upper_arm_R, joints.forearm_R];
     this.legL = [joints.thigh_L, joints.shin_L]; this.legR = [joints.thigh_R, joints.shin_R];
     // The axe model stands on its handle; in the hand it points forward with the edge down.
@@ -67,6 +67,7 @@ export class Person {
     // Wet cloth is darker. His trousers take their water from the shirt they are worn with, and from wading.
     const soak = Math.min(1, g.body.worn[top] / (CLOTHES[top].hold * 0.6)), legs = Math.min(1, Math.max(soak * 0.8, g.body.feet * 0.7));
     this.coat.color.multiplyScalar(1 - 0.42 * soak);
+    if (this.hat) if (g.body.wear && g.body.wear.hood) this.hat.m.color.setRGB(0.135, 0.092, 0.055); else this.hat.m.color.copy(this.hat.dry);
     for (const n in this.below) this.below[n].m.color.copy(this.below[n].dry).multiplyScalar(1 - 0.36 * legs);
     const s = Math.sin(this.phase), c = Math.cos(this.phase), t = this.phase;
     // Joint angles for this moment. Positive swings the limb forward.

@@ -5,6 +5,7 @@ import { clamp } from './rng.js';
 import { isLit } from './fire.js';
 import { huntNow, searchJob } from './hunt.js';
 import { saltJob, hoistEntries } from './food.js';
+import { wholeMakes, wholeUses } from './whole.js';
 
 // Some things are used up a little at a time. share: how much of a whole one this takes.
 export function useUp(g, id, share) {
@@ -17,9 +18,6 @@ const partsLeft = g => g.atHand().reduce((n, s) => n + (s.id === 'netting' ? 4 -
 // Nets fray with use. A net worn right through still hangs together, but catches nothing.
 export function wearNet(g, s, k) { if (s) s.wear = clamp((s.wear || 0) + k, 0, 1); }
 const NETS = new Set(['gillnet', 'dipnet', 'seine']);
-const needle = g => g.has('sewing') || (g.has('bone') && g.has('sinew') && g.edge() > 0);
-const NEEDLE = 'Needs a needle and thread. A sewing kit, or a sliver of bone and some sinew';
-const stitch = (g, k) => (g.has('sewing') ? useUp(g, 'sewing', k) : g.take('sinew'));
 
 export function stepGear(g, dt) {
   for (const s of g.goods()) if (NETS.has(s.id) && s.wet > 0.35) s.wear = Math.min(1, (s.wear || 0) + 0.03 * dt / 1440);      // left wet, a net rots
@@ -48,13 +46,14 @@ export function gearMakes(g, make) {
   const hands = { bare: true };
   if (g.has('rope')) make('Cord from the rope', 4, 1.7, ['rope'], () => null, () => { useUp(g, 'rope', 0.25); g.give('cord', 2); g.mull('unlaid', 4, THINK.unlaid); }, { note: 'Cut off a length and untwist it. What is left gets too short to hang food high' });
   make('Pemmican', 15, 2, ['drymeat', 'tallow'], () => (g.count('drymeat') < 2 ? 'Needs two pieces of dried meat' : !g.has('tallow') ? 'Needs rendered fat' : !g.has('stone') ? 'Needs a stone to pound it' : null), () => { g.take('drymeat', 2); g.take('tallow'); g.give('pemmican', 3); g.say(THINK.pemmican, 'good'); }, { ...hands, sound: 'stone', note: 'Dried meat pounded to powder and stirred into fat. Keeps for a year' });
-  if (g.has('leather') || g.has('sewing')) make('Hide mitts and cap', 40, 1.7, ['leather', 'sewing'], () => (g.count('leather') < 2 ? 'Needs two soft hides' : needle(g) ? null : NEEDLE), () => { g.take('leather', 2); stitch(g, 0.2); g.give('mitts', 1); g.gain('knots', 0.3); g.say(THINK.mitts, 'good'); }, { store: g.body, note: 'Cut, folded and stitched' });
+  wholeMakes(g, make);
 }
 
 // ---------- what this could do right now ----------
 const nearest = (g, r, ok) => [...g.world.near(g.p.x, g.p.z, r)].filter(ok).sort((a, b) => Math.hypot(a.x - g.p.x, a.z - g.p.z) - Math.hypot(b.x - g.p.x, b.z - g.p.z))[0];
 export function gearUses(g, id, e, group, menuFor) {
   const add = q => { if (q) e.push({ ...q, in: group }); }, my = (label, time, met, why, done, more = {}) => add({ label, time, met, at: null, pose: 'kneel', sound: 'rustle', why, done, ...more });
+  wholeUses(g, id, add);
   if (id === 'whetstone') for (const s of g.goods()) if (SHARPENS.has(s.id)) my(`Sharpen the ${ITEMS[s.id].name.toLowerCase()}`, 3, 2, (s.dull || 0) < 0.03 ? 'It’s sharp already' : null, () => { s.dull = 0; g.say(THINK.sharp); }, { sound: 'strike' });
   if (id === 'whetstone' && !g.goods().some(s => SHARPENS.has(s.id))) my('Sharpen a blade', 0, 0, 'I have no blade to sharpen', () => {});
   if (id === 'salt') { const raw = ['meat', 'fillet'].filter(k => g.has(k)); for (const k of raw) add(saltJob(g, k)); if (!raw.length) my('Salt meat or fish', 0, 0, 'I have none that’s raw and cleaned', () => {}); }

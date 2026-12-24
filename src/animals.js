@@ -1,6 +1,7 @@
 // What else lives here: tracks, small game, scavengers, and once in a long while something large.
 // g.beasts is the saved state. Everything that is alive now is in g.beasts.list, each { id, kind, x, z, dir, state }.
 // Small game has fixed homes that follow from the land, so tracks, snares and the animals themselves all tell the same story.
+import { bigParts, carcassExtras } from './whole.js';
 import { remember } from './journal.js';
 import { huntFrame, huntStep, isHeld } from './hunt.js';
 import { CHUNK, KINDS } from './world.js';
@@ -184,7 +185,7 @@ export function fall(g, a) {
 }
 
 // ---------- thieves ----------
-const SMELL = { guts: 2, hare: 1, squirrel: 0.5, grouse: 0.8, fish: 1.2, meat: 1, fillet: 1, fat: 0.7, cooked: 0.6, cookfish: 0.7, hide: 0.3, scraped: 0.2, bone: 0.1, drymeat: 0.15, dryfish: 0.2, pemmican: 0.12, trailmix: 0.08, berries: 0.04 };
+const SMELL = { guts: 2, hare: 1, squirrel: 0.5, grouse: 0.8, fish: 1.2, meat: 1, fillet: 1, fat: 0.7, marrow: 0.6, legbone: 0.4, pelt: 0.15, cooked: 0.6, cookfish: 0.7, hide: 0.3, scraped: 0.2, bone: 0.1, drymeat: 0.15, dryfish: 0.2, pemmican: 0.12, trailmix: 0.08, berries: 0.04 };
 export const CARRY = { jay: 1, fox: 3, marten: 2, wolverine: 9 };
 const reeks = id => SMELL[id] ?? (ITEMS[id] && ITEMS[id].kcal ? 0.15 : 0);
 // How strongly one place smells of food, and how much of it a thief could get at.
@@ -353,9 +354,10 @@ export function carcassMenu(g, t, at, e, job) {
   job('Clean the kill', 38, 4.4, () => {
     const fresh = Math.max(0.4, 1 - (g.t - (t.since ??= g.t)) / (3 * DAY)), n = Math.max(10, Math.round(60 * fresh) - Math.min(20, t.eaten || 0)); t.eaten = Math.max(0, (t.eaten || 0) - 20); t.left--;
     const a = R(6.3), x = t.x + Math.sin(a) * 1.7, z = t.z + Math.cos(a) * 1.7, put = (id, n) => g.drop(id, n, id === 'hide' ? 0.6 : 0, undefined, x, z);
-    put('meat', n); put('bone', 1); if (t.left % 2) { put('hide', 2); put('sinew', 2); } put('fat', 2); if (t.left > 4) put('guts', 2);
+    put('meat', n); put('bone', 1); bigParts(t, put); if (t.left % 2) { put('hide', 2); put('sinew', 2); } put('fat', 2); if (t.left > 4) put('guts', 2);
     if (t.left === 7) spill(g, t.x, t.z); g.gain('hunt', 0.15); if (t.left <= 0) { spill(g, t.x, t.z); g.removeThing(t); g.say(THINK.mooseDone); } else { g.touch(t); g.mull('butcher', 2, THINK.butcher); }
   }, { rep: 'clean', why: g.edge() ? null : 'Needs a cutting edge', reach: 1.7, pose: 'kneel', sound: 'carve', note: `A quarter at a time, onto the ground beside it. ${t.left} rounds of work left` });
+  carcassExtras(g, t, job);
   return { title: 'Dead moose', entries: e, target: t };
 }
 // What else comes out of a small kill, besides the meat. The guts stay on the ground unless he takes them.

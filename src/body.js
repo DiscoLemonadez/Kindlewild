@@ -1,5 +1,6 @@
 // The body, in real units: kilocalories, litres, watts and degrees.
 import { clamp, lerp, smooth } from './rng.js';
+import { furClo, furWords } from './furs.js';
 
 export const BUILDER = {
   id: 'builder', name: 'The Builder', height: '6 ft 2 in', weightLb: 205, fat: 0.22,
@@ -67,7 +68,7 @@ export function stepBody(b, env, met, dt, asleep) {
     clo += 0.7 * b.stuff.k * (1 - 0.8 * b.stuff.wet);
     if (b.stuff.k < 0.1) b.stuff = null;
   } else if (b.stuff) b.stuff = null;
-  if (b.wear && b.wear.mitts) clo += 0.12 * (1 - 0.6 * (b.wear.mitts.wet || 0));       // a lot of heat leaves by the head
+  clo += furClo(b);                                                                    // a lot of heat leaves by the head
   const ms = env.wind * 0.447 * (1 - windproof * 0.6) + (met > 2 ? 0.6 : 0.1);
   const air = 1 / (0.61 + 1.9 * Math.pow(ms * 10, 0.5) / 3.16);                        // still air layer, in clo
   const cover = env.cover * (env.lying ? 1 : 0.45);
@@ -269,6 +270,7 @@ export function heatWords(b, env, moving) {
   if (b.off.jacket || b.off.sweater) out.push(['Layers taken off', -1]);
   if (b.stuff) out.push(b.stuff.wet > 0.4 ? ['Wet stuffing in the jacket', -1] : ['Stuffing in the jacket', 1]);
   if (b.wear && b.wear.mitts) out.push(['Hat and mitts', 1]);
+  out.push(...furWords(b));
   if (b.fever > 0.35) out.push(['Fever', 0]);
   if (env.fire > 12) out.push([env.fire > 60 ? 'Heat of the fire' : 'Some heat from the fire', 1]);
   if (env.sun > 0.15) out.push(['Sun on my back', 1]);
