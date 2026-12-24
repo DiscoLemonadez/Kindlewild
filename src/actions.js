@@ -9,6 +9,9 @@ import { clamp } from './rng.js';
 import { THINK } from './voice.js';
 import { RECIPES, missing } from './recipes.js';
 import { trapEntries, trapMenu, sign, signWords } from './traps.js';
+import { seasonEntries } from './season.js';
+import { foodEntries, foodMenu } from './food.js';
+import { beastEntries, beastMenu } from './animals.js';
 import { canTie, anchorOf, isRoof, sideName, blockedBy } from './shelter.js';
 
 const rnd = Math.random;
@@ -34,9 +37,10 @@ export function price(g, e) {
 }
 
 // near: if the exact spot is taken, building and digging look for the closest free ground instead.
-export function menuFor(g, spot, objects, things, near = false) {
+export function menuFor(g, spot, objects, things, near = false, beasts = []) {
   const groups = [];
   g.from = spot;                                      // what is in a pack set down there counts as at hand
+  for (const a of beasts) { const m = beastMenu(g, a); if (m) groups.push(m); }
   for (const t of things) { const m = thingMenu(g, t); if (m) groups.push(m); }
   for (const o of objects) { const m = objectMenu(g, o); if (m) groups.push(m); }
   const wet = near && waterSpot(g, spot.x, spot.z);      // a click on the bank offers the stream as well
@@ -225,6 +229,7 @@ function thingLines(g, t) {
     job('Take the stones back', 1.5, 3.2, () => { g.removeThing(t); g.drop('stone', 5, 0.1, undefined, t.x, t.z); }, { pose: 'kneel', sound: 'stone' });
     return { title: 'Cairn', entries: e, target: t };
   }
+  const store = foodMenu(g, t, at, e, job); if (store) return store;
   if (t.type === 'trap') return trapMenu(g, t, at, e, job);
   if (t.type === 'pit') return pitMenu(g, t, at, e, job);
   if (t.type === 'hut' || t.type === 'bed' || isRoof(t)) return shelterMenu(g, t, at, e, job);
@@ -498,7 +503,8 @@ function groundMenu(g, spot, near) {
     } });
     for (const s of g.goods()) if (ITEMS[s.id].holds) e.push({ label: `Fill the ${ITEMS[s.id].name.toLowerCase()}`, time: 0.7, met: 1.8, at, reach: 1.3, pose: 'kneel', sound: 'water', why: s.water > ITEMS[s.id].holds - 0.05 && !s.clean ? 'It’s already full' : null, done: () => { s.water = ITEMS[s.id].holds; s.clean = false; g.mull('filled', 3, THINK.filled); g.emit('pack'); } });
     e.push({ label: 'Wash hands and face', time: 1, met: 1.6, at, reach: 1.3, pose: 'kneel', sound: 'water', done: () => { b.mood = Math.min(100, b.mood + 2); g.say(THINK.wash); } });
-    trapEntries(g, (group, label, time, met, why, done, more = {}) => e.push({ in: group, label, time, met, at, reach: 1.4, why, pose: 'kneel', done, ...more }), at, true);
+    const wput = (group, label, time, met, why, done, more = {}) => e.push({ in: group, label, time, met, at, reach: 1.4, why, pose: 'kneel', done, ...more });
+    trapEntries(g, wput, at, true); foodEntries(g, wput, at, true); seasonEntries(g, wput, at, true);
     return { title: 'Stream', entries: e, target: null };
   }
   const moved = near && freeSpot(g, at.x, at.z); if (moved) Object.assign(at, moved);
@@ -520,7 +526,7 @@ function groundMenu(g, spot, near) {
   // Dig
   put('Dig', 'Dig a hole', 7 / dig, 4.8, open, () => { const t = g.addThing({ type: 'pit', x: at.x, z: at.z, depth: 0 }); dug(g, t); }, { key: 'pit', sound: 'dig', note: `For a fire pit, a firm post, or water near the stream. ${digWith(g)}` });
   // Trap
-  trapEntries(g, put, at, false);
+  trapEntries(g, put, at, false); foodEntries(g, put, at, false); seasonEntries(g, put, at, false); beastEntries(g, put, at);
   put('Trap', 'Look for tracks', 0.8, 1.6, null, () => g.say(signWords(sign(g, at.x, at.z))), { pose: 'look', note: 'Tells whether a snare is worth setting here' });
   // Gather
   const forest = 1 - w.open(at.x, at.z);

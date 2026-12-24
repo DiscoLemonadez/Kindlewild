@@ -14,6 +14,25 @@ export const ITEMS = {
   steel:   { name: 'Steel bottle', lb: 0.8, gear: 2, holds: 1, metal: true, info: 'Carries water, and can stand in the fire with the cap off to boil it.' },
   lamp:    { name: 'Headlamp', lb: 0.2, gear: 1, info: 'About 40 hours of light, then nothing.' },
 
+  // more gear
+  gillnet: { name: 'Gill net', lb: 1.2, gear: 5, info: 'Forty feet of fine mesh with floats. Set across a pool, it fishes day and night.' },
+  netting: { name: 'Roll of netting', lb: 1, gear: 3, info: 'Loose knotted mesh. It can be cut and tied into nearly anything that has to hold something in, up or out.' },
+  hooks:   { name: 'Hooks and line', lb: 0.15, gear: 3, info: 'A spool of strong line and a tin of hooks. It wants bait, and patience.' },
+  wire:    { name: 'Snare wire', lb: 0.3, gear: 3, pack: 6, info: 'Brass wire. Holds its loop, and nothing chews through it.' },
+  rope:    { name: 'Rope', lb: 2, gear: 2, info: 'Fifty feet. Hangs food out of reach, lifts heavy things, ties anything.' },
+  bow:     { name: 'Hunting bow', lb: 2.5, gear: 6, info: 'Quiet, and good for as long as the arrows are.' },
+  arrow:   { name: 'Arrow', lb: 0.08, info: 'Worth walking a long way to get back.' },
+  slingshot:{ name: 'Slingshot', lb: 0.4, gear: 3, info: 'For small game, close up. The stream is full of ammunition.' },
+  aid:     { name: 'First-aid kit', lb: 0.8, gear: 2, info: 'Bandages, tape, a needle for splinters and something that stings.' },
+  sewing:  { name: 'Sewing kit', lb: 0.1, gear: 1, info: 'Needles and strong thread. Mends clothes, and joins hides.' },
+  salt:    { name: 'Salt', lb: 1, gear: 2, info: 'Draws the water out of meat and fish, so they keep.' },
+  mitts:   { name: 'Wool hat and mitts', lb: 0.5, gear: 2, info: 'Fingers that still work in the cold.' },
+  poncho:  { name: 'Rain poncho', lb: 0.9, gear: 2, info: 'Keeps rain off me and most of the pack. The wind gets under it.' },
+  whetstone:{ name: 'Whetstone', lb: 0.4, gear: 1, info: 'Puts an edge back on anything made of iron.' },
+  spade:   { name: 'Folding spade', lb: 2.4, gear: 3, digs: 3.4, info: 'Holes, hearths, roots and snow.' },
+  candle:  { name: 'Candle', lb: 0.3, gear: 1, info: 'A steady little flame. Good for coaxing damp wood, and for company.' },
+  trailmix:{ name: 'Trail mix', lb: 0.15, gear: 2, pack: 16, kcal: 210, info: 'Nuts and raisins. Easy to finish without noticing.' },
+
   // tinder
   bark:    { name: 'Birch bark', lb: 0.1, fuel: 'tinder', info: 'Tinder. Oily and papery. It’ll even take a flame a little damp.', oily: true },
   grass:   { name: 'Dry grass', lb: 0.1, fuel: 'tinder', info: 'Tinder. Flares up fast and is gone.' },
@@ -52,6 +71,17 @@ export const ITEMS = {
   fillet:  { name: 'Raw fish', lb: 0.5, kcal: 245, raw: 'cookfish', info: 'Should go over the fire before I eat it.' },
   cooked:  { name: 'Roasted meat', lb: 0.4, kcal: 250, info: 'Hot, smoky, and worth every step it took.' },
   cookfish:{ name: 'Roasted fish', lb: 0.4, kcal: 245, info: 'Falls off the bone.' },
+  // from animals and the store
+  spear:   { name: 'Wooden spear', lb: 2.2, tool: true, info: 'A straight pole with a point hardened in the fire. For fish, and for keeping something at a distance.' },
+  grouse:  { name: 'Spruce grouse', lb: 1.2, kill: ['meat', 2], info: 'Has to be plucked and cleaned before it’s food.' },
+  hide:    { name: 'Raw hide', lb: 0.6, info: 'Scraped and dried it is stiff and strong. Scraped, greased and worked, it is soft.' },
+  leather: { name: 'Soft hide', lb: 0.4, info: 'Warm, quiet, and it takes a needle.' },
+  bone:    { name: 'Bone', lb: 0.3, info: 'Splits into points, needles and hooks.' },
+  sinew:   { name: 'Sinew', lb: 0.05, info: 'Dried and shredded into threads. Stronger than any cord I can twist.' },
+  guts:    { name: 'Guts', lb: 0.5, info: 'Bait. It smells, and everything out here has a nose.' },
+  fat:     { name: 'Fat', lb: 0.25, kcal: 900, info: 'The thing the body wants most out here. Keeps well once it’s rendered.' },
+  drymeat: { name: 'Dried meat', lb: 0.12, kcal: 240, info: 'Light, hard, and it keeps.' },
+  dryfish: { name: 'Dried fish', lb: 0.12, kcal: 235, info: 'Stiff as a board, and it keeps.' },
   berries: { name: 'Blueberries', lb: 0.55, kcal: 145, water: 0.2, info: 'Sweet, and gone too soon. Berries alone won’t keep anyone going.' },
 };
 

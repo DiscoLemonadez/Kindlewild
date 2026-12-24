@@ -11,6 +11,9 @@ import { clamp, lerp } from './rng.js';
 import { findPath } from './path.js';
 import { POCKETS, PACK_LB, inPack, sizeOf, findRoom, fits, allowed, tryOrder, spanOf, bare, shuffle } from './carry.js';
 import { TRAPS, stepTraps } from './traps.js';
+import { newSeason, stepSeason } from './season.js';
+import { stepFood } from './food.js';
+import { newBeasts, stepBeasts, moveBeasts } from './animals.js';
 import { isRoof, under, quality, footprint, headroom, bedSpot, across, local } from './shelter.js';
 
 export const MINUTES_PER_SECOND = 16 / 60;      // one real minute is sixteen in the game
@@ -24,7 +27,7 @@ export const PACES = {
 // the clock runs ahead while the hands are busy, so the day still pays for the work.
 export const playSeconds = min => Math.min(min / MINUTES_PER_SECOND, 1.1 + 2 * Math.sqrt(min));
 const FAST = 45;                                 // only sleep passes this quickly
-const KIT_STACK = id => (id === 'pemmican' ? { id, n: ITEMS.pemmican.pack, wet: 0 } : ITEMS[id].holds ? { id, n: 1, wet: 0, water: 0, clean: false } : { id, n: 1, wet: 0 });
+const KIT_STACK = id => (ITEMS[id].pack ? { id, n: ITEMS[id].pack, wet: 0 } : ITEMS[id].holds ? { id, n: 1, wet: 0, water: 0, clean: false } : { id, n: 1, wet: 0 });
 
 const digOf = s => (s.in ? POCKETS[s.in].dig : 0);          // things on the ground are right there
 
@@ -52,7 +55,7 @@ export class Game {
       this.t = START_TIME;
       this.p = { x: s.x, z: s.z, dir: 2.4, pace: 'walk' };
       this.body = newBody(this.who);
-      this.pack = kit.map(KIT_STACK);
+      this.pack = kit.map(KIT_STACK); if (kit.includes('bow')) this.pack.push({ id: 'arrow', n: 9, wet: 0 });
       this.things = [];
       this.nextId = 1;
       this.repack();
@@ -61,6 +64,7 @@ export class Game {
       this.log = [];
       this.over = null;
     }
+    this.season ||= newSeason(); this.beasts ||= newBeasts();       // runs saved before these existed begin with them now
     this.marks = new Marks(save && save.marks);
     this.queue = [];
     this.current = null;
@@ -81,6 +85,10 @@ export class Game {
     if (this.log.length > 60) this.log.shift();
     this.emit('say', { text, tone });
   }
+  // Something good for the spirits. kind: 'food', 'craft', 'wash', 'catch' and so on.
+  cheer(kind, amount) { this.body.mood = clamp(this.body.mood + amount, 0, 100); }
+  // Something taken in that may make him ill, 0 to 1.
+  infect(amount) { this.body.germs = Math.max(this.body.germs, amount); }
   first(key, text) {
     if (this.stats.firsts[key]) return;
     this.stats.firsts[key] = this.t;
@@ -561,11 +569,12 @@ export class Game {
       this.simulate(dt, met);
       if (slept && !this.asleep) break;
     }
+    if (!this.over) moveBeasts(this, real);
   }
 
   simulate(dt, met) {
     const b = this.body, env = this.updateEnv(dt);
-    this.weatherWood(dt); stepTraps(this, dt);
+    this.weatherWood(dt); stepSeason(this, dt); stepFood(this, dt); stepTraps(this, dt); stepBeasts(this, dt);
     for (const t of this.things) if (t.type === 'fire') {
       if (t.fire.heat > 1) this.marks.ash(t.x, t.z, dt / 150);
       if (t.canopy === undefined) { t.canopy = this.world.canopy(t.x, t.z); t.still = this.world.windShelter(t.x, t.z); }
@@ -681,8 +690,8 @@ export class Game {
   end(cause) { this.over = { cause, day: this.day, t: this.t }; this.asleep = false; this.current = null; this.queue = []; this.emit('over', this.over); }
 
   serialize() {
-    const { seed, t, p, body, pack, things, nextId, fuel, stats, log, over, said, heard, lampOn, lastDay } = this;
+    const { seed, t, p, body, pack, things, nextId, fuel, stats, log, over, said, heard, lampOn, lastDay, season, beasts } = this;
     const here = this.back ? { ...p, x: this.back.x, z: this.back.z } : p;
-    return JSON.parse(JSON.stringify({ v: 1, land: this.world.land, state: { seed, t, p: here, body, pack, things, nextId, fuel, stats, log, over, said, heard, lampOn, lastDay }, changes: this.world.changes, marks: this.marks.save(), weather: this.weather.days }));
+    return JSON.parse(JSON.stringify({ v: 1, land: this.world.land, state: { seed, t, p: here, body, pack, things, nextId, fuel, stats, log, over, said, heard, lampOn, lastDay, season, beasts }, changes: this.world.changes, marks: this.marks.save(), weather: this.weather.days }));
   }
 }
