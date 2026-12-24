@@ -1,15 +1,17 @@
 // A sensible person plays the whole game for many days, only through the menus a player has. It looks for bugs and shows the balance.
-// node tools/play-days.mjs [seed] [fisher|wood|trapper|all] [days] [first day, 0 is August 15] [real seconds a step]
-// SHOW=1 prints every thought and order, LUCK=2 plays the same land with other dice, LEAVE=1 leaves food lying about, RAW=1 never boils water. A start after day 50 begins with a hut and a woodpile.
+// node tools/play-days.mjs [seed] [fisher|wood|trapper|allround|all] [days] [first day, 0 is August 15] [real seconds a step]
+// SHOW=1 prints every thought and order, LUCK=2 plays the same land with other dice, LEAVE=1 leaves food lying about, RAW=1 never boils water. WARM=1 keeps cold, tears and illness off him, to see how food alone goes. A start after day 50 begins with a hut and a woodpile.
 import { Game } from '../src/game.js'; import { menuFor, itemMenu, selfMenu, makeEntries } from '../src/actions.js'; import { ITEMS } from '../src/items.js';
 import { newFire, isLit, flames, lasts } from '../src/fire.js'; import { coreF, waterShare, wetness, weightKg } from '../src/body.js'; import { stepSeason, clearPatch } from '../src/season.js';
-import { water, stock } from '../src/traps.js'; import { hang, anchorsNear, whyNot, anchorOf } from '../src/shelter.js'; import { berriesOn } from '../src/food.js'; import { BEASTS } from '../src/animals.js';
+import { water, stock } from '../src/traps.js'; import { hang, anchorsNear, whyNot, anchorOf } from '../src/shelter.js'; import { berriesOn } from '../src/food.js'; import { FISH, PLANTS } from '../src/forage.js'; import { huntNow, searchJob } from '../src/hunt.js'; import { BEASTS } from '../src/animals.js';
 { let a = (+process.env.LUCK || 1) * 7919 + (+process.argv[2] || 7); Math.random = () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }      // the same luck every time, so that a bad run can be looked at again. LUCK=2 for another
-const KITS = { fisher: ['gillnet', 'knife', 'ferro'], wood: ['axe', 'ferro', 'tarp'], trapper: ['wire', 'knife', 'ferro', 'steel'] };
+const KITS = { fisher: ['gillnet', 'knife', 'ferro'], wood: ['axe', 'ferro', 'tarp'], trapper: ['wire', 'knife', 'ferro', 'steel'], allround: ['gillnet', 'wire', 'knife', 'ferro', 'slingshot'] };
+if (process.env.KIT) for (const k in KITS) KITS[k] = process.env.KIT.split(',');
 const seed = +process.argv[2] || 7, which = process.argv[3] || 'all', DAYS = +process.argv[4] || 20, FROM = +process.argv[5] || 0, DT = +process.argv[6] || 0.1;
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), WOOD = ['sticks', 'split', 'round'];
 
 function play(name) {
+  const ate = {}, lost = [], got = {};
   const g = new Game({ seed, kit: KITS[name] }), b = g.body, winter = FROM > 50; if (FROM) { g.t = FROM * 1440 + 12 * 60; g._cover = null; g.updateEnv(0); stepSeason(g, 0); }
   const t0 = g.t, day0 = g.day, kg0 = weightKg(b), out = { wood: 0, outs: [], ill: [], hurts: [], thefts: 0, seen: {}, bad: [], stuck: {}, woke: {}, shiver: {}, low: 200, fell: 0, days: [], says: {} }, SHOW = process.env.SHOW, note = {};
   const clock = () => `D${g.day - day0 + 1} ${String(g.hour | 0).padStart(2, 0)}:${String(g.t % 60 | 0).padStart(2, 0)}`;
@@ -18,11 +20,11 @@ function play(name) {
   const check = () => { const w = ['core', 'quick', 'thirst', 'tired', 'mood', 'fear', 'gut', 'sick', 'numb', 'breath', 'fatKg', 'leanKg', 'feet'].filter(k => !Number.isFinite(b[k])).concat(['temp', 'wind', 'fire', 'rain'].filter(k => !Number.isFinite(g.env[k])), Number.isFinite(g.p.x + g.p.z + g.t) ? [] : ['place']); for (const t of g.things) { if (t.fire && !Number.isFinite(t.fire.heat + t.fire.coals)) w.push('fire heat'); if (t.items) for (const s of t.items) if (!Number.isFinite(s.n + (s.wet || 0) + (s.age || 0))) w.push('pile ' + s.id); } for (const s of g.pack) if (!Number.isFinite(s.n + (s.wet || 0) + (s.age || 0))) w.push('pack ' + s.id); if (w.length) throw new Error('NaN in ' + [...new Set(w)]); };
   // One real step, and everything worth writing down about it.
   const step = (dt = DT) => {
-    { const t = g.t; g.update(dt); const k = b.shiver * 0.86 * (g.t - t) / 60, w = (g.asleep ? 'asleep' : 'awake') + (wetness(b) > 0.25 ? ' wet' : '') + (g.env.fire > 25 ? ' by fire' : '') + (b.fever > 0.3 ? ' fever' : ''); if (k > 0) { out.shiver[w] = (out.shiver[w] || 0) + k; shook += k; } if (g.moving) feet += g.t - t; } n++; out.low = Math.min(out.low, coreF(b));
+    if (process.env.WARM) { b.core = Math.max(b.core, 36.95); b.torn = {}; b.hurts = []; b.sick = 0; b.ill = null; } { const t = g.t; g.update(dt); const k = b.shiver * 0.86 * (g.t - t) / 60, w = (g.asleep ? 'asleep' : 'awake') + (wetness(b) > 0.25 ? ' wet' : '') + (g.env.fire > 25 ? ' by fire' : '') + (b.fever > 0.3 ? ' fever' : ''); if (k > 0) { out.shiver[w] = (out.shiver[w] || 0) + k; shook += k; } if (g.moving) feet += g.t - t; } n++; out.low = Math.min(out.low, coreF(b));
     if (f) { for (const p of f.fire.pieces) if (!known.has(p)) { known.add(p); if (WOOD.includes(p.cls)) out.wood++; fed = g.t; } const l = isLit(f.fire); if (lit && !l && f.fire.pieces) out.outs.push(`${clock()} ${g.asleep ? 'asleep' : 'awake'} ${((g.t - fed) / 60).toFixed(1)}h after wood, ${g.env.weather.rain > 0.1 ? 'rain' : 'dry'}`); lit = l; }
     if (b.ill !== ill) { if (b.ill && !ill) out.ill.push(`${b.ill.kind} D${g.day - day0 + 1}`); ill = b.ill; }
     if (n % 50 === 0) { check(); moods.push(b.mood); for (const a of g.beasts.list) if (a.spotted) (out.seen[a.kind] ||= new Set()).add(a.id); }
-    if (g.day !== day) { day = g.day; const kg = weightKg(b); out.days.push({ tired: Math.round(b.tired), mood: Math.round(moods.reduce((a, c) => a + c, 0) / (moods.length || 1)), ate: Math.round(b.eaten - mark.eaten), burned: Math.round(b.burned - mark.burned), wood: out.wood - mark.wood, shook: Math.round(shook), feet: feet / 60, lb: (mark.kg - kg) * 2.2046 }); mark = { eaten: b.eaten, burned: b.burned, wood: out.wood, kg }; moods = []; shook = 0; feet = 0; }
+    if (g.day !== day) { lost.push(Math.round(100 * (1 - weightKg(b) / kg0))); day = g.day; const kg = weightKg(b); out.days.push({ tired: Math.round(b.tired), mood: Math.round(moods.reduce((a, c) => a + c, 0) / (moods.length || 1)), ate: Math.round(b.eaten - mark.eaten), burned: Math.round(b.burned - mark.burned), wood: out.wood - mark.wood, shook: Math.round(shook), feet: feet / 60, lb: (mark.kg - kg) * 2.2046 }); mark = { eaten: b.eaten, burned: b.burned, wood: out.wood, kg }; moods = []; shook = 0; feet = 0; }
   };
   const shy = () => { const a = g.beasts.list.find(a => a.kind === 'moose' && a.spotted && dist(a, g.p) < 20 && a.state !== 'flee'); if (!a || g.asleep || g.lying || note.shy > g.t) return false; note.shy = g.t + 6; const k = Math.atan2(g.p.x - a.x, g.p.z - a.z); g.stop(true); g.order({ label: 'Back away', time: 0, at: { x: g.p.x + Math.sin(k) * 25, z: g.p.z + Math.cos(k) * 25 }, reach: 2, done() {} }); return true; };
   const run = (mins = 240) => { const e = g.t + mins, was = g.current && g.current.label; let i = 0; while ((g.current || g.queue.length) && !g.over && g.t < e && i++ < 60000) { step(); if (i % 5 === 0) shy(); } if (i >= 60000) out.stuck[was] = (out.stuck[was] || 0) + 1; if (g.current) g.stop(true); };
@@ -41,7 +43,7 @@ function play(name) {
   // ---- where to live, and where the water and the fish are ----
   const W = g.world, wet = []; for (let z = -110; z <= 110; z += 2) for (let x = -110; x <= 110; x += 2) { const q = { x: g.p.x + x, z: g.p.z + z }, k = W.bank(q.x, q.z); if (k < -0.25 && k > -1.2) wet.push(q); }
   const pool = () => { let best = null, m = -1; for (const q of wet) { const w = water(g, q.x, q.z), v = (0.1 + 0.9 * w.pool) * w.rich * stock(g, w.key) * (1 - dist(q, home || g.p) / 260); if (v > m) { m = v; best = q; } } return best; };
-  let home = null; const P = wet.length ? pool() : null; const from = name === 'fisher' && P ? P : g.p, stream = q => wet.reduce((a, c) => (dist(c, q) < dist(a, q) ? c : a), wet[0]);
+  let home = null; const P = wet.length ? pool() : null; const from = (name === 'fisher' || name === 'allround') && P ? P : g.p, stream = q => wet.reduce((a, c) => (dist(c, q) < dist(a, q) ? c : a), wet[0]);
   { let m = -1e9; for (let z = -70; z <= 70; z += 4) for (let x = -70; x <= 70; x += 4) { const q = { x: from.x + x, z: from.z + z }, k = W.bank(q.x, q.z); if (k < 7 || k > 45 || W.slope(q.x, q.z) > 0.3) continue; const snags = [...W.near(q.x, q.z, 30)].filter(o => o.kind === 'snag').length, v = snags * 0.8 + W.windShelter(q.x, q.z) * 3 - Math.abs(k - 14) * 0.12 - dist(q, from) * 0.05; if (v > m && lines(q).some(e => /ridgepole for a debris hut/.test(e.label) && /Needs a long pole/.test(e.why || ''))) { m = v; home = q; } } home ||= { x: g.p.x, z: g.p.z }; }
   const edges = []; for (let z = -60; z <= 60; z += 0.7) for (let x = -60; x <= 60; x += 0.7) { const q = { x: home.x + x, z: home.z + z }, k = W.bank(q.x, q.z); if (k < -0.05 && k > -0.35) edges.push(q); } const drinkAt = edges.length ? edges.reduce((a, c) => (dist(c, home) < dist(a, home) ? c : a)) : wet.length ? stream(home) : null, camp = () => (f ? f : home);
   if (winter) { const x = home.x, z = home.z; hut = g.addThing({ type: 'hut', x, z, rot: 0, ribs: 3, lattice: 2, debris: 8, debrisWet: 0.05, door: 1, bed: 4, bedWet: 0, stood: true, f0: 0 }); clearPatch(g, x + 2.4, z, 2.5); f = g.addThing({ type: 'fire', x: x + 2.4, z, fire: { ...newFire(), ring: 1, wind: 2 } }); g.drop('split', 60, 0.12, undefined, x + 3.6, z + 1.6); g.drop('sticks', 12, 0.12, undefined, x + 3.6, z + 1.6); g.drop('twigs', 8, 0.1, undefined, x + 3.6, z + 1.6); g.give('bark', 6, 0.08); g.drop('dryfish', 60, 0, undefined, x + 3.6, z + 1.6); g.p.x = x + 1.5; g.p.z = z + 1.7; }
@@ -104,11 +106,12 @@ function play(name) {
   const raw = () => { if (!drinkAt) return false; let k = 0; for (; k < 5 && b.thirst > 0.4; k++) { const h = g.things.find(t => t.type === 'icehole'); if (!go(/^Drink from/, h || drinkAt, null, h) && !go(/Chop a hole|open again/, h || drinkAt, null, h)) break; } return k > 0; };
   const stones = k => { let i = 0; while (g.count('stone') < k && i++ < 8) if (!near(['stones'], /Pick up stones/, 80, 10, home, o => W.bank(o.x, o.z) >= 3)) { note.look = (note.look || 0) + 1; const q = { x: home.x + Math.sin(note.look) * (6 + note.look * 1.5), z: home.z + Math.cos(note.look) * (6 + note.look * 1.5) }; if (W.bank(q.x, q.z) > 9.5) go(/Look for rocks/, q, null, null, 8); } };
   const sitBy = () => { if (f) on(f, /^Sit by/); };
-  function eat() { let any = false; if (b.quick + b.gut > (winter ? 1500 : 1650)) return false; for (const id of ['cookfish', 'cooked', 'berries', 'tallow', 'dryfish', 'drymeat']) while (!g.over && b.quick + b.gut < 1700 && b.gut < 1100 && g.has(id)) { if (['dryfish', 'drymeat'].includes(id) && b.quick + b.gut > 900) break; const s = g.goods().find(s => s.id === id && (s.age || 0) < 0.55); if (id === 'berries' && (b.fruit || 0) > 7.9) break; if (!s) { const p = !g.goods().some(s => s.id === id) && g.things.find(t => t.type === 'pile' && dist(t, g.p) < 4.3 && t.items.some(s => s.id === id)); if (p && on(p, new RegExp('^Pick up ' + ITEMS[id].name.toLowerCase()))) continue; break; } if (!give(itemMenu(g, s).entries.find(e => e.label === 'Eat' && !e.why))) break; any = true; } return any; }
+  function eat() { let any = false; if (b.quick + b.gut > (winter ? 1500 : 1650)) return false; for (const id of ['berries', 'cranberries', 'hips', 'cookfish', 'cooked', 'fat', 'tallow', 'dryfish', 'drymeat']) while (!g.over && b.quick + b.gut < 1700 && b.gut < 1100 && g.has(id)) { if (['dryfish', 'drymeat'].includes(id) && b.quick + b.gut > 900) break; const s = g.goods().find(s => s.id === id && (s.age || 0) < 0.55); if (PLANTS[id] && (b.fruit || 0) > 7.5) break; if (id === 'cooked' && (b.lean || 0) > 700 && ['cookfish', 'fat', 'tallow'].some(k => g.has(k))) break; if (!s) { const p = !g.goods().some(s => s.id === id) && g.things.find(t => t.type === 'pile' && dist(t, g.p) < 4.3 && t.items.some(s => s.id === id)); if (p && on(p, new RegExp('^Pick up ' + ITEMS[id].name.toLowerCase()))) continue; break; } const e0 = b.eaten; if (!give(itemMenu(g, s).entries.find(e => e.label === 'Eat' && !e.why))) break; ate[id] = (ate[id] || 0) + b.eaten - e0; any = true; } return any; }
+  const clean = () => { let id; while ((id = [...FISH, 'hare', 'grouse', 'squirrel'].find(id => g.has(id))) && !g.over) { if (!item(id, /^Clean the kill/)) break; got[id] = (got[id] || 0) + 1; } };
   function traps() {
     let any = false; const all = g.things.filter(t => t.type === 'trap' && g.t - (note[t.id] ?? t.set) > (t.trap === 'gillnet' ? 420 : 660)); if (!all.length || night() || !canGo()) return false;
     for (const t of all) { note[t.id] = g.t; on(t, /^Check it/); on(t, /^Pick the weed/); if (t.wear > 0.35) { cord(1); on(t, /^Mend/); } on(t, /Tie a new loop/); any = true; if (t.trap === 'gillnet' && g.t - t.set > 3.5 * 1440 && !g.season.ice) { on(t, /Take the net up/); set(); } }
-    while (g.has('fish') || g.has('hare') || g.has('squirrel')) { const id = ['fish', 'hare', 'squirrel'].find(id => g.has(id)); if (!item(id, /^Clean the kill/)) break; } return any;
+    clean(); return any;
   }
   function set() {
     if (g.has('gillnet') && !(g.season.ice > 0.02)) { const q = pool(); if (!q) return false; for (const p of [q, ...wet.filter(w => dist(w, q) < 4)]) if (go(/^Set the gill net/, p)) return true; }
@@ -133,7 +136,20 @@ function play(name) {
     if (!hut.door) { if (!g.has('debris')) go(/^Rake up/, { x: hut.x - 3, z: hut.z }, null, null, 3); return on(hut, /plug for the door/); } return false;
   }
   const hearth = () => { if (!f || (f.fire.ring && f.fire.wind >= 2)) return false; if ((note.hearth = (note.hearth || 0) + 1) > 4) return false; stones(5); walk(f, 1.2); on(f, /^Ring the fire/); if (g.count('stone') < 3) stones(6); return on(f, /^Pile stones/); };
-  const berries = () => { if (!(g.season.berries > 0.3) || have('berries') > 14 || (b.fruit || 0) > 4 || night() || rain() > 0.3) return false; let i = 0, any = false; while (i++ < 7 && near(['blueberry'], /^Pick berries/, 70, 30, home)) any = true; return any; };
+  const berries = () => { if (!(g.season.berries > 0.3) || have('berries') > 14 || (b.fruit || 0) > 6 || night() || rain() > 0.3) return false; let i = 0, any = false; while (i++ < 7 && near(['blueberry'], /^Pick berries/, 70, 30, home)) any = true; return any; };
+  // A few hours after small game: morning or evening, with whatever he has to throw or shoot.
+  function hunt() {
+    if (name !== 'allround' || night() || !canGo() || rain() > 0.3 || b.tired > 65 || b.shiver > 5 || g.env.weather.temp < 20 || (note.hunted || 0) > g.t || have('cooked') + have('meat') > 6) return false;
+    const end = g.t + 240; note.hunted = g.t + 600; if (g.has('slingshot') && g.count('pebble') < 6 && drinkAt) { const q = spots(drinkAt, 1, 5, q => W.bank(q.x, q.z) > 0.4 && W.bank(q.x, q.z) < 3.5); if (q) go(/round pebbles/, q); }
+    while (g.t < end && !g.over && !night() && canGo() && b.shiver < 20) {
+      const l = huntNow(g).filter(q => !q.why), e = l.find(q => /slingshot|spear/.test(q.label)) || l.find(q => /slowly/.test(q.label)) || l.find(q => q.trail);
+      if (e) { give(e, 40); for (const t of g.things.filter(t => t.type === 'pile' && dist(t, g.p) < 45 && t.items.some(s => ['hare', 'grouse', 'squirrel'].includes(s.id)))) on(t, /^Pick up (snowshoe|spruce|red)/); continue; }
+      const k = Math.random() * 6.3, d = 16 + Math.random() * 14, back = dist(g.p, home) > 150 ? Math.atan2(home.x - g.p.x, home.z - g.p.z) : k, at = { x: g.p.x + Math.sin(back) * d, z: g.p.z + Math.cos(back) * d }; if (W.bank(at.x, at.z) < 0.6) { step(); continue; }
+      if (!give(searchJob(g, at), 40)) step();
+    }
+    clean(); walk(camp(), 3); return true;
+  }
+  const wild = () => { if (name !== 'allround' || night() || rain() > 0.3 || (b.fruit || 0) > 4 || have('cranberries') + have('hips') + have('berries') > 12 || (note.wild || 0) > g.t) return false; note.wild = g.t + 300; let any = false; for (let i = 0; i < 6 && !g.over; i++) { const a = Math.random() * 6.3, r = 10 + Math.random() * 40, q = { x: home.x + Math.sin(a) * r, z: home.z + Math.cos(a) * r }; if (W.bank(q.x, q.z) < 1) continue; for (let k = 0; k < 4; k++) { const n = have('cranberries') + have('hips'); if (!go(/^Look for (cranberries|rose hips)/, q, null, null, 30) || have('cranberries') + have('hips') === n) break; any = true; } } return any; };
   const care = () => { const e = selfMenu(g).entries.filter(e => e.care && !e.why).find(e => /^(Wash|Treat|Bind|Wrap|Rinse)/.test(e.label) || (/^Warm/.test(e.label) && !(note.warmed > g.t - 180) && (note.warmed = g.t))); return !!e && (note.care = (note.care || 0) + 1) < 400 && give(e); };
   function sleep() {
     if (b.core < 35.7 && !(f && isLit(f.fire))) { gatherWood(30); return true; }
@@ -148,13 +164,13 @@ function play(name) {
     if (g.lying && !g.asleep) self(/^Get up/); if (g.asleep) { step(); return 'asleep'; }
     if (f && b.shiver > 40 && !flames(f.fire) && g.t - (note.tried || 0) > 15) { note.tried = g.t; if (light() || hole()) return 'light'; } if (b.hurts.length && care()) return 'care'; if (b.tired > 88 && waterShare(b) < 0.03 && sleep()) return 'sleep'; if (drink()) return 'drink'; if (eat()) return 'eat';
     if (b.feet > 0.4 && self(/^Empty my boots/)) return 'boots'; if (g.goods().some(s => s.id === 'axe' && s.dull > 0.5) && (g.count('stone') || (stones(1), g.count('stone'))) && item('axe', /^Sharpen the edge/)) return 'sharpen';
-    if (name === 'fisher' && g.has('gillnet') && !night() && set()) return 'net'; if (traps()) return 'traps'; if (cook()) return 'cook';
+    if ((name === 'fisher' || name === 'allround') && g.has('gillnet') && !night() && set()) return 'net'; if (traps()) return 'traps'; if (cook()) return 'cook';
     if (f && wantFire() && (hut || late() || b.shiver > 5)) { if (dist(g.p, f) > 6 && (late() || night() || b.shiver > 5)) walk({ x: f.x + 0.9, z: f.z + 1.6 }); if (!flames(f.fire)) { if (g.t - (note.tried || 0) > 40) { note.tried = g.t; if (light()) return 'light'; } } else if (dist(g.p, f) < 25 && lasts(f.fire) < 1.2 && feed(2.5)) return 'feed'; }
     if (sleep()) return 'sleep';
     if (b.sick > 0.3 || b.shiver > 25 || wetness(b) > 0.45) { if (f && isLit(f.fire)) { feed(2); sitBy(); wait(20); return 'warm up'; } }
     if (!night() || !hut || hut.debris < 4) { if (shelter()) return 'shelter'; }
     const need = winter ? 45 : g.day - day0 < 2 ? 10 : 22; if (!night() && pile() < need && gatherWood(g.has('axe') ? 90 : 60)) return 'wood';
-    if (!night() && have('bark') < 5 && g.t - (note.bark || 0) > 700) { note.bark = g.t; kindling(); } if (!night() && set()) return 'set'; if (rack()) return 'rack'; if (!night() && hearth()) return 'hearth'; if (berries()) return 'berries';
+    if (!night() && have('bark') < 5 && g.t - (note.bark || 0) > 700) { note.bark = g.t; kindling(); } if (!night() && set()) return 'set'; if (rack()) return 'rack'; if (!night() && hearth()) return 'hearth'; if (hunt()) return 'hunt'; if (berries()) return 'berries'; if (wild()) return 'wild food';
     if (process.env.LEAVE && g.pack.some(s => ['cookfish', 'cooked', 'dryfish', 'drymeat'].includes(s.id))) { walk({ x: f.x + 0.9, z: f.z + 1.6 }); for (const id of ['cookfish', 'cooked', 'dryfish', 'drymeat']) item(id, /^Put (down all|it down)/); }
     if (f && isLit(f.fire) && (late() || night())) { if (b.mood < 60 && (g.has('sticks') || g.has('split')) && g.t - (note.carved || 0) > 1000) { note.carved = g.t; walk(f, 1.3); if (make(/carved figure/)) return 'carve'; } sitBy(); wait(15); return 'sit'; }
     if (rain() > 0.3 && hut && hut.debris > 5) { on(hut, /^Crawl in/); wait(30); return 'shelter from rain'; }
@@ -171,6 +187,7 @@ function play(name) {
   console.log(`   fire out ${out.outs.length}: ${out.outs.slice(-12).join('; ')} | hut ${hut ? hut.debris : 'none'}, mended ${note.mend || 0}`);
   console.log(`   hours: ${Object.entries(spent).sort((a, c) => c[1] - a[1]).map(([k, v]) => `${k} ${(v / 60 / d).toFixed(1)}`).join(', ')} | ${JSON.stringify(note.nolight || 0)} failed lightings, ${note.noboil || 0} failed boils${Object.keys(out.stuck).length ? ' | STUCK ' + JSON.stringify(out.stuck) : ''}${err ? '\n   EXCEPTION ' + err : ''}`);
   if (process.env.SAYS) for (const [k, v] of Object.entries(out.says).sort((a, c) => c[1] - a[1]).slice(0, 14)) console.log('      ', v, k);
+  console.log(`   ate by kind, a day: ${Object.entries(ate).sort((a, c) => c[1] - a[1]).map(([k, v]) => `${k} ${(v / d) | 0}`).join(', ') || 'nothing'} | cleaned ${JSON.stringify(got)}, ${g.things.filter(t => t.type === 'trap').map(t => t.trap + (t.sign ?? '')).join(' ')} | % of weight lost, every fifth day: ${lost.filter((_, i) => i % 5 === 4).join(' ')}`);
   return g;
 }
 for (const k of which === 'all' ? Object.keys(KITS) : [which]) play(k);

@@ -2,6 +2,7 @@
 // frost: white on open ground now, 0 to 1. snow: depth on open ground in metres. ice: thickness on the stream in metres.
 // leaves: share still on the birches and bushes, 1 to 0. bloom: flowers and green plants, 1 to 0. berries: share of fruit still good, 1 to 0.
 // The land is worked out hour by hour, always the same hours, so it comes out the same however fast the clock runs.
+import { bootLeak, drench } from './furs.js';
 import { remember } from './journal.js';
 import { clamp, lerp, smooth, hash2 } from './rng.js';
 import { ITEMS } from './items.js';
@@ -160,7 +161,7 @@ export function stepOn(g, x, z, moved, bank) {
   const s = g.season, b = g.body; tread(g, x, z);
   if (s.snow > 0.04 && bank > -0.25) {                                         // snow over the boot tops. Cold snow is dry snow
     const deep = wade(g, x, z), t = g.env.weather.temp;
-    if (deep > 0.1) b.feet = Math.min(0.9, b.feet + moved * Math.min(0.5, deep) * (t > 27 ? 0.0035 : t > 10 ? 0.0012 : 0.0005));
+    if (deep > 0.1) b.feet = Math.min(0.9, b.feet + bootLeak(b) * moved * Math.min(0.5, deep) * (t > 27 ? 0.0035 : t > 10 ? 0.0012 : 0.0005));
   }
   if (bank >= -0.15) { g.inWater = false; return false; }
   const thick = iceAt(g, x, z), hole = thick > 0 && holeAt(g, x, z, 0.35);
@@ -179,6 +180,7 @@ export function breakThrough(g, x, z, bank) {
   g.stop(true); g.inWater = true; g.onThin = null;
   g.addThing({ type: 'icehole', x, z, fdd: g.season.fdd, broken: true });
   b.feet = 1; b.worn.shirt = Math.max(b.worn.shirt, 0.6 * deep); b.worn.sweater = Math.max(b.worn.sweater, 0.4 * deep); b.worn.jacket = Math.max(b.worn.jacket, 0.4 * deep);
+  drench(b, deep);
   b.core -= 0.5 * deep; b.breath = Math.min(b.breath, 25); b.fear = Math.min(100, b.fear + 25); b.mood = Math.max(0, b.mood - 8);
   remember(g, 'close', 'ice'); g.say(THINK.through, 'bad'); g.emit('hurt'); g.said = { ...(g.said || {}), soaked: g.t }; hangOn(g, x, z);
 }
@@ -231,7 +233,7 @@ function fireOnSnow(g, t, dt) {
   }
   if (f.heat > 4 && s.snow > 0.05 && snowAt(g, t.x + 1.5, t.z) + snowAt(g, t.x - 1.5, t.z) > 0.08) {
     t.thaw = (t.thaw || 0) + dt * f.heat / 8 / 100;
-    if (near) { g.body.feet = Math.min(0.8, g.body.feet + dt * 0.0035); if (t.thaw > 0.3) g.mull('slush', 30, THINK.slush); }
+    if (near) { g.body.feet = Math.min(0.8, g.body.feet + dt * 0.0035 * bootLeak(g.body)); if (t.thaw > 0.3) g.mull('slush', 30, THINK.slush); }
     if (t.thaw >= 1) { t.thaw = 0; clearPatch(g, t.x, t.z, 2.3); }
   }
 }

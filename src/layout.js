@@ -5,7 +5,7 @@ import { LODGES, lodgeKind } from './lodges.js';
 
 export const CELL = 0.5, QUARTER = Math.PI / 2;
 // How many squares each thing takes, across (x) and along (z) before it is turned.
-const SIZE = { fire: [2, 2], firebase: [2, 2], firesnow: [2, 2], bed: [2, 4], raised: [3, 4], hut: [4, 6], rack: [4, 2], stack: [3, 3], post: [1, 1], seat: [1, 1], cairn: [2, 2], pit: [2, 2], ...Object.fromEntries(Object.entries(LODGES).map(([k, K]) => [k, K.size])) };
+const SIZE = { fire: [2, 2], firebase: [2, 2], firesnow: [2, 2], bed: [2, 4], raised: [3, 4], hut: [4, 6], rack: [4, 2], stack: [3, 3], post: [1, 1], seat: [1, 1], carving: [2, 2], cairn: [2, 2], pit: [2, 2], ...Object.fromEntries(Object.entries(LODGES).map(([k, K]) => [k, K.size])) };
 export const onGrid = key => key in SIZE;
 const keyOf = t => (lodgeKind(t) ? t.kind : t.type === 'pile' ? (t.stack ? 'stack' : 'pile') : t.type === 'bed' ? (t.logs ? 'raised' : 'bed') : t.type === 'stump' ? 'seat' : t.type);
 
@@ -43,7 +43,7 @@ const fromBox = (b, x, z) => { const [[ax, az], [bx, bz]] = axes(b), dx = x - b.
 /** How far a point is from the squares a thing stands on: 0 within them. Null for loose things and roofs. */
 export const fromThing = (t, x, z) => (onGrid(keyOf(t)) ? fromBox(boxOf(t), x, z) : null);
 
-const NAME = { fire: 'The fire', hut: 'The hut', bed: 'The bed', raised: 'The bed', rack: 'The rack', stack: 'The wood pile', post: 'A post', seat: 'A stump', cairn: 'The cairn', pit: 'The hole', trunk: 'A felled tree', trap: 'My trap', wall: 'The wall', ...Object.fromEntries(Object.entries(LODGES).map(([k, K]) => [k, `The ${K.name.toLowerCase().replace('a-frame', 'A-frame')}`])) };
+const NAME = { fire: 'The fire', hut: 'The hut', bed: 'The bed', raised: 'The bed', rack: 'The rack', stack: 'The wood pile', post: 'A post', seat: 'A stump', carving: 'The carving', cairn: 'The cairn', pit: 'The hole', trunk: 'A felled tree', trap: 'My trap', wall: 'The wall', ...Object.fromEntries(Object.entries(LODGES).map(([k, K]) => [k, `The ${K.name.toLowerCase().replace('a-frame', 'A-frame')}`])) };
 // Is this box well inside a shelter one can walk into?
 function within(b, t) {
   const K = LODGES[t.kind], r = K.size[0] * CELL / 2 - 0.42, c = Math.cos(t.rot || 0), s = Math.sin(t.rot || 0);

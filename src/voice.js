@@ -1,6 +1,8 @@
 // What goes through the character's head. Most of what the player learns comes this way: a short thought that says what
 // is wrong or what just happened, the way a person would think it. Several ways to say each, so they do not wear out.
+import { EVENING } from './eveningvoice.js';
 export const THINK = {
+  ...EVENING,
   // lighting a fire
   damp: ['Damn. This stuff’s too damp.', 'It just blackens. Too wet to catch.', 'Come on... no. I need something drier than this.', 'Wet tinder. Of course it’s wet.', 'Might as well strike sparks at a sponge.', 'This was dry an hour ago. Wasn’t it?', 'Nope. Damp right through.', 'Should’ve kept this inside my shirt.', 'It wants to. It’s just too wet.'],
   giveUp: ['This is going nowhere. Birch bark lights even when it’s damp. Or shave some dry wood.', 'Stop. I’m wasting my strength. I need dry tinder and something overhead.', 'Okay. Stop. Think. What’s dry around here?', 'Doing it harder won’t make it drier.', 'Enough. Go find something that actually burns.'],
@@ -275,6 +277,14 @@ export const THINK = {
   // food that keeps, and food that does not
   turning: ['That meat’s starting to smell. Eat it, cook it or dry it.', 'Something in the pack’s going off.', 'Food’s starting to turn. I waited too long with it.'],
   ateBad: ['Ugh. That was off. I knew it was off.', 'It tasted wrong all the way down.', 'I’ll be sorry about that one.'],
+  cranberries: ['Cranberries, down in the moss. Sour, and I don’t care.', 'Little red beads. They’ll keep.', 'My whole face just folded. Good, though.'],
+  hips: ['Rose hips. Mind the thorns, mind the seeds.', 'Bright red, and all of it food. Well, half of it.'],
+  noCranberries: ['Only leaves here. Try where the moss is thicker.', 'Moss, and more moss. No red in it.'],
+  noHips: ['Thorns and no hips.', 'The birds got here first.'],
+  innerbark: ['Eating a tree. So that’s where I am now.', 'Chew, chew, chew. Tastes like a pencil.'],
+  tooLean: ['Full of meat, and still hungry. I need fat.', 'Lean meat again. My body doesn’t know what to do with any more of it.', 'I’d trade all of this meat for one lump of fat.'],
+  fishRun: ['Fish are on the move. This won’t last long.', 'The whole stream is heading downriver. Get a net in there.'],
+  grayling: ['A grayling. Small, but it’s supper.', 'Look at the fin on that.'],
   berrySore: ['Too many berries. My stomach’s in a knot.', 'Ow. That’s enough berries for one day.', 'Berries on berries on nothing. My gut hates me.'],
   ateGrub: ['Crunchy. Then not crunchy. Moving on.', 'Tastes like nuts, if I don’t think about it.'],
   grubs: ['Fat white grubs. Fish will like those.', 'Hello, bait.', 'A whole nest of them, soft as butter.'],
@@ -377,7 +387,26 @@ export const THINK = {
   unlaid: ['It hurts to cut good rope.', 'Three strands to a rope. Three strings for me.'],
   pemmican: ['Meat, fat, nothing else. People crossed a continent on this.', 'Ugly little bricks. They’ll keep all winter.'],
   softhide: ['Soft as a glove. My arms aren’t.', 'It stopped fighting me at last. Smells awful.'],
-  mitts: ['Crooked stitches, warm hands.', 'Mine. Made from start to finish.'],
+  peltScraped: ['Clean on one side, still warm on the other.', 'Don’t cut through. Don’t cut through. There.'],
+  furDone: ['It gives now. I could put my face in that.', 'My thumbs are finished, but that’s soft.'],
+  smoked: ['Smells like bacon. It’ll dry soft now.', 'Brown as tea, and it won’t mind the rain.'],
+  stiffHide: ['Soaked through. That’ll dry like a board.', 'Wet hide. I should have smoked it first.'],
+  softAgain: ['There. It bends again.', 'Pull, twist, pull. It remembers how to be soft.'],
+  mittsSewn: ['Crooked stitches, warm hands.', 'Mine. Made from start to finish.'],
+  hoodSewn: ['It’s so quiet in here.', 'I can’t feel the wind on my neck. Finally.'],
+  linersSewn: ['Little fur boots inside my boots.', 'My toes don’t deserve this.'],
+  vestSewn: ['I must look like an animal. A warm one.', 'That goes under the jacket and stays there.'],
+  robeSewn: ['That’s a bed. That’s a real winter bed.', 'All those animals, and all those nights. Thank you.'],
+  rawhide: ['One long strip, round and round.', 'It’ll shrink as it dries, and hold like wire.'],
+  awl: ['Sharp enough to go through hide. And me.', 'Bone makes a good point.'],
+  marrow: ['Crack. There it is, pale as butter.', 'This is what the wolves go for first.'],
+  lampMade: ['A dish, if anyone asks. Now for the fat.', 'My hands are still ringing. But it holds.'],
+  lampLit: ['Low and steady. I can see my hands.', 'It smells like dinner. Don’t think about that.', 'A bit of moss, a bit of fat, and it’s not so dark.'],
+  lampOut: ['The lamp’s out. It needs to be out of the wind.', 'One gust, and it’s dark again.'],
+  lampDry: ['The lamp burned dry.', 'That’s the last of the fat in the lamp.'],
+  dipped: ['Dip, wait, dip. Two ugly candles.', 'They lean a bit. They’ll burn.'],
+  greased: ['Water beads right off them.', 'Shiny boots, and nobody here to see them.'],
+  waterskin: ['It’s a water bottle now. Best not to think about it.', 'Rinsed, twice. It holds.'],
   // rivers, ice, slopes and sparks
   logSlip: ['My foot shot off the log!', 'Slipped. Oh no, no...', 'The bark just peeled away under me!'],
   deepWater: ['It’s up to my belt, and it’s so cold it burns.', 'Deeper than it looked. Everything’s soaked now.', 'Tiptoes. Keep the pack up out of it.'],
@@ -506,6 +535,7 @@ export const MUSE = {
   iceSound: { close: 1, when: c => c.ice > 0.08 && c.bank < 8, lines: ['The ice booms sometimes. Like something big rolling over.', 'I can hear water under there, if I kneel.', 'Snow on the ice. It hides the thin places.'] },
 
   // night and fire
+  idleHands: { nudge: 1, when: c => c.dark && c.fire > 8 && !c.busy && c.day > 1, lines: ['My hands want something to do. Willow bends into baskets.', 'I could stand a log up and see what’s in it.', 'A long evening. Whittle something. Anything.', 'Some music would be nice. I’d have to make the guitar first.'] },
   byFire: { close: 1, when: c => c.fire > 12, lines: ['I could dry my things while it’s burning like this.', 'A ring of stones would hold this heat longer.', 'Front’s roasting, back’s freezing. Turn around.', 'I could sit here till I turn to stone.', 'Smoke follows me wherever I sit. Every time.', 'Pop. Spit. Crackle. That’s a whole conversation.', 'Everything I own is going to smell like this. Good.', 'Warm hands. It’s amazing how much that fixes.'] },
   nightFire: { close: 1, when: c => c.dark && c.fire > 9, lines: ['Nobody for miles, and one little fire. That’s me.', 'I wonder who’d see this light. Nobody, that’s who.', 'Don’t stare into it too long. Can’t see a thing when I look away.', 'The dark starts right there, where the light stops.', 'Feed it, watch it, feed it. That’s the whole night.'] },
   nightDark: { grim: 1, when: c => c.dark && c.fire < 4, lines: ['Birch bark would light, even now.', 'How many hours till light?', 'My ears are working overtime.', 'Everything’s bigger at night.', 'Should’ve had a fire. Should’ve, should’ve.', 'It’s the not knowing that gets you.'] },

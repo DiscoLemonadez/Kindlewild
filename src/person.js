@@ -37,7 +37,7 @@ export class Person {
     const bend = (o, skeleton) => { o.frustumCulled = false; this.body.add(o); o.bind(skeleton, new THREE.Matrix4()); return o; }, skeleton = new THREE.Skeleton(bent.map(i => bones[i]));
     for (const n of nodes) for (const p of n.parts) { const o = bend(new THREE.SkinnedMesh(p.geo, paint(p)), skeleton); o.castShadow = o.receiveShadow = true; all.push(o); }
     this.worn = drawPack(art.pack, light, { straps_loose: false }); joints.pack_mount.add(this.worn.group); all.push(...this.worn.meshes);
-    this.pack = this.worn.group; this.coat = mats.coat; this.skin = mats.skin; this.below = {}; for (const n in mats) if (/trous|pant|leg|jean/i.test(n)) this.below[n] = { m: mats[n], dry: mats[n].color.clone() }; this.mats = Object.keys(mats); this.torso = joints.torso; this.head = joints.head; this.feet = [joints.foot_L, joints.foot_R];
+    this.pack = this.worn.group; this.coat = mats.coat; this.hat = mats.hat && { m: mats.hat, dry: mats.hat.color.clone() }; this.skin = mats.skin; this.below = {}; for (const n in mats) if (/trous|pant|leg|jean/i.test(n)) this.below[n] = { m: mats[n], dry: mats[n].color.clone() }; this.mats = Object.keys(mats); this.torso = joints.torso; this.head = joints.head; this.feet = [joints.foot_L, joints.foot_R];
     this.armL = [joints.upper_arm_L, joints.forearm_L]; this.armR = [joints.upper_arm_R, joints.forearm_R];
     this.legL = [joints.thigh_L, joints.shin_L]; this.legR = [joints.thigh_R, joints.shin_R];
     // The axe model stands on its handle; in the hand it points forward with the edge down.
@@ -67,6 +67,7 @@ export class Person {
     // Wet cloth is darker. His trousers take their water from the shirt they are worn with, and from wading.
     const soak = Math.min(1, g.body.worn[top] / (CLOTHES[top].hold * 0.6)), legs = Math.min(1, Math.max(soak * 0.8, g.body.feet * 0.7));
     this.coat.color.multiplyScalar(1 - 0.42 * soak);
+    if (this.hat) if (g.body.wear && g.body.wear.hood) this.hat.m.color.setRGB(0.135, 0.092, 0.055); else this.hat.m.color.copy(this.hat.dry);
     for (const n in this.below) this.below[n].m.color.copy(this.below[n].dry).multiplyScalar(1 - 0.36 * legs);
     const s = Math.sin(this.phase), c = Math.cos(this.phase), t = this.phase;
     // Joint angles for this moment. Positive swings the limb forward.
@@ -74,7 +75,8 @@ export class Person {
     // Lying down goes by way of sitting, and so does getting up again.
     this.down = Math.min(1, Math.max(0, (this.down ?? (g.lying ? 1 : 0)) + (g.lying ? dt / 1.6 : -dt / (g.moving ? 0.4 : 0.8))));
     const back = smooth((this.down - 0.35) / 0.65);
-    const what = g.plight ? g.plight.pose : g.lying || back > 0.02 ? 'lie' : g.sitting ? 'sit' : g.moving ? 'walk' : work ? a.pose || 'stand' : 'stand';
+    const seat = a && a.time > 0 && (work || !a.at) && !g.lying && !g.plight && (a.pose === 'craft' || a.pose === 'strum');      // evening work is done sitting down
+    const what = g.plight ? g.plight.pose : g.lying || back > 0.02 ? 'lie' : g.sitting || seat ? 'sit' : g.moving ? 'walk' : work ? a.pose || 'stand' : 'stand';
     if (what === 'walk') {
       const run = Math.min(1, Math.max(0, (g.moving - 1.2) / 2.6)), k = 0.48 + run * 0.4;
       // Each step lands: he sinks over the front foot and leans to that side, and a full pack bends him forward and slows the swing of his arms.
@@ -108,6 +110,10 @@ export class Person {
       const u = Math.sin(t * 5); q = { ...q, y: -0.55, lean: 1.25, head: -0.7, lL: 1.35 + u * 0.35, lR: 1.35 - u * 0.35, kL: 1.5, kR: 1.5, aL: 1.7 - u * 0.4, aR: 1.7 + u * 0.4, eL: 0.4, eR: 0.4 };
     } else if (what === 'sit' || what === 'lie') {
       q = { ...q, y: -0.7, lean: 0.22 + Math.sin(t * 0.9) * 0.012, lL: 2.05, lR: 1.92, kL: 1.95, kR: 1.8, aL: 0.95, aR: 0.8, eL: 0.75, eR: 0.8, sL: -0.1, sR: 0.1, head: 0.12 };
+      if (seat) {
+        const u = Math.sin(t * 4.1), v = Math.sin(t * 2.3), play = a.pose === 'strum';
+        Object.assign(q, play ? { lean: 0.1 + v * 0.02, head: 0.2 + v * 0.05, aL: 0.95 + v * 0.05, sL: 0.42, eL: 1.15 + Math.sin(t * 1.3) * 0.12, aR: 0.6 + u * 0.05, eR: 1.3 + u * 0.14, sR: 0.05 } : { lean: 0.26, head: 0.3, aL: 0.8 + v * 0.05, eL: 1.1 + u * 0.08, sL: -0.16, aR: 0.8 - u * 0.1, eR: 1.1 + v * 0.12, sR: 0.16 });
+      }
       if (what === 'lie') for (const n in LIE) if (!/^[lk][LR]$/.test(n)) q[n] += (LIE[n] - q[n]) * back;
     }
     else { const br = Math.sin(t * 1.5) * 0.015; Object.assign(q, { lL: 0.1, lR: -0.07, kL: 0.1 }); q.lean += br; if (g.body.shiver > 40) q.twist = Math.sin(t * 38) * 0.025, q.aL = 0.7, q.aR = 0.7, q.eL = 1.7, q.eR = 1.7, q.sL = -0.35, q.sR = 0.35; }
@@ -143,9 +149,9 @@ export class Person {
     this.legL[0].rotation.x = -P.lL; this.legR[0].rotation.x = -P.lR; this.legL[1].rotation.x = P.kL; this.legR[1].rotation.x = P.kR;
     this.plant(g, y); if (back) this.recline(back);
     this.axe.visible = what === 'chop' && (g.has('axe') || g.has('hatchet'));
-    const worn = !g.bag, rest = g.lying || g.sitting || back > 0.02;
+    const worn = !g.bag, rest = g.lying || g.sitting || seat || back > 0.02;
     this.pack.visible = worn && !rest;
-    this.carry(g, worn, rest, what);
+    this.carry(g, worn, rest, what); this.busy(g, seat && a.prop);
   }
 
   // Lean back from sitting. He turns about his seat, which stays near the ground, and his legs stretch out as he goes.
@@ -183,6 +189,17 @@ export class Person {
       const [my, mz] = turn(b, k); let t = Math.atan2(az, ty) - Math.atan2(a.z + mz, a.y + my); t = near(t);
       thigh.rotation.x = t; shin.rotation.x = k; foot.rotation.x = pitch + flat - t - k;
     });
+  }
+
+  // What he is making or playing, in his hands.
+  busy(g, id) {
+    const s = id && g.stack(id), as = s ? id + (s.work || 0) + !!s.broke : ''; if (as === this.busyAs) return;
+    this.busyAs = as; if (this.making) this.making.removeFromParent(); this.making = null; if (!s) return;
+    const o = this.making = this.props.build({ type: 'inhand', id: 't1', item: id, of: s }), play = id === 'guitar';
+    if (play) { o.rotation.set(Math.PI / 2 - 0.5, 0, 0.3, 'ZXY'); o.position.set(-0.03, 0.27, 0.31); } else { o.position.set(0, 0.17, 0.42); o.rotation.set(id === 'gblank' ? 0.5 : 0.15, id === 'gblank' ? 0.6 : 0, 0); }
+    // It counts as part of him, so his see-through outline is not drawn over it.
+    o.traverse(m => { if (!m.isMesh) return; const was = m.material, own = m.material = was.clone(); own.onBeforeCompile = was.onBeforeCompile; own.customProgramCacheKey = was.customProgramCacheKey; own.stencilWrite = true; own.stencilRef = 1; own.stencilZPass = THREE.ReplaceStencilOp; });
+    this.torso.add(o);
   }
 
   carry(g, worn, rest, what) {

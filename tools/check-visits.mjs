@@ -1,7 +1,8 @@
 // Goes to each of the places, does everything there is to do, and measures how dangerous they are. node tools/check-visits.mjs
 import { Game } from '../src/game.js'; import { menuFor } from '../src/actions.js'; import { water } from '../src/traps.js'; import { fall } from '../src/visits.js'; import { Places } from '../src/places.js';
 let bad = 0; const ok = (c, t) => { if (!c) bad++; console.log(c ? 'ok  ' : 'FAILED', t); };
-const kit = ['axe', 'ferro', 'tarp', 'pot'], g = new Game({ seed: 7, kit }), all = g.world.places.around(g.p.x, g.p.z, 2600), of = k => all.find(p => p.kind === k);
+const kit = ['axe', 'ferro', 'tarp', 'pot'], g = new Game({ seed: 7, kit }); g.t += 26 * 1440;          // mid September, when the cranberries are ripe
+const all = g.world.places.around(g.p.x, g.p.z, 2600), of = k => all.find(p => p.kind === k);
 const go = (g, x, z) => { g.p.x = x; g.p.z = z; g._cover = null; g.updateEnv(0); };
 const well = g => Object.assign(g.body, { core: 37, quick: 1200, thirst: 0.2, mood: 80, breath: 100, fear: 0, tired: 10, sick: 0, ill: null, bugs: [], hurts: [] });
 

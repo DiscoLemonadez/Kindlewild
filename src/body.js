@@ -1,11 +1,12 @@
 // The body, in real units: kilocalories, litres, watts and degrees.
 import { clamp, lerp, smooth } from './rng.js';
+import { furClo, furWords } from './furs.js';
 
 export const BUILDER = {
   id: 'builder', name: 'The Builder', height: '6 ft 2 in', weightLb: 205, fat: 0.22,
   back: 'Years of timber and cabin work', why: 'Came to build one thing that is entirely their own',
   workLb: 60, heavyLb: 90, maxLb: 145,
-  skills: { fire: 2, axe: 5, shelter: 5, carving: 4, plants: 2, weather: 2, knots: 2, hunt: 1 },
+  skills: { fire: 2, axe: 5, shelter: 5, carving: 4, plants: 2, weather: 2, knots: 2, hunt: 1, music: 0.5 },
 };
 
 export const CLOTHES = {
@@ -67,7 +68,7 @@ export function stepBody(b, env, met, dt, asleep) {
     clo += 0.7 * b.stuff.k * (1 - 0.8 * b.stuff.wet);
     if (b.stuff.k < 0.1) b.stuff = null;
   } else if (b.stuff) b.stuff = null;
-  if (b.wear && b.wear.mitts) clo += 0.12 * (1 - 0.6 * (b.wear.mitts.wet || 0));       // a lot of heat leaves by the head
+  clo += furClo(b);                                                                    // a lot of heat leaves by the head
   const ms = env.wind * 0.447 * (1 - windproof * 0.6) + (met > 2 ? 0.6 : 0.1);
   const air = 1 / (0.61 + 1.9 * Math.pow(ms * 10, 0.5) / 3.16);                        // still air layer, in clo
   const cover = env.cover * (env.lying ? 1 : 0.45);
@@ -121,12 +122,13 @@ export function stepBody(b, env, met, dt, asleep) {
   const digest = Math.min(b.gut, 260 * h);
   b.gut -= digest;
   let need = burn - digest * (1 - 0.45 * b.sick);                                      // a sick gut lets much of it go to waste
-  if (need < 0) { b.quick = Math.min(1700, b.quick - need); need = 0; }
+  if (need < 0) { const q = Math.min(-need, 1700 - b.quick); b.quick += q; b.fatKg += (-need - q) * 0.85 / 9400; need = 0; }      // what he can't use now is laid down as fat
+  b.fed = (b.fed ?? 1) + (Math.min(1, digest / Math.max(0.001, burn)) - (b.fed ?? 1)) * (1 - Math.exp(-h / 48));          // how well fed he has been, over about two days
   const hard = clamp((met - 1.2) / 5, 0.25, 0.6);
   const fromQuick = Math.min(b.quick, need * hard + b.shiver * 0.3 * h);
   b.quick -= Math.min(fromQuick, need);
   const rest = Math.max(0, need - fromQuick);
-  const leanShare = 10.4 / (10.4 + b.fatKg);
+  const least = 10.4 / (10.4 + b.fatKg), leanShare = least + (1 - least) * 0.5 * Math.max(0, 1 - 2.5 * b.fed);      // with next to nothing coming in, the body burns its own muscle. Even some food spares it
   const perKg = 9400 * (1 - leanShare) + 1000 * leanShare;
   b.fatKg = Math.max(0, b.fatKg - rest / perKg * (1 - leanShare));
   b.leanKg -= rest / perKg * leanShare;
@@ -269,6 +271,7 @@ export function heatWords(b, env, moving) {
   if (b.off.jacket || b.off.sweater) out.push(['Layers taken off', -1]);
   if (b.stuff) out.push(b.stuff.wet > 0.4 ? ['Wet stuffing in the jacket', -1] : ['Stuffing in the jacket', 1]);
   if (b.wear && b.wear.mitts) out.push(['Hat and mitts', 1]);
+  out.push(...furWords(b));
   if (b.fever > 0.35) out.push(['Fever', 0]);
   if (env.fire > 12) out.push([env.fire > 60 ? 'Heat of the fire' : 'Some heat from the fire', 1]);
   if (env.sun > 0.15) out.push(['Sun on my back', 1]);

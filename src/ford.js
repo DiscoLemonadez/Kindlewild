@@ -3,6 +3,7 @@
 import { THINK } from './voice.js';
 import { ITEMS } from './items.js';
 import { CLOTHES } from './body.js';
+import { bootLeak, drench } from './furs.js';
 import { POCKETS } from './carry.js';
 import { iceAt } from './season.js';
 import { lie } from './shelter.js';
@@ -99,7 +100,7 @@ export function wadeOn(g, x, z, moved, dt, bank, dry, on) {
   }
   if (bank > -0.25 || dry) { if (bank > 0.8) g.fording = null; return; }
   const was = b.feet, deep = depthAt(g, x, z);
-  if (!bare) { b.feet = Math.min(1, b.feet + dt * 0.35); if (was < 0.3 && b.feet >= 0.3) g.say(THINK.boots, 'bad'); }
+  if (!bare) { b.feet = Math.min(1, b.feet + dt * 0.35 * bootLeak(b)); if (was < 0.3 && b.feet >= 0.3) g.say(THINK.boots, 'bad'); }
   else { b.core -= moved * 0.0035; if (g.season.water < 4) b.nipF = Math.min(0.9, (b.nipF || 0) + moved * 0.004); }
   if (deep > 0.55) b.worn.shirt = Math.max(b.worn.shirt, Math.min(0.5, b.worn.shirt + dt * 0.12 * smooth(0.55, 1, deep)));      // over the knees, then over the belt
   if (g.inWater) return;                                                          // broken ice all round him: that is trouble enough
@@ -115,7 +116,7 @@ export function wadeOn(g, x, z, moved, dt, bank, dry, on) {
 function soak(g, k) {
   const b = g.body; if (!b.off.boots) b.feet = 1;
   for (const q in CLOTHES) if (!b.off[q]) b.worn[q] = Math.max(b.worn[q], CLOTHES[q].hold * 0.8 * k);
-  for (const s of g.pack) s.wet = Math.max(s.wet || 0, k * clamp(0.1 + 0.6 * POCKETS[s.in].rain, 0, 0.7));
+  drench(b, k); for (const s of g.pack) s.wet = Math.max(s.wet || 0, k * clamp(0.1 + 0.6 * POCKETS[s.in].rain, 0, 0.7));
   if (g.lampOn && rnd() < 0.15) g.lampOn = false;
   b.core -= 0.4 * k; b.breath = Math.min(b.breath, 25); b.fear = Math.min(100, b.fear + 22 * k); b.mood = Math.max(0, b.mood - 7 * k);
   g.said = { ...(g.said || {}), soaked: g.t }; g.emit('hurt'); g.emit('pack');

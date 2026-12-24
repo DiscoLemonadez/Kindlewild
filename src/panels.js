@@ -1,10 +1,10 @@
 // The pack screen and the body screen.
 import { ITEMS, wetWord } from './items.js';
 import { POCKETS, PACK_LB, spanOf, sizeOf, allowed, fits, fill, inPack } from './carry.js';
-import { wearEntries } from './hurts.js';
+import { WEAR, wearEntries } from './hurts.js';
 import { CLOTHES, bodyParts, feelings, heatWords, vitals } from './body.js';
-import { RECIPES, missing, where } from './recipes.js';
-import { selfMenu, itemMenu, makeEntries, emptyArms, packDown, pickUpJob } from './actions.js';
+import { RECIPES, missing, where, stepOf } from './recipes.js';
+import { selfMenu, itemMenu, emptyArms, packDown, pickUpJob } from './actions.js';
 import { sheltered } from './shelter.js';
 import { icon } from './icons.js';
 
@@ -188,7 +188,7 @@ export class Panels {
     const line = (a, c, title) => el('div', { className: 'row', title: title || '' }, a, el('span', { textContent: c }));
     const self = selfMenu(g), dress = k => self.entries.find(e => e.label.endsWith(CLOTHES[k].name.toLowerCase())), holding = g.pack.filter(s => s.in === 'arms'), belt = g.pack.filter(s => s.in === 'belt');
     const list = a => { const n = {}; for (const s of a) n[s.id] = (n[s.id] || 0) + s.n; return Object.keys(n).map(id => ITEMS[id].name.toLowerCase() + (n[id] > 1 ? ` × ${n[id]}` : '')).join(', '); };
-    const S = { fire: 'Fire', axe: 'Axe work', shelter: 'Shelter', carving: 'Carving', plants: 'Plants', weather: 'Weather', knots: 'Cord', hunt: 'Hunting' };
+    const S = { fire: 'Fire', axe: 'Axe work', shelter: 'Shelter', carving: 'Carving', plants: 'Plants', weather: 'Weather', knots: 'Cord', hunt: 'Hunting', music: 'Music' };
     const care = self.entries.filter(e => e.care || /Wring|Empty my boots/.test(e.label));
     const bad = Object.keys(parts).filter(k => parts[k].level && k !== pick).sort((a, c) => parts[c].level - parts[a].level);
     p.className = 'wide body'; const was = p.dataset.shows; p.dataset.shows = 'body'; const all = [
@@ -202,7 +202,7 @@ export class Panels {
           el('h3', { textContent: 'On my mind' }), ...g.log.slice(-4).reverse().map(l => el('p', { className: 'thought ' + (l.tone || ''), textContent: l.text })),
           el('h3', { textContent: 'Wearing' }),
           ...['jacket', 'sweater', 'shirt'].map(k => { const c = CLOTHES[k], e = dress(k), wet = wetWord(b.worn[k] / c.hold), r = el('div', { className: 'row wear' }, el('span', { className: b.off[k] ? 'off' : '', textContent: c.name }), el('span', { textContent: b.off[k] ? 'taken off' : [((b.torn || {})[k] || 0) > 0.6 ? 'in rags' : ((b.torn || {})[k] || 0) > 0.25 ? 'torn' : '', wet].filter(Boolean).join(', ') })); if (e) r.append(button(b.off[k] ? 'Put on' : 'Take off', () => g.order(e))); return r; }),
-          ...['mitts', 'poncho'].filter(k => (b.wear && b.wear[k]) || g.has(k)).map(k => { const e = wearEntries(g, k)[0], on = !!(b.wear && b.wear[k]), r = el('div', { className: 'row wear' }, el('span', { className: on ? '' : 'off', textContent: ITEMS[k].name }), el('span', { textContent: on ? wetWord(b.wear[k].wet || 0) : 'in the pack' })); if (e) r.append(button(on ? 'Take off' : 'Put on', () => g.order(e))); return r; }),
+          ...Object.keys(WEAR).filter(k => (b.wear && b.wear[k]) || g.has(k)).map(k => { const e = wearEntries(g, k)[0], on = !!(b.wear && b.wear[k]), r = el('div', { className: 'row wear' }, el('span', { className: on ? '' : 'off', textContent: ITEMS[k].name }), el('span', { textContent: on ? (b.wear[k].stiff > 0.3 ? 'stiff, ' : '') + wetWord(b.wear[k].wet || 0) : 'in the pack' })); if (e) r.append(button(on ? 'Take off' : 'Put on', () => g.order(e))); return r; }),
           ...(b.stuff ? [line('In the jacket', b.stuff.wet > 0.4 ? 'wet stuffing' : b.stuff.k > 0.5 ? 'stuffed thick' : 'stuffing gone flat')] : []),
           line('Boots', b.off.boots ? 'taken off' : b.feet > 0.45 ? 'soaked' : b.feet > 0.15 ? 'damp' : 'dry'), line('Pack', g.bag ? 'set down' : `${pounds(PACK_LB + g.weigh(g.pack.filter(s => inPack(s.in))))}`),
           el('h3', { textContent: 'Holding' }), ...(holding.length ? [line('In my arms', list(holding))] : []), line('On my belt', belt.length ? list(belt) : 'nothing'),
@@ -217,8 +217,8 @@ export class Panels {
     const why_ = new Map(RECIPES.map(q => [q, missing(g, q)])), can = q => !why_.get(q);
     // It opens on the last thing made, if that can be made again, or else on something that can be made now.
     if (p.dataset.shows !== 'craft') { this.recipe = (this.used && can(this.used) && this.used) || RECIPES.find(q => can(q) && Object.keys(q.needs).length) || RECIPES.find(can) || this.used || RECIPES[0]; this.ask = null; }
-    const r = this.recipe;
-    const sig = JSON.stringify(['craft', r.name, this.ask, [...why_.values()], Object.keys({ ...r.needs, ...r.later }).map(k => g.count(k)), g.edge()]);
+    const r = this.recipe, step = r.then && stepOf(g, r), begun = step && r.then.includes(step.label);
+    const sig = JSON.stringify(['craft', r.name, begun && step.label, this.ask, [...why_.values()], Object.keys({ ...r.needs, ...r.later }).map(k => g.count(k)), g.edge()]);
     if (sig === this.sig && p.dataset.shows === 'craft') return;
     const was = p.dataset.shows === 'craft' && p.querySelector('.recipes'), top = was ? was.scrollTop : 0, focus = was && document.activeElement && document.activeElement.dataset.recipe;
     this.sig = sig; p.dataset.shows = 'craft'; p.className = 'wide craft';
@@ -235,11 +235,11 @@ export class Panels {
       return el('div', {}, b, ...(open ? [el('p', { className: 'where', textContent: where(id) })] : []));
     };
     const why = why_.get(r), have = (id, n) => { const got = g.count(id), alt = got < n && (r.or || []).some(k => g.count(k) >= n); return need(id, id, ITEMS[id].name + (alt ? ', or sticks' : ''), got >= n || alt, alt ? 'have it' : `${Math.min(got, 99)} of ${n}`); };
-    const go = button(r.make ? 'Make it' : r.tie ? 'Choose the two ends' : 'Choose a place', () => { this.used = r; if (r.make) g.order(makeEntries(g).find(e => e.label === r.make)); else this.ui.build(r); }, why);
+    const go = button(begun ? step.label : r.make ? 'Make it' : r.tie ? 'Choose the two ends' : 'Choose a place', () => { this.used = r; if (r.make) g.order(stepOf(g, r)); else this.ui.build(r); }, why);
     go.classList.add('main');
     p.replaceChildren(this.screens('craft'), el('div', { className: 'two' }, list, el('section', { className: 'recipe' },
       el('h2', { textContent: r.name }), el('p', { textContent: r.text }),
-      ...(Object.keys(r.needs).length || r.edge ? [el('h3', { textContent: 'To start' }), ...Object.keys(r.needs).map(k => have(k, r.needs[k])), ...(r.edge ? [need('edge', 'knife', 'Something sharp', g.edge(), g.edge() ? 'have it' : 'missing')] : [])] : [el('h3', { textContent: 'Needs nothing but time' })]),
+      ...(begun ? [el('h3', { textContent: 'Already begun' }), el('p', { textContent: step.note })] : Object.keys(r.needs).length || r.edge ? [el('h3', { textContent: 'To start' }), ...Object.keys(r.needs).map(k => have(k, r.needs[k])), ...(r.edge ? [need('edge', 'knife', 'Something sharp', g.edge(), g.edge() ? 'have it' : 'missing')] : [])] : [el('h3', { textContent: 'Needs nothing but time' })]),
       ...(r.later ? [el('h3', { textContent: 'To finish it' }), ...Object.keys(r.later).map(k => have(k, r.later[k]))] : []),
       el('div', { className: 'acts' }, go), ...(why ? [el('p', { className: 'soft', textContent: /^Needs /.test(why) ? 'Click what is missing to see where it is found.' : why + '.' })] : []),
       el('p', { className: 'soft', textContent: 'What lies on the ground beside me counts too.' }))));

@@ -2,6 +2,8 @@
 // Each fills a box of 24 units per grid square, upright.
 import { sizeOf } from './carry.js';
 import { huntIcons } from './huntart.js';
+import { eveningIcons } from './eveningart.js';
+import { wholeIcons } from './wholeart.js';
 
 const P = (d, fill, more = '') => `<path d="${d}" fill="${fill}" ${more}/>`;
 const L = (d, stroke, w = 2, more = '') => `<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" ${more}/>`;
@@ -12,7 +14,6 @@ const many = (n, f) => Array.from({ length: n }, (_, i) => f(i)).join('');
 const WOOD = '#a97b4c', PALE = '#d9b581', BARK = '#5f4a38', STEEL = '#b9c2c0', DARK = '#6f7a79', LEAF = '#5f7f45';
 
 const DRAW = {
-  cranberries: () => [[7, 14], [12, 16], [17, 14], [9.6, 9.6], [15, 9.6], [12, 20]].map(([x, y], i) => C(x, y, 3.6, i % 2 ? '#8f2320' : '#b3332a') + C(x - 1, y - 1.2, 1, '#e79a86')).join('') + E(18, 5, 4, 1.7, LEAF, -30),
   peat: () => E(12, 15, 9.5, 6, '#7f7a37') + E(8, 11, 5, 3.6, '#a09a4b') + E(16, 11.5, 4.6, 3.4, '#8f4a33') + L('M5 16 L8 19 M12 14 L13 20 M18 15 L16 19', '#5b5426', 1.1),
   tin: () => P('M5 6 L19 6 L19 20 Q12 23 5 20 Z', '#94694a') + E(12, 6, 7, 2.4, '#3a302b') + L('M5 11 Q12 13.6 19 11 M5 15 Q12 17.6 19 15', '#6d4831', 1.1) + L('M8 9 L8 19', '#c39a78', 1.2),
   charcoal: () => P('M4 13 L8 6 L14 5 L16 10 L11 15 L6 17 Z', '#2c2a29') + P('M12 17 L15 11 L20 12 L20 18 L15 21 Z', '#3a3735') + L('M7 11 L12 7 M15 16 L18 14', '#77716a', 1.2),
@@ -67,6 +68,11 @@ const DRAW = {
   barkpot: () => P('M5 12 L43 12 L39 42 L9 42 Z', '#d3b48a') + P('M5 12 L43 12 L42 18 L6 18 Z', '#efe6d2') + P('M5 12 L13 17 L11 42 L9 42 Z', '#a97b4c') + P('M43 12 L35 17 L37 42 L39 42 Z', '#b88a5a') + L('M8 25 L12 25 M36 25 L40 25 M8.6 32 L12 32 M36 32 L39.4 32', '#5f4a38', 1.6) + L('M17 24 L22 24 M26 30 L31 30 M18 36 L23 36', '#8d6b45', 1.3),
   bowdrill: () => L('M5 5 Q17 48 6 91', '#8a6c50', 3) + L('M5 5 L6 91', '#d9bb84', 1.3) + R(13, 14, 4.4, 50, 2, PALE) + P('M13 64 L17.4 64 L15.2 70 Z', '#3b2d22') + R(10, 74, 12, 16, 1.5, '#b98a5f') + C(16, 80, 2.4, '#3b2d22'),
   figure: () => P('M6 21 Q4 13 8 10 Q6.6 6.6 8.6 5.4 Q10 4 11 6 L14 6 Q15 4 16.6 5.4 Q18 7 16.6 10 Q20.4 14 18 21 Z', '#c1935d') + C(10.4, 9, .9, '#4a3423') + C(14.6, 9, .9, '#4a3423') + L('M11.4 11.6 L13.6 11.6 M9 15 L9.6 19 M15.6 15 L15 19', '#7d5733', 1.2),
+  cranberries: () => [[8, 13], [14, 12], [11, 18], [17, 17], [6, 19]].map(([x, y], i) => C(x, y, 3.4, i % 2 ? '#a3282c' : '#bf3a37') + C(x - 1, y - 1.2, 0.9, '#efa79a')).join('') + E(17, 6, 4, 1.8, LEAF, -25) + E(8, 6, 4, 1.8, '#74934f', 25),
+  hips: () => L('M12 2 L12 9 M12 6 L5 11 M12 6 L19 11', '#6d5a3a', 1.6) + [[12, 14], [5, 16], [19, 16]].map(([x, y]) => E(x, y, 3.3, 4.6, '#c2432f') + E(x - 1, y - 1.4, 0.9, 1.5, '#ee9a7c') + L(`M${x - 1.6} ${y + 5.4} L${x} ${y + 4} L${x + 1.6} ${y + 5.4}`, '#5a4a2c', 1)).join(''),
+  innerbark: () => [[4, -8], [10, 4], [16, -3]].map(([x, a]) => `<g transform="rotate(${a} 12 12)">${R(x - 2, 3, 5, 18, 1.6, '#d8b98a')}${L(`M${x} 5 L${x} 19`, '#b08c5a', 1)}</g>`).join(''),
+  grayling: () => P('M12 3 Q18 10 17 27 Q15 35 12 38 Q9 35 7 27 Q6 10 12 3 Z', '#8f9fa6') + P('M12 3 Q8 12 9 27 Q10 34 12 38 Q8 35 7 27 Q6 10 12 3 Z', '#cfd8d6') + P('M17 13 Q23 15 21 26 L17 25 Z', '#7b6d8e') + P('M12 37 L6 46 L12 43 L18 46 Z', '#7c8f95') + C(13.8, 8, 1.2, '#23282a'),
+  bigfish: () => `<g transform="scale(1 1.34)">${DRAW.fish()}</g>`,
   berries: () => [[7, 14], [12, 16], [17, 14], [9.6, 9.6], [15, 9.6], [12, 20]].map(([x, y], i) => C(x, y, 3.7, i % 2 ? '#3f4f85' : '#51639c') + C(x - 1, y - 1.2, 1, '#93a3d1')).join('') + E(18, 5, 4, 1.9, LEAF, -30) + E(7, 5, 4, 1.9, '#74934f', 28),
   // gear for the walk in, and what comes off an animal
   gillnet: () => P('M5 9 Q24 3 43 9 L45 36 Q24 47 3 36 Z', '#8d9a7c') + `<g stroke="#4d5a45" stroke-width="1.1" fill="none">${many(6, i => `<path d="M${6 + i * 7.4} 7 L${1 + i * 7} 37 M${4 + i * 7.4} 7 L${10 + i * 6.4} 40"/>`)}</g>` + L('M4 9 Q24 3 44 9', '#c9a566', 2) + many(5, i => E(7 + i * 8.6, 7.6 - (i % 4 ? 1.8 : 0), 3.3, 2.4, i % 2 ? '#c2703d' : '#d6884f')) + many(4, i => C(9 + i * 10, 40 + (i % 3 ? 1.6 : 0), 1.8, DARK)),
@@ -98,7 +104,7 @@ const DRAW = {
   dryfish: () => P('M12 2 Q18 8 16.6 16 L19 22 L12 19 L5 22 L7.4 16 Q6 8 12 2 Z', '#b08a55') + P('M12 5 Q15 9 14 16 L12 18 L10 16 Q9 9 12 5 Z', '#d8b682') + L('M12 5 L12 18 M10 9 L14 9 M9.6 12 L14.4 12 M10 15 L14 15', '#80602f', 1),
 };
 
-for (const [k, f] of Object.entries(huntIcons({ P, L, C, E, R, many }))) DRAW[k] ||= f;
+for (const [k, f] of Object.entries({ ...huntIcons({ P, L, C, E, R, many }), ...wholeIcons({ P, L, C, E, R, many }), ...eveningIcons({ P, L, C, E, R, many }) })) DRAW[k] ||= f;
 // Anything without a drawing of its own shows as a wrapped bundle.
 const bundle = id => () => { const z = sizeOf(id), w = z.w * 24, h = z.h * 24; return R(4, 5, w - 8, h - 10, 5, '#7d7350') + L(`M${w / 2} 5 L${w / 2} ${h - 5} M4 ${h / 2} L${w - 4} ${h / 2}`, '#c9a566', 2); };
 export function icon(id, turn) {

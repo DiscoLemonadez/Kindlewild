@@ -1,6 +1,7 @@
 // What else lives here: tracks, small game, scavengers, and once in a long while something large.
 // g.beasts is the saved state. Everything that is alive now is in g.beasts.list, each { id, kind, x, z, dir, state }.
 // Small game has fixed homes that follow from the land, so tracks, snares and the animals themselves all tell the same story.
+import { bigParts, carcassExtras } from './whole.js';
 import { remember } from './journal.js';
 import { huntFrame, huntStep, isHeld } from './hunt.js';
 import { CHUNK, KINDS } from './world.js';
@@ -55,6 +56,8 @@ function thin(g, id) { (g.beasts.gone || (g.beasts.gone = {}))[id] = g.t + R(10,
 // A snare can only catch what lives nearby, and catching it empties the place.
 function caught(g, t) {
   let best = null; for (const h of homes(g, t.x, t.z, 34, t.caught)) if (lives(g, h) && (!best || far(h, t) < far(best, t))) best = h;
+  // A good run is used by several hares, so one gone does not always empty it.
+  if (best && t.caught === 'hare' && Math.random() < 0.6) { t.counted = true; g.beasts.list = g.beasts.list.filter(a => a.home !== best.id); return; }
   if (best) { thin(g, best.id); t.counted = true; g.beasts.list = g.beasts.list.filter(a => a.home !== best.id); } else if (Math.random() < 0.6) { t.n = 0; t.caught = null; g.touch(t); } else t.counted = true;
 }
 
@@ -102,7 +105,7 @@ export const cry = (g, what, a) => g.emit('beast', { what, kind: a.kind, x: a.x,
 export function noise(g) {
   if (g.asleep || g.lying) return 0.02;
   const job = g.current && g.current.phase === 'work' && g.current;
-  const n = g.moving ? (g.current && g.current.creep ? 0.22 : g.moving < 1.9 ? 0.85 : g.moving < 3 ? 1.5 : 2.6) : job ? { chop: 2.6, saw: 1.6, stone: 1.6, wood: 1.2, snap: 1.2 }[job.sound] || 0.4 : 0.05;
+  const n = g.moving ? (g.current && g.current.creep ? 0.22 : g.moving < 1.9 ? 0.85 : g.moving < 3 ? 1.5 : 2.6) : job ? { strum: 1.8, whistle: 3, chop: 2.6, saw: 1.6, stone: 1.6, wood: 1.2, snap: 1.2 }[job.sound] || 0.4 : 0.05;
   const w = g.env.weather;
   return n * (1 - 0.45 * smooth(0, 0.6, w.rain) - 0.25 * smooth(3, 10, w.wind)) * (g.moving && g.fuel.fine < 0.2 ? 1.15 : 1);
 }
@@ -184,8 +187,9 @@ export function fall(g, a) {
 }
 
 // ---------- thieves ----------
-const SMELL = { guts: 2, hare: 1, squirrel: 0.5, grouse: 0.8, fish: 1.2, meat: 1, fillet: 1, fat: 0.7, cooked: 0.6, cookfish: 0.7, hide: 0.3, scraped: 0.2, bone: 0.1, drymeat: 0.15, dryfish: 0.2, pemmican: 0.12, trailmix: 0.08, berries: 0.04 };
+const SMELL = { guts: 2, hare: 1, squirrel: 0.5, grouse: 0.8, fish: 1.2, grayling: 0.7, bigfish: 1.4, meat: 1, fillet: 1, fat: 0.7, marrow: 0.6, legbone: 0.4, pelt: 0.15, cooked: 0.6, cookfish: 0.7, hide: 0.3, scraped: 0.2, bone: 0.1, drymeat: 0.15, dryfish: 0.2, pemmican: 0.12, trailmix: 0.08, berries: 0.04, cranberries: 0.02, hips: 0.02, innerbark: 0.02 };
 export const CARRY = { jay: 1, fox: 3, marten: 2, wolverine: 9 };
+const WHOLE = ['hare', 'fish', 'grayling', 'bigfish', 'grouse', 'hide'];
 const reeks = id => SMELL[id] ?? (ITEMS[id] && ITEMS[id].kcal ? 0.15 : 0);
 // How strongly one place smells of food, and how much of it a thief could get at.
 export function smell(g, t, climbs = false) {
@@ -200,7 +204,7 @@ function rob(g, t, kind) {
   if (t.type === 'trap') { if (!t.n) return null; what = t.caught; t.n = 0; t.caught = null; t.robbed = true; took = 1; g.touch(t); }
   else if (t.type === 'carcass') { t.eaten = (t.eaten || 0) + CARRY[kind]; return { what: 'meat', n: CARRY[kind] }; }
   else {
-    while (n > 0) { const s = (t.items || []).filter(i => i.n > 0 && reeks(i.id) > 0.05 && (kind !== 'jay' || !['hare', 'fish', 'grouse', 'hide'].includes(i.id))).sort((x, y) => reeks(y.id) - reeks(x.id))[0]; if (!s) break; const k = Math.min(n, ['hare', 'fish', 'grouse', 'hide'].includes(s.id) ? 1 : s.n); s.n -= k; n -= ['hare', 'fish'].includes(s.id) ? 9 : k; took += k; what ||= s.id; }
+    while (n > 0) { const s = (t.items || []).filter(i => i.n > 0 && reeks(i.id) > 0.05 && (kind !== 'jay' || !WHOLE.includes(i.id))).sort((x, y) => reeks(y.id) - reeks(x.id))[0]; if (!s) break; const k = Math.min(n, WHOLE.includes(s.id) ? 1 : s.n); s.n -= k; n -= ['hare', 'fish', 'bigfish'].includes(s.id) ? 9 : k; took += k; what ||= s.id; }
     if (!took) return null; t.items = t.items.filter(i => i.n > 0); if (t.items.length || t.type !== 'pile' || t.stack) g.touch(t); else g.removeThing(t); g.emit('pack');
   }
   b.raid.taken += took;
@@ -353,9 +357,10 @@ export function carcassMenu(g, t, at, e, job) {
   job('Clean the kill', 38, 4.4, () => {
     const fresh = Math.max(0.4, 1 - (g.t - (t.since ??= g.t)) / (3 * DAY)), n = Math.max(10, Math.round(60 * fresh) - Math.min(20, t.eaten || 0)); t.eaten = Math.max(0, (t.eaten || 0) - 20); t.left--;
     const a = R(6.3), x = t.x + Math.sin(a) * 1.7, z = t.z + Math.cos(a) * 1.7, put = (id, n) => g.drop(id, n, id === 'hide' ? 0.6 : 0, undefined, x, z);
-    put('meat', n); put('bone', 1); if (t.left % 2) { put('hide', 2); put('sinew', 2); } put('fat', 2); if (t.left > 4) put('guts', 2);
+    put('meat', n); put('bone', 1); bigParts(t, put); if (t.left % 2) { put('hide', 2); put('sinew', 2); } put('fat', 2); if (t.left > 4) put('guts', 2);
     if (t.left === 7) spill(g, t.x, t.z); g.gain('hunt', 0.15); if (t.left <= 0) { spill(g, t.x, t.z); g.removeThing(t); g.say(THINK.mooseDone); } else { g.touch(t); g.mull('butcher', 2, THINK.butcher); }
   }, { rep: 'clean', why: g.edge() ? null : 'Needs a cutting edge', reach: 1.7, pose: 'kneel', sound: 'carve', note: `A quarter at a time, onto the ground beside it. ${t.left} rounds of work left` });
+  carcassExtras(g, t, job);
   return { title: 'Dead moose', entries: e, target: t };
 }
 // What else comes out of a small kill, besides the meat. The guts stay on the ground unless he takes them.

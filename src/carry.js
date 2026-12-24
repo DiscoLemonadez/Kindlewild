@@ -27,7 +27,7 @@ const SIZES = {
   twigs: S(1, 3, 2, 'main', 'front', 'straps'), sticks: S(1, 4, 2, 'main', 'straps'), split: S(1, 3, 2, 'main', 'straps'),
   round: S(2, 5, 1, 'straps', 'main'), pole: S(1, 6, 1, 'straps', 'main'), boughs: S(3, 3, 2, 'main', 'straps'), debris: S(3, 2, 2, 'main', 'straps'),
   digstick: S(1, 4, 1, 'straps', 'main'), shovel: S(1, 5, 1, 'straps', 'main'),
-  hare: S(2, 3, 1, 'front', 'main', 'straps'), squirrel: S(1, 2, 1, 'front', 'main'), fish: S(1, 3, 1, 'front', 'main'),
+  hare: S(2, 3, 1, 'front', 'main', 'straps'), squirrel: S(1, 2, 1, 'front', 'main'), grayling: S(1, 2, 2, 'front', 'main'), bigfish: S(1, 4, 1, 'front', 'main'), cranberries: S(1, 1, 7, 'lid', 'front', 'pockets'), hips: S(1, 1, 7, 'lid', 'front', 'pockets'), innerbark: S(1, 1, 6, 'lid', 'front', 'main'), fish: S(1, 3, 1, 'front', 'main'),
   meat: S(1, 1, 3, 'front', 'lid', 'main'), fillet: S(1, 1, 3, 'front', 'lid', 'main'), cooked: S(1, 1, 3, 'lid', 'front', 'main'), cookfish: S(1, 1, 3, 'lid', 'front', 'main'),
   roots: S(1, 2, 3, 'front', 'main'), strips: S(1, 2, 4, 'front', 'main'), cord: S(1, 1, 4, 'hip', 'lid', 'pockets'), stone: S(1, 1, 2, 'front', 'main'),
   chert: S(1, 1, 2, 'front', 'main'), slate: S(1, 2, 2, 'front', 'main'), sandstone: S(1, 1, 1, 'front', 'main'), flake: S(1, 1, 6, 'hip', 'lid', 'pockets'),
@@ -39,11 +39,15 @@ const SIZES = {
   scraped: S(2, 2, 2, 'main', 'straps'), pebble: S(1, 1, 12, 'pockets', 'hip', 'front'),
   fat: S(1, 1, 4, 'main', 'lid'), drymeat: S(1, 1, 10, 'main', 'lid'), dryfish: S(1, 1, 10, 'main', 'lid'),
   barkpot: S(2, 2, 1, 'main', 'front'), bowdrill: S(1, 4, 1, 'main', 'straps'), figure: S(1, 1, 1, 'lid', 'pockets'), berries: S(1, 1, 7, 'lid', 'front', 'pockets'),
-  cranberries: S(1, 1, 9, 'lid', 'front', 'pockets'), peat: S(1, 1, 3, 'main', 'front'), tin: S(1, 1, 1, 'main', 'front', 'lid'),
+  peat: S(1, 1, 3, 'main', 'front'), tin: S(1, 1, 1, 'main', 'front', 'lid'),
   charcoal: S(1, 1, 8, 'lid', 'pockets', 'front'), map: S(2, 1, 1, 'lid', 'main', 'front'),
+  withes: S(1, 4, 4, 'straps', 'main'), weave: S(2, 2, 1, 'main', 'straps'), basket: S(3, 2, 1, 'straps', 'main'), gblank: S(2, 4, 1, 'straps', 'main'), gbody: S(2, 4, 1, 'main', 'straps'), gtop: S(2, 3, 1, 'main', 'straps'), gneck: S(1, 4, 1, 'main', 'straps'),
+  gstrings: S(1, 1, 1, 'lid', 'hip', 'pockets'), guitar: S(2, 6, 1, 'main', 'straps'), spoon: S(1, 1, 1, 'lid', 'pockets'), bowl: S(2, 1, 1, 'main', 'front'), whistle: S(1, 1, 1, 'pockets', 'lid', 'hip'), tally: S(1, 2, 1, 'belt', 'front', 'main'),
+  pelt: S(2, 2, 2, 'main', 'straps'), fur: S(2, 2, 3, 'main', 'straps'), furmitts: S(2, 1, 1, 'lid', 'main'), hood: S(2, 2, 1, 'main', 'front'), vest: S(2, 3, 1, 'main', 'straps'), liners: S(2, 2, 1, 'main', 'front'), robe: S(3, 2, 1, 'main', 'straps'),
+  awl: S(1, 2, 1, 'hip', 'lid', 'main'), legbone: S(1, 3, 1, 'main', 'straps', 'front'), marrow: S(1, 1, 6, 'lid', 'main'), fatlamp: S(2, 1, 1, 'main', 'front'), waterskin: S(2, 2, 1, 'main', 'front'),
   tallow: S(1, 1, 4, 'main', 'lid'), grubs: S(1, 1, 20, 'lid', 'pockets', 'front'), netbag: S(1, 1, 1, 'front', 'main'), dipnet: S(1, 5, 1, 'straps', 'main'), seine: S(2, 3, 1, 'main', 'straps'),
 };
-const BULKY = new Set(['dipnet', 'digstick', 'shovel', 'spear', 'bow', 'arrow', 'spade', 'round', 'pole', 'boughs', 'debris']), WOOD = new Set(['twigs', 'sticks', 'split']), BIG = new Set(['main', 'straps', 'arms']);       // too big for the small pockets; firewood also goes in the front one
+const BULKY = new Set(['withes', 'gblank', 'gbody', 'gtop', 'gneck', 'guitar', 'dipnet', 'digstick', 'shovel', 'spear', 'bow', 'arrow', 'spade', 'round', 'pole', 'boughs', 'debris']), WOOD = new Set(['twigs', 'sticks', 'split']), BIG = new Set(['main', 'straps', 'arms']);       // too big for the small pockets; firewood also goes in the front one
 export const sizeOf = id => SIZES[id];
 export const spanOf = s => { const z = SIZES[s.id]; return s.turn ? [z.h, z.w] : [z.w, z.h]; };
 export const allowed = (pocket, id) => BIG.has(pocket) || (pocket === 'front' ? !BULKY.has(id) : !BULKY.has(id) && !WOOD.has(id));

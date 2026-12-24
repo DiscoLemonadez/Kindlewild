@@ -9,7 +9,7 @@ const CREAM = new THREE.Color(1, 0.93, 0.74), BAD = new THREE.Color(0.9, 0.32, 0
 // What it will look like, finished or nearly so.
 const PICTURE = {
   fire: () => ({ type: 'fire', fire: newFire() }), bed: () => ({ type: 'bed', bed: 3 }), raised: () => ({ type: 'bed', logs: 2, slats: 2, bed: 2 }), hut: () => ({ type: 'hut', ribs: 3, lattice: 2, debris: 8, bed: 0, door: 0 }),
-  rack: () => ({ type: 'rack', items: [] }), stack: () => ({ type: 'pile', stack: true, items: [{ id: 'split', n: 16 }] }), post: () => ({ type: 'post' }), seat: () => ({ type: 'stump', seat: true, kind: 'snag', scale: 1.15 }), cairn: () => ({ type: 'cairn' }), pit: () => ({ type: 'pit', depth: 1 }),
+  rack: () => ({ type: 'rack', items: [] }), stack: () => ({ type: 'pile', stack: true, items: [{ id: 'split', n: 16 }] }), post: () => ({ type: 'post' }), seat: () => ({ type: 'stump', seat: true, kind: 'snag', scale: 1.15 }), cairn: () => ({ type: 'cairn' }), carving: () => ({ type: 'carving', work: 0 }), pit: () => ({ type: 'pit', depth: 1 }),
 };
 for (const [k, K] of Object.entries(LODGES)) PICTURE[k] = () => ({ type: K.store ? 'store' : 'lodge', kind: k, done: lodgeSteps({ kind: k }), skin: [], items: [] });
 PICTURE.firebase = () => ({ ...PICTURE.fire(), base: true }); PICTURE.firesnow = PICTURE.fire;

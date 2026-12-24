@@ -77,7 +77,7 @@ function burn(g, t, B, dt) {
 function quench(g, t, alone) {
   t.smolder = 0; t.blaze = t.told = t.weak = t.burned = false; g.touch(t); if (near(g, t, 16) && !g.asleep) g.say(alone ? THINK.wentOut : THINK.putOut, 'good');
 }
-const SAFE = new Set(['stone', 'chert', 'slate', 'sandstone', 'flake', 'pebble', 'pot', 'steel', 'axe', 'knife', 'saw', 'ferro', 'wire', 'spade', 'whetstone', 'salt', 'hooks', 'stoneknife', 'slateknife']);
+const SAFE = new Set(['stone', 'chert', 'slate', 'sandstone', 'flake', 'pebble', 'pot', 'steel', 'axe', 'knife', 'saw', 'ferro', 'wire', 'spade', 'whetstone', 'salt', 'hooks', 'stoneknife', 'slateknife', 'fatlamp']);
 // What comes through a fire. Stone and iron do. Most of the rest does not.
 export function charred(items) {
   const lost = []; for (const s of items) { if (SAFE.has(s.id) || (ITEMS[s.id].holds && ITEMS[s.id].metal)) continue; const n = Math.min(s.n, Math.round(s.n * (0.6 + rnd() * 0.6))); if (n) { s.n -= n; lost.push(ITEMS[s.id].name.toLowerCase()); } }
