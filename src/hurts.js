@@ -2,8 +2,10 @@
 // None of it kills quickly. It costs sleep, water, warmth and strength, and it goes better when it is looked after.
 // Every rate here is per hour in the game, so it comes out the same at any step size.
 import { THINK } from './voice.js';
+import { aging } from './items.js';
 import { clamp, smooth } from './rng.js';
 import { hindrance, waterShare } from './body.js';
+import { GARMENTS, feetCovered } from './furs.js';
 
 const rnd = () => Math.random();
 const PART = { head: 'head', chest: 'ribs', armL: 'left arm', armR: 'right arm', handL: 'left hand', handR: 'right hand', legL: 'left shin', legR: 'right shin', footL: 'left heel', footR: 'right heel' };
@@ -56,7 +58,7 @@ export function stepHurts(g, dt) {
     if (b[key] >= 1) { b[key] = 0.4; const q = b.hurts.find(q => q.kind === 'frost' && q.part === part); if (q) q.size = Math.min(0.9, q.size + 0.07); else hurt(g, 'frost', part, 0.25); g.mull('nip' + part, 3, part[0] === 'h' ? THINK.nipHands : THINK.nipFeet, 'bad'); }
   };
   nip('nipH', env.temp < 22 && b.numb > 0.5 && env.fire < 30 ? 0.5 + (22 - env.temp) / 30 : 0, 'handR');
-  const boots = b.feet > 0.3 ? 26 : -4; nip('nipF', env.temp < boots && env.fire < 30 && !(g.inside && g.inside.type === 'hut') && !(env.lying && env.cover > 3) ? 0.35 + (boots - env.temp) / 45 : 0, 'footL');
+  const boots = (b.feet > 0.3 ? 26 : -4) - feetCovered(b); nip('nipF', env.temp < boots && env.fire < 30 && !(g.inside && g.inside.type === 'hut') && !(env.lying && env.cover > 3) ? 0.35 + (boots - env.temp) / 45 : 0, 'footL');
 
   // Strong wind breaks the tops out of dead trees. The first one misses.
   const wind = env.weather.wind;
@@ -161,12 +163,12 @@ export function careEntries(g) {
 }
 
 // ---------- things to wear and to stuff ----------
-export const WEAR = { mitts: { name: 'hat and mitts' }, poncho: { name: 'rain poncho' } };
+export const WEAR = { ...GARMENTS, poncho: { name: 'rain poncho' } };
 export function wearEntries(g, only) {
   const b = g.body, e = [], put = (label, note, done) => e.push({ label, note, time: 0.4, met: 1.5, at: null, pose: 'reach', done: () => { done(); g.updateEnv(0); g.emit('pose'); g.emit('pack'); } });
   for (const k in WEAR) if (!only || only === k) {
-    if (b.wear && b.wear[k]) put(`Take off the ${WEAR[k].name}`, '', () => { const s = b.wear[k]; if (!s) return; delete b.wear[k]; if (!g.put(k, s.wet || 0)) g.drop(k, 1, s.wet || 0); });
-    else if (g.has(k)) put(`Put on the ${WEAR[k].name}`, k === 'poncho' ? 'Keeps the rain off me and the pack' : '', () => { const s = g.take(k); if (s.n) (b.wear || (b.wear = {}))[k] = { wet: s.wet || 0 }; });
+    if (b.wear && b.wear[k]) put(`Take off the ${WEAR[k].name}`, '', () => { const s = b.wear[k]; if (!s) return; delete b.wear[k]; const more = aging(s); if (!g.put(k, s.wet || 0, more)) g.drop(k, 1, s.wet || 0, more || {}); });
+    else if (g.has(k)) put(`Put on the ${WEAR[k].name}`, k === 'poncho' ? 'Keeps the rain off me and the pack' : '', () => { const s = g.take(k); if (s.n) (b.wear || (b.wear = {}))[k] = { ...s, n: undefined, wet: s.wet || 0 }; });
   }
   const id = g.has('grass') ? 'grass' : 'debris';
   if (!only) {

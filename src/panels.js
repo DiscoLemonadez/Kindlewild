@@ -1,7 +1,7 @@
 // The pack screen and the body screen.
 import { ITEMS, wetWord } from './items.js';
 import { POCKETS, PACK_LB, spanOf, sizeOf, allowed, fits, fill, inPack } from './carry.js';
-import { wearEntries } from './hurts.js';
+import { WEAR, wearEntries } from './hurts.js';
 import { CLOTHES, bodyParts, feelings, heatWords, vitals } from './body.js';
 import { RECIPES, missing, where } from './recipes.js';
 import { selfMenu, itemMenu, makeEntries, emptyArms, packDown, pickUpJob } from './actions.js';
@@ -202,7 +202,7 @@ export class Panels {
           el('h3', { textContent: 'On my mind' }), ...g.log.slice(-4).reverse().map(l => el('p', { className: 'thought ' + (l.tone || ''), textContent: l.text })),
           el('h3', { textContent: 'Wearing' }),
           ...['jacket', 'sweater', 'shirt'].map(k => { const c = CLOTHES[k], e = dress(k), wet = wetWord(b.worn[k] / c.hold), r = el('div', { className: 'row wear' }, el('span', { className: b.off[k] ? 'off' : '', textContent: c.name }), el('span', { textContent: b.off[k] ? 'taken off' : [((b.torn || {})[k] || 0) > 0.6 ? 'in rags' : ((b.torn || {})[k] || 0) > 0.25 ? 'torn' : '', wet].filter(Boolean).join(', ') })); if (e) r.append(button(b.off[k] ? 'Put on' : 'Take off', () => g.order(e))); return r; }),
-          ...['mitts', 'poncho'].filter(k => (b.wear && b.wear[k]) || g.has(k)).map(k => { const e = wearEntries(g, k)[0], on = !!(b.wear && b.wear[k]), r = el('div', { className: 'row wear' }, el('span', { className: on ? '' : 'off', textContent: ITEMS[k].name }), el('span', { textContent: on ? wetWord(b.wear[k].wet || 0) : 'in the pack' })); if (e) r.append(button(on ? 'Take off' : 'Put on', () => g.order(e))); return r; }),
+          ...Object.keys(WEAR).filter(k => (b.wear && b.wear[k]) || g.has(k)).map(k => { const e = wearEntries(g, k)[0], on = !!(b.wear && b.wear[k]), r = el('div', { className: 'row wear' }, el('span', { className: on ? '' : 'off', textContent: ITEMS[k].name }), el('span', { textContent: on ? (b.wear[k].stiff > 0.3 ? 'stiff, ' : '') + wetWord(b.wear[k].wet || 0) : 'in the pack' })); if (e) r.append(button(on ? 'Take off' : 'Put on', () => g.order(e))); return r; }),
           ...(b.stuff ? [line('In the jacket', b.stuff.wet > 0.4 ? 'wet stuffing' : b.stuff.k > 0.5 ? 'stuffed thick' : 'stuffing gone flat')] : []),
           line('Boots', b.feet > 0.45 ? 'soaked' : b.feet > 0.15 ? 'damp' : 'dry'), line('Pack', g.bag ? 'set down' : `${pounds(PACK_LB + g.weigh(g.pack.filter(s => inPack(s.in))))}`),
           el('h3', { textContent: 'Holding' }), ...(holding.length ? [line('In my arms', list(holding))] : []), line('On my belt', belt.length ? list(belt) : 'nothing'),

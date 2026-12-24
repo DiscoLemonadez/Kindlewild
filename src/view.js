@@ -833,7 +833,9 @@ export class View {
     this.person.update(g, y + (g.lying && g.inside && g.inside.logs ? 0.24 : 0), dt * (this.speed || 1));
     // The headlamp's pool of light swings after the head instead of jumping with it.
     const ease = 1 - Math.exp(-dt * 6), beam = new THREE.Vector3(p.x + Math.sin(p.dir) * 1.2, y + 2.1, p.z + Math.cos(p.dir) * 1.2);
-    this.lamp.intensity += ((g.lampOn ? 22 * smooth(0.85, 0.6, g.env.light) : g.candleOn ? 7 * smooth(0.85, 0.5, g.env.light) : 0) - this.lamp.intensity) * ease;
+    this.lamp.intensity += ((g.lampOn ? 22 * smooth(0.85, 0.6, g.env.light) : g.candleOn ? 7 * smooth(0.85, 0.5, g.env.light) : g.glow ? (9 + Math.sin(shared.uTime.value * 7.3) * 0.35 + Math.sin(shared.uTime.value * 3.1) * 0.5) * smooth(0.9, 0.5, g.env.light) : 0) - this.lamp.intensity) * ease;
+    // A stone lamp borrows the same light, from where it stands.
+    { const own = g.glow && !g.lampOn && !g.candleOn; if (own) beam.set(g.glow.x, g.world.height(g.glow.x, g.glow.z) + 1.25, g.glow.z); this.lamp.color.setHex(own ? 0xffb266 : 0xfff2d8); }
     if (this.lamp.position.distanceTo(beam) > 6) this.lamp.position.copy(beam); else this.lamp.position.lerp(beam, ease);
     if (!menuOpen) this.fadeTrees(dt);
     this.props.fadeRoofs && this.props.fadeRoofs(dt);

@@ -6,6 +6,7 @@ import { packShows } from './person.js';
 import { rng, clamp, lerp } from './rng.js';
 import { brushed, painted, season, snowed, snowOn } from './paint.js';
 import { makeSmall } from './small.js';
+import { wholeShapes } from './wholeart.js';
 import { campShapes } from './camp.js';
 import { navShapes } from './navart.js';
 import { roomShapes } from './roomart.js';
@@ -225,7 +226,7 @@ export function makeProps(view) {
   const B = {
     ...nav,
     wall: room.wall, roof: room.roof, lodge: lodges.lodge,
-    rack: camp.rack, store: (t, g, r) => (t.kind === 'cache' ? lodges.cache : camp.store)(t, g, r),
+    rack: camp.rack, store: (t, g, r) => (t.kind === 'cache' ? lodges.cache : camp.store)(t, g, r), ...wholeShapes({ mesh, gather, plain }),
     fire(t, g, r) {
       const f = t.fire;
       g.add(bare(0.85, t));
