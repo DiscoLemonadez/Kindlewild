@@ -10,7 +10,7 @@ import { THINK } from './voice.js';
 import { RECIPES, missing } from './recipes.js';
 import { trapEntries, trapMenu } from './traps.js';
 import { seasonEntries, meltEntries, lid, chopJob, holeAt, buried, frozenGround, snowAt, snowOn, clearSnow } from './season.js';
-import { foodEntries, foodMenu, hoistEntries, foodPit, cookEntries, bite, sip, pourBrew, berriesOn, sore } from './food.js';
+import { loftEntry, foodEntries, foodMenu, hoistEntries, foodPit, cookEntries, bite, sip, pourBrew, berriesOn, sore } from './food.js';
 import { gearMakes, gearUses, waxed, candleStrike } from './gear.js';
 import { carcassMenu, cleaned, huntCrafts } from './animals.js';
 import { clearEntries, isClear, bushJob } from './clearing.js';
@@ -18,7 +18,8 @@ import { beastEntries, beastMenu, huntNow } from './hunt.js';
 import { careEntries, wearEntries, WEAR } from './hurts.js';
 import { wideAwake } from './mind.js';
 import { onGrid, layWhy, reachOf, brushUnder, brushTime, pullBrush, moveOver, fitted } from './layout.js';
-import { buildingMenu, STYLES } from './rooms.js';
+import { buildingMenu, STYLES, WORD, onSite, fetch, many, roomAt } from './rooms.js';
+import { LODGES, LODGE_MENU, lodgeKind, lodgeUp, lodgeMenu } from './lodges.js';
 import { canTie, anchorOf, isRoof, sideName, blockedBy } from './shelter.js';
 
 const rnd = Math.random;
@@ -266,6 +267,7 @@ function thingLines(g, t) {
     return { title: 'Snow wall', entries: e, target: t };
   }
   if (t.type === 'trap' && w.bank(t.x, t.z) < 0.5 && lid(g, t.x, t.z) > 0.03) { const c = chopJob(g, at); e.push({ ...c, label: 'Chop it free of the ice', at }); return { title: 'Frozen in', entries: e, target: t }; }
+  if (lodgeKind(t) && !(t.kind === 'cache' && lodgeUp(t))) return lodgeMenu(g, t, at, e, job, kit(g), () => loftEntry(g, roomAt(g, t.x, t.z), job));
   const store = foodMenu(g, t, at, e, job); if (store) return store;
   const kill = carcassMenu(g, t, at, e, job); if (kill) return kill;
   if (t.type === 'trap') return trapMenu(g, t, at, e, job);
@@ -445,6 +447,7 @@ function downEntries(g, e, o) { for (const t of g.things) if (isRoof(t) && (t.a.
 // ---------- holes ----------
 // How fast soil comes up: bare hands are 1.
 export const digPower = g => Math.max(1, ...g.atHand().map(s => ITEMS[s.id].digs || 0));
+const kit = g => ({ onSite, fetch, many, word: id => WORD[id][1], dig: digPower, frozen: g => 2 * frozenGround(g) });
 const digWith = g => (g.has('spade') ? 'With the spade' : g.has('shovel') ? 'With the shovel' : g.has('digstick') ? 'With the digging stick. A shovel would be faster' : 'With bare hands. A digging stick or a shovel is far faster');
 const DEEP = ['', 'Ankle deep', 'Knee deep', 'Hip deep'];
 function dug(g, t) {
@@ -609,6 +612,8 @@ function groundMenu(g, spot, near) {
   put('Build', 'Stack a cairn', 3, 3.4, (g.count('stone') >= 5 ? null : 'Needs five stones'), () => { g.take('stone', 5); g.addThing({ type: 'cairn', x: at.x, z: at.z }); g.say(THINK.cairn); }, { key: 'cairn', sound: 'stone', note: 'A pile that marks the way back' });
   put('Build', 'Start a wood pile', 1, 3, g.pack.some(q => isWood(q.id)) ? null : 'I need some wood in hand to start it: sticks, logs or poles', () => { const t = g.addThing({ type: 'pile', stack: true, x: at.x, z: at.z, rot: at.rot ?? 0, items: [] }); stackWood(g, t); g.say(THINK.stack); }, { key: 'stack', sound: 'wood', note: 'Keeps wood in one tidy place. Wood put down near it goes on it' });
   for (const k in STYLES) e.push({ in: 'Walls and a roof', label: `Lay out a ${STYLES[k].name.toLowerCase()}`, time: 0, at, instant: true, done: () => g.emit('plan', { style: k, at }), note: { brush: 'Quick, from sticks and boughs. Keeps off wind and rain, and some animals', pole: 'Poles set side by side. Keeps food safe from nearly everything', log: 'Days of work, and a great many logs. The warmest there is' }[k] });
+  for (const k of LODGE_MENU) put('Walls and a roof', `Start ${k === 'aframe' ? 'an A-frame' : 'a ' + LODGES[k].name.toLowerCase()}`, 1, 3, k === 'snowhut' && g.season.snow < 0.12 ? 'Needs deep snow' : null, () => { g.addThing({ type: 'lodge', kind: k, x: at.x, z: at.z, rot: at.rot ?? 0, done: 0 }); g.say(THINK.shape); }, { key: k, sound: 'wood', note: LODGES[k].note });
+  put('Build', 'Start a raised cache for food', 1, 3, null, () => { g.addThing({ type: 'store', kind: 'cache', x: at.x, z: at.z, rot: at.rot ?? 0, done: 0, items: [] }); g.say(THINK.shape); }, { key: 'cache', sound: 'wood', note: LODGES.cache.note });
   clearEntries(g, put, at);
   // Dig
   put('Dig', 'Dig a hole', 7 / dig * hard * under.k, 4.8, null, () => { const t = g.addThing({ type: 'pit', x: at.x, z: at.z, depth: 0 }); dug(g, t); }, { key: 'pit', sound: 'dig', note: `For a fire pit, a firm post, or water near the stream. ${hard > 1.5 ? 'The ground is frozen hard. ' : ''}${digWith(g)}` });
