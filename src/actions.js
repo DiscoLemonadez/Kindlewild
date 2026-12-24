@@ -17,6 +17,7 @@ import { clearEntries, isClear, bushJob } from './clearing.js';
 import { beastEntries, beastMenu, huntNow } from './hunt.js';
 import { careEntries, wearEntries, WEAR } from './hurts.js';
 import { wideAwake } from './mind.js';
+import { treeEntries, markMenu, navMakes, mapItem, coalEntry, askHome, skyHelp } from './nav.js';
 import { onGrid, layWhy, reachOf, brushUnder, brushTime, pullBrush, moveOver, fitted } from './layout.js';
 import { canTie, anchorOf, isRoof, sideName, blockedBy } from './shelter.js';
 
@@ -169,6 +170,7 @@ function objectMenu(g, o) {
   }
   if (['dwarf', 'willow', 'blueberry'].includes(o.kind)) e.push(bushJob(g, o));
   hoistEntries(g, e, o);
+  treeEntries(g, o, job, edgeWhy);
   if (canTie(o)) { downEntries(g, e, o); tieEntries(g, e, o); }
   return { title: KINDS[o.kind].name, entries: rounds(e, () => objectMenu(g, o)), target: o };
 }
@@ -252,8 +254,9 @@ function thingLines(g, t) {
     return { title: t.seat ? 'Log seat' : 'Stump', entries: e, target: t };
   }
 
+  if (t.type === 'blaze') return markMenu(g, t, at, e, job);
   if (t.type === 'cairn') {
-    e.push({ label: 'Look at it', time: 0, at, reach: 3, done: () => g.say('I stacked this. I have been here before, then.') });
+    markMenu(g, t, at, e, job);
     job('Take the stones back', 1.5, 3.2, () => { g.removeThing(t); g.drop('stone', 5, 0.1, undefined, t.x, t.z); }, { pose: 'kneel', sound: 'stone' });
     return { title: 'Cairn', entries: e, target: t };
   }
@@ -310,6 +313,7 @@ function fireMenu(g, t, at, e, job) {
   const f = t.fire, lit = isLit(f), sk = g.body.skills, deep = lit ? 0 : snowOn(g, t);
   if (deep > 0.03) { job('Dig it out of the snow', 1 + deep * 20 / digPower(g), 4, () => { clearSnow(g, t); for (const p of f.pieces) p.wet = Math.min(1, p.wet + 0.1); g.touch(t); }, { pose: 'kneel', sound: 'dig' }); return { title: t.pit ? 'Fire pit' : 'Fire', note: 'Under the snow.', entries: e, target: t }; }
   e.push({ label: 'Look at it', time: 0, at, reach: 3, done: () => g.say(fireWords(f)) });
+  coalEntry(g, t, job);
   const ones = [];                                      // laid on until there is enough of it, or a single piece
   const add = (id, label) => {
     const cls = ITEMS[id].fuel;
@@ -558,7 +562,7 @@ function stackWood(g, t) {
   g.tidy(); g.touch(t);
 }
 function freeSpot(g, x, z) {
-  const free = (x, z) => g.world.slope(x, z) <= 0.4 && g.world.bank(x, z) > 0.6 && ![...g.world.near(x, z, 1.1)].some(o => KINDS[o.kind].solid) && !g.thingsNear(x, z, 1.7).some(t => t.type !== 'pile' && t.type !== 'post' && !isRoof(t));
+  const free = (x, z) => g.world.slope(x, z) <= 0.4 && g.world.bank(x, z) > 0.6 && ![...g.world.near(x, z, 1.1)].some(o => KINDS[o.kind].solid) && !g.thingsNear(x, z, 1.7).some(t => t.type !== 'pile' && t.type !== 'post' && t.type !== 'blaze' && !isRoof(t));
   if (free(x, z)) return null;
   for (let r = 0.6; r < 3; r += 0.4) for (let a = 0; a < 6.28; a += 0.52) { const q = { x: x + Math.sin(a) * r, z: z + Math.cos(a) * r }; if (free(q.x, q.z)) return q; }
   return null;
@@ -583,7 +587,7 @@ function groundMenu(g, spot, near) {
     return { title: 'Stream', entries: rounds(e, () => groundMenu(g, { x: at.x, z: at.z }, false)), target: null };
   }
   const moved = near && freeSpot(g, at.x, at.z); if (moved) Object.assign(at, moved);
-  const close = g.thingsNear(at.x, at.z, 1.7).some(t => t.type !== 'pile' && t.type !== 'post' && !isRoof(t)), dig = digPower(g), pole = g.has('pole') ? null : 'Needs a long pole. A young spruce would do';
+  const close = g.thingsNear(at.x, at.z, 1.7).some(t => t.type !== 'pile' && t.type !== 'post' && t.type !== 'blaze' && !isRoof(t)), dig = digPower(g), pole = g.has('pole') ? null : 'Needs a long pole. A young spruce would do';
   const ready = isClear(g, at.x, at.z) ? 0.85 : 1;            // building goes quicker on ground that is already bare
   // What takes squares on the grid is set out with the pointer (see placing.js). Done straight from the menu, it goes to the nearest square that fits.
   const put = (group, label, time, met, why, done, more = {}) => {
@@ -619,7 +623,7 @@ function groundMenu(g, spot, near) {
   e.push({ in: 'Rest', label: 'Sit a while', time: 0, at, reach: 1, done: () => sit(g) });
   if (!close) sleepEntries(g, e, at, null, null, 1, 'Rest');
   e.push({ label: 'Look over this spot', time: 0.6, met: 1.5, at, reach: 1.2, pose: 'look', note: 'Wind, water and what might fall on me', done: () => g.say(spotWords(g, at)) });
-  e.push({ label: 'Check the sky', time: 0.4, met: 1.3, at: null, pose: 'look', note: 'The time of day, and the weather to come', done: () => { g.say(g.weather.clock(g.t, b.skills.weather)); g.say(g.weather.read(g.t, b.skills.weather)); if (g.t - (b.skyAt ?? -1e9) > 90) { b.skyAt = g.t; g.gain('weather', 0.12); } } });
+  e.push({ label: 'Check the sky', time: 0.4, met: 1.3, at: null, pose: 'look', note: 'The time of day, the weather to come, and which way is north', done: () => { g.say(g.weather.clock(g.t, b.skills.weather)); g.say(g.weather.read(g.t, b.skills.weather)); skyHelp(g); if (g.t - (b.skyAt ?? -1e9) > 90) { b.skyAt = g.t; g.gain('weather', 0.12); } } });
   if (!g.bag) e.push({ label: 'Set my pack down here', time: 0.4, met: 2.4, at, reach: 0.9, pose: 'kneel', sound: 'rustle', note: 'Lighter without it, but what is inside stays here', done: () => g.setPackDown(at.x, at.z) });
   e.push({ label: 'Walk here', time: 0, at, reach: 0.3, done: () => {} });
   return { title: 'Ground', entries: rounds(e, () => groundMenu(g, { x: at.x, z: at.z }, near)), target: null };
@@ -684,6 +688,7 @@ export function makeEntries(g) {
   make('Slate knife', 25, 2, ['slate', 'sandstone'], () => (!g.has('slate') ? 'Needs slate. Look in the gravel by the stream' : !g.has('sandstone') ? 'Needs sandstone to grind it on' : null), () => { g.take('slate'); g.give('slateknife', 1); g.gain('carving', 0.3); g.say(THINK.slateknife, 'good'); }, { ...hands, sound: 'stone', note: 'Slow grinding. Can be sharpened again and again' });
   make('Stone hatchet', 40, 2.6, ['stone', 'sandstone'], () => (!g.has('stone') ? 'Needs a hard stone' : !g.has('sandstone') ? 'Needs sandstone to grind it on' : !g.has('sticks') ? 'Needs a bundle of sticks for the handle' : g.count('cord') < 2 ? 'Needs two lengths of cord' : null), () => { g.take('stone'); g.take('sticks'); g.take('cord', 2); g.give('hatchet', 1); g.gain('carving', 0.5); g.say(THINK.hatchet, 'good'); }, { store: b, sound: 'stone', note: 'Slow, but it fells and splits. Stop and return any time' });
   make('Root cord', 6 * knots, 1.7, ['roots'], need('roots', 'Needs spruce roots. Dig them up beside a spruce'), () => { const x = g.take('roots'); g.give('cord', 1, x.wet); g.mull('cord', 2, THINK.cordMade); g.gain('knots', 0.15); }, { bare: true, rep: 'cord', note: 'Split and twisted. For lashing' });
+  navMakes(g, make);
   make('Bark container', 6, 1.8, ['bark'], () => (g.count('bark') >= 2 ? null : 'Needs two pieces of birch bark. Peel them from a birch'), () => { g.take('bark', 2); foldPot(g); }, { note: 'Carries water, and hot stones boil it' });
   if (!g.has('bowdrill')) make('Bow drill set', 25, 2.2, ['cord', 'sticks'], () => (!g.has('cord') ? 'Needs cord. Willow bark or spruce roots will do' : !g.has('sticks') ? 'Needs a bundle of sticks' : null), () => { const x = g.take('sticks'); g.take('cord'); g.give('bowdrill', 1, x.wet); g.gain('carving', 0.3); }, { note: 'Makes fire without a ferro rod, with patience' });
   huntCrafts(g, make);
@@ -708,7 +713,7 @@ function usesFor(g, id, e, group = 'Use it for') {
 
 // ---------- items in hand ----------
 export function itemMenu(g, s) {
-  const it = ITEMS[s.id], e = [], b = g.body, name = it.name.toLowerCase();
+  const it = ITEMS[s.id], e = [], b = g.body, name = it.name.toLowerCase(); if (s.id === 'map') mapItem(g, s, e);
   const dig = POCKETS[s.in].dig;
   const use = (label, time, met, done, more = {}) => e.push({ label, time: time + dig, met, at: null, pose: 'kneel', can: () => (g.goods().includes(s) ? null : 'It isn’t at hand.'), done, ...more });
   e.push({ label: 'Inspect', time: 0, at: null, instant: true, done: () => g.say(describe(s, b.skills.fire)) });
@@ -769,6 +774,7 @@ export function selfMenu(g) {
   if (g.pack.some(s => s.in === 'arms')) e.push({ label: 'Put down what is in my arms', time: 0, instant: true, done: () => emptyArms(g) });
   if (!g.bag && !g.lying) e.push({ label: 'Set my pack down', time: 0.4, met: 2.4, at: null, pose: 'kneel', sound: 'rustle', done: () => packDown(g) });
   if (!g.sitting && !g.lying) e.push({ label: 'Sit down', time: 0, at: null, done: () => sit(g) });
+  if (!g.sitting && !g.lying) e.push({ label: 'Which way is camp?', time: 0.1, met: 1.3, at: null, pose: 'look', done: () => askHome(g) });
   e.push(...makeEntries(g));
   return { title: 'Me', entries: e, target: null };
 }

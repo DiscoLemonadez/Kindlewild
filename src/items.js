@@ -37,6 +37,8 @@ export const ITEMS = {
   bark:    { name: 'Birch bark', lb: 0.1, fuel: 'tinder', info: 'Tinder. Oily and papery. It’ll even take a flame a little damp.', oily: true },
   grass:   { name: 'Dry grass', lb: 0.1, fuel: 'tinder', info: 'Tinder. Flares up fast and is gone.' },
   curls:   { name: 'Feather sticks', lb: 0.2, fuel: 'tinder', info: 'Tinder. Dry wood shaved into curls.' },
+  charcoal:{ name: 'Charcoal', lb: 0.05, info: 'Black, light and soft. It leaves a dark line on bark.' },
+  map:     { name: 'Bark map', lb: 0.15, tool: true, info: 'My own map, in charcoal. It’s only as good as I was the day I drew it.' },
   // wood, by thickness
   twigs:   { name: 'Bundle of twigs', lb: 1, fuel: 'twigs', info: 'Match-thin to pencil-thin. The step between tinder and real wood.' },
   sticks:  { name: 'Bundle of sticks', lb: 4, fuel: 'sticks', info: 'Thumb-thick. Burns a good half hour.' },

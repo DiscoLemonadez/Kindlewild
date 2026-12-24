@@ -17,6 +17,9 @@ import { RECIPES } from './recipes.js';
 import { chooser } from './kits.js';
 import { nightWords, coldest, pages, story } from './journal.js';
 import { setCursor } from './cursor.js';
+import { word, chartOf, addToMap, whereWords } from './nav.js';
+import { drawMap } from './mapview.js';
+import { THINK } from './voice.js';
 
 const $ = id => document.getElementById(id), SAVE = 'boreal-run-v1', PREFS = 'boreal-prefs-v1';
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -42,6 +45,7 @@ function begin(opts) {
     if (type === 'sleep') { setSpeed(1); if (d) { closePanel(); closeMenu(); } $('night').hidden = !d; $('night').firstElementChild.textContent = 'Sleeping…'; }
     if (type === 'pack' || type === 'queue') { if (panel === 'pack' || panel === 'craft') drawPanel(); }
     if (type === 'thing' || type === 'unthing') stale = true;
+    if (type === 'showmap') openMap(d); if (type === 'map' && panel === 'map') { $('panel').dataset.sig = ''; drawPanel(); }
     if (type === 'open') { panel = 'pack'; drawPanel(); }
     if (type === 'move') { moving = [moveMenu(game, d), lastMenu.x, lastMenu.y]; }
     if (type === 'build') panels.ui.build(d);
@@ -116,6 +120,7 @@ function help(to) {
     ${card('Doing things', '<kbd>Right-click</kbd> anything: a tree, the ground, water, yourself. Work goes on until it is done. <kbd>Esc</kbd> stops it, and <kbd>Shift</kbd> lines up the next job.')}
     ${card('Pack and body', '<kbd>Tab</kbd> opens both. Drag things between pockets, <kbd>R</kbd> turns one, and a click shows what it is good for.')}
     ${card('Crafting', '<kbd>C</kbd> shows everything that can be made or built, and where to find what is missing.')}
+    ${card('Finding the way', 'Cut blazes on trees and stack stones, or draw a map on birch bark with charcoal. <kbd>M</kbd> opens it. In the dark or in fog he can lose his way.')}
     ${card('Time', '<kbd>1</kbd> pauses, <kbd>2</kbd> is normal, <kbd>3</kbd> and <kbd>4</kbd> run faster. The body burns faster too.')}
     ${card('Saving', 'The game saves by itself, and when you leave. One run at a time, and death ends it.')}</div>
     <p>There are no meters. Watch the light, and listen to what he thinks.</p>
@@ -251,6 +256,7 @@ function drawPanel() {
   if (panel === 'pack') panels.pack(p, g);
   else if (panel === 'craft') panels.craft(p, g);
   else if (panel === 'body') panels.body(p, g);
+  else if (panel === 'map') mapPanel(p, g);
   else if (panel === 'log') {
     const all = pages(g), sig = 'log' + JSON.stringify(all) + g.log.length; if (p.dataset.sig === sig && p.dataset.shows === 'log') return;
     p.className = 'log'; p.dataset.shows = 'log'; p.dataset.sig = sig;
@@ -259,6 +265,17 @@ function drawPanel() {
       ...(g.log.length ? [el('h3', { textContent: 'Lately on my mind' }), el('ol', {}, ...g.log.slice(-6).reverse().map(l => el('li', { textContent: l.text })))] : []));
   }
   arrange();
+}
+
+// The bark map. It only says where he thinks he is.
+let mapShown = null;
+function openMap(s) { const had = game.stack('map'); if (!s && !had) return game.mull('noMap', 0.05, THINK.noMap); mapShown = s || (mapShown && game.goods().includes(mapShown) ? mapShown : had); if (panel !== 'map') toggle('map'); else drawPanel(); }
+function mapPanel(p, g) {
+  if (!g.atHand().includes(mapShown)) mapShown = g.stack('map'); if (!mapShown) return closePanel();
+  const c = chartOf(g, mapShown), e = addToMap(g, mapShown), sig = ['map', mapShown.chart, c.upTo, c.marks.length, Object.keys(c.places).length, whereWords(g, c), e.why].join(); if (p.dataset.sig === sig && p.dataset.shows === 'map') return;
+  const canvas = el('canvas'); p.className = 'map'; p.dataset.shows = 'map'; p.dataset.sig = sig; drawMap(canvas, c, g.seed + (mapShown.chart || 0), Math.min(2, devicePixelRatio || 1) > 1 ? 2 : 1.5);
+  const add = el('button', { className: 'act', textContent: 'Add to the map', onclick: () => { if (!e.why) game.order(e); } }); if (e.why) add.setAttribute('aria-disabled', 'true');
+  p.replaceChildren(el('header', {}, el('h2', { textContent: 'My map' }), panels.x()), canvas, el('p', { className: 'here', textContent: whereWords(g, c) }), el('footer', {}, add, el('small', { textContent: e.why ? e.why + '.' : 'I’ve been places that aren’t on it yet.' })));
 }
 
 // ---------- controls ----------
@@ -297,7 +314,7 @@ addEventListener('keydown', e => {
   if (k === 'x' && !e.repeat && !e.ctrlKey && !e.metaKey) { const all = Object.keys(PACES); setPace(all[(all.indexOf(game.p.pace) + 1) % all.length]); }
   if (k === 't' && !e.repeat && !e.ctrlKey && !e.metaKey && !game.asleep) setSpeed(speed === 1 ? 2 : speed === 2 ? 5 : 1);
   if (k === 'tab') { if (panel === 'pack' || panel === 'body' || panel === 'craft') closePanel(); else toggle(lastScreen); }
-  if (k === 'i') toggle('pack'); if (k === 'b') toggle('body'); if (k === 'c' && !e.ctrlKey && !e.metaKey) toggle('craft'); if (k === 'j') toggle('log');
+  if (k === 'i') toggle('pack'); if (k === 'b') toggle('body'); if (k === 'c' && !e.ctrlKey && !e.metaKey) toggle('craft'); if (k === 'j') toggle('log'); if (k === 'm' && !e.repeat && !e.ctrlKey && !e.metaKey) { if (panel === 'map') closePanel(); else openMap(); }
 });
 addEventListener('keyup', e => { keys.delete(e.key.toLowerCase()); if (e.key === 'Alt' && tying && tying.loose) { e.preventDefault(); tying.loose(false); } });
 addEventListener('blur', () => { keys.clear(); if (tying && tying.loose) tying.loose(false); });
@@ -361,7 +378,7 @@ function backdrop() {
 function hud(now) {
   const g = game;
   $('day').textContent = `Day ${g.day}`;
-  const f = feelings(g.body).sort((a, b) => b.level - a.level).slice(0, 7), roof = sheltered(g.env); if (roof) f.unshift(roof);
+  const f = feelings(g.body).sort((a, b) => b.level - a.level).slice(0, 7), roof = sheltered(g.env); if (roof) f.unshift(roof); const way = word(g); if (way) f.unshift(way);
   const sig = f.map(x => x.word + x.level + (x === roof ? x.note : '')).join();
   if ($('feel').dataset.sig !== sig) { $('feel').dataset.sig = sig; $('feel').replaceChildren(...f.map(x => el('li', { className: x.level < 0 ? 'calm' : 'l' + x.level }, x.word, el('small', { textContent: x.note })))); }
   for (const b of $('pace').children) b.classList.toggle('on', b.dataset.p === g.p.pace);
@@ -371,6 +388,7 @@ function hud(now) {
   // Keep an open screen current without pulling it out from under the pointer.
   const at = `${Math.round(g.p.x)},${Math.round(g.p.z)}`;
   if (panel === 'log' && now - drawnAt > 1500) { drawnAt = now; drawPanel(); }
+  if (panel === 'map' && now - drawnAt > 1500 && !$('panel').matches(':active')) { drawnAt = now; drawPanel(); }
   if (panel === 'body' && now - drawnAt > 700 && !$('panel').matches(':active')) { drawnAt = now; drawPanel(); }
   if (panel === 'pack' && (stale || at !== drawnFrom || now - drawnAt > 3000) && !$('panel').matches(':active')) { drawnAt = now; drawnFrom = at; stale = false; drawPanel(); }
 }
@@ -392,7 +410,7 @@ function tick(now) {
       if (lastPick.fresh || lastPick.way !== view.right.x || game.moving || now - (lastPick.at || 0) > 250) {
         lastPick.fresh = false; lastPick.at = now; lastPick.way = view.right.x;
         const p = view.pick(lastPick.x, lastPick.y), t = p.things[0], o = p.objects[0], q = p.beasts[0]; view.cursor = p.at;
-        const name = q ? (Array.isArray(q) ? (q[7] ? 'Blood' : 'Tracks') : BEASTS[q.kind].name) : t ? { fire: 'Fire', hut: 'Debris hut', bed: t.logs ? 'Raised bed' : 'Bough bed', tarp: 'Tarp shelter', leanto: 'Bough lean-to', post: 'Post', pit: 'Hole', trap: 'Trap', pile: t.items && t.items.length === 1 && ITEMS[t.items[0].id] ? (t.items[0].id === 'round' && t.items[0].n > 1 ? 'Log lengths' : ITEMS[t.items[0].id].name) : 'Pile of things', pack: 'My pack', trunk: 'Felled tree', carcass: 'Dead moose', stump: 'Stump', rack: 'Drying rack', store: t.kind === 'hoist' ? 'Hung food' : 'Food cache' }[t.type] : o ? KINDS[o.kind].name : game.world.bank(p.at.x, p.at.z) < 0.2 ? 'Stream' : '';
+        const name = q ? (Array.isArray(q) ? (q[7] ? 'Blood' : 'Tracks') : BEASTS[q.kind].name) : t ? { fire: 'Fire', hut: 'Debris hut', bed: t.logs ? 'Raised bed' : 'Bough bed', tarp: 'Tarp shelter', leanto: 'Bough lean-to', post: 'Post', pit: 'Hole', trap: 'Trap', pile: t.items && t.items.length === 1 && ITEMS[t.items[0].id] ? (t.items[0].id === 'round' && t.items[0].n > 1 ? 'Log lengths' : ITEMS[t.items[0].id].name) : 'Pile of things', pack: 'My pack', trunk: 'Felled tree', carcass: 'Dead moose', blaze: 'Blazed tree', cairn: 'Cairn', stump: 'Stump', rack: 'Drying rack', store: t.kind === 'hoist' ? 'Hung food' : 'Food cache' }[t.type] : o ? KINDS[o.kind].name : game.world.bank(p.at.x, p.at.z) < 0.2 ? 'Stream' : '';
         const on = t || o;
         setCursor($('view'), name ? 'act' : 'arrow');
         view.point(q || on);

@@ -53,7 +53,7 @@ export function layWhy(g, key, p) {
     if (Math.hypot(t.x - p.x, t.z - p.z) > 14) continue;
     if (isRoof(t)) { if (OPEN_SKY.has(key) && under(t, p.x, p.z, 0.3)) return 'Too close under the roof'; continue; }
     const k = keyOf(t);
-    if (k === 'pack') continue;
+    if (k === 'pack' || k === 'blaze') continue;
     if (k === 'pile') continue;          // loose things are moved over
     // A fire wants a hand's breadth of bare earth between it and anything that burns.
     if (overlap(b, boxOf(t), HOT.has(key) !== HOT.has(k) && ![key, k].some(q => ['pit', 'cairn'].includes(q)) ? 0.2 : -0.02)) return `${NAME[k] || 'Something'} is in the way`;
