@@ -42,6 +42,10 @@ for (const id of ['withes', 'weave', 'basket', 'gblank', 'gbody', 'gtop', 'gneck
   // The same music lifts less each time, and nobody is lifted past the top.
   const m = fresh(); m.give('guitar', 1, 0.05, { q: 0.6, tune: 1, was: 0.05 }); m.body.mood = 40; const lift = []; for (let k = 0; k < 4; k++) { const e = one(m, /Play the guitar/); delete e.again; const a = m.body.mood; m.order(e); while (m.current) { Object.assign(m.body, { core: 37, quick: 1200, thirst: 0.1, tired: 20 }); m.update(0.1); } if (m.stack('guitar').broke) m.stack('guitar').broke = false; lift.push(m.body.mood - a); } console.log('     each round lifts', lift.map(v => v.toFixed(1)).join(', ')); ok(lift[0] > lift[3], 'less each time'); }
 
+// Strings out of sinew, from cleaned kills.
+{ const g = fresh(); let n = 0; while (g.count('sinew') < 4 && n++ < 6) { g.give('hare', 1); const e = itemMenu(g, g.stack('hare')).entries.find(e => /Clean the kill/.test(e.label)); g.order(e); idle(g); g.take('guts', g.count('guts')); g.things.filter(t => t.type === 'pile').forEach(t => g.removeThing(t)); }
+  const had = g.count('sinew'); ok(had >= 4, `sinew from ${n} hares`); ok(!make(g, /Twist guitar strings/) && g.has('gstrings') && g.count('sinew') === had - 4, 'strings twisted from sinew'); }
+
 // A big carving.
 { const g = fresh(); g.give('round', 2, 0.7); const at = { x: g.p.x + 1.5, z: g.p.z + 1 }, up = () => menuFor(g, at, [], [], true).at(-1).entries.find(e => e.key === 'carving'); g.order(up()); idle(g); const t = g.things.find(t => t.type === 'carving'); ok(!!t, 'log stood up');
   const m = () => menuFor(g, t, [], [t])[0].entries, go = re => { const e = m().find(e => re.test(e.label)); if (!e || e.why) return e ? e.why : `no line ${re}`; g.order(e); idle(g); return null; };
