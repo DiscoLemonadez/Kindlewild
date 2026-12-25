@@ -1,10 +1,10 @@
-// The same camp drawn in each proposed look. node tools/look-camp.mjs <out folder> [look ...]   MAN=simple|real LIGHT=day,dusk,night W=1920 H=1080 ZOOM=17 AT=r,u (shift of the picture in metres)
+// The same camp drawn in each proposed look. node tools/look-camp.mjs <out folder> [look ...]   MAN=simple|real LIGHT=day,dusk,night,snow TURN=radians W=1920 H=1080 ZOOM=17 AT=r,u (shift of the picture in metres)
 import { b, base, srv } from './shot.mjs'; import fs from 'fs';
 const out = process.argv[2], looks = process.argv.slice(3), lights = (process.env.LIGHT || 'day').split(','), W = +process.env.W || 1920, H = +process.env.H || 1080; fs.mkdirSync(out, { recursive: true });
 for (const look of looks.length ? looks : ['now']) {
   const page = await b.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 }); page.on('pageerror', e => console.log('[err]', e.stack)); page.on('console', m => { const t = m.text(); if (!/GPU stall|swiftshader/i.test(t)) console.log('[c]', t.slice(0, 1200)); });
-  await page.goto(base + `/test.html?seed=${process.env.SEED || 7}&look=${look}${process.env.MAN ? '&man=' + process.env.MAN : ''}`); await page.waitForFunction('window.ready', null, { timeout: 90000 });
-  console.log(look, await page.evaluate(async ([day]) => {
+  await page.goto(base + `/test.html?seed=${process.env.SEED || 7}&look=${look}${process.env.MAN ? '&man=' + process.env.MAN + '&ink=' + (process.env.INK || 1) : ''}`); await page.waitForFunction('window.ready', null, { timeout: 90000 });
+  console.log(look, await page.evaluate(async ([turn]) => {
     const D = await import('./src/drying.js'), F = await import('./src/fire.js'), w = g.world, p = g.p;
     const all = [...w.near(p.x, p.z, 95)].filter(o => !o.gone), solid = o => ['spruce', 'birch', 'snag', 'log', 'rock', 'boulder', 'sapling'].includes(o.kind);
     let best = null; for (let r = 0; r < 70; r += 2) for (let a = 0; a < 6.3; a += .3) { const X = p.x + Math.sin(a) * r, Z = p.z + Math.cos(a) * r, k = w.bank(X, Z); if (k < 8 || Math.abs(w.height(X + 3, Z) - w.height(X - 3, Z)) > .7) continue; let inn = 0, s = 0; for (const o of all) { const d = Math.hypot(o.x - X, o.z - Z), u = -((o.x - X) + (o.z - Z)) * .7071; if (d < 4.6 && solid(o)) inn++; if (d > 4.6 && d < 10 && u > -3) s += ({ birch: 3, spruce: 1, rock: 2, boulder: 3, log: 1.5, snag: 1 }[o.kind] || .1); } s -= inn * 2.5; if (!best || s > best[0]) best = [s, X, Z]; }
@@ -21,12 +21,12 @@ for (const look of looks.length ? looks : ['now']) {
     put({ type: 'hut', ribs: 3, lattice: 2, debris: 8, debrisWet: 0, door: 1, bed: 3, bedWet: 0, rot: .9 }, -6.4, -1.2);
     for (const k of ['jacket', 'sweater', 'shirt', 'boots']) if (g.body.off && k !== 'boots' && k !== 'jacket') { g.body.off[k] = false; }
     for (let i = 0; i < 5; i++) { const q = P([-3.2, -1.2, .8, 2.8, 1.5][i], [-.4, -.6, .3, -.3, -1.3][i]); (g.clearings ||= []).push({ x: q.x, z: q.z, turn: i, raked: [[q.x, q.z]] }); }
-    g.setPackDown(P(2.7, -1.6).x, P(2.7, -1.6).z); const m = P(.9, -.1); p.x = m.x; p.z = m.z; p.dir = Math.atan2(-1, -.1) + .9; g.emit('pose');
+    g.setPackDown(P(2.7, -1.6).x, P(2.7, -1.6).z); const m = P(.9, -.1); p.x = m.x; p.z = m.z; p.dir = Math.atan2(-1, -.1) + .9; if (turn) p.dir += turn; g.emit('pose');
     const c = {}; for (const o of w.near(X, Z, 9)) if (!o.gone) c[o.kind] = (c[o.kind] || 0) + 1; return JSON.stringify([best, c]);
-  }, []));
+  }, [+process.env.TURN || 0]));
   for (const l of lights) {
     const t0 = Date.now(); console.log(l, await page.evaluate(async ([l, zoom, at]) => {
-      g.t = { day: 14, noon: 12.5, dusk: 21.1, night: 24.6 }[l] * 60; g._cover = null; g.updateEnv(0); v.quality = 1; v.sun.shadow.mapSize.set(2048, 2048); v.zoom = v.zoomTo = zoom; v.vista = 0; v.reachOut = () => zoom; v.look = null; v.lookAt = -1e9;
+      g.t = { day: 14, noon: 12.5, dusk: 21.1, night: 24.6, snow: 13 }[l] * 60; Object.assign(g.season, l === 'snow' ? { snow: .3, leaves: 0, bloom: 0, berries: 0 } : {}); v.year = null; v.snowShown = undefined; g._cover = null; g.updateEnv(0); v.quality = 1; v.sun.shadow.mapSize.set(2048, 2048); v.zoom = v.zoomTo = zoom; v.vista = 0; v.reachOut = () => zoom; v.look = null; v.lookAt = -1e9;
       const draw = v.grading.render.bind(v.grading), size = [innerWidth, innerHeight]; const grade = v.grading.render; v.grading.render = () => {};                    // settle without drawing, then draw once
       for (let i = 0; i < 40; i++) v.frame(.1);
       const F = P(at[0], at[1]); g.p.x0 = 0; const lerp0 = v.focus.lerp; v.focus.lerp = function () { this.set(F.x, g.world.height(F.x, F.z) + .6, F.z); return this; }; for (let i = 0; i < 3; i++) v.frame(.05); v.lastFill = null; v.grading.render = grade; v.frame(.05); v.focus.lerp = lerp0; await new Promise(r => setTimeout(r, 30));

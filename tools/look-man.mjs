@@ -3,7 +3,7 @@ import { b, base, srv } from './shot.mjs'; import fs from 'fs';
 const out = process.argv[2], men = process.argv.slice(3), view = process.env.VIEW || 'turn', lights = (process.env.LIGHT || 'noon').split(','), W = +process.env.W || 1800, H = +process.env.H || 620; fs.mkdirSync(out, { recursive: true });
 for (const man of men.length ? men : ['now', 'simple', 'real']) {
   const page = await b.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 }); page.on('pageerror', e => console.log('[err]', e.stack)); page.on('console', m => { const t = m.text(); if (!/GPU stall|swiftshader|404/i.test(t)) console.log('[c]', t.slice(0, 1200)); });
-  await page.goto(base + `/test.html?seed=7&look=${process.env.LOOK || 'grounded'}${man === 'now' ? '' : '&man=' + man}`); await page.waitForFunction('window.ready', null, { timeout: 90000 });
+  await page.goto(base + `/test.html?seed=7&look=${process.env.LOOK || 'grounded'}${man === 'now' ? '' : '&man=' + man}${process.env.INK ? '&ink=' + process.env.INK : ''}`); await page.waitForFunction('window.ready', null, { timeout: 90000 });
   for (const light of lights) {
     const err = await page.evaluate(async ([view, light, tilt]) => {
       const { Person } = await import('./src/person.js'), { loadArt } = await import('./src/art.js'), p = g.p, w = g.world, real = window.real ||= g.weather.at.bind(g.weather);
@@ -27,7 +27,7 @@ for (const man of men.length ? men : ['now', 'simple', 'real']) {
         v.grading.render = grade; v.lastFill = null; v.frame(.016); if (view === 'turn') { v.scene.traverse(o => { if (o.isInstancedMesh) o.layers.disableAll(); }); v.lastFill = null; v.frame(.016); } await new Promise(r => setTimeout(r, 30));
       }
     }, [view, light, process.env.ZOOM]).catch(e => e.stack); if (err) console.log(err);
-    await page.screenshot({ path: `${out}/${man}-${view}-${light}.png`, timeout: 180000 });
+    await page.screenshot({ path: `${out}/${man}${process.env.INK || ''}-${view}-${light}.png`, timeout: 180000 });
   }
   await page.close();
 }

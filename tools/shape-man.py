@@ -67,7 +67,7 @@ class Man:
         a, b, c, d, e = w['arm']; S, E, W = SHOULDER, ELBOW, WRIST; end = W + V3(.001, .001, w['cuff'] - W[2])
         f = limb(q, [S, S + (E - S) * .5, E, E + (W - E) * .4, end], [a, b, c, d, e], .03); x, y, z = q[..., 0], q[..., 1], q[..., 2]
         if s.real:                                                         # cloth gathers inside the elbow and above the cuff
-            k = w['cloth']; f = f - 1.5 * k * .0050 * np.sin((z - y * .9) * 128) * bump(z, 1.16, .055) * ss(-.03, .03, y + .02) - k * .0052 * np.sin((z + x * .5) * 118 + 1) * bump(z, .975, .042) - k * .003 * np.sin((z + y * 1.6) * 62) * bump(z, 1.33, .07)
+            k = w['cloth']; f = f - k * .0030 * np.sin((z - y * .9) * 74) * bump(z, 1.15, .07) * ss(-.02, .05, y) - k * .0024 * np.sin((z + y * .6) * 66 + 1) * bump(z, .985, .055) * ss(-.05, .03, y)
         return np.maximum(f, w['cuff'] - z)
     def top_of(s, name):
         w = s.top[name]
@@ -75,7 +75,7 @@ class Man:
             q = mirror(p); x, y, z = p[..., 0], p[..., 1], p[..., 2]; t = s.trunk(p, w)
             if s.real:                                                     # folds pulled from the armpits, and long soft ones down to the hem
                 k = w['cloth']; a = np.arctan2(p[..., 0], p[..., 1]); hem = w['body'][0][0]
-                t = t - 1.5 * k * .0060 * np.sin(a * 7 + 1.3 * np.sin(z * 9 + a)) * (1 - ss(hem + .05, hem + .30, z)) - 1.4 * k * .0045 * np.sin((z * .85 + q[..., 0]) * 88 + 2 * np.sin(x * 9)) * bump(z, 1.30, .09) * ss(.07, .16, q[..., 0]) - 1.3 * k * .0045 * np.sin(z * 74 + 3.0 * np.sin(x * 11 + 1)) * bump(z, 1.06, .06) * ss(.05, .15, q[..., 0])
+                t = t - k * .0065 * np.sin(a * 5 + 1.1 * np.sin(z * 7 + a)) * (1 - ss(hem + .05, hem + .30, z)) - k * .0045 * np.sin((z * .85 + q[..., 0]) * 52) * bump(z, 1.29, .08) * ss(.06, .14, q[..., 0]) - k * .0040 * np.sin(z * 50 + 2.0 * np.sin(x * 8 + 1)) * bump(z, 1.06, .07) * ss(.05, .15, q[..., 0])
             f = join(t, s.sleeve(lower(q), w), .035)
             if name == 'jacket':                                           # a collar that stands up a little and falls open
                 c = np.maximum(np.abs(cone(p, (0, -.014, 1.52), (0, .002, 1.66), .082, .083)) - .007, np.maximum(z - 1.628 - .012 * (y < 0) + .25 * np.maximum(0, y - .02), 1.53 - z)); c = np.maximum(c, .026 - q[..., 0] - 9 * (y < 0)); f = join(f, c, .012)
@@ -86,10 +86,10 @@ class Man:
     def seat(s, p): return join(barrel(p, [(.80, .100, .080, -.01), (.86, .158, .110, -.006), (.94, .164, .118, -.006), (1.03, .154, .112, -.002)], 2.2, .02), ball(mirror(p), (.070, -.048, .915), (.076, .068, .088)), .04)
     def legs(s, p, loose):
         q = mirror(p); z = p[..., 2]; y = p[..., 1]; o = .011 * loose
-        f = limb(q, [(.092, -.006, .90), (.099, .002, .70), (.102, .008, .50), (.104, -.010, .34), (.104, -.014, .085 if loose else .10)], [.083 + o, .072 + o, .055 + o * 1.3, .055 + o * 1.4, .037 + o * 2.4], .05)
+        f = limb(q, [(.092, -.006, .90), (.099, .002, .70), (.102, .008, .50), (.104, -.010, .34), (.104, -.014, .085 if loose else .10)], [.083 + o, .071 + o, .056 + o * 1.35, .053 + o * 1.45, .037 + o * 2.6], .05)
         f = join(f, s.seat(p), .035)
         if s.real:
-            k = .5 + .5 * loose; f = f - 1.4 * k * .0045 * np.sin((z + y * .8) * 96) * bump(z, .50, .05) * ss(.03, -.03, y) - k * .0055 * np.sin((z - y * .5) * 104 + 2) * bump(z, .165, .055) - k * .0050 * np.sin((z * .8 + q[..., 0]) * 80) * bump(z, .85, .05) * ss(.0, .06, y)
+            k = .5 + .5 * loose; f = f - k * .0028 * np.sin((z + y * .8) * 58) * bump(z, .50, .07) * ss(.03, -.03, y) - k * .0026 * np.sin((z - y * .5) * 62 + 2) * bump(z, .17, .06) - k * .0040 * np.sin((z * .8 + q[..., 0]) * 52) * bump(z, .85, .06) * ss(.0, .06, y)
         return np.maximum(f, (.062 + .10 * np.maximum(0, -y - .02) * -1 + .12 * np.maximum(0, y) if loose else .085) - z)      # trousers break over the boot and reach lower at the heel
     def pants(s, p): return np.maximum(s.legs(p, 1), p[..., 2] - 1.0)
     def foot(s, p, boot):
@@ -119,12 +119,12 @@ class Man:
         return join(f, ball(q, (.078, -.006, 1.750), (.009, .021, .031)), .008)
     def beard(s, p):
         q = mirror(p); x, y, z = q[..., 0], p[..., 1], p[..., 2]; base = join(s.skull(p), cone(p, (0, -.014, 1.50), (0, -.006, 1.70), .053, .057), .02); f = base - .008 - (.008 * bump(z, 1.665, .03) * ss(.0, .05, y))
-        if s.real: f = f - .0018 * np.sin(p[..., 0] * 210 + 3 * np.sin(z * 60)) * np.sin(z * 90 + p[..., 0] * 40)
+        if s.real: f = f - .0014 * np.sin(p[..., 0] * 120 + 2 * np.sin(z * 40))
         edge = 1.708 + .055 * ss(.030, .004, y); f = np.maximum(f, z - edge); f = np.maximum(f, 1.640 + .30 * np.maximum(0, .035 - y) - z); f = np.maximum(f, -.012 - y); mouth = ball(p, (0, .100, 1.694), (.021, .03, .0065)); f = np.maximum(f, -mouth) if s.real else f
         hair = np.maximum(np.maximum(ball(p, (0, -.012, 1.786), (.0835, .104, .104)), y - .004), 1.690 - z); return np.minimum(f, hair)
     def hat(s, p):
         x, y, z = p[..., 0], p[..., 1], p[..., 2]; tilt = z - .10 * y; d = join(ball(p, (0, -.010, 1.795), (.0875, .108, .104)), ball(p, (0, -.030, 1.850), (.066, .072, .046)), .05); a = np.arctan2(x, y + .01)
-        rib = .0014 * np.sin(a * 34) if s.real else 0; d = np.maximum(d - rib, 1.800 - tilt); fold = np.maximum(ball(p, (0, -.010, 1.795), (.0935, .114, .112)) - rib, np.abs(tilt - 1.812) - .019); return join(d, fold, .004)
+        rib = 0; d = np.maximum(d - rib, 1.800 - tilt); fold = np.maximum(ball(p, (0, -.010, 1.795), (.0935, .114, .112)) - rib, np.abs(tilt - 1.812) - .019); return join(d, fold, .004)
 
     # ---- which joints carry each point. p is held out, as modelled
     def weights(s, p, name):
@@ -174,14 +174,14 @@ TONES = dict(jacket=(.118, .050, .030), sweater=(.130, .120, .075), shirt=(.062,
 PACK = V3(0, -.140, 1.02)                                                # where the pack hangs, as in src/person.js
 
 def shape(look):
-    m = Man(look == 'real'); k = 1.0 if m.real else .55; arms = (.76, .19, 1.0)
+    m = Man(look == 'real'); k = 1.0 if m.real else .55
     tops = {n: m.top_of(n) for n in m.top}; boots = lambda p: m.foot(p, True); socks = lambda p: m.foot(p, False); hands = lambda p: m.hand(lower(mirror(p))); face, beard, hat = (m.scaled(f) for f in (m.face, m.beard, m.hat))
     def straps(p):                                                      # two bands that lie on the coat, over the shoulder and back under the arm
         c = m.trunk(p, m.top['jacket']); x = np.abs(p[..., 0]); return np.maximum(np.maximum(np.abs(c - .006) - .009, np.abs(x - .108 - .02 * ss(1.35, 1.2, p[..., 2])) - .021), np.maximum(1.17 - p[..., 2], -p[..., 1] - .125))
     wide = (.70, .20, 1.70); worn = [tops['jacket'], m.pants, boots, hands, face, beard, hat]
-    spec = [('jacket', tops['jacket'], (-.70, -.19, .79), wide, .0070, 4200), ('sweater', tops['sweater'], (-.70, -.18, .86), wide, .0070, 3600), ('shirt', tops['shirt'], (-.70, -.18, .81), wide, .0070, 3600), ('under', tops['under'], (-.70, -.17, .06), wide, .0070, 4600),
-            ('pants', m.pants, (-.24, -.18, .03), (.24, .17, 1.04), .0065, 2400), ('boots', boots, (-.21, -.13, -.01), (.21, .24, .26), .0060, 1300), ('socks', socks, (-.20, -.13, -.01), (.20, .23, .31), .0060, 900),
-            ('hands', hands, (-.72, -.08, .82), (.72, .11, 1.18), .0042, 1500), ('skin', face, (-.12, -.12, 1.47), (.12, .16, 1.93), .0048, 1700), ('beard', beard, (-.12, -.14, 1.60), (.12, .15, 1.90), .0048, 1100), ('hat', hat, (-.13, -.15, 1.74), (.13, .15, 1.95), .0050, 1100), ('straps', straps, (-.16, -.16, 1.14), (.16, .18, 1.64), .0055, 900)]
+    spec = [('jacket', tops['jacket'], (-.70, -.19, .79), wide, .0070, 7000), ('sweater', tops['sweater'], (-.70, -.18, .86), wide, .0070, 6000), ('shirt', tops['shirt'], (-.70, -.18, .81), wide, .0070, 6000), ('under', tops['under'], (-.70, -.17, .06), wide, .0070, 7500),
+            ('pants', m.pants, (-.24, -.18, .03), (.24, .17, 1.04), .0065, 4000), ('boots', boots, (-.21, -.13, -.01), (.21, .24, .26), .0060, 2000), ('socks', socks, (-.20, -.13, -.01), (.20, .23, .31), .0060, 900),
+            ('hands', hands, (-.80, -.09, .74), (.80, .13, 1.18), .0042, 2600), ('skin', face, (-.12, -.12, 1.47), (.12, .16, 1.93), .0048, 3000), ('beard', beard, (-.12, -.14, 1.60), (.12, .15, 1.90), .0048, 1800), ('hat', hat, (-.13, -.15, 1.74), (.13, .15, 1.95), .0050, 1800), ('straps', straps, (-.16, -.16, 1.14), (.16, .18, 1.64), .0055, 900)]
     parts = {}
     for name, f, lo, hi, h, tris in spec:
         V, F = mesh(f, V3(*lo), V3(*hi), h, int(tris * (.85 if name in ('hat', 'skin', 'hands', 'beard', 'boots') else 1) * max(k, .8 if name in ('hat', 'skin', 'hands', 'beard', 'socks', 'boots') else 0))); N = slope(f, V, .005); over = dict(sweater=[tops['sweater'], m.pants, hands, face, beard], shirt=[tops['shirt'], m.pants, hands, face, beard], under=[tops['under'], socks, hands, face, beard], socks=[tops['under'], socks], pants=[m.pants], boots=[boots]).get(name, worn)

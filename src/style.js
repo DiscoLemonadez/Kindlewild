@@ -7,4 +7,5 @@ const LOOKS = {
 };
 const name = typeof location === 'undefined' ? 'grounded' : new URLSearchParams(location.search).get('look') || 'grounded';
 const man = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('man');          // ?man=simple|real shows one of the reshaped men
-export const STYLE = { name, man, ...LOOKS[name] || LOOKS.grounded };
+const ink = typeof location === 'undefined' ? 1 : +(new URLSearchParams(location.search).get('ink') ?? 1);          // ?ink=0 draws him without a line, 1.8 with a bolder one
+export const STYLE = { name, man, ink, ...LOOKS[name] || LOOKS.grounded };

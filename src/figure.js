@@ -36,25 +36,24 @@ const DETAIL = `
 // The same for the reshaped man, whose clothes are cut separately. Only seams, cuffs and edges: folds are in his shape.
 const HEAD = STYLE.man === 'real' ? [0.0325, 1.766, 1] : [0.0345, 1.777, 1.12];
 const FITTED = `
-  float ax = abs(vB.x), front = step(0.02, vB.z), d = 1.0, cuff = step(0.205, ax) * (1.0 - step(0.918, vB.y));
-  if (uWear > 0.5 && uWear < 1.5) {                       // canvas jacket
-    if (vB.y < 0.850 && ax < 0.21) d = 0.86; if (abs(vB.y - 0.851) < 0.003 && ax < 0.21) d = 0.66;
-    d = mix(d, 0.80, cuff); if (vB.y > 1.578 && ax < 0.10) d = 0.84;
-    if (front > 0.5 && ax < 0.20) { if (abs(vB.x - 0.014) < 0.0035) d = 0.55; float hip = box(vec2(ax, vB.y), vec2(0.104, 0.935), vec2(0.052, 0.062)), flap = box(vec2(ax, vB.y), vec2(0.104, 0.988), vec2(0.055, 0.015)), breast = box(vec2(ax, vB.y), vec2(0.098, 1.335), vec2(0.042, 0.014)); if (abs(hip) < 0.003 || abs(flap) < 0.003 || abs(breast) < 0.003) d = 0.66; }
-  } else if (uWear > 1.5 && uWear < 2.5) {                // sweater: ribbed at the hem, cuffs and neck
-    float rib = (vB.y < 0.925 && ax < 0.20) || vB.y > 1.572 ? 1.0 : cuff; d = mix(1.0, 0.84 + 0.10 * step(0.0, sin(atan(vB.x, vB.z) * 90.0 + ax * 300.0 * cuff)), rib);
+  float ax = abs(vB.x), front = step(0.02, vB.z), d = 1.0, cuff = step(0.205, ax) * (1.0 - step(0.918, vB.y)), px = length(fwidth(vB));
+  #define INK(dist, wide, dark) d = mix(d, dark, 1.0 - smoothstep(wide - 0.5 * px, wide + 0.9 * px, abs(dist)))
+  #define BELOW(edge, dark) d = mix(dark, d, smoothstep(edge - px, edge + px, vB.y))
+  if (uWear > 0.5 && uWear < 1.5) {                       // canvas jacket: a front edge, two pocket flaps, a hem
+    if (ax < 0.21) { BELOW(0.850, 0.86); } d = mix(d, 0.82, cuff); if (vB.y > 1.578 && ax < 0.10) d = 0.88;
+    if (front > 0.5 && ax < 0.20) { INK(vB.x - 0.014, 0.0022, 0.62); INK(max(abs(ax - 0.104) - 0.052, abs(vB.y - 0.976)), 0.0026, 0.70); }
+  } else if (uWear > 1.5 && uWear < 2.5) {                // sweater: a plainer band at the hem, cuffs and neck
+    d = mix(1.0, 0.86, (vB.y < 0.925 && ax < 0.20) || vB.y > 1.572 ? 1.0 : cuff);
   } else if (uWear > 2.5 && uWear < 3.5) {                // shirt
-    if (front > 0.5 && ax < 0.06 && vB.y < 1.57) { if (abs(abs(vB.x) - 0.016) < 0.0025) d = 0.70; if (length(vec2(vB.x, mod(vB.y, 0.092) - 0.046)) < 0.0062) d = 1.6; }
-    d = mix(d, 0.84, cuff); if (vB.y > 1.572 && ax < 0.10) d = 0.88;
-  } else if (uWear > 3.5 && uWear < 4.5) {
-    if (front > 0.5) { if (abs(ax - 0.128 - (vB.y - 0.90) * -0.45) < 0.0028 && vB.y > 0.82 && vB.y < 0.95) d = 0.68; if (abs(vB.x) < 0.0028 && vB.y > 0.84) d = 0.74; }
-    if (vB.y < 0.085) d = 0.86;
-  } else if (uWear > 4.5 && uWear < 5.5) { if (vB.y < 0.026) d = 0.55; else if (vB.z > 0.02 && vB.y > 0.075 && abs(ax - 0.109) < 0.017 && sin(vB.y * 330.0) > 0.55) d = 1.9; else if (vB.z > 0.128 && vB.y < 0.07) d = 0.86; }
-  else if (uWear > 5.5 && uWear < 7.5) { if (vB.y > 1.6 && vB.z > 0.05) { vec2 e = vec2(ax - ${HEAD[0]}, vB.y - ${HEAD[1]}) / ${HEAD[2].toFixed(2)}; if (uWear < 6.5 ? length(e * vec2(0.8, 1.25)) < 0.0088 : abs(e.y) < 0.003 && abs(e.x) < 0.013) d = 0.14; } }
+    if (front > 0.5 && ax < 0.06 && vB.y < 1.57) { INK(vB.x - 0.016, 0.0018, 0.74); INK(length(vec2(vB.x, mod(vB.y, 0.092) - 0.046)), 0.0055, 1.5); }
+    d = mix(d, 0.86, cuff); if (vB.y > 1.572 && ax < 0.10) d = 0.90;
+  } else if (uWear > 3.5 && uWear < 4.5) { BELOW(0.085, 0.88); }
+  else if (uWear > 4.5 && uWear < 5.5) { BELOW(0.026, 0.58); if (vB.z > 0.02 && vB.y > 0.075 && abs(ax - 0.109) < 0.016) d *= 1.0 + 0.5 * smoothstep(0.2, 0.8, sin(vB.y * 330.0)) * (1.0 - smoothstep(0.004, 0.012, px)); }
+  else if (uWear > 5.5 && uWear < 7.5) { if (vB.y > 1.6 && vB.z > 0.05) { vec2 e = vec2(ax - ${HEAD[0]}, vB.y - ${HEAD[1]}) / ${HEAD[2].toFixed(2)}; if (uWear < 6.5) { INK(length(e * vec2(0.8, 1.25)), 0.0085, 0.16); } else { INK(max(abs(e.y) * 4.0, abs(e.x)), 0.012, 0.2); } } }
   else if (uWear > 10.5 && uWear < 11.5) {                // long underwear, one piece, buttoned to the waist
-    if (front > 0.5 && ax < 0.05 && vB.y > 1.0 && vB.y < 1.56) { if (abs(vB.x - 0.013) < 0.0022) d = 0.74; if (length(vec2(vB.x, mod(vB.y, 0.085) - 0.042)) < 0.0055) d = 0.55; }
-    if (cuff > 0.5 || vB.y > 1.572 || vB.y < 0.125) d = 0.84;
-  } else if (uWear > 11.5) { if (vB.y < 0.03 || vB.y > 0.21) d = 0.8; }
+    if (front > 0.5 && ax < 0.05 && vB.y > 1.0 && vB.y < 1.56) { INK(vB.x - 0.013, 0.0016, 0.80); INK(length(vec2(vB.x, mod(vB.y, 0.085) - 0.042)), 0.005, 0.62); }
+    if (cuff > 0.5 || vB.y > 1.572 || vB.y < 0.125) d = 0.88;
+  } else if (uWear > 11.5) { BELOW(0.03, 0.84); }
   outgoingLight *= d;`;
 // One colour in three flat tones, lit from where the light comes from, times the light he stands in.
 export function flatPaint(rgb, { tone, from, soft }, wear = WEAR.plain, fitted = false) {
@@ -72,8 +71,8 @@ export function flatPaint(rgb, { tone, from, soft }, wear = WEAR.plain, fitted =
       uniform vec3 uTone, uFrom; uniform float uSoft, uWear; varying vec3 vN, vB;
       float box(vec2 p, vec2 c, vec2 h){ vec2 d = abs(p - c) - h; return max(d.x, d.y); }`).replace('#include <opaque_fragment>', `{
         vec3 n = normalize(vN); float up = dot(n, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz)), lit = dot(n, (viewMatrix * vec4(uFrom, 0.0)).xyz);
-        float t = lit * 0.7 + up * 0.35 + 0.05 * sin(vB.y * 31.0 + vB.x * 17.0) + 0.04 * sin(vB.x * 43.0 - vB.z * 29.0);       // a hand-drawn waver along the edge of each tone
-        float k = mix(mix(0.60, 1.0, smoothstep(-0.10, 0.02, t)), 1.32, smoothstep(0.72, 0.84, t)); ${STYLE.smooth ? `k = mix(k, 0.50 + 0.82 * smoothstep(-0.55, 1.05, t), ${STYLE.smooth.toFixed(2)}); { float weave = fract(sin(dot(floor(vB * 210.0), vec3(12.99, 78.23, 37.72))) * 43758.5) - 0.5, fold = sin(vB.y * 19.0 + 2.2 * sin(vB.x * 15.0 + vB.z * 11.0)) * sin(vB.x * 26.0 + 1.7 * sin(vB.y * 12.0)); float cloth = 1.0 - step(5.5, uWear) * step(uWear, 7.5); k *= 1.0 + cloth * (${(0.16 * STYLE.detail).toFixed(2)} * weave + ${(0.10 * STYLE.detail).toFixed(2)} * fold); }` : ''} k = mix(k, 0.96, uSoft);
+        float t = lit * 0.7 + up * 0.35${fitted ? '' : ' + 0.05 * sin(vB.y * 31.0 + vB.x * 17.0) + 0.04 * sin(vB.x * 43.0 - vB.z * 29.0)'};       // a hand-drawn waver along the edge of each tone
+        float k = ${fitted ? 'mix(mix(0.62, 1.0, smoothstep(-0.22, 0.14, t)), 1.24, smoothstep(0.62, 0.94, t))' : 'mix(mix(0.60, 1.0, smoothstep(-0.10, 0.02, t)), 1.32, smoothstep(0.72, 0.84, t))'}; ${STYLE.smooth ? `k = mix(k, 0.50 + 0.82 * smoothstep(-0.55, 1.05, t), ${STYLE.smooth.toFixed(2)}); { float weave = fract(sin(dot(floor(vB * 210.0), vec3(12.99, 78.23, 37.72))) * 43758.5) - 0.5, fold = sin(vB.y * 19.0 + 2.2 * sin(vB.x * 15.0 + vB.z * 11.0)) * sin(vB.x * 26.0 + 1.7 * sin(vB.y * 12.0)); float cloth = ${fitted ? '0.0' : '1.0 - step(5.5, uWear) * step(uWear, 7.5)'}; k *= 1.0 + cloth * (${(0.16 * STYLE.detail).toFixed(2)} * weave + ${(0.10 * STYLE.detail).toFixed(2)} * fold); }` : ''} k = mix(k, 0.96, uSoft);
         outgoingLight *= mix(vec3(0.92, 1.0, 1.06) * k, vec3(k), smoothstep(0.7, 1.0, k)); }
       { ${fitted ? FITTED : DETAIL} }
       outgoingLight *= uTone;
@@ -87,13 +86,14 @@ function lineFor(light) {
   const line = light.line = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.BackSide, ...stencil });
   line.onBeforeCompile = s => {
     s.uniforms.uWide = width; s.uniforms.uInk = light.ink;
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uWide;').replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += normalize(normal) * uWide;');
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uWide;').replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += normalize(normal) * uWide;')
+      .replace('#include <project_vertex>', `#include <project_vertex>\n${STYLE.man ? 'gl_Position.z -= projectionMatrix[2][2] * 0.11;' : ''}`);          // a little behind him, so folds never draw a line of their own
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uInk;').replace('#include <opaque_fragment>', 'outgoingLight = uInk;\n#include <opaque_fragment>');
   };
   return line;
 }
 export function outline(mesh, parent, light) {
-  if (!STYLE.body) { const none = new THREE.Object3D(); none.material = lineFor(light); return none; }
+  if (!STYLE.body || !STYLE.ink) { const none = new THREE.Object3D(); none.material = lineFor(light); return none; }
   const line = lineFor(light);
   const o = mesh.isSkinnedMesh ? new THREE.SkinnedMesh(mesh.geometry, line) : new THREE.Mesh(mesh.geometry, line);
   o.renderOrder = mesh.renderOrder; if (mesh.isSkinnedMesh) { o.frustumCulled = false; parent.add(o); o.bind(mesh.skeleton, mesh.bindMatrix); } else mesh.add(o);
@@ -123,7 +123,7 @@ export function lightFigure(light, { sky, sun, lamps }, at, shade, metresPerPixe
   want.add(glow); cap(want, STYLE.calm ? 1.0 : 1.25);
   const { tone, ink, from, soft } = light, k = light.fresh ? 1 : Math.min(1, dt * 6); tone.value.lerp(want, k); from.value.lerp(side.normalize(), k).normalize(); soft.value += (0.45 * shade * (1 - Math.min(1, glow.r)) - soft.value) * k; light.fresh = false;                                       // light changes glide as he moves, never jump
   ink.value.copy(INK).multiplyScalar(Math.min(1, 0.25 + 0.75 * Math.max(tone.value.r, tone.value.g, tone.value.b)));
-  width.value = Math.min(0.022, Math.max(0.007 * STYLE.body, metresPerPixel * 1.25 * STYLE.body)); if (STYLE.calm) { const q = tone.value, l = 0.3 * q.r + 0.59 * q.g + 0.11 * q.b; q.lerp(add.setRGB(l, l, l), 0.12); }
+  width.value = Math.min(0.022, Math.max(0.007 * STYLE.body, metresPerPixel * 1.25 * STYLE.body) * STYLE.ink); if (STYLE.calm) { const q = tone.value, l = 0.3 * q.r + 0.59 * q.g + 0.11 * q.b; q.lerp(add.setRGB(l, l, l), 0.12); }
 }
 
 // The pack, worn or standing on the ground. show says which extra parts are on it.
