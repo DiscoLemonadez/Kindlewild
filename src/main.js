@@ -238,7 +238,7 @@ const panels = new Panels({
     placeIt(r);
   },
 });
-function closePanel() { if (panels.stop) panels.stop(); panel = null; $('panel').dataset.shows = ''; $('panel').hidden = true; arrange(); }
+function closePanel() { if (panels.stop) panels.stop(); panels.hint(null); panel = null; $('panel').dataset.shows = ''; $('panel').hidden = true; arrange(); }
 // Thoughts, the job line and the man himself keep to the part of the screen that is free.
 function arrange() {
   const free = $('panel').hidden ? innerWidth : $('panel').getBoundingClientRect().left, tight = free < 300, hud = $('hud');

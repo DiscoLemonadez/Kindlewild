@@ -12,7 +12,7 @@ Then open the address it prints.
 
 ## Where things are
 
-- `src/carry.js` says where things are carried: the bag, which is one open space, the belt and the pockets, how big everything is, and how deep or how exposed it is stowed. `src/panels.js` draws the bag with the character beside it, in words and never in numbers, and the crafting screen, and `src/icons.js` the pictures in them. `src/gear.js` is the screen where the gear is chosen: its groups and the ready kits.
+- `src/carry.js` says where things are carried: the bag, which is one open space, the belt and the pockets, how big everything is, and how deep or how exposed it is stowed. `src/panels.js` draws the bag with the character beside it, in words and never in numbers, and the crafting screen, and `src/clothes.js` says for each piece of clothing how torn and how wet it is and what it covers, and how warm each part of him is, and `src/icons.js` the pictures in them. `src/gear.js` is the screen where the gear is chosen: its groups and the ready kits.
 - `src/home.js` is every screen before a run: the main menu, the five saves, and choosing who, when and what to carry. `src/saves.js` keeps the five slots and moves in a run from before there were slots. The picture behind the menu is `assets/menu.jpg`, made by `node tools/scene-menu.mjs <out.png> [width] [hero]`, and the season pictures come from `node tools/shots-starts.mjs`. `node tools/ui-home.mjs` checks it all with the mouse.
 - `src/journal.js` keeps the short journal of each day and says, truthfully, what each night was like. The morning card, the day log and the last card all read from it.
 - `src/world.js` grows the land from the run's seed. Only what the player changes is saved.
