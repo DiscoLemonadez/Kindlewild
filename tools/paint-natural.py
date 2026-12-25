@@ -1,12 +1,12 @@
-"""Paints the leaf sheet for the less cartoony looks: python tools/paint-natural.py <grounded|natural|worn>
+"""Paints the leaf sheet for the drawn, grown up look: python tools/paint-natural.py 
 Same layout as foliage_early.png, so every model keeps its cards. Needles and leaves are much smaller, and each one has its own shade."""
 import math, random, sys
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFilter
-ROOT = Path(__file__).parent.parent / 'assets'; LOOK = sys.argv[1]
+ROOT = Path(__file__).parent.parent / 'assets'
 CELL, BIG = 512, 1536; K = BIG / CELL
 # How far one leaf may differ from the next, how many flat steps the tones fall into (0: none), and how grey it all is.
-VARY, STEPS, GREY = {'grounded': (.62, 4, .04), 'natural': (1.0, 0, .06), 'worn': (1.05, 0, .30)}[LOOK]
+VARY, STEPS, GREY = .62, 4, .04
 
 def tone(ramp, t, r=None, spread=0.12):
     if r: t += r.gauss(0, spread * VARY)
@@ -133,22 +133,8 @@ def litter():
     for i in range(110): c.leaf(256 + r.uniform(-215, 215), 256 + r.uniform(-215, 215), r.uniform(0, 6.28), r.uniform(15, 25), 12, (k := tone(DRY, r.uniform(.15, .95))), tuple(int(v * .85) for v in k))
     return c.done()
 
-def bark():
-    """Spruce bark: small flaking scales, longer than wide, grey-brown with darker gaps. Tiles both ways."""
-    import numpy as np
-    r = np.random.default_rng(4); S = 512; nx, ny = 26, 12; cx = (np.arange(nx)[None, :] + r.uniform(.05, .95, (ny, nx)) + (np.arange(ny)[:, None] % 2) * .5) / nx; cy = (np.arange(ny)[:, None] + r.uniform(.05, .95, (ny, nx))) / ny; val = r.uniform(0, 1, (ny, nx))
-    def waves(n, seed):
-        q = np.random.default_rng(seed); y, x = np.mgrid[0:S, 0:S] / S * 2 * np.pi; o = np.zeros((S, S), np.float32)
-        for _ in range(n): a, b = q.integers(-9, 10), q.integers(-5, 6); o += np.sin(a * x + b * y + q.uniform(0, 6.3)) / n ** .5
-        return o
-    y, x = np.mgrid[0:S, 0:S].astype(np.float32) / S; x = x + waves(14, 1) * .010; y = y + waves(14, 2) * .008; d1 = np.full((S, S), 9, np.float32); d2 = d1.copy(); v = d1 * 0
-    for px, py, pv in zip(cx.ravel() % 1, cy.ravel() % 1, val.ravel()):
-        dx = np.abs(x - px) % 1; dx = np.minimum(dx, 1 - dx) * nx; dy = np.abs(y - py) % 1; dy = np.minimum(dy, 1 - dy) * ny; d = np.hypot(dx, dy); m = d < d1; d2 = np.where(m, d1, np.minimum(d2, d)); v = np.where(m, pv, v); d1 = np.where(m, d, d1)
-    gap = np.clip((d2 - d1) / .22, 0, 1); fib = np.repeat(r.normal(0, 1, (S // 8, S)), 8, 0); L = (.38 + .34 * v) * (.62 + .38 * gap) + fib * .05 + waves(20, 3) * .05 - .10 * np.clip(d1 - .5, 0, 1)
-    L = np.clip(L, 0, 1)[..., None]; c = np.array([52, 42, 33]) * (1 - L) + np.array([142, 124, 104]) * L; Image.fromarray(np.uint8(np.clip(c, 0, 255))).save(ROOT / 'natural' / 'bark_spruce.jpg', quality=90)
-if LOOK == 'natural': bark()
 old = Image.open(ROOT / 'foliage_early.png').convert('RGBA'); new = old.copy()
 cells = {(0, 0): spruce(1, 205), (1, 0): spruce(2, 190), (2, 0): spruce(3, 175), (3, 0): spruce(4, 215), (0, 1): clump(1, GOLD, 520, 25, 205), (1, 1): clump(2, LEAFG, 520, 25, 205), (2, 1): clump(3, LEAFD, 640, 23, 210), (3, 1): clump(4, LEAFD, 560, 26, 210), (0, 2): fern(), (2, 2): grass(3, 95, 400), (3, 2): grass(8, 80, 285), (0, 3): heath(), (2, 3): litter()}
 cells[(1, 3)] = moss()
 for (x, y), im in cells.items(): new.paste(im, (x * CELL, y * CELL))
-new.save(ROOT / f'foliage_{LOOK}.png')
+new.save(ROOT / 'foliage_grounded.png')

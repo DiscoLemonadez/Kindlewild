@@ -91,6 +91,7 @@ ${bend(sway.toFixed(4), sink ? `(${sink > 0 ? `min(uSnow * 1.7, 0.5) * ${sink.to
       .replace('#include <color_fragment>', (leaf && fall !== null ? '{ float gold = uGreen * smoothstep(1.15, 1.45, diffuseColor.r / max(diffuseColor.g, 0.001)); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.r * vec3(0.32, 0.45, 0.09), gold); }\n' : '') + '#include <color_fragment>\n diffuseColor.rgb *= 1.0 - uWet * 0.22;');
     // Red leaves by a fire stay amber, never scarlet. Pink flowers keep their pink.
     if (leaf) s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'if (diffuseColor.b < diffuseColor.r * 0.5) { outgoingLight.g = max(outgoingLight.g, outgoingLight.r * 0.52); outgoingLight.b = max(outgoingLight.b, outgoingLight.r * 0.10); }\n#include <opaque_fragment>');
+    if (leaf && STYLE.calm) s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n{ float pink = smoothstep(1.15, 1.6, min(diffuseColor.r, diffuseColor.b * 1.25) / max(diffuseColor.g, 0.001)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))) * vec3(1.10, 0.92, 1.02), pink * 0.5); }');
     if (leaf) s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;');
   };
   m.userData.plant = { sway, leaf, sink, fall: fall === null ? 1 : fall };
@@ -279,6 +280,7 @@ export function makeModels(art) {
     const ALDER = [2.09, 1.09, 0.82], GREEN = [1.09, 1.09, 0.82], put = (name, mat, seed, how) => { const geo = cards(shrub(seed, how)); M[name] = [...(M[name] || []).filter(p => p.mat !== mat && p.berries), { geo, mat, shadow: true }]; };
     put('cLow', leaves.heath, 41, {}); put('cRed', leaves.dwarf, 42, { wide: 0.36, high: 0.32 }); put('cBush', leaves.bush, 43, { n: 13, wide: 0.34, high: 0.36, spray: 0.17, cell: ALDER, shoots: 4 });
     for (let i = 0; i < 3; i++) { put('blueberry' + i, leaves.bush, 50 + i, { n: 26, wide: 0.62, high: 0.42, spray: 0.20, cell: ALDER, shoots: 7 }); put('dwarf' + i, leaves.bush, 60 + i, { n: 28, wide: 0.70, high: 0.60, spray: 0.23, cell: GREEN, shoots: 8 }); }
+    put('cMoss', leaves.low, 72, { n: 16, wide: 0.34, high: 0.10, spray: 0.13, cell: GREEN, shoots: 0 });
     M.cFern = [{ geo: fernGeo(71), mat: leaves.low, shadow: true }];
   }
   M.cTwig = [{ geo: fallenSticks(533, 4).scale(0.5, 0.5, 0.5), mat: surface('litter', null, 0, false, -0.035), shadow: false, trunk: true }];          // a few thin twigs, only scenery

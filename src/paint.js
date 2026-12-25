@@ -67,7 +67,7 @@ export function paintShader(s, name) {
         // The side turned up catches the light, the side turned down falls into shade.
         float up = dot(normalize(vNormal), normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
         t = t * ${(0.62 + 0.10 * STYLE.smooth).toFixed(3)} + ${(0.19 - 0.05 * STYLE.smooth).toFixed(3)} + ${(0.30 - 0.10 * STYLE.smooth).toFixed(3)} * smoothstep(${step(0.42, 0.56, 0.40)}, up) - 0.34 * (1.0 - smoothstep(${step(-0.16, 0.02, 0.35)}, up));
-        vec3 c = mix(${v(p.deep)}, ${v(p.mid)}, smoothstep(${step(0.24, 0.36, 0.18)}, t)); c = mix(c, ${v(p.top)}, smoothstep(${step(0.60, 0.74, 0.18)}, t)); diffuseColor.rgb = c${STYLE.real ? ' * (0.50 + 0.50 * smoothstep(0.0, 1.0, l0 / ' + p.hi.toFixed(3) + '))' : ''}; }`)
+        vec3 c = mix(${v(p.deep)}, ${v(p.mid)}, smoothstep(${step(0.24, 0.36, 0.18)}, t)); c = mix(c, ${v(p.top)}, smoothstep(${step(0.60, 0.74, 0.18)}, t)); diffuseColor.rgb = c; }`)
     // The evening sky must not turn wood and stone purple, nor the fire turn them pink.
     .replace('#include <opaque_fragment>', `{ float l = dot(outgoingLight, vec3(0.3, 0.6, 0.1)); outgoingLight.b = min(outgoingLight.b, l * 0.92); outgoingLight.r = min(outgoingLight.r, l * 1.55); ${GREEN('outgoingLight')} }
 #include <opaque_fragment>`);

@@ -6,6 +6,7 @@ import { CLOTHES } from './body.js';
 import { lashed } from './carry.js';
 import { lengthOf } from './fallen.js';
 import { wornClothes } from './worn.js';
+import { STYLE } from './style.js';
 import { WEAR, drawPack, flatPaint, newLight, outline } from './figure.js';
 
 const ease = (a, b, k) => a + (b - a) * k;
@@ -33,18 +34,20 @@ export function packShows(items) {
 export class Person {
   constructor(scene, art, props) {
     this.group = new THREE.Group(); this.body = new THREE.Group(); this.group.add(this.body);
-    const all = [], mats = {}, joints = {}, { nodes, roots, joints: bent } = art.builder, light = this.light = newLight();
-    const paint = p => (mats[p.mat] ||= flatPaint(p.tone, light, WEAR[p.mat === 'coat' ? 'jacket' : p.mat]));
+    const all = [], mats = {}, joints = {}, fitted = art.men[STYLE.man], { nodes, roots, joints: bent } = fitted || art.builder, light = this.light = newLight();
+    const paint = p => (mats[p.mat] ||= flatPaint(p.tone, light, WEAR[p.mat === 'coat' ? 'jacket' : p.mat], !!fitted && p.mat in WEAR));
     // The hat sits a little up and back, so his eyes show from above.
-    for (const n of nodes) for (const q of n.parts) if (q.mat === 'hat' && !q.set) { q.set = true; q.geo.translate(0, 0.022, -0.012); }
+    if (!fitted) for (const n of nodes) for (const q of n.parts) if (q.mat === 'hat' && !q.set) { q.set = true; q.geo.translate(0, 0.022, -0.012); }
     // One body that bends at its joints. The joints keep their names, and the poses below turn them.
     const bones = nodes.map(n => { const o = new THREE.Bone(); o.name = n.name; o.position.set(...n.at); return (joints[n.name] = o); });
     nodes.forEach((n, i) => n.kids.forEach(k => bones[i].add(bones[k])));
     roots.forEach(i => this.body.add(bones[i])); this.body.updateMatrixWorld(true);
     const bend = (o, skeleton) => { o.frustumCulled = false; this.body.add(o); o.bind(skeleton, new THREE.Matrix4()); return o; }, skeleton = new THREE.Skeleton(bent.map(i => bones[i]));
-    for (const n of nodes) for (const p of n.parts) { const o = bend(new THREE.SkinnedMesh(p.geo, paint(p)), skeleton); o.castShadow = o.receiveShadow = true; all.push(o); }
-    this.worn = drawPack(art.pack, light, { straps_loose: false }); joints.pack_mount.add(this.worn.group); all.push(...this.worn.meshes);
-    this.pack = this.worn.group; this.coat = mats.coat; this.skin = mats.skin; this.below = {}; for (const n in mats) if (/trous|pant|leg|jean/i.test(n)) this.below[n] = { m: mats[n], dry: mats[n].color.clone() }; this.leather = mats.boots; if (mats.boots) mats.boots.userData.dry = mats.boots.color.clone(); this.mats = Object.keys(mats); this.torso = joints.torso; this.head = joints.head; this.feet = [joints.foot_L, joints.foot_R];
+    for (const n of nodes) for (const p of n.parts) if (p.mat !== 'straps') { const o = bend(new THREE.SkinnedMesh(p.geo, paint(p)), skeleton); o.castShadow = o.receiveShadow = true; all.push(o); }
+    // Pack straps lie on the coat he really wears.
+    const straps = fitted && nodes.flatMap(n => n.parts).find(p => p.mat === 'straps'), hung = joints.pack_mount.position, carried = straps ? { ...art.pack, nodes: art.pack.nodes.map(n => (n.name === 'straps_worn' ? { ...n, parts: n.parts.map(p => ({ ...p, geo: straps.geo.clone().translate(-hung.x, -hung.y - joints.torso.position.y - joints.hips.position.y, -hung.z) })) } : n)) } : art.pack;
+    this.worn = drawPack(carried, light, { straps_loose: false }); joints.pack_mount.add(this.worn.group); all.push(...this.worn.meshes);
+    this.pack = this.worn.group; this.coat = mats.coat || mats.jacket; this.layers = fitted && mats; this.skin = mats.skin; this.below = {}; for (const n in mats) if (/trous|pant|leg|jean/i.test(n)) this.below[n] = { m: mats[n], dry: mats[n].color.clone() }; this.leather = mats.boots; if (mats.boots) mats.boots.userData.dry = mats.boots.color.clone(); this.mats = Object.keys(mats); this.torso = joints.torso; this.head = joints.head; this.feet = [joints.foot_L, joints.foot_R];
     this.armL = [joints.upper_arm_L, joints.forearm_L]; this.armR = [joints.upper_arm_R, joints.forearm_R];
     this.legL = [joints.thigh_L, joints.shin_L]; this.legR = [joints.thigh_R, joints.shin_R];
     // The axe model stands on its handle; in the hand it points forward with the edge down.
@@ -59,9 +62,9 @@ export class Person {
       const s = o.isSkinnedMesh ? bend(new THREE.SkinnedMesh(o.geometry, ghost), skeleton) : new THREE.Mesh(o.geometry, ghost); s.renderOrder = 5; if (!o.isSkinnedMesh) o.add(s);
       return [o, s, ...(this.worn.meshes.includes(o) ? [] : [outline(o, this.body, light)])];
     };
-    const done = all.map(finish); this.hatParts = done.filter(([o]) => o.material === mats.hat).flat();
+    const done = all.map(finish); this.hatParts = done.filter(([o]) => o.material === mats.hat).flat(); this.cut = {}; if (fitted) for (const n of ['jacket', 'sweater', 'shirt', 'under', 'pants', 'boots', 'socks']) this.cut[n] = done.filter(([o]) => o.material === mats[n]).flat();
     // Winter clothes are made the first time he puts them on.
-    this.dress = wornClothes(skeleton.bones, all.find(o => o.material === mats.coat).geometry, light, (geo, m) => { const o = bend(new THREE.SkinnedMesh(geo, m), skeleton); o.castShadow = o.receiveShadow = true; return finish(o); });
+    this.dress = wornClothes(skeleton.bones, all.find(o => o.material === this.coat).geometry, light, (geo, m) => { const o = bend(new THREE.SkinnedMesh(geo, m), skeleton); o.castShadow = o.receiveShadow = true; return finish(o); });
     // What is held in the arms, drawn small against the chest. When sitting or lying, the pack stands alongside.
     this.props = props; this.held = new THREE.Group(); this.held.position.set(0, 0.2, 0.3); this.held.scale.setScalar(0.72); this.torso.add(this.held); this.heldAs = '';
     this.beside = null; this.packAs = '';
@@ -73,7 +76,9 @@ export class Person {
   update(g, y, dt) {
     const p = g.p, a = g.current, work = a && a.phase === 'work' && a.time > 0, off = g.body.off;
     this.phase += dt * (g.moving ? 2.1 + g.moving * 2.55 : 1);
-    const top = off.jacket ? (off.sweater ? (off.shirt ? 'under' : 'shirt') : 'sweater') : 'jacket'; this.coat.color.setRGB(...LAYERS[top]); this.coat.userData.wear.value = WEAR[top] ?? WEAR.shirt; this.skin.userData.wear.value = g.asleep ? WEAR.asleep : WEAR.skin;
+    const top = off.jacket ? (off.sweater ? (off.shirt ? 'under' : 'shirt') : 'sweater') : 'jacket';
+    if (this.layers) { this.coat = this.layers[top]; const on = { [top]: 1, pants: top !== 'under', boots: !off.boots, socks: off.boots }; for (const n in this.cut) for (const o of this.cut[n]) o.visible = !!on[n]; } else this.coat.userData.wear.value = WEAR[top === 'under' ? 'shirt' : top];
+    this.coat.color.setRGB(...LAYERS[top]); this.skin.userData.wear.value = g.asleep ? WEAR.asleep : WEAR.skin;
     // Wet cloth is darker. His trousers take their water from the shirt they are worn with, and from wading.
     const soak = top === 'under' ? g.body.under || 0 : Math.min(1, g.body.worn[top] / (CLOTHES[top].hold * 0.6)), legs = Math.min(1, Math.max(soak * 0.8, g.body.feet * 0.7));
     this.coat.color.multiplyScalar(1 - 0.42 * soak);
@@ -81,10 +86,10 @@ export class Person {
     for (const id of ['furmitts', 'hood', 'vest']) this.dress(id, !!on[id], wet(id));
     this.dress('mitts', !!on.mitts && !on.furmitts, wet('mitts')); this.dress('liners', !!on.liners && !off.boots, wet('liners')); for (const o of this.hatParts) o.visible = !on.hood;
     for (const n in this.below) (off.shirt ? this.below[n].m.color.setRGB(...LAYERS.under) : this.below[n].m.color.copy(this.below[n].dry)).multiplyScalar(1 - 0.36 * legs);
-    if (this.leather) { this.leather.color.copy(off.boots ? SOCKS : this.leather.userData.dry); this.leather.userData.wear.value = off.boots ? WEAR.plain : WEAR.boots; }
-    const s = Math.sin(this.phase), c = Math.cos(this.phase), t = this.phase;
+    if (this.leather && !this.layers) { this.leather.color.copy(off.boots ? SOCKS : this.leather.userData.dry); this.leather.userData.wear.value = off.boots ? WEAR.plain : WEAR.boots; }
+    const s = Math.sin(this.phase), c = Math.cos(this.phase), t = this.phase, slack = this.layers ? 0.6 : 1;
     // Joint angles for this moment. Positive swings the limb forward.
-    let q = { y: 0, lean: 0.03, roll: 0, twist: 0, head: 0, aL: 0.1, aR: 0.02, eL: 0.3, eR: 0.22, lL: 0, lR: 0, kL: 0.02, kR: 0.02, sL: -0.1, sR: 0.1, cross: 0 };
+    let q = { y: 0, lean: 0.03, roll: 0, twist: 0, head: 0, aL: 0.1, aR: 0.02, eL: 0.3 * slack, eR: 0.22 * slack, lL: 0, lR: 0, kL: 0.02, kR: 0.02, sL: -0.1, sR: 0.1, cross: 0 };
     // Lying down goes by way of sitting, and so does getting up again.
     this.down = Math.min(1, Math.max(0, (this.down ?? (g.lying ? 1 : 0)) + (g.lying ? dt / 1.6 : -dt / (g.moving ? 0.4 : 0.8))));
     const back = smooth((this.down - 0.35) / 0.65);

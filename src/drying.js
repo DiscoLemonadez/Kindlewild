@@ -1,6 +1,7 @@
 // Clothes taken off and hung up to dry: on a line, a branch, the drying rack or poles under a roof, and boots stood by a fire.
 // A piece he wears keeps its water in the body (worn, feet, wear). Off him it is an ordinary thing with wet and torn, 0 to 1, and body.away says so.
 // Boots he only slips off to wade hang from the pack by their laces: off, but not away. Fire dries clothes and never harms them, as Zack asked.
+import { STYLE } from './style.js';
 import { CLOTHES } from './body.js';
 import { ITEMS, wetWord } from './items.js';
 import { bare } from './carry.js';
@@ -17,6 +18,7 @@ const HANGS = {
   jacket: { wide: 0.62, dries: 1.1 }, sweater: { wide: 0.6, dries: 0.9 }, shirt: { wide: 0.95, dries: 1 }, boots: { wide: 0.34, dries: 0.42 }, poncho: { wide: 0.8, dries: 3 },
   mitts: { wide: 0.42, dries: 1.2 }, furmitts: { wide: 0.36, dries: 0.6 }, hood: { wide: 0.36, dries: 0.6 }, vest: { wide: 0.5, dries: 0.5 }, liners: { wide: 0.36, dries: 1 },
 };
+if (STYLE.man) { HANGS.jacket.wide = 0.68; HANGS.sweater.wide = 0.65; HANGS.shirt.wide = 1.12; }          // his clothes in their real size
 export const isCloth = id => id in HANGS;
 export const wideOf = id => HANGS[id].wide;
 const own = id => id === 'boots' || id in CLOTHES;          // the four things he walked in wearing

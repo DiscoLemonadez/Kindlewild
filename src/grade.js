@@ -69,7 +69,7 @@ export class Grade {
         float l = dot(c, vec3(0.2126, 0.7152, 0.0722)), hi = smoothstep(0.0, 0.62, l);
         // The night takes colour from the forest, never from the fire: what is lit warm keeps it, so the camp glows amber in the quiet.
         float warm = uEmber * smoothstep(0.16, 0.52, (c.r - c.b) / (c.r + 0.02)) * smoothstep(0.012, 0.10, c.r);
-        ${STYLE.calm ? `float lit = smoothstep(0.40, 0.70, (c.r - c.b) / (c.r + 0.02)) * smoothstep(0.45, 0.80, c.r); c = mix(vec3(l), c, mix(mix(uSat, 1.0, lit), max(uSat, ${(0.78 + 0.2 * STYLE.sat).toFixed(2)}), warm)); c *= vec3(${STYLE.tint.map(x => x.toFixed(3)).join(', ')}); c = mix(c, c * vec3(1.07, 0.93, 0.80), warm); ${STYLE.flat ? 'c = mix(c, vec3(l) * vec3(1.07, 1.0, 0.86), 0.20 * (1.0 - warm) * (1.0 - lit));' : ''}` : 'c = mix(vec3(l), c, mix(uSat, max(uSat, 1.12), warm)); c = mix(c, c * vec3(1.06, 0.945, 0.85), warm);'} c.g = mix(c.g, min(c.g, c.r * 0.66 + 0.02), warm);          // straw and leaves by a fire go amber, not lemon
+        ${STYLE.calm ? `float lit = smoothstep(0.40, 0.70, (c.r - c.b) / (c.r + 0.02)) * smoothstep(0.45, 0.80, c.r); c = mix(vec3(l), c, mix(mix(uSat, 1.0, lit), max(uSat, ${(0.78 + 0.2 * STYLE.sat).toFixed(2)}), warm)); c *= vec3(${STYLE.tint.map(x => x.toFixed(3)).join(', ')}); c = mix(c, c * vec3(1.07, 0.93, 0.80), warm);` : 'c = mix(vec3(l), c, mix(uSat, max(uSat, 1.12), warm)); c = mix(c, c * vec3(1.06, 0.945, 0.85), warm);'} c.g = mix(c.g, min(c.g, c.r * 0.66 + 0.02), warm);          // straw and leaves by a fire go amber, not lemon
         c = max(c, 0.0) * mix(uCool, uWarm, hi);
         c = pow(max(c, 0.0), vec3(1.0 / 2.2)); c = mix(c, c * c * (3.0 - 2.0 * c), uContrast);
         // A thin, soft line around the one thing under the pointer.
@@ -78,7 +78,6 @@ export class Grade {
             hard *= 1.0 - smoothstep(6.5, 9.0, soft);                                                   // gaps inside it, as between sticks, stay as they are
             c = mix(c, vec3(0.0), (1.0 - self) * uPick * smoothstep(0.0, 6.0, soft) * 0.30 * uFirm); c = mix(c, vec3(0.99, 0.93, 0.78), (1.0 - self) * uPick * smoothstep(0.3, 5.5, hard) * 0.9 * uFirm); }
           c *= 1.0 + 0.07 * self * uPick * uFirm; }
-        ${STYLE.grain ? `{ vec2 gp = floor(gl_FragCoord.xy); float gn = fract(sin(dot(gp, vec2(12.9898, 78.233))) * 43758.5) + fract(sin(dot(gp, vec2(39.346, 11.135))) * 24634.6) - 1.0; c += gn * ${STYLE.grain.toFixed(4)} * (1.0 - 0.6 * smoothstep(0.5, 1.0, l)); }` : ''}
         c += (fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
         gl_FragColor = vec4(c, 1.0);
       }`);
