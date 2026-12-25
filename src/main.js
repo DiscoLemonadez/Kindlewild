@@ -95,7 +95,7 @@ const html = s => { const t = document.createElement('template'); t.innerHTML = 
 function title() {
   const kept = store.get(SAVE), saved = kept && (kept.land || 1) <= LAND ? kept : null;     // a run on land this version cannot grow is not offered
   front(false,
-    el('h1', { textContent: 'Kinderwild' }),
+    el('h1', { textContent: document.title }),
     el('p', { textContent: 'It is August 15 in the northern forest. Nobody is coming. Find what you need, and see the morning.' }),
     ...(saved ? [go(`Continue, day ${Math.floor((saved.state.t - 345) / 1440) + 1}`, () => begin({ save: saved }), true)] : []),
     go('New run', () => gear(), !saved),
