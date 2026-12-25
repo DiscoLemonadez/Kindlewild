@@ -39,7 +39,7 @@ const rnd = Math.random;
 const digNote = (g, id) => (g.dig(id) > 1 ? '. Deep in the pack, so it takes some digging' : g.dig(id) > 0.3 ? '. In the pack' : '');
 const roomFor = (list, k, s) => findRoom(list, k, s.id, s) || list.some(o => o !== s && o.id === s.id && o.in === k && o.n < sizeOf(s.id).cap);
 // How a load feels on the back.
-export const heft = (g, lb = g.load()) => { const w = g.who; return lb <= 40 ? 'Light. I can still run' : lb <= w.workLb ? 'Comfortable, but I can’t run' : lb <= w.heavyLb ? 'Heavy. I can only walk' : lb < w.maxLb - 1 ? 'I’m staggering under it' : 'I can’t lift any more'; };
+export const heft = (g, lb = g.load()) => { const w = g.who; return lb <= 40 ? 'Light. I can still run' : lb <= w.workLb ? 'Too heavy to run with' : lb <= w.heavyLb ? 'Heavy. I can only walk' : lb < w.maxLb - 1 ? 'I’m staggering under it' : 'I can’t lift any more'; };
 const effort = met => (met < 1.8 ? 'restful' : met < 3 ? 'light work' : met < 4.6 ? 'steady work' : met < 7 ? 'hard work' : 'very hard work');
 
 export function duration(min) {
