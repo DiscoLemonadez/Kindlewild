@@ -23,10 +23,11 @@ const LODGE = {
 /** The underside of one roof over a spot, as a height in the world. HIGH where it does not reach. */
 function underside(g, t, x, z) {
   if (isRoof(t)) {
-    if (t.type === 'leanto' && !t.ribs) return HIGH; if (!under(t, x, z, 0.06)) return HIGH;
+    if (t.type === 'leanto' && !t.ribs) return HIGH; if (!under(t, x, z, t.type === 'leanto' ? 0.14 : 0.06)) return HIGH;
     const p = local(t, x, z), f = footprint(t), at = clamp(p.u / t.span + 0.5, 0, 1), e = ground(g, t), top = lerp(e.a, e.b, at) + ridgeHeight(t), out = clamp(p.v / f.to, 0, 1);
     if (!t.side) { const k = Math.min(1, Math.abs(p.v) / f.to); return top - Math.abs(p.v) * 0.6 - 0.12 - 0.09 * k * k - 0.3 * (t.sag || 0); }
-    return lerp(top, e.low, out) - (t.type === 'tarp' ? 0.12 : 0.14) - 0.3 * (t.sag || 0) * (1 - out);
+    const droop = t.type === 'leanto' ? 0.2 * clamp((Math.abs(p.u) - t.span / 2 + 0.3) / 0.25, 0, 1) : 0;          // boughs hang down past its ends
+    return lerp(top, e.low, out) - droop - (t.type === 'tarp' ? 0.12 : 0.14) - 0.3 * (t.sag || 0) * (1 - out);
   }
   if (t.type === 'lodge') { const K = LODGES[t.kind]; if (stageOf(t).i < K.room || !stageShare(t, K.cover)) return HIGH; return ground(g, t).mid + LODGE[t.kind](K, ...turned(t, x, z), t); }
   if (t.type === 'roof') {
