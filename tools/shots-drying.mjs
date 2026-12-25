@@ -17,7 +17,7 @@ const at = await page.evaluate(async ([what, zoom]) => {
     put(g.addThing({ type: 'boots', x: f.x + 0.2, z: f.z + 1.05, rot: 2.4, items: [] }), ['boots', 0.7]);
     if (what === 'tarp') { const S = await import('/src/shelter.js'), l = g.things.find(t => t.type === 'line'); g.addThing({ ...S.between('tarp', l.a, l.b), items: [] }); }
     if (what === 'rack') { put(g.addThing({ type: 'rack', x: x - 1.2, z: z + 1.8, rot: 0.8, items: [] }), ['sweater', 0.2], ['jacket', 0.9]); const o = near('spruce', o => o.scale > 0.8)[0]; }
-    for (const k of ['jacket', 'sweater', 'shirt', 'boots']) { g.body.off[k] = true; (g.body.away ||= {})[k] = true; } p.x = x - 0.4; p.z = z + 1.6; p.dir = 1.6; g.setPackDown(x - 2, z + 1.5);
+    for (const k of ['jacket', 'sweater', 'shirt', 'boots']) { g.body.off[k] = true; (g.body.away ||= {})[k] = true; } p.x = x - 0.6; p.z = z + 0.2; p.dir = 1.6; g.setPackDown(x - 2, z + 1.5);
     if (what === 'limb') { const o = near('birch')[0] || near('spruce')[0]; p.x = o.x + 1.6; p.z = o.z + 0.8; const e = []; g.body.off = {}; g.body.away = {}; g.body.worn.jacket = 0.4; D.branchEntries(g, e, o); for (const q of e) if (/canvas jacket/.test(q.label)) q.done(); }
   }
   g.emit('pose'); view.zoomTo = view.zoom = zoom; g.updateEnv(0); return what === 'parts' ? [x, z] : [x - 0.6, z - 1.1];
