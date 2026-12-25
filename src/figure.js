@@ -75,7 +75,7 @@ function lineFor(light) {
   return line;
 }
 export function outline(mesh, parent, light) {
-  if (!STYLE.body || !STYLE.ink) { const none = new THREE.Object3D(); none.material = lineFor(light); return none; }
+  if (!STYLE.body) { const none = new THREE.Object3D(); none.material = lineFor(light); return none; }
   const line = lineFor(light);
   const o = mesh.isSkinnedMesh ? new THREE.SkinnedMesh(mesh.geometry, line) : new THREE.Mesh(mesh.geometry, line);
   o.renderOrder = mesh.renderOrder; if (mesh.isSkinnedMesh) { o.frustumCulled = false; parent.add(o); o.bind(mesh.skeleton, mesh.bindMatrix); } else mesh.add(o);
@@ -105,7 +105,7 @@ export function lightFigure(light, { sky, sun, lamps }, at, shade, metresPerPixe
   want.add(glow); cap(want, STYLE.calm ? 1.0 : 1.25);
   const { tone, ink, from, soft } = light, k = light.fresh ? 1 : Math.min(1, dt * 6); tone.value.lerp(want, k); from.value.lerp(side.normalize(), k).normalize(); soft.value += (0.45 * shade * (1 - Math.min(1, glow.r)) - soft.value) * k; light.fresh = false;                                       // light changes glide as he moves, never jump
   ink.value.copy(INK).multiplyScalar(Math.min(1, 0.25 + 0.75 * Math.max(tone.value.r, tone.value.g, tone.value.b)));
-  width.value = Math.min(0.022, Math.max(0.007 * STYLE.body, metresPerPixel * 1.25 * STYLE.body) * STYLE.ink); if (STYLE.calm) { const q = tone.value, l = 0.3 * q.r + 0.59 * q.g + 0.11 * q.b; q.lerp(add.setRGB(l, l, l), 0.12); }
+  width.value = Math.min(0.022, Math.max(0.007 * STYLE.body, metresPerPixel * 1.25 * STYLE.body)); if (STYLE.calm) { const q = tone.value, l = 0.3 * q.r + 0.59 * q.g + 0.11 * q.b; q.lerp(add.setRGB(l, l, l), 0.12); }
 }
 
 // The pack, worn or standing on the ground. show says which extra parts are on it.

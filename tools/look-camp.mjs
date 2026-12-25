@@ -1,9 +1,9 @@
-// The same camp drawn in each proposed look. node tools/look-camp.mjs <out folder> [look ...]   INK=0|1|1.8 LIGHT=day,dusk,night,snow TURN=radians W=1920 H=1080 ZOOM=17 AT=r,u (shift of the picture in metres)
+// The same camp drawn in each proposed look. node tools/look-camp.mjs <out folder> [look ...]   LIGHT=day,dusk,night,snow TURN=radians W=1920 H=1080 ZOOM=17 AT=r,u (shift of the picture in metres)
 import { b, base, srv } from './shot.mjs'; import fs from 'fs';
 const out = process.argv[2], looks = process.argv.slice(3), lights = (process.env.LIGHT || 'day').split(','), W = +process.env.W || 1920, H = +process.env.H || 1080; fs.mkdirSync(out, { recursive: true });
 for (const look of looks.length ? looks : ['now']) {
   const page = await b.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 }); page.on('pageerror', e => console.log('[err]', e.stack)); page.on('console', m => { const t = m.text(); if (!/GPU stall|swiftshader/i.test(t)) console.log('[c]', t.slice(0, 1200)); });
-  await page.goto(base + `/test.html?seed=${process.env.SEED || 7}&look=${look}&ink=${process.env.INK || 1}`); await page.waitForFunction('window.ready', null, { timeout: 90000 });
+  await page.goto(base + `/test.html?seed=${process.env.SEED || 7}&look=${look}`); await page.waitForFunction('window.ready', null, { timeout: 90000 });
   console.log(look, await page.evaluate(async ([turn]) => {
     const D = await import('./src/drying.js'), F = await import('./src/fire.js'), w = g.world, p = g.p;
     const all = [...w.near(p.x, p.z, 95)].filter(o => !o.gone), solid = o => ['spruce', 'birch', 'snag', 'log', 'rock', 'boulder', 'sapling'].includes(o.kind);

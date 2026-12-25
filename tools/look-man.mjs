@@ -3,7 +3,7 @@ import { b, base, srv } from './shot.mjs'; import fs from 'fs';
 const out = process.argv[2], view = process.env.VIEW || 'turn', lights = (process.env.LIGHT || 'noon').split(','), W = +process.env.W || 1800, H = +process.env.H || 620; fs.mkdirSync(out, { recursive: true });
 { const man = 'man';
   const page = await b.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 }); page.on('pageerror', e => console.log('[err]', e.stack)); page.on('console', m => { const t = m.text(); if (!/GPU stall|swiftshader|404/i.test(t)) console.log('[c]', t.slice(0, 1200)); });
-  await page.goto(base + `/test.html?seed=7&look=${process.env.LOOK || 'grounded'}${process.env.INK ? '&ink=' + process.env.INK : ''}`); await page.waitForFunction('window.ready', null, { timeout: 90000 });
+  await page.goto(base + `/test.html?seed=7&look=${process.env.LOOK || 'grounded'}`); await page.waitForFunction('window.ready', null, { timeout: 90000 });
   for (const light of lights) {
     const err = await page.evaluate(async ([view, light, tilt]) => {
       const { Person } = await import('./src/person.js'), { loadArt } = await import('./src/art.js'), p = g.p, w = g.world, real = window.real ||= g.weather.at.bind(g.weather);
