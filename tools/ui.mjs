@@ -1,7 +1,7 @@
 import {page,base,done,snap} from './shot.mjs';
 export {page,done,snap};
 await page.addInitScript(()=>{window.__test=1;localStorage.setItem('boreal-prefs-v1','{"sound":0,"quality":"low"}')});await page.setViewportSize({width:800,height:450});
-export const start=async(seed='7')=>{await page.goto(base+'/index.html');await page.waitForSelector('.go',{timeout:50000});await page.click('text=New run');await page.fill('#seed',seed);await page.click('button:has-text("Walk in")');await page.waitForFunction('window.game&&view.g===game');await page.waitForTimeout(600);
+export const start=async(seed='7')=>{await page.goto(base+'/index.html');await page.waitForSelector('.menu .item',{timeout:50000});await page.click('text=Start Game');await page.click('text=Next');await page.fill('#seed',seed);await page.click('button:has-text("Walk in")');await page.waitForFunction('window.game&&view.g===game');await page.waitForTimeout(600);
  await page.evaluate(()=>{window.ff=(m)=>{const e=game.t+m;while(game.t<e&&!game.over)game.update(.1)};window.idle=()=>{let i=0;while((game.current||game.queue.length)&&i++<30000&&!game.over)game.update(.1);return i};
   window.near=(k,ok=()=>true)=>[...game.world.near(game.p.x,game.p.z,40)].filter(o=>o.kind===k&&ok(o)).sort((a,b)=>Math.hypot(a.x-game.p.x,a.z-game.p.z)-Math.hypot(b.x-game.p.x,b.z-game.p.z));
   window.frames=async n=>{for(let i=0;i<n;i++)await new Promise(r=>requestAnimationFrame(r))};window.said=()=>[...document.querySelectorAll('#says p')].map(p=>p.textContent).slice(-2).join(' / ')}); };

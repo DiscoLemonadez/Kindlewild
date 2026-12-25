@@ -30,7 +30,7 @@ await page.keyboard.press('b');await page.waitForTimeout(400);console.log((await
 await page.evaluate(()=>{game.lieDown(game.things.find(t=>t.type==='leanto'));game.sleep({});const r=Math.random;Math.random=()=>.99;ff(60);Math.random=r});check('asleep under it',await page.evaluate(()=>game.asleep&&game.env.roof.rain>.8));
 let n=0;while(n++<12&&!await page.evaluate(()=>{ff(60);if(!game.asleep&&game.day<2)game.sleep({});return game.day>1||!!game.over}));
 console.log('morning',await page.evaluate(()=>[game.day,game.hour.toFixed(1),game.body.core.toFixed(1),JSON.stringify(game.over),said()].join(' ')));check('alive in the morning',await page.evaluate(()=>!game.over));
-await page.evaluate(()=>{if(game.lying)game.getUp();localStorage.setItem('boreal-run-v1',JSON.stringify(game.serialize()));window.game=null});
-await page.reload();await page.waitForSelector('.go');await page.click('text=Continue');await page.waitForFunction('window.game&&view.g===game');await page.waitForTimeout(1200);
+await page.evaluate(()=>{if(game.lying)game.getUp();localStorage.setItem('boreal-slot-1',JSON.stringify(game.serialize()));window.game=null});
+await page.reload();await page.waitForSelector('.item');await page.click('text=Resume');await page.waitForFunction('window.game&&view.g===game');await page.waitForTimeout(1200);
 check('lean-to is still there after loading',(await T())?.thatch===8);await snap('us3');
 console.log(fail.length?'FAILED: '+fail.join(', '):'all good');await done();process.exit(fail.length?1:0);

@@ -1,6 +1,6 @@
 # Kindlewild
 
-A realistic primitive survival game set in a boreal forest, played in the browser. First playable test: one character (the Builder), one autumn start, and as long as you can last. (The save keys in `src/main.js` still begin with `boreal-`, from an earlier working title. Changing them would lose saved runs.)
+A realistic primitive survival game set in a boreal forest, played in the browser. First playable test: one character (the Builder), a start in any of the four seasons, and as long as you can last. (The save keys still begin with `boreal-`, from an earlier working title. Changing them would lose saved runs.)
 
 ## Play it on your computer
 
@@ -13,6 +13,7 @@ Then open the address it prints.
 ## Where things are
 
 - `src/carry.js` says where things are carried: the pockets of the pack, their grids, and how big everything is. `src/panels.js` draws the pack and body screens, and `src/icons.js` the pictures in them. `src/gear.js` is the screen where the gear is chosen: its groups and the ready kits.
+- `src/home.js` is every screen before a run: the main menu, the five saves, and choosing who, when and what to carry. `src/saves.js` keeps the five slots and moves in a run from before there were slots. The picture behind the menu is `assets/menu.jpg`, made by `node tools/scene-menu.mjs <out.png> [width] [hero]`, and the season pictures come from `node tools/shots-starts.mjs`. `node tools/ui-home.mjs` checks it all with the mouse.
 - `src/journal.js` keeps the short journal of each day and says, truthfully, what each night was like. The morning card, the day log and the last card all read from it.
 - `src/world.js` grows the land from the run's seed. Only what the player changes is saved.
 - `src/body.js`, `fire.js`, `weather.js`, `items.js` and `actions.js` hold the rules. They know nothing about drawing.

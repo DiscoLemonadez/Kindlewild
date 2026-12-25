@@ -4,10 +4,9 @@ import { View, ZOOM } from './view.js';
 import { loadArt } from './art.js';
 import { Sound } from './audio.js';
 import { menuFor, moveMenu, selfMenu, price } from './actions.js';
-import { ITEMS, BUDGET, DEFAULT_KIT } from './items.js';
-import { BUILDER, coreF, feelings, weightKg } from './body.js';
-import { KINDS, wide, LAND } from './world.js';
-import { seedFromText } from './rng.js';
+import { ITEMS } from './items.js';
+import { coreF, feelings, weightKg } from './body.js';
+import { KINDS, wide } from './world.js';
 import { BEASTS } from './animals.js';
 import { sheltered, isRoof, compass } from './shelter.js';
 import { Panels } from './panels.js';
@@ -19,29 +18,31 @@ import { STYLES } from './rooms.js';
 import { Walling } from './walling.js';
 import { RECIPES } from './recipes.js';
 import { statueName } from './evening.js';
-import { chooser } from './kits.js';
+import { Saves } from './saves.js';
+import { home } from './home.js';
 import { nightWords, coldest, pages, story } from './journal.js';
 import { setCursor } from './cursor.js';
 import { word, chartOf, addToMap, whereWords } from './nav.js';
 import { drawMap } from './mapview.js';
 import { THINK } from './voice.js';
 
-const $ = id => document.getElementById(id), SAVE = 'boreal-run-v1', PREFS = 'boreal-prefs-v1';
+const $ = id => document.getElementById(id), PREFS = 'boreal-prefs-v1';
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const store = {
   get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } },
   drop(k) { try { localStorage.removeItem(k); } catch { /* nothing kept */ } },
 };
-const canSave = store.set('boreal-check', 1);
+const canSave = store.set('boreal-check', 1), saves = new Saves(store);
 const prefs = { sound: 0.8, music: true, quality: 'auto', ...store.get(PREFS) }; prefs.mix = { river: 0.7, nature: 0.7, music: prefs.music ? 0.7 : 0, ...prefs.mix };
 
-let view, game, playing = false, panel = null, lastPick = null, tying = null;
+let view, game, slot = 0, playing = false, panel = null, lastPick = null, tying = null;
 const sound = new Sound(); sound.level = prefs.sound; sound.music = prefs.mix.music > 0; Object.assign(sound.mix, prefs.mix);
 
 // ---------- run ----------
-function begin(opts) {
-  untie();
+// Into a run: a new one, or one from a slot. It saves in that slot from then on.
+function begin(n, opts) {
+  untie(); slot = n; unsaved = false;
   game = new Game(opts);
   view.setGame(game);
   if (window.__test) window.game = game;
@@ -74,8 +75,14 @@ function begin(opts) {
 function placeIt(r, at) { closePanel(); untie(); tying = new Placing(view, game, r, $('tie'), at); if (lastPick && !at) tying.pointer = { x: lastPick.x, y: lastPick.y }; tying.look(); }
 const thingName = e => (RECIPES.find(r => r.key === e.key) || { name: { firebase: 'fire', firesnow: 'fire' }[e.key] || 'this' }).name;
 function untie() { if (tying) { tying.remove(); tying = null; } }
-function save() { if (game && !game.over && playing) store.set(SAVE, game.serialize()); }
-function leave() { save(); untie(); playing = false; game = null; $('hud').hidden = true; $('night').hidden = true; closeMenu(); closePanel(); backdrop(); title(); }
+let unsaved = false;
+function save() {
+  if (!game || game.over || !playing) return;
+  const kept = saves.keep(slot, game.serialize());
+  if (!kept && !unsaved && canSave) showSay({ text: 'The game could not be saved. This browser has no room left for it.', tone: 'bad' });
+  unsaved = !kept;
+}
+function leave() { save(); untie(); playing = false; game = null; $('hud').hidden = true; $('night').hidden = true; closeMenu(); closePanel(); mainMenu.title(); }
 
 function showSay({ text, tone }) {
   const p = el('p', { textContent: text, className: tone });
@@ -88,48 +95,25 @@ function showSay({ text, tone }) {
 // While a card is up, everything else on the screen is out of the way. back is what Esc does there.
 let back = null;
 function resume() { back = null; playing = true; $('front').hidden = true; document.body.classList.remove('card'); }
-function front(wide, ...kids) { const f = $('front'); back = null; keys.clear(); document.body.classList.add('card'); f.className = wide ? 'wide' : ''; f.hidden = false; f.replaceChildren(el('section', {}, ...kids)); f.scrollTop = 0; $('tag').hidden = true; view.mark(null); }
+// look: 'wide' for a broad card, 'home' for the screens before a run, which stand on the painted scene.
+function front(look, ...kids) { const f = $('front'); back = null; keys.clear(); document.body.classList.add('card'); f.className = look; f.hidden = false; f.replaceChildren(el('section', {}, ...kids)); f.scrollTop = 0; $('tag').hidden = true; view.mark(null); }
 const go = (text, fn, main) => el('button', { className: 'go' + (main ? ' main' : ''), textContent: text, onclick: fn });
 const html = s => { const t = document.createElement('template'); t.innerHTML = s; return t.content; };
 
-function title() {
-  const kept = store.get(SAVE), saved = kept && (kept.land || 1) <= LAND ? kept : null;     // a run on land this version cannot grow is not offered
-  front(false,
-    el('h1', { textContent: document.title }),
-    el('p', { textContent: 'It is August 15 in the northern forest. Nobody is coming. Find what you need, and see the morning.' }),
-    ...(saved ? [go(`Continue, day ${Math.floor((saved.state.t - 345) / 1440) + 1}`, () => begin({ save: saved }), true)] : []),
-    go('New run', () => gear(), !saved),
-    go('How to play', () => help(title)),
-    el('p', { className: 'soft', textContent: 'First playable test. All the numbers can still change.' + (kept && !saved ? ' Your last run was on the wilder forest, which has been taken out, so it cannot be continued.' : '') + (canSave ? '' : ' This browser is not letting the game keep saves.') }));
-}
-
-function gear() {
-  const pick = chooser(el, store.get('boreal-kit') || DEFAULT_KIT, store.get('boreal-points')), seed = el('input', { id: 'seed', placeholder: 'Random', maxLength: 24, autocomplete: 'off' }), w = BUILDER;
-  // Walking in ends the run that is kept. That is said from the start, and takes a second press.
-  const kept = store.get(SAVE), day = kept && kept.state && (kept.land || 1) <= LAND ? Math.floor((kept.state.t - 345) / 1440) + 1 : 0;
-  const line = el('p', { className: 'ends', hidden: !day, textContent: `Your day ${day} run ends when you walk in.` });
-  let sure = !day;
-  const enter = go('Walk in', () => {
-    if (!sure) { sure = true; enter.textContent = `End day ${day} and walk in`; line.textContent = `Your day ${day} run ends when you walk in. Press again if that is all right, or go back and continue it.`; return; }
-    store.set('boreal-kit', pick.kit); store.set('boreal-points', pick.most); store.drop(SAVE); const s = seed.value.trim(); begin({ seed: s ? seedFromText(s) : Math.floor(Math.random() * 1e6), kit: pick.kit }); save(); game.say('The sound of the plane fades. Then there is only wind in the spruce.');
-  }, true);
-  front(true, el('div', { className: 'choose' },
-    el('header', {}, el('h2', { textContent: 'What to carry in' }), pick.many, pick.points), pick.kits, pick.box,
-    el('aside', {}, pick.tell, el('div', { className: 'who' }, el('h3', { textContent: w.name }), el('p', { textContent: `${w.back}. Good with an axe and with shelter, slow at tracking and fishing. ${w.workLb} lb on the back is comfortable, ${w.heavyLb} lb is a crawl.` }), el('p', { className: 'soft', textContent: 'Wool shirt, sweater, canvas jacket and boots come free.' })),
-      el('label', {}, 'Forest name or number', seed), line, el('div', { className: 'acts' }, enter, go('Back', title)))));
-  $('front').className = 'wide pickgear'; back = title;
-}
+const mainMenu = home({ el, front, go, html, store, saves, canSave, help, settings, back: fn => { back = fn; },
+  begin(n, opts) { begin(n, opts); if (!opts.save) { save(); game.say('The sound of the plane fades. Then there is only wind in the spruce.'); } } });
+const letGo = to => { game = null; to(); };                                    // the run on the screen is done with
 
 function help(to) {
   const card = (name, text) => `<section><h3>${name}</h3><p>${text}</p></section>`;
-  front(true, el('h2', { textContent: 'How to play' }), html(`<div class="tips">
+  front(game ? 'wide' : 'wide home', el('h2', { textContent: 'How to play' }), html(`<div class="tips">
     ${card('Moving', '<kbd>W A S D</kbd>, or click the ground. <kbd>X</kbd> changes pace. <kbd>Q</kbd> <kbd>E</kbd> turn the view, and the wheel zooms.')}
     ${card('Doing things', '<kbd>Right-click</kbd> anything: a tree, the ground, water, yourself. Work goes on until it is done. <kbd>Esc</kbd> stops it, and <kbd>Shift</kbd> lines up the next job.')}
     ${card('Pack and body', '<kbd>Tab</kbd> opens both. Drag things between pockets, <kbd>R</kbd> turns one, and a click shows what it is good for.')}
     ${card('Crafting', '<kbd>C</kbd> shows everything that can be made or built, and where to find what is missing.')}
     ${card('Finding the way', 'Cut blazes on trees and stack stones, or draw a map on birch bark with charcoal. <kbd>M</kbd> opens it. In the dark or in fog he can lose his way.')}
     ${card('Time', '<kbd>1</kbd> pauses, <kbd>2</kbd> is normal, <kbd>3</kbd> and <kbd>4</kbd> run faster. The body burns faster too.')}
-    ${card('Saving', 'The game saves by itself, and when you leave. One run at a time, and death ends it.')}</div>
+    ${card('Saving', 'The game saves by itself, and when you leave. There are five slots, and death empties the one you are in.')}</div>
     <p>There are no meters. Watch the light, and listen to what he thinks.</p>
     <p class="soft small">Recordings: birds by kvgarlic, stream by gluckose, wind by Felix Blume, fire by ezwa, and rain by alex36917 (<a style="color:inherit" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, trimmed and filtered).</p>`), go('Back', to, true)); back = to;
 }
@@ -144,15 +128,18 @@ function volumes() {
   return el('div', { className: 'volumes' }, row('all', 'All sound'), row('river', 'River'), row('nature', 'Wind, rain and birds'), row('music', 'Music'));
 }
 
+function quality() {
+  const q = el('button', { className: 'go' }), draw = () => { q.textContent = `Graphics: ${prefs.quality}`; };
+  q.onclick = () => { const l = ['auto', 'high', 'medium', 'low']; prefs.quality = l[(l.indexOf(prefs.quality) + 1) % 4]; setQuality(); store.set(PREFS, prefs); draw(); };
+  draw(); return q;
+}
+function settings(to) { front('home', el('h2', { textContent: 'Settings' }), volumes(), quality(), go('Back', to, true)); back = to; }
+
 function pause() {
   if (!game || game.over) return;
   save(); playing = false; closeMenu();
-  const q = el('button', { className: 'go' });
-  const draw = () => { q.textContent = `Graphics: ${prefs.quality}`; };
-  q.onclick = () => { const l = ['auto', 'high', 'medium', 'low']; prefs.quality = l[(l.indexOf(prefs.quality) + 1) % 4]; setQuality(); store.set(PREFS, prefs); draw(); };
-  draw();
-  front(false, el('h2', { textContent: 'Paused' }), el('p', { className: 'soft', textContent: canSave ? `Saved. This forest is number ${game.seed}.` : `This browser is not letting the game keep saves. This forest is number ${game.seed}.` }),
-    go('Keep going', resume, true), go('How to play', () => help(() => { playing = true; pause(); })), q, volumes(), go('Save and leave', leave)); back = resume;
+  front('', el('h2', { textContent: 'Paused' }), el('p', { className: 'soft', textContent: canSave ? `${unsaved ? 'Not saved: this browser has no room left.' : `Saved in slot ${slot}.`} This forest is number ${game.seed}.` : `This browser is not letting the game keep saves. This forest is number ${game.seed}.` }),
+    go('Keep going', resume, true), go('How to play', () => help(() => { playing = true; pause(); })), quality(), volumes(), go('Save and leave', leave)); back = resume;
 }
 
 const facts = g => html(`<div class="facts"><div><b>${Math.round(g.body.burned).toLocaleString()}</b><span>kcal burned</span></div><div><b>${Math.round(g.body.eaten).toLocaleString()}</b><span>kcal eaten</span></div><div><b>${((g.who.weightLb / 2.2046 + 1.5 - weightKg(g.body)) * 2.2046).toFixed(1)} lb</b><span>body weight lost</span></div><div><b>${(g.stats.walked / 160.9).toFixed(1)} mi</b><span>of country walked</span></div></div>`);
@@ -161,14 +148,14 @@ function dawn(day) {
   if (day !== 2) { game.say(`Day ${day}. Still here.`, 'good'); return; }
   playing = false; closeMenu(); closePanel(); $('day').textContent = `Day ${day}`;
   const last = game.journal[day - 1], n = nightWords(last), on = () => { resume(); save(); };
-  front(false, el('h1', { textContent: `Day ${day}` }), el('p', { textContent: `You made it through the first night.${n.length && coldest(last) < 3 ? ' Barely.' : ''}` }), ...(n.length ? [el('ul', { className: 'night' }, ...n.map(t => el('li', { textContent: t })))] : []), facts(game),
+  front('', el('h1', { textContent: `Day ${day}` }), el('p', { textContent: `You made it through the first night.${n.length && coldest(last) < 3 ? ' Barely.' : ''}` }), ...(n.length ? [el('ul', { className: 'night' }, ...n.map(t => el('li', { textContent: t })))] : []), facts(game),
     go('Keep going', on, true), go('Save and leave', () => { playing = true; leave(); })); back = on;
 }
 function over({ cause, day }) {
-  untie(); store.drop(SAVE); playing = false; closeMenu(); closePanel(); $('hud').hidden = true; $('night').hidden = true;
+  untie(); saves.drop(slot); playing = false; closeMenu(); closePanel(); $('hud').hidden = true; $('night').hidden = true;
   const why = { cold: 'The cold took you. Near the end it did not even feel cold.', thirst: 'Your body ran out of water.', hunger: 'There was nothing left to burn.', fall: 'It was one bad step, and a long way down.', river: 'The river took your feet, and then it held you under.', ice: 'The ice kept breaking under your hands. In the end you could not pull yourself out.', tapout: 'You dug out the radio, sat with it a long time, and asked them to come. By evening there was an engine overhead, a blanket, and someone else’s voice. You lived. That counts.' }[cause];
-  front(false, el('h1', { textContent: `Day ${day}` }), el('p', { textContent: why || 'It ended here.' }),
-    el('dl', { className: 'story' }, ...story(game).flatMap(([k, t]) => [el('dt', { textContent: `Day ${k}` }), el('dd', { textContent: t })])), facts(game), go('New run', gear, true), go('Main menu', () => { backdrop(); title(); }));
+  front('', el('h1', { textContent: `Day ${day}` }), el('p', { textContent: why || 'It ended here.' }),
+    el('dl', { className: 'story' }, ...story(game).flatMap(([k, t]) => [el('dt', { textContent: `Day ${k}` }), el('dd', { textContent: t })])), facts(game), go('New run', () => letGo(mainMenu.start), true), go('Main menu', () => letGo(mainMenu.title)));
 }
 
 // ---------- right-click menu ----------
@@ -312,7 +299,11 @@ addEventListener('keydown', e => {
     if (panels.drag) panels.stop(); else if (menu) closeMenu(); else if (tying && tying.open) tying.close(); else if (panel) closePanel(); else if (!$('front').hidden) { if (back) back(); } else if (playing && (game.current || game.sitting || game.lying)) { if (game.asleep) game.wake('I sit up in the dark.'); else game.stop(); } else if (playing) pause();
     return;
   }
-  if (!playing) return;
+  if (!playing) {                                                              // up and down go through whatever a card offers
+    if (k !== 'arrowdown' && k !== 'arrowup') return;
+    const all = [...$('front').querySelectorAll('button:not(:disabled)')], i = all.indexOf(document.activeElement), n = all.length; if (!n) return;
+    e.preventDefault(); return all[k === 'arrowdown' ? (i + 1) % n : (Math.max(i, 0) - 1 + n) % n].focus();
+  }
   if (menu && menuKey(e)) return;
   if (k === 'r' && (panels.turn() || (tying && tying.turn && tying.turn()))) return;
   if (k === 'alt' && tying && tying.loose && tying.open) { e.preventDefault(); return tying.loose(true); }
@@ -380,11 +371,7 @@ function watchSpeed(ms) {
 }
 
 // ---------- every frame ----------
-let drawnAt = 0, drawnFrom = '', last = 0, hudAt = 0, saveAt = 0, drift = 0;
-function backdrop() {
-  const g = new Game({ seed: 7, kit: DEFAULT_KIT }); g.t = 19.6 * 60; g.weather.day(0).spells = []; g.weather.day(0).cloudy = 0.1; g.updateEnv(0);
-  view.setGame(g); view.zoomTo = view.zoom = 30; view.backdrop = g;
-}
+let drawnAt = 0, drawnFrom = '', last = 0, hudAt = 0, saveAt = 0;
 // Which way the wind goes across the screen, and how hard. Longer and fuller as it gets up.
 function showWind(g) {
   const w = g.weather.at(g.t), box = $('wind'), svg = box.firstElementChild, k = Math.min(1, w.wind / 12), a = view.toScreen(g.p.x, 0, g.p.z), b = view.toScreen(g.p.x + Math.sin(w.from), 0, g.p.z + Math.cos(w.from)), turn = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI;
@@ -418,7 +405,6 @@ function tick(now) {
     game.input = steer();
     for (let i = speed; i > 0 && playing && game; i--) game.update(dt);
   }
-  if (!playing && !game) { drift += dt; const g = view.backdrop; g.p.x += dt * 0.22; g.p.z -= dt * 0.1; g.moving = 0.4; }
   if (tying && !tying.frame(dt)) untie();
   if (game && playing) {
     if (tying && tying.open) {
@@ -442,7 +428,8 @@ function tick(now) {
     if (now - saveAt > 30000) { saveAt = now; save(); }
     if (speed) sound.update(game, view.zoom, view.person, dt);
   }
-  view.frame(playing || !game ? dt : 0, !!menu);
+  if (!game) return;                                                           // the main menu is a still picture, so there is nothing to draw
+  view.frame(playing ? dt : 0, !!menu);
   watchSpeed(ms);
 }
 
@@ -453,8 +440,7 @@ try {
   view.onBirds = () => sound.flutter();
   bindView($('view'));
   setQuality();
-  backdrop();
-  title();
+  mainMenu.title();
   if (window.__test) Object.assign(window, { view, tyingNow: () => tying });
   requestAnimationFrame(tick);
 } catch (err) {
