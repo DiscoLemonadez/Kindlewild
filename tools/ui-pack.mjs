@@ -30,7 +30,7 @@ await run(()=>{game.order({label:'x',time:0,at:{x:game.bag.x,z:game.bag.z},reach
 if(!half||half==='3'){
 await run(()=>{const b=game.body;b.feet=.6;b.worn.jacket=.3;b.thirst=4.8;b.quick=400});await wait(1000);await snap('pk6');ok(/thirsty/i.test(await page.innerText('.spot')+await page.innerText('.states')),'it changes while open');
 await page.click('.figure [data-part="legL"]');ok((await page.innerText('.spot')).includes('Left leg'),'clicking a leg shows it');await page.click('.state:has-text("Warmth")');ok(await page.locator('.spot .tags span').count()>0,'warmth says what warms and cools');
-await page.click('.wear .act >> nth=0');await run(()=>idle());await wait(900);ok(await run(()=>game.body.off.jacket),'jacket off from the screen');await snap('pk7');
+await page.click('.wear .act >> nth=0');await run(()=>idle());await wait(900);ok(await run(()=>game.body.off.jacket),'jacket off from the screen');await page.locator('.wear',{hasText:'Boots'}).locator('.act').click();await run(()=>idle());await wait(900);ok(await run(()=>game.body.off.boots),'boots off too');await snap('pk7');
 await page.setViewportSize({width:1920,height:1080});await wait(900);await snap('pk8');await run(()=>{document.querySelector('.me').scrollTop=9999});await snap('pk9');
 }
 await done();

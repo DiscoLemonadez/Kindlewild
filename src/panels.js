@@ -6,6 +6,7 @@ import { CLOTHES, bodyParts, heatWords, vitals } from './body.js';
 import { RECIPES, missing, where, stepOf } from './recipes.js';
 import { selfMenu, itemMenu, emptyArms, packDown, pickUpJob, heft } from './actions.js';
 import { sheltered } from './shelter.js';
+import { bootEntry } from './ford.js';
 import { icon } from './icons.js';
 
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -166,7 +167,7 @@ export class Panels {
     const spot = el('div', { className: `spot l${now ? now.level : 0}` }, el('p', {}, el('b', { textContent: now ? now.name : 'All in working order' }), el('span', { textContent: now ? now.text : 'Nothing hurts, and nothing is urgent.' })),
       ...(now && now.key === 'Warmth' ? [el('div', { className: 'tags' }, ...heatWords(b, g.env, g.met || 0).map(([t, k]) => el('span', { className: k > 0 ? 'up' : k < 0 ? 'down' : '', textContent: t })))] : []));
     const self = selfMenu(g), dress = k => self.entries.find(e => e.label.endsWith(CLOTHES[k].name.toLowerCase())), care = self.entries.filter(e => e.care || /Wring|Empty my boots/.test(e.label));
-    const row = (name, off, word, e) => { const r = el('div', { className: 'row wear' }, el('span', { className: off ? 'off' : '', textContent: name }), el('span', { textContent: word })); if (e) r.append(button(off ? 'Put on' : 'Take off', () => g.order(e))); return r; };
+    const boots = bootEntry(g), row = (name, off, word, e) => { const r = el('div', { className: 'row wear' }, el('span', { className: off ? 'off' : '', textContent: name }), el('span', { textContent: word })); if (e) r.append(button(off ? 'Put on' : 'Take off', () => g.order(e))); return r; };
     const torn = k => ((b.torn || {})[k] || 0), good = HANDY.map(([v, word], i) => [word, Object.keys(SKILLS).filter(k => { const n = b.skills[k] ?? 1; return n >= v && (!i || n < HANDY[i - 1][0]); }).map(k => SKILLS[k])]).filter(q => q[1].length);
     return el('section', { className: 'me' },
       el('div', { className: 'glance' }, fig, el('div', {}, el('h2', { textContent: g.who.name }), el('div', { className: 'states' }, ...states))),
@@ -174,7 +175,7 @@ export class Panels {
       el('div', {}, ...(care.length ? [el('div', { className: 'acts' }, ...care.map(e => button(e.label, () => g.order(e))))] : [])),
       el('div', {}, el('h3', { textContent: 'Wearing' }),
         ...['jacket', 'sweater', 'shirt'].map(k => row(CLOTHES[k].name, b.off[k], b.off[k] ? 'taken off' : [torn(k) > 0.6 ? 'in rags' : torn(k) > 0.25 ? 'torn' : '', wetWord(b.worn[k] / CLOTHES[k].hold)].filter(Boolean).join(', '), dress(k))),
-        row('Boots', b.off.boots, b.off.boots ? 'taken off' : b.feet > 0.45 ? 'soaked' : b.feet > 0.15 ? 'damp' : 'dry'),
+        row('Boots', b.off.boots, b.off.boots ? 'taken off' : b.feet > 0.45 ? 'soaked' : b.feet > 0.15 ? 'damp' : 'dry', boots.why ? null : boots),
         ...Object.keys(WEAR).filter(k => (b.wear && b.wear[k]) || g.has(k)).map(k => { const on = b.wear && b.wear[k]; return row(ITEMS[k].name, !on, on ? (on.stiff > 0.3 ? 'stiff, ' : '') + wetWord(on.wet || 0) : 'not on', wearEntries(g, k)[0]); }),
         ...(b.stuff ? [row('In the jacket', false, b.stuff.wet > 0.4 ? 'wet stuffing' : b.stuff.k > 0.5 ? 'stuffed thick' : 'stuffing gone flat')] : [])),
       el('div', {}, el('h3', { textContent: 'On my mind' }), ...(g.log.length ? g.log.slice(-2).reverse().map(l => el('p', { className: 'thought ' + (l.tone || ''), textContent: l.text })) : [el('p', { textContent: 'Nothing much.' })])),
