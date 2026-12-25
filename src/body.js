@@ -16,6 +16,9 @@ export const CLOTHES = {
   jacket:  { name: 'Canvas jacket', clo: 0.35, hold: 0.6, shed: 0.75, wind: 0.6 },
 };
 
+// Long wool underwear, which stays on. It counts as part of the shirt and trousers until they come off. b.under is how wet it is, 0 to 1.
+const UNDER = { clo: 0.3, hold: 0.3 };
+
 const F = c => c * 9 / 5 + 32;
 const C = f => (f - 32) * 5 / 9;
 
@@ -38,6 +41,7 @@ export const coreF = b => F(b.core);
 export const wetness = b => {
   let w = 0, h = 0;
   for (const k in CLOTHES) if (!b.off[k]) { w += b.worn[k]; h += CLOTHES[k].hold; }
+  if (b.off.shirt) { w += UNDER.hold * (b.under || 0); h += UNDER.hold; }
   return h ? w / h : 0;
 };
 export const waterShare = b => b.thirst / b.startKg;
@@ -63,6 +67,7 @@ export function stepBody(b, env, met, dt, asleep) {
     clo += c.clo * (1 - 0.6 * soak) * (1 - 0.4 * torn);
     windproof = Math.max(windproof, (c.wind || 0) * (1 - soak * 0.4) * (1 - 0.6 * torn));
   }
+  if (b.off.shirt) clo += UNDER.clo * (1 - 0.6 * (b.under || 0));
   if (b.stuff && !b.off.jacket) {                                                      // grass or moss in the jacket, until it is damp or flat
     b.stuff.wet = clamp(b.stuff.wet + ((b.worn.jacket / CLOTHES.jacket.hold) * 1.2 - b.stuff.wet) * (1 - Math.exp(-h / 1.5)), 0, 1);
     b.stuff.k -= h * (met > 2.6 ? 0.07 : 0.025);
@@ -113,6 +118,10 @@ export function stepBody(b, env, met, dt, asleep) {
     const drying = (0.012 + (outer ? 0.02 : 0.006) * dryAir + env.fire / 130 * 0.16 + env.sun * 0.05 + Math.min(env.wind, 10) * 0.004 * dryAir + (met > 2 ? 0.015 : 0)) * h;
     dried += Math.min(b.worn[k], drying);
     b.worn[k] = clamp(b.worn[k] - drying, 0, c.hold);
+  }
+  if (b.off.shirt) {
+    const open = b.off.jacket && b.off.sweater, drying = (0.02 + (open ? 0.03 : 0.01) * dryAir + env.fire / 130 * 0.16 + env.sun * 0.05) * h, was = (b.under || 0) * UNDER.hold;
+    dried += Math.min(was, drying); b.under = clamp((was + (env.rain * (open ? 0.4 : 0.1) + sweatL * 0.2) * h - drying) / UNDER.hold, 0, 1);
   }
   b.dryRate = env.fire > 40 || env.sun > 0.5 ? dried / h * 0.3 : dried / h;              // a fire or the sun pays for the drying
   b.feet = clamp(b.feet - (0.06 + env.fire / 130 * 0.5) * h, 0, 1);
@@ -250,7 +259,7 @@ export function vitals(b, env) {
   const row = (name, words, at, notes, bad) => ({ name, words, at, note: notes[at], level: at <= bad[0] ? 2 : at <= bad[1] ? 1 : 0 }), q = warmth(b);
   return [
     { name: 'Warmth', words: WARMTH, at: q.step, note: q.note, level: q.level },
-    row('Clothes', ['Soaked', 'Wet', 'Damp', 'Dry'], 3 - pick(wet, 0.12, 0.3, 0.65), ['Wet clothes have lost most of their warmth. Hang on to a fire.', 'They steal heat once the work stops.', 'A fire or a breeze will dry them.', 'Holding their warmth.'], [0, 1]),
+    row('Clothes', ['Soaked', 'Wet', 'Damp', 'Dry'], 3 - pick(wet, 0.12, 0.3, 0.65), ['Wet clothes have lost most of their warmth. They should hang by a fire.', 'They steal heat once the work stops.', 'A fire or a breeze will dry them.', 'Holding their warmth.'], [0, 1]),
     row('Food', ['Empty', 'Hungry', 'Peckish', 'Not hungry', 'Well fed'], pick(b.quick, 150, 600, 1000, 1350), ['Quick energy is gone. Cold, slow and clumsy.', 'The stomach has given up growling.', 'Food keeps coming to mind.', 'Running on what I ate before.', 'Plenty to work on.'], [0, 1]),
     row('Water', ['Badly dried out', 'Very thirsty', 'Thirsty', 'Dry mouth', 'Not thirsty'], 4 - pick(w, 0.006, 0.014, 0.045, 0.075), ['Dizzy. The head pounds with every step.', 'A headache is starting.', 'I need to drink soon.', 'A drink would be good.', 'Fine for now.'], [1, 2]),
     row('Energy', ['Exhausted', 'Tired', 'Slowing down', 'Fresh'], 3 - pick(b.tired, 30, 62, 85), ['Asleep on both feet.', 'Everything takes longer.', 'Still going, with less in it.', 'Ready for work.'], [0, 1]),
@@ -269,7 +278,7 @@ export function heatWords(b, env, moving) {
   if (env.wind > 2) out.push([env.wind > 10 ? 'Hard wind' : env.wind > 5 ? 'Steady wind' : 'Light breeze', -1]);
   if (env.rain > 0.05) out.push([env.rain > 0.6 ? 'Heavy rain on me' : 'Rain on me', -1]);
   if (wetness(b) > 0.12) out.push([wetness(b) > 0.3 ? 'Wet clothes' : 'Damp clothes', -1]);
-  if (b.off.jacket || b.off.sweater) out.push(['Layers taken off', -1]);
+  if (b.off.shirt) out.push([b.off.jacket && b.off.sweater ? 'Only my long underwear on' : 'No shirt or trousers', -1]); else if (b.off.jacket || b.off.sweater) out.push(['Layers taken off', -1]);
   if (b.stuff) out.push(b.stuff.wet > 0.4 ? ['Wet stuffing in the jacket', -1] : ['Stuffing in the jacket', 1]);
   if (b.wear && b.wear.mitts) out.push(['Hat and mitts', 1]);
   out.push(...furWords(b));
@@ -288,7 +297,7 @@ export function bodyParts(b, env) {
   const f = coreF(b), w = waterShare(b), soak = k => (b.off[k] ? 0 : b.worn[k] / CLOTHES[k].hold), out = {};
   const part = (id, name, ...signs) => { const s = signs.filter(x => x[0]).sort((a, c) => c[0] - a[0]); out[id] = { name, level: s.length ? s[0][0] : 0, text: s.length ? s.slice(0, 2).map(x => x[1]).join(' ') : 'Sound.' }; };
   const own = id => (b.hurts || []).filter(q => q.part === id).map(hurtWords);
-  const wet = Math.max(soak('jacket'), soak('sweater'), soak('shirt'));
+  const wet = Math.max(soak('jacket'), soak('sweater'), b.off.shirt ? b.under || 0 : soak('shirt'));
   part('head', 'Head', ...own('head'), [b.fever > 0.35 ? 2 : 0, 'Burning up.'], [w > 0.075 ? 3 : w > 0.045 ? 2 : 0, w > 0.075 ? 'Dizzy from lack of water.' : 'A headache. I need water.'], [f < 92 ? 3 : 0, 'Thoughts come slowly.'], [b.tired > 85 ? 2 : b.tired > 62 ? 1 : 0, 'Heavy eyes.']);
   part('chest', 'Chest', ...own('chest'), [f < 92 ? 3 : f < 95.5 ? 2 : b.shiver > 8 ? 1 : 0, f < 95.5 ? 'Cold right through.' : 'Shivering.'], [wet > 0.65 ? 2 : wet > 0.3 ? 1 : 0, 'Wet cloth against the skin.'], [b.breath < 25 ? 1 : 0, 'Out of breath.'], [f > 100.8 ? 1 : 0, 'Overheated.']);
   part('belly', 'Stomach', [b.sick > 0.2 ? 2 : b.sick > 0 ? 1 : 0, b.sick > 0.2 ? 'Cramps. Nothing stays in me.' : 'Still tender.'], [b.quick < 150 ? 2 : b.quick < 600 ? 1 : 0, b.quick < 150 ? 'Empty, and past growling.' : 'Hungry.']);

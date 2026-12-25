@@ -10,7 +10,7 @@ import { WEAR, drawPack, flatPaint, newLight, outline } from './figure.js';
 
 const ease = (a, b, k) => a + (b - a) * k;
 
-const LAYERS = { jacket: [0.118, 0.05, 0.03], sweater: [0.13, 0.12, 0.075], shirt: [0.062, 0.075, 0.09] };
+const LAYERS = { jacket: [0.118, 0.05, 0.03], sweater: [0.13, 0.12, 0.075], shirt: [0.062, 0.075, 0.09], under: [0.30, 0.255, 0.185] };
 
 // How he lies. The rest of the way there he is sitting.
 const LIE = { lL: 0.7, lR: 0.5, kL: 1.0, kR: 0.85, aL: 0.12, aR: 0.2, eL: 0.3, eR: 0.45, sL: 0.16, sR: -0.16, lean: 0.2, head: 0 };
@@ -43,7 +43,7 @@ export class Person {
     const bend = (o, skeleton) => { o.frustumCulled = false; this.body.add(o); o.bind(skeleton, new THREE.Matrix4()); return o; }, skeleton = new THREE.Skeleton(bent.map(i => bones[i]));
     for (const n of nodes) for (const p of n.parts) { const o = bend(new THREE.SkinnedMesh(p.geo, paint(p)), skeleton); o.castShadow = o.receiveShadow = true; all.push(o); }
     this.worn = drawPack(art.pack, light, { straps_loose: false }); joints.pack_mount.add(this.worn.group); all.push(...this.worn.meshes);
-    this.pack = this.worn.group; this.coat = mats.coat; this.skin = mats.skin; this.below = {}; for (const n in mats) if (/trous|pant|leg|jean/i.test(n)) this.below[n] = { m: mats[n], dry: mats[n].color.clone() }; this.mats = Object.keys(mats); this.torso = joints.torso; this.head = joints.head; this.feet = [joints.foot_L, joints.foot_R];
+    this.pack = this.worn.group; this.coat = mats.coat; this.skin = mats.skin; this.below = {}; for (const n in mats) if (/trous|pant|leg|jean/i.test(n)) this.below[n] = { m: mats[n], dry: mats[n].color.clone() }; this.leather = mats.boots; if (mats.boots) mats.boots.userData.dry = mats.boots.color.clone(); this.mats = Object.keys(mats); this.torso = joints.torso; this.head = joints.head; this.feet = [joints.foot_L, joints.foot_R];
     this.armL = [joints.upper_arm_L, joints.forearm_L]; this.armR = [joints.upper_arm_R, joints.forearm_R];
     this.legL = [joints.thigh_L, joints.shin_L]; this.legR = [joints.thigh_R, joints.shin_R];
     // The axe model stands on its handle; in the hand it points forward with the edge down.
@@ -72,14 +72,15 @@ export class Person {
   update(g, y, dt) {
     const p = g.p, a = g.current, work = a && a.phase === 'work' && a.time > 0, off = g.body.off;
     this.phase += dt * (g.moving ? 2.1 + g.moving * 2.55 : 1);
-    const top = off.jacket ? (off.sweater ? 'shirt' : 'sweater') : 'jacket'; this.coat.color.setRGB(...LAYERS[top]); this.coat.userData.wear.value = WEAR[top]; this.skin.userData.wear.value = g.asleep ? WEAR.asleep : WEAR.skin;
+    const top = off.jacket ? (off.sweater ? (off.shirt ? 'under' : 'shirt') : 'sweater') : 'jacket'; this.coat.color.setRGB(...LAYERS[top]); this.coat.userData.wear.value = WEAR[top] ?? WEAR.shirt; this.skin.userData.wear.value = g.asleep ? WEAR.asleep : WEAR.skin;
     // Wet cloth is darker. His trousers take their water from the shirt they are worn with, and from wading.
-    const soak = Math.min(1, g.body.worn[top] / (CLOTHES[top].hold * 0.6)), legs = Math.min(1, Math.max(soak * 0.8, g.body.feet * 0.7));
+    const soak = top === 'under' ? g.body.under || 0 : Math.min(1, g.body.worn[top] / (CLOTHES[top].hold * 0.6)), legs = Math.min(1, Math.max(soak * 0.8, g.body.feet * 0.7));
     this.coat.color.multiplyScalar(1 - 0.42 * soak);
     const on = g.body.wear || {}, wet = id => (on[id] ? on[id].wet || 0 : 0);
     for (const id of ['furmitts', 'hood', 'vest']) this.dress(id, !!on[id], wet(id));
     this.dress('mitts', !!on.mitts && !on.furmitts, wet('mitts')); this.dress('liners', !!on.liners && !off.boots, wet('liners')); for (const o of this.hatParts) o.visible = !on.hood;
-    for (const n in this.below) this.below[n].m.color.copy(this.below[n].dry).multiplyScalar(1 - 0.36 * legs);
+    for (const n in this.below) (off.shirt ? this.below[n].m.color.setRGB(...LAYERS.under) : this.below[n].m.color.copy(this.below[n].dry)).multiplyScalar(1 - 0.36 * legs);
+    if (this.leather) { this.leather.color.copy(off.boots ? this.skin.color : this.leather.userData.dry); this.leather.userData.wear.value = off.boots ? WEAR.plain : WEAR.boots; }          // barefoot
     const s = Math.sin(this.phase), c = Math.cos(this.phase), t = this.phase;
     // Joint angles for this moment. Positive swings the limb forward.
     let q = { y: 0, lean: 0.03, roll: 0, twist: 0, head: 0, aL: 0.1, aR: 0.02, eL: 0.3, eR: 0.22, lL: 0, lR: 0, kL: 0.02, kR: 0.02, sL: -0.1, sR: 0.1, cross: 0 };

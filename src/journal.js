@@ -14,6 +14,7 @@ export const BUILT = {
   hollow: ['Dug in against something big', 'Dug in # times'],
   roof: ['Laid out a building', 'Laid out # buildings'],
   bed: ['Laid down a bed', 'Laid down # beds'], post: ['Set a post', 'Set # posts'], carving: ['Stood a log up to carve', 'Stood # logs up to carve'], cairn: ['Stacked a cairn', 'Stacked # cairns'], blaze: ['Blazed a tree', 'Blazed # trees'], pit: ['Dug a hole', 'Dug # holes'],
+  line: ['Tied up a clothesline', 'Tied up # clotheslines'],
   rack: ['Put up a drying rack', 'Put up # drying racks'], hoist: ['Hung food high in a tree', 'Hung food up # times'], cache: ['Made a cold cache', 'Made # cold caches'], snowwall: ['Built a snow wall', 'Built # snow walls'], icehole: ['Chopped a hole in the ice', 'Chopped # holes in the ice'],
   gillnet: ['Set the gill net', 'Set the gill net # times'], line: ['Set a line', 'Set # lines'], weir: ['Started a fish weir', 'Started # fish weirs'], wiresnare: ['Set a wire snare', 'Set # wire snares'], mesh: ['Hung a net snare', 'Hung # net snares'],
   snare: ['Set a snare', 'Set # snares'], deadfall: ['Set a deadfall', 'Set # deadfalls'], basket: ['Set a fish trap', 'Set # fish traps'], net: ['Set a gill net', 'Set # gill nets'],

@@ -11,6 +11,7 @@ import { mats } from './visits.js';
 import { stepGear, useUp } from './gear.js';
 import { PLANTS, LEAN, stepLean, useful, fishRun } from './forage.js';
 import { wholeFire } from './whole.js';
+import { isCloth, clothSpace, clothLines, hangEntries, clothWords } from './drying.js';
 
 // How fast each kind goes off, as a share of its life lost in a day at 70 F. Dried food hardly moves while it is dry.
 const SPOIL = { meat: 1, marrow: 0.5, hide: 0.3, cooked: 0.6, hare: 0.7, squirrel: 0.8, grouse: 0.7, fillet: 1.3, cookfish: 0.8, fish: 1.1, grayling: 1.1, bigfish: 1.1, guts: 2, berries: 0.5, cranberries: 0.05, hips: 0.06, innerbark: 0.1, grubs: 0.4, fat: 0.25, tallow: 0.006, drymeat: 0.006, dryfish: 0.006, pemmican: 0.004, trailmix: 0.005 };
@@ -125,8 +126,8 @@ export function cookEntries(g, t, f, job) {
 }
 
 // ---------- drying rack ----------
-const RACK = 18, holdsOf = t => (t.loft ? 36 : RACK);
-export const rackCount = t => t.items.reduce((n, s) => n + s.n, 0);
+const RACK = 18, holdsOf = t => (t.loft ? 36 : RACK) - clothSpace(t);
+export const rackCount = t => t.items.reduce((n, s) => n + (isCloth(s.id) ? 0 : s.n), 0);
 // Smoke does two things: it dries, and it keeps the flies off. A big fire cooks the meat instead.
 const smokeOn = (g, t) => { const room = t.loft && roomAt(g, t.x, t.z); if (room) return g.things.some(q => q.type === 'fire' && isLit(q.fire) && (q.fire.heat > 0.7 || q.fire.coals > 0.8) && roomAt(g, q.x, q.z) === room) ? 1 : 0; const f = g.nearestFire(t.x, t.z, 2.7); return !f ? 0 : f.fire.heat > 7.5 ? 2 : isLit(f.fire) && (f.fire.heat > 0.7 || f.fire.coals > 0.8) ? 1 : 0; };
 function stepRack(g, t, min, days) {
@@ -137,6 +138,7 @@ function stepRack(g, t, min, days) {
   const fast = rain > 0.05 ? -0.07 * rain : air + (smoke ? (t.loft ? 0.09 * (1 - Math.min(0.5, openings(roomAt(g, t.x, t.z)) * 0.22)) : 0.055) : 0), flies = w.temp > 48 && rain < 0.05 && g.env.light > 0.2 && !smoke && g.season.frost < 0.3 ? 1.2 : 0;
   t.hot = smoke === 2 ? (t.hot || 0) + min : 0; let changed = false;
   for (const s of t.items) {
+    if (isCloth(s.id)) continue;                              // see drying.js
     g.wetItem(s, rain, smoke ? 30 : 0, min);
     if (!HANGS[s.id]) { ageStack(s, w.temp, days, smoke ? 0.5 : 1); continue; }
     ageStack(s, w.temp, days, (smoke ? 0.45 : 1) * (1 + flies * (1 - (s.salt || 0)) * (1 - (s.dry || 0))));
@@ -162,7 +164,8 @@ function rackMenu(g, t, at, e, job) {
   e.push({ label: 'Look at it', time: 0, at, reach: 3, done: () => g.say(rackWords(g, t)) });
   for (const id in HANGS) if (g.has(id)) job(`Cut the ${ITEMS[id].name.toLowerCase()} thin and hang it (${g.count(id)})`, 1.6, 1.9, () => { hang(g, t, id); g.mull('hung', 6, THINK.hung); }, { ...by, rep: 'hang ' + id, uses: [id], why: edge || (n >= holdsOf(t) ? t.loft ? 'The poles are full' : 'The rack is full' : null), note: 'Sun and wind take a few dry days. Over a small smoky fire it takes most of one' });
   if (!g.has('meat') && !g.has('fillet') && !n) e.push({ label: 'Hang meat or fish to dry', at, why: 'I have none that’s raw and cleaned' });
-  for (const s of t.items) job(`Take down the ${ITEMS[s.id].name.toLowerCase()}${s.n > 1 ? ` (all ${s.n})` : ''}${foodWord(s) ? ', ' + foodWord(s) : ''}`, 0.3 + s.n * 0.15, 1.9, takeOut(g, t, s), by);
+  clothLines(g, t, e, at, 1.6); hangEntries(g, t, e, at, 1.6);
+  for (const s of t.items) if (!isCloth(s.id)) job(`Take down the ${ITEMS[s.id].name.toLowerCase()}${s.n > 1 ? ` (all ${s.n})` : ''}${foodWord(s) ? ', ' + foodWord(s) : ''}`, 0.3 + s.n * 0.15, 1.9, takeOut(g, t, s), by);
   for (const [id, label, note] of [['netting', 'Cover it with netting', 'Keeps birds from helping themselves'], ['poncho', 'Spread the poncho over it', 'Keeps the rain off. I get wet instead']]) if (!t.cover && !t.loft && g.has(id)) job(label, 1.5, 2, () => { const s = g.stack(id); if (!s) return; t.keep = { ...bare(s) }; t.keepWet = s.wet; g.take(id, 1, s); t.cover = id; g.touch(t); }, { ...by, uses: [id], note });
   if (t.cover) job(`Take the ${t.cover} off it`, 1, 1.9, () => uncover(g, t), by);
   if (t.loft) { job('Take the poles down', 2, 2.6, () => { spill(g, t); g.removeThing(t); g.drop('pole', 2, 0.1, undefined, t.x, t.z); g.give('cord', 2, 0.1); }, by); return { title: 'Drying poles', entries: e, target: t }; }

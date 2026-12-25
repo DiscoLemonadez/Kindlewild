@@ -6,6 +6,7 @@ import { packShows } from './person.js';
 import { rng, clamp, lerp } from './rng.js';
 import { brushed, painted, season, snowed, snowOn } from './paint.js';
 import { flapping, clothUv, blow } from './clothart.js';
+import { washShapes, sway } from './washart.js';
 import { bellied, hangs, untied, cornerOf } from './canvas.js';
 import { axisOf, layTree, lengthOf, lies, thickOf } from './fallen.js';
 import { makeSmall } from './small.js';
@@ -196,6 +197,7 @@ export function makeProps(view) {
   };
   const fadeRoofs = dt => {
     const g = view.g, y = g.world.height(g.p.x, g.p.z);
+    for (const { group, t } of view.thingMeshes.values()) if (group.userData.swing) sway(group, t, view, dt);
     for (const [id, roof] of roofs) {
       const shown = view.thingMeshes.get(id);
       if (!shown) { roof.mats.forEach(m => m.dispose()); roofs.delete(id); continue; }
@@ -231,10 +233,11 @@ export function makeProps(view) {
   const nav = navShapes({ mesh, view, bark: green, inner: bark, cut: painted(mat({ map: map.wood_dead }), 'fresh') });
   const mossy = snowed(new THREE.MeshLambertMaterial({ map: map.moss, vertexColors: true, side: THREE.DoubleSide, color: 0xb08f70 })), room = roomShapes({ pebble, stone, roofOf: t => roofs.get(t.id), cloth, skin: hideSkin, birchFlat, mesh, rod, gather, stick, bark, green, wood, end, boughs, layered, mossy, dry, roofMats, view });
   const skins = brushed(mat({ side: THREE.DoubleSide }), 0.7, true), lodges = lodgeShapes({ mesh, rod, gather, stick, bark, green, rope, skins, mossy, layered, snow: snowed(new THREE.MeshLambertMaterial({ vertexColors: true, color: new THREE.Color().setRGB(0.60, 0.64, 0.70), side: THREE.DoubleSide }), { patch: 0, first: -1, hold: -1, most: 1 }), darkPit, bare, dry, roofMats, sprays: room.sprays, lit: room.lit, view });
+  const wash = washShapes({ mesh, rod, gather, unit, stick, rope, bark, plain, ends });
   const B = {
     ...nav,
     slab: roofShapes({ mesh, rod, gather, stick, bark, birch, layered, mossy, dry, roofMats, sprays: room.sprays, lit: room.lit, darkPit, view }), wall: room.wall, roof: room.roof, lodge: lodges.lodge,
-    rack: camp.rack, store: (t, g, r) => (t.kind === 'cache' ? lodges.cache : camp.store)(t, g, r), ...eveningShapes({ mesh, gather, plain, end, bark, stone, pebble, bare, disc, small }), ...wholeShapes({ mesh, gather, plain }),
+    ...wash, rack: (t, g, r) => { camp.rack(t, g, r); wash.rack(t, g, r); }, store: (t, g, r) => (t.kind === 'cache' ? lodges.cache : camp.store)(t, g, r), ...eveningShapes({ mesh, gather, plain, end, bark, stone, pebble, bare, disc, small }), ...wholeShapes({ mesh, gather, plain }),
     fire(t, g, r) {
       const f = t.fire;
       g.add(bare(0.85, t));
@@ -485,7 +488,9 @@ export function makeProps(view) {
     build(t, light) {
       const g = new THREE.Group(), r = rng(parseInt(t.id.slice(1), 10) * 7919);
       if (B[t.type]) B[t.type](t, g, r, light);
-      return t.type === 'pack' ? g : join(g);
+      if (t.type !== 'pack') join(g);
+      for (const o of g.userData.hang || []) g.add(o);          // each garment keeps its own mesh, so the wind can move it
+      return g;
     },
   };
 }

@@ -5,6 +5,7 @@ import { THINK, NOTICE, MUSE, pick } from './voice.js';
 import { World, KINDS } from './world.js';
 import { Weather } from './weather.js';
 import { ITEMS, single, aging, alike, mixIn } from './items.js';
+import { stepDrying, oldClothes, lineDown, dampStep, ownCloth } from './drying.js';
 import { BUILDER, CLOTHES, newBody, stepBody, hindrance, coreF, wetness, waterShare, lostShare, legSlow, sprained } from './body.js';
 import { startOf, dayAt } from './starts.js';
 import { newFire, stepFire, fireWatts, isLit, flames, draft, starved, life } from './fire.js';
@@ -93,6 +94,7 @@ export class Game {
     this.nav = { ...newNav(this.p), ...this.nav };
     if (!this.journal) { this.journal = {}; fromOld(this); }
     this.marks = new Marks(save && save.marks);
+    if (save) oldClothes(this);
     this.queue = [];
     this.current = null;
     this.asleep = false;
@@ -322,7 +324,7 @@ export class Game {
       else this.drop('tarp', 1, 0, wornOf(t), t.x, t.z);
       this.say('What I had tied to it comes down too.', 'bad');
     }
-    comeDown(this, id); treeGone(this, id);
+    lineDown(this, id); comeDown(this, id); treeGone(this, id);
   }
   // Take a roof away, leaving the bed that was under it.
   strike(t) {
@@ -424,9 +426,10 @@ export class Game {
       soak('bedWet', r * (1 - (t.type === 'hut' ? this.hutQuality(t) : this.roofAt(at.x, at.z)).rain) * 0.35, 0.03);
     }
     for (const s of this.pack) this.wetItem(s, this.env.rain * stowed(s).rain, this.env.fire * (inPack(s.in) ? 0.5 : 1), dt);
-    stepWhole(this, dt);
+    stepWhole(this, dt); stepDrying(this, dt);
   }
   wetItem(s, rain, heat, dt) {
+    if (ownCloth(s.id)) return dampStep(s, rain, heat, dt);
     const hours = { tinder: 1.5, twigs: 1.5, sticks: 8, split: 22, round: 200 }[ITEMS[s.id].fuel] || 8;
     s.wet = clamp((s.wet || 0) + (rain * 0.9 / hours * 1.6 - (rain < 0.03 ? Math.max(0, s.wet - 0.09) * 0.5 / hours : 0) - (s.wet > 0.03 ? heat / 100 * 0.9 / hours : 0)) * dt / 60, 0, 1);
   }

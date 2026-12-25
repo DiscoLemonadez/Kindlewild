@@ -1,0 +1,106 @@
+// Clothes hung up to dry: how each piece hangs, and how the wind moves it. Every garment is one closed shape, so it takes the same drawn line as everything else in camp.
+import * as THREE from 'three';
+import { isCloth, wideOf } from './drying.js';
+
+const hex = c => new THREE.Color(c).toArray(), { cos, sin, PI, abs, sign } = Math, mix = (a, b, k) => a + (b - a) * k;
+const RED = hex(0x7f2f22), DARKRED = hex(0x5a2018), WOOL = hex(0x7d7558), WOOL2 = hex(0x655e46), BLUE = hex(0x4f6069), BLUE2 = hex(0x3c4a52), PANTS = hex(0x564d3a), LEATHER = hex(0x4a3221), SOLE = hex(0x241a13), SOCK = hex(0x8a8168);
+const GREEN = hex(0x5b6650), HIDE = hex(0x745b3e), HAIR = hex(0x5d4a37), PALE = hex(0xa8967a), OIL = hex(0x5c6a4a);
+
+// Points, colours and faces of one garment. x runs along the line, y hangs down from it, z is its thickness.
+class Cut {
+  constructor(r) { this.p = []; this.c = []; this.i = []; this.r = r; }
+  // Rings joined one to the next and closed at both ends. Each ring: centre x, y, z, half width, half thickness.
+  tube(rings, tone, { n = 14, flat = 3 } = {}) {
+    const at = rings.map(([x, y, z, w, d, lean = 0], j) => Array.from({ length: n }, (_, k) => { const a = k / n * 2 * PI, c = cos(a), s = sin(a), e = 2 / flat, X = w * sign(c) * abs(c) ** e; this.p.push(x + X, y + X * lean, z + d * sign(s) * abs(s) ** e); this.c.push(...(typeof tone === 'function' ? tone(j, k) : tone)); return this.p.length / 3 - 1; }));
+    for (let j = 0; j + 1 < at.length; j++) for (let k = 0; k < n; k++) { const m = (k + 1) % n; this.i.push(at[j][k], at[j][m], at[j + 1][m], at[j][k], at[j + 1][m], at[j + 1][k]); }
+    for (const e of [0, at.length - 1]) { const [x, y, z] = rings[e]; this.p.push(x, y, z); this.c.push(...(typeof tone === 'function' ? tone(e, 0) : tone)); const m = this.p.length / 3 - 1; for (let k = 0; k < n; k++) this.i.push(...(e ? [m, at[e][k], at[e][(k + 1) % n]] : [m, at[e][(k + 1) % n], at[e][k]])); }
+    return this;
+  }
+  geometry(wet) {
+    const g = new THREE.BufferGeometry(), k = 1 - 0.45 * Math.min(1, wet * 1.3), p = this.p, f = this.r() * 6;
+    // Folds, deeper toward the hem. Wet cloth hangs straighter.
+    for (let i = 0; i < p.length; i += 3) p[i + 2] += (sin(p[i] * 19 + f) * 0.5 + sin(p[i] * 9 + f * 2) * 0.6) * 0.022 * (1 - 0.5 * wet) * Math.min(1, -p[i + 1] * 2);
+    g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(this.c.map(c => c * k), 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(p.length / 3 * 2), 2)); g.setIndex(this.i); g.computeVertexNormals();
+    // Faces are wound by hand, so make sure they look outward.
+    const n = g.attributes.normal; let out = 0; for (let i = 0; i < n.count; i++) out += n.getZ(i) * (p[i * 3 + 2] > 0 ? 1 : -1); if (out < 0) { for (let i = 0; i < this.i.length; i += 3) [this.i[i + 1], this.i[i + 2]] = [this.i[i + 2], this.i[i + 1]]; g.setIndex(this.i); g.computeVertexNormals(); }
+    g.userData.own = true; return g;
+  }
+}
+const banded = (tone, edge, last) => j => (j >= last || j === 0 ? edge : tone);
+// A top with sleeves: pinned over the line at the shoulders, arms hanging.
+function top(c, tone, edge, { long = 0.68, wide = 0.205, thick = 0.042, open = false }) {
+  c.tube([[0, 0.035, 0, 0.075, 0.03], [0, 0.01, 0, 0.12, 0.034], [0, -0.03, 0, wide - 0.01, thick], [0, -0.2, 0, wide - 0.005, thick], [0, -long * 0.62, 0, wide + 0.005, thick * 0.9], [0, -long + 0.05, 0, wide + 0.02, thick * 0.9], [0, -long + 0.045, 0, wide + 0.022, thick], [0, -long, 0, wide + 0.02, thick * 0.9]], banded(tone, edge, 6), { n: 20 });
+  for (const s of [-1, 1]) { const k = 0.9 + c.r() * 0.2; c.tube([[s * (wide - 0.03), -0.015, 0, 0.05, 0.034], [s * (wide + 0.03), -0.07, 0, 0.055, 0.036], [s * (wide + 0.065 * k), -0.28, 0.004, 0.047, 0.034], [s * (wide + 0.075 * k), -0.5, 0.008, 0.042, 0.032], [s * (wide + 0.076 * k), -0.505, 0.008, 0.045, 0.034], [s * (wide + 0.076 * k), -0.56, 0.008, 0.043, 0.032]], banded(tone, edge, 4), { n: 10, flat: 2.3 }); }
+  if (open) for (const z of [thick + 0.004, -thick - 0.004]) c.tube([[0, 0, z * 0.7, 0.008, 0.006], [0, -0.05, z, 0.009, 0.006], [0, -long + 0.01, z, 0.009, 0.006]], edge, { n: 6 });
+}
+function trousers(c, x) {
+  c.tube([[x, 0.012, 0, 0.165, 0.028], [x, -0.03, 0, 0.17, 0.042], [x, -0.04, 0, 0.168, 0.036], [x, -0.24, 0, 0.18, 0.045]], banded(PANTS, PANTS.map(v => v * 0.75), 9), { n: 16 });
+  for (const s of [-1, 1]) c.tube([[x + s * 0.088, -0.18, 0, 0.088, 0.045], [x + s * 0.094, -0.5, 0.004, 0.077, 0.038], [x + s * 0.098, -0.86, 0, 0.068, 0.033], [x + s * 0.098, -0.9, 0, 0.07, 0.034]], PANTS, { n: 10 });
+}
+// One boot standing on its sole, toe toward z. y is the ground.
+function boot(c, x, y, z, turn = 0) {
+  const t = (dx, dz) => [x + dx * cos(turn) + dz * sin(turn), z + dz * cos(turn) - dx * sin(turn)], ring = (dy, dz, w, d, lean) => { const [X, Z] = t(0, dz); return [X, y + dy, Z, w, d, lean]; };
+  c.tube([ring(0, 0.045, 0.05, 0.135), ring(0.028, 0.045, 0.051, 0.137)], SOLE, { n: 14, flat: 2.4 });
+  c.tube([ring(0.026, 0.045, 0.046, 0.13), ring(0.07, 0.035, 0.046, 0.118), ring(0.11, -0.005, 0.044, 0.078), ring(0.17, -0.03, 0.045, 0.056), ring(0.25, -0.032, 0.05, 0.06), ring(0.262, -0.032, 0.053, 0.063), ring(0.285, -0.032, 0.052, 0.062)], j => (j > 4 ? LEATHER.map(v => v * 1.35) : LEATHER), { n: 14, flat: 2.3 });
+  c.tube([ring(0.27, -0.032, 0.036, 0.044), ring(0.3, -0.03, 0.04, 0.045), ring(0.325, -0.02, 0.026, 0.03)], SOCK, { n: 8, flat: 2 });
+}
+const SHAPES = {
+  jacket: c => top(c, RED, DARKRED, { open: true, wide: 0.215, thick: 0.05 }), sweater: c => top(c, WOOL, WOOL2, { long: 0.62, thick: 0.05 }),
+  shirt(c) { const s = new Cut(c.r); top(s, BLUE, BLUE2, { open: true, long: 0.7, wide: 0.175, thick: 0.034 }); const n = c.p.length / 3; for (let i = 0; i < s.p.length; i += 3) c.p.push(s.p[i] - 0.21, s.p[i + 1], s.p[i + 2]); c.c.push(...s.c); c.i.push(...s.i.map(i => i + n)); trousers(c, 0.29); },
+  boots(c) { for (const s of [-1, 1]) { boot(c, s * 0.075, -0.52 - (s > 0 ? 0.05 : 0), 0, PI / 2 * s * 0.3); c.tube([[0, 0.012, 0, 0.004, 0.004], [s * 0.07, -0.24, 0, 0.005, 0.005]], SOLE, { n: 5, flat: 2 }); } },
+  poncho: c => c.tube([[0, 0.012, 0, 0.36, 0.022], [0, -0.05, 0, 0.37, 0.035], [0, -0.35, 0, 0.385, 0.03], [0, -0.7, 0, 0.39, 0.03]], OIL, { n: 26, flat: 5 }),
+  mitts(c) { for (const s of [-1, 1]) c.tube([[s * 0.13, 0.01, 0, 0.038, 0.022], [s * 0.13, -0.05, 0, 0.04, 0.024], [s * 0.132, -0.13, 0, 0.047, 0.024], [s * 0.132, -0.19, 0, 0.026, 0.016]], banded(GREEN, WOOL2, 9), { n: 10, flat: 2.3 }); c.tube([[0, 0.012, 0, 0.075, 0.025], [0, -0.05, 0, 0.08, 0.035], [0, -0.055, 0, 0.074, 0.032], [0, -0.13, 0, 0.066, 0.03], [0, -0.17, 0, 0.03, 0.018]], j => (j < 2 ? WOOL2 : GREEN), { n: 12, flat: 2.2 }); },
+  furmitts(c) { for (const s of [-1, 1]) c.tube([[s * 0.085, 0.012, 0, 0.05, 0.034], [s * 0.085, -0.05, 0, 0.052, 0.036], [s * 0.085, -0.055, 0, 0.044, 0.026], [s * 0.087, -0.17, 0, 0.056, 0.03], [s * 0.087, -0.24, 0, 0.032, 0.02]], j => (j < 2 ? HAIR : HIDE), { n: 10, flat: 2.3 }); },
+  hood: c => c.tube([[0, 0.012, 0, 0.05, 0.03], [0, -0.08, 0, 0.115, 0.07], [0, -0.2, 0, 0.13, 0.08], [0, -0.26, 0, 0.12, 0.075], [0, -0.265, 0, 0.145, 0.09], [0, -0.33, 0, 0.165, 0.09]], (j, k) => (j > 3 ? PALE : k % 3 ? HAIR : HAIR.map(v => v * 1.3)), { n: 16, flat: 2.2 }),
+  vest(c) { c.tube([[-0.0, 0.02, 0, 0.09, 0.034], [0, -0.03, 0, 0.17, 0.045], [0, -0.2, 0, 0.175, 0.05], [0, -0.55, 0, 0.2, 0.05], [0, -0.555, 0, 0.215, 0.06], [0, -0.6, 0, 0.21, 0.058]], j => (j > 3 || !j ? HAIR : HIDE), { n: 18 }); for (const z of [0.052, -0.052]) c.tube([[0, -0.03, z * 0.9, 0.016, 0.01], [0, -0.58, z * 1.05, 0.016, 0.01]], PALE, { n: 6 }); },
+  liners(c) { for (const s of [-1, 1]) c.tube([[s * 0.085, 0.012, 0, 0.05, 0.034], [s * 0.085, -0.06, 0, 0.05, 0.036], [s * 0.085, -0.2, 0, 0.045, 0.034], [s * 0.1, -0.27, 0, 0.065, 0.036], [s * 0.115, -0.32, 0, 0.05, 0.026]], j => (j < 2 ? PALE : HAIR), { n: 10, flat: 2.3 }); },
+};
+
+/* mesh, rod, gather, unit, stick, rope, plain, knot, ends and so on come from props.js. Garments are left in g.userData.hang, to be added after the rest is joined, so that each can swing. */
+export function washShapes({ mesh, rod, gather, unit, stick, rope, bark, plain, ends }) {
+  const garment = (id, wet, r) => { const c = new Cut(r); SHAPES[id](c); const o = mesh(c.geometry(wet), plain); return o; };
+  // Everything on t in a row, starting at x and going along the line. y(x) is the height of whatever holds it.
+  const row = (t, g, r, from, y, { z = 0, turn = t.rot - PI / 2, squeeze = 1, still = false } = {}) => {
+    const hung = g.userData.hang ||= [], base = new THREE.Group(); base.rotation.y = turn; hung.push(base); let x = from; const pins = [];
+    for (const s of t.items) if (isCloth(s.id)) {
+      const w = wideOf(s.id) * squeeze, p = new THREE.Group(), o = garment(s.id, s.wet || 0, r); x += w / 2;
+      p.position.set(x, y(x), z); p.add(o); base.add(p); if (squeeze !== 1) p.scale.setScalar(squeeze); p.rotation.y = (r() - 0.5) * 0.1;
+      if (!still) (g.userData.swing ||= []).push({ p, o, way: turn, seed: r() * 9, k: s.cold ? 0.12 : 1 - 0.45 * (s.wet || 0) });
+      if (s.id === 'jacket' || s.id === 'sweater' || s.id === 'vest' || s.id === 'poncho') pins.push([x - w * 0.27, y(x)], [x + w * 0.27, y(x)]);
+      x += w / 2 + 0.02;
+    }
+    return pins;
+  };
+  return {
+    line(t, g, r) {
+      const inner = new THREE.Group(); inner.rotation.y = t.rot; g.add(inner); const [A, Z] = ends(t, inner), load = Math.min(1, t.items.length / 4), sag = 0.03 + 0.06 * load, H = t.span / 2;
+      const y = x => mix(A.y, Z.y, x / t.span + 0.5) - sag * (1 - (x / H) ** 2), bits = [], n = 14;
+      for (let i = 0; i < n; i++) { const a = -H + i / n * t.span, b = a + t.span / n; bits.push(rod([0, y(a), a], [0, y(b), b], unit, 0.0095)); }
+      for (const e of [A, Z]) for (let q = 0; q < 3; q++) bits.push({ geo: new THREE.TorusGeometry(e.thick + 0.012, 0.011, 5, 14).rotateX(PI / 2), shade: 0.85 + q * 0.07, matrix: new THREE.Matrix4().makeTranslation(0, e.y - 0.02 + q * 0.022, e.z) });
+      const total = t.items.reduce((s, q) => s + (isCloth(q.id) ? wideOf(q.id) + 0.02 : 0), 0);
+      inner.add(mesh(gather(bits), rope)); row(t, g, r, -total / 2, y);
+    },
+    limb(t, g, r) {
+      // A dead branch on this side of the tree, just above his head.
+      const inner = new THREE.Group(); inner.rotation.y = t.rot - PI / 2; g.add(inner);
+      const top = 1.68, y = x => top + 0.09 * (x + t.r) / (t.r + 0.6), out = 0.62, wood = [rod([out, y(out) - 0.02, 0], [-t.r, y(-t.r) - 0.05, 0], stick, 1.15, 0.8), rod([0.1, y(0.1), 0], [0.42, y(0.4) + 0.2, 0.16], stick, 0.6, 0.85), rod([0.3, y(0.3), 0], [0.66, y(0.6) + 0.1, -0.2], stick, 0.5, 0.8)];
+      inner.add(mesh(gather(wood), bark)); row(t, g, r, -0.5, y);
+    },
+    boots(t, g, r) {
+      const s = t.items.find(q => q.id === 'boots'); if (!s) return; const c = new Cut(r); for (const k of [-1, 1]) boot(c, k * 0.09, 0.02, 0, k * 0.16 + (r() - 0.5) * 0.2);
+      const h = new THREE.Group(); h.rotation.y = t.rot; const geo = c.geometry(s.wet || 0); h.add(mesh(geo, plain)); g.add(h);
+    },
+    // Folded over the bars of a rack, or the poles of a smokehouse.
+    rack(t, g, r) { if (!t.items.some(s => isCloth(s.id))) return; const L = t.loft ? (t.wide || 1.8) / 2 : 0.78, H = t.loft ? t.high || 1.62 : 1.13; row(t, g, r, -L + 0.02, () => H, { turn: t.rot, still: true, squeeze: t.loft ? 0.9 : 0.96 }); },
+  };
+}
+/** Once a frame. Cloth swings from the line with the wind, gently and out of step. */
+export function sway(group, t, view, dt) {
+  const list = group.userData.swing; if (!list) return; const g = view.g; if (Math.hypot(t.x - g.p.x, t.z - g.p.z) > 45) return;
+  const w = g.env.weather, roof = t.shade || 0, blow = w.wind * (1 - (t.still || 0)) * (1 - roof) * (0.55 + 0.9 * (view.gust ?? 0.5)), push = Math.min(0.75, blow * 0.045);
+  for (const s of list) {
+    const c = Math.sin(s.way), z = Math.cos(s.way), across = Math.sin(w.from) * c + Math.cos(w.from) * z; s.t = ((s.t ?? s.seed) + dt * (1.3 + blow * 0.16)) % 6283;
+    const lean = -(across >= 0 ? 1 : -1) * Math.max(0.3, Math.abs(across)) * push * s.k * (0.75 + 0.25 * Math.sin(s.t * 1.7)) + Math.sin(s.t * 2.3 + s.seed) * 0.025 * Math.min(1, blow) * s.k;
+    const ease = 1 - Math.exp(-dt * 5); s.p.rotation.x += (lean - s.p.rotation.x) * ease; s.o.rotation.y = Math.sin(s.t * 1.1 + s.seed) * 0.06 * Math.min(1, blow) * s.k; s.o.rotation.z = Math.sin(s.t * 1.4) * 0.02 * Math.min(1, blow) * s.k;
+  }
+}

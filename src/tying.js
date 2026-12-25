@@ -21,10 +21,10 @@ export class Tying {
       this.close();
     } else this.tell();
   }
-  what() { return this.type === 'tarp' ? 'the tarp' : 'a ridgepole'; }
+  what() { return { tarp: 'the tarp', line: 'the clothesline' }[this.type] || 'a ridgepole'; }
   tell() {
     this.line.hidden = !this.open;
-    const text = !this.first ? `Click a tree or post for the first end of ${this.what()}` : this.why ? this.why : this.hover ? `Click to ${this.type === 'tarp' ? 'tie the tarp' : 'lash the pole'} here` : 'Now click the tree or post for the other end';
+    const text = !this.first ? `Click a tree or post for the first end of ${this.what()}` : this.why ? this.why : this.hover ? `Click to ${{ tarp: 'tie the tarp', line: 'tie the line' }[this.type] || 'lash the pole'} here` : 'Now click the tree or post for the other end';
     const small = 'Esc or right-click to stop';
     if (this.said === text) return;
     this.said = text;
@@ -112,7 +112,7 @@ export class Tying {
       if (this.end) {
         const d = this.end.clone().sub(a), L = Math.max(0.01, d.length());
         this.rope.position.copy(a).addScaledVector(d, 0.5); this.rope.quaternion.setFromUnitVectors(UP, d.divideScalar(L));
-        const thick = Math.max(1, v.zoom / 30) * (this.type === 'tarp' ? 1 : 1.7); this.rope.scale.set(thick, L, thick);
+        const thick = Math.max(1, v.zoom / 30) * (this.type === 'leanto' ? 1.7 : 1); this.rope.scale.set(thick, L, thick);
         glowOf(this.rope, !this.open ? 0 : this.hover ? 0.95 : 0.5, this.why);
       }
     } else this.rope.visible = false;
