@@ -21,6 +21,7 @@ import { lodgeShapes } from './lodgeart.js';
 import { LODGES } from './lodges.js';
 import { carcass } from './beasts.js';
 import { across, bedSpot, footprint, headroom, lie, ridgeHeight, under } from './shelter.js';
+import { restsOn, restAt } from './drape.js';
 
 export const FLAME = {
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
@@ -164,9 +165,12 @@ export function makeProps(view) {
     roofs.set(t.id, roof); showRoof(roof);
     return mats;
   };
-  const showRoof = ({ mats, seen }) => {
+  // The rope round a tree fades along with the tree, so no loop is left hanging in the air.
+  const tiedTo = (t, mats) => { const w = view.g.world; roofs.get(t.id).tied = [t.a, t.b].map((a, i) => ({ mat: mats[i], tree: a.id && w.find && !a.id.startsWith('t') ? w.find(a.id) : null, gone: 0 })); showRoof(roofs.get(t.id)); };
+  const showRoof = ({ mats, seen, tied }) => {
     const clear = seen < 0.995;
     for (const m of mats) { m.transparent = clear; m.depthWrite = !clear; m.opacity = Math.max(seen, m.userData.least || 0); m.alphaTest = m.userData.cut * seen; }
+    for (const k of tied || []) if (k.tree) { k.gone = k.tree.fade || 0; const o = seen * (1 - k.gone); k.mat.transparent = o < 0.995; k.mat.depthWrite = o >= 0.995; k.mat.opacity = o; k.mat.visible = o > 0.02; }
   };
   // Does the roof cover the character, or stand between them and the camera?
   const hides = (t, p, y) => {
@@ -202,8 +206,8 @@ export function makeProps(view) {
       const shown = view.thingMeshes.get(id);
       if (!shown) { roof.mats.forEach(m => m.dispose()); roofs.delete(id); continue; }
       if (roof.flap) blow(roof.flap, g, shown.t, dt, view);
-      const t = shown.t, want = Math.hypot(t.x - g.p.x, t.z - g.p.z) < 7 && hides(t, g.p, y) ? ({ tarp: 0.5, leanto: 0.3, wall: 0.16, roof: 0.03, slab: 0.06, lodge: 0.05 }[t.type] ?? 0.12) : 1;
-      if (roof.seen === want) continue;
+      const t = shown.t, want = Math.hypot(t.x - g.p.x, t.z - g.p.z) < 7 && hides(t, g.p, y) ? ({ tarp: g.asleep || g.lying ? 0.7 : 0.58, leanto: 0.3, wall: 0.16, roof: 0.03, slab: 0.06, lodge: 0.05 }[t.type] ?? 0.12) : 1;
+      if (roof.seen === want && !(roof.tied && roof.tied.some(k => k.tree && Math.abs((k.tree.fade || 0) - k.gone) > 0.004))) continue;
       roof.seen += (want - roof.seen) * (1 - Math.exp(-dt * 6));
       if (Math.abs(roof.seen - want) < 0.004) roof.seen = want;
       showRoof(roof);
@@ -301,7 +305,7 @@ export function makeProps(view) {
     // The ridge rope runs tree to tree; the cloth hangs over it and is pulled tight by its corners.
     tarp(t, g, r) {
       bedUnder(t, g, r);
-      const inner = inside(t, g), [A, Z] = ends(t, inner), low = land(t), f = footprint(t), s = t.side || 1, [skin, line] = roofMats(t, cloth, rope); flapping(skin, roofs.get(t.id), t, { ridge: t.side ? -f.from / (f.to - f.from) : 0.5, long: f.half, deep: f.to, edge: t.side ? 0 : 1 });
+      const inner = inside(t, g), [A, Z] = ends(t, inner), low = land(t), f = footprint(t), s = t.side || 1, [skin, line, ...tied] = roofMats(t, cloth, rope, rope, rope); tiedTo(t, tied); const across1 = across(t), under1 = restsOn(view.g, t), hold = (x, z) => restAt(view.g, under1, t.x + across1.x * x + Math.sin(t.rot) * z, t.z + across1.z * x + Math.cos(t.rot) * z) - t.y; flapping(skin, roofs.get(t.id), t, { ridge: t.side ? -f.from / (f.to - f.from) : 0.5, long: f.half, deep: f.to, edge: t.side ? 0 : 1 });
       const ridge = z => lerp(A.y, Z.y, z / t.span + 0.5) - (0.05 + 0.06 * (t.sag || 0)) * (1 - Math.min(1, (2 * z / t.span) ** 2)), free = untied(t);
       const nu = 20, nv = 16, geo = new THREE.PlaneGeometry(1, 1, nu, nv), p = geo.attributes.position, seed = r() * 9, tints = [];
       const spot = (u, k) => {                                  // u from -1 to 1 along the ridge, k from 0 to 1 across the cloth
@@ -311,7 +315,7 @@ export function makeProps(view) {
         y -= slack * (0.035 + 0.05 * (1 - u * u)) + Math.max(0, bellied(t, edge) - (t.side ? 0.08 * (1 - out) : 0.09) * (t.sag || 0)) * (0.55 + 0.45 * (1 - u * u));               // belly between the corners, and far more of it under snow
         if (free && v > 0) y += t.side ? 0.3 * cornerOf(u, out) : -hangs(t, u, edge);          // the corner that came untied
         y += (t.side ? 0 : edge * edge * 0.09 * (1 - u * u) * -1) + slack * 0.016 * Math.sin(u * 11 + v * 5 + seed) + 0.008 * Math.sin(u * 23 - v * 9 + seed);
-        return [v * s, y, z];
+        return [v * s, under1.length ? Math.max(y, hold(v * s, z)) : y, z];
       };
       for (let i = 0; i < p.count; i++) { const u = (i % (nu + 1)) / nu * 2 - 1, k = Math.floor(i / (nu + 1)) / nv; p.setXYZ(i, ...spot(u, k)); const hem = Math.abs(u) > 0.97 || k < 0.01 || k > 0.99; tints.push(...Array(3).fill(hem ? 0.72 : 0.94 + 0.06 * Math.sin(u * 5 + k * 7 + seed))); }
       clothUv(geo, nu, nv); geo.setAttribute('color', new THREE.Float32BufferAttribute(tints, 3)); geo.computeVertexNormals();
@@ -319,8 +323,8 @@ export function makeProps(view) {
       const N = geo.attributes.normal; if (N.getY(Math.floor(N.count / 2)) < 0) { const I = geo.index.array; for (let i = 0; i < I.length; i += 3) [I[i], I[i + 1]] = [I[i + 1], I[i]]; geo.computeVertexNormals(); }
       for (let i = 0; i < N.count; i++) { const x = N.getX(i) * 0.55, y = Math.max(0.2, N.getY(i)) + 0.5, z = N.getZ(i) * 0.55, l = Math.hypot(x, y, z); N.setXYZ(i, x / l, y / l, z / l); }
       inner.add(mesh(geo, skin));
-      const cords = [...knot(A, 4), ...knot(Z, 4)], pegs = [], R = 0.0075;
-      for (const e of [A, Z]) cords.push(rod([0, e.y, e.z - e.s * e.thick], [0, ridge(e.s * f.half), e.s * f.half], unit, R));
+      const cords = [], pegs = [], R = 0.0075;
+      [A, Z].forEach((e, i) => inner.add(mesh(gather([...knot(e, 4), rod([0, e.y, e.z - e.s * e.thick], [0, ridge(e.s * f.half), e.s * f.half], unit, R)]), tied[i])));
       cords.push(rod([0, ridge(-f.half) + 0.008, -f.half], [0, ridge(0) + 0.012, 0], unit, R), rod([0, ridge(0) + 0.012, 0], [0, ridge(f.half) + 0.008, f.half], unit, R));
       const hems = [];
       const hem = (a, b) => { const p = spot(...a), q = spot(...b); hems.push([rod(p, q, unit, 0.009, 0.4), a, b, p, q]); };
@@ -339,11 +343,11 @@ export function makeProps(view) {
     leanto(t, g, r) {
       if (t.ribs) g.add(trodden(t, 1.6, t.span * 0.62));
       bedUnder(t, g, r);
-      const inner = inside(t, g), [A, Z] = ends(t, inner), low = land(t), s = t.side || 1, foot = 1.62, H = t.span / 2, [frame, boughMat, line] = roofMats(t, bark, layered, rope);
+      const inner = inside(t, g), [A, Z] = ends(t, inner), low = land(t), s = t.side || 1, foot = 1.62, H = t.span / 2, [frame, boughMat, ...tied] = roofMats(t, bark, layered, rope, rope); tiedTo(t, tied);
       const front = (A.thick + Z.thick) / 2 + 0.03, ridge = z => lerp(A.y, Z.y, z / t.span + 0.5);      // the pole rests against the open side of the trunks
       const px = t.side ? -front * s * 0.6 : front * 0.6, on = (z, k, lift = 0) => { const y0 = ridge(z), y1 = low(foot * s, z); return [lerp(px, foot * s, k) + s * lift * 0.74, lerp(y0, y1, k) + lift * 0.67, z]; };
       const wood = [rod([px, ridge(-H - 0.3), -H - 0.3], [px, ridge(H + 0.35) + 0.01, H + 0.35], stick, 1.9)];
-      inner.add(mesh(gather([...knot(A, 6), ...knot(Z, 6)]), line));
+      inner.add(mesh(gather(knot(A, 6)), tied[0]), mesh(gather(knot(Z, 6)), tied[1]));
       if (t.ribs) {
         const n = Math.max(6, Math.round(t.span / 0.3));
         for (let i = 0; i < n; i++) {

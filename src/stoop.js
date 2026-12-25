@@ -25,10 +25,10 @@ const LODGE = {
 };
 
 /** The underside of one roof over a spot, as a height in the world. HIGH where it does not reach. */
-function underside(g, t, x, z) {
+function underside(g, t, x, z, past = 0) {
   if (isRoof(t)) {
-    if (t.type === 'leanto' && !t.ribs) return HIGH; if (!under(t, x, z, t.type === 'leanto' ? 0.14 : 0.06)) return HIGH;
-    const p = local(t, x, z), f = footprint(t), at = clamp(p.u / t.span + 0.5, 0, 1), e = ground(g, t), top = lerp(e.a, e.b, at) + ridgeHeight(t), out = clamp(p.v / f.to, 0, 1);
+    if (t.type === 'leanto' && !t.ribs) return HIGH; if (!under(t, x, z, past || (t.type === 'leanto' ? 0.14 : 0.06))) return HIGH;
+    const p = local(t, x, z), f = footprint(t), at = clamp(p.u / t.span + 0.5, 0, 1); if (past) p.v = clamp(p.v, f.from, f.to); const e = ground(g, t), top = lerp(e.a, e.b, at) + ridgeHeight(t), out = clamp(p.v / f.to, 0, 1);
     if (!t.side) { const k = Math.min(1, Math.abs(p.v) / f.to); return top - Math.abs(p.v) * 0.6 - 0.12 - 0.09 * k * k - bellied(t, k) - (p.v > 0 ? hangs(t, p.u / f.half, k) : 0); }
     const droop = t.type === 'leanto' ? 0.2 * clamp((Math.abs(p.u) - t.span / 2 + 0.3) / 0.25, 0, 1) : 0;          // boughs hang down past its ends
     return lerp(top, e.low, out) - droop - (t.type === 'tarp' ? 0.12 : 0.14) - (t.type === 'tarp' ? bellied(t, out) : 0);
@@ -44,6 +44,12 @@ function underside(g, t, x, z) {
 /** Every roof and doorway close enough to matter. */
 export const overhead = (g, x, z) => g.things.filter(t => (isRoof(t) || t.type === 'lodge' || t.type === 'roof' || t.type === 'slab' || (t.type === 'wall' && t.door && isUp(t))) && Math.hypot(t.x - x, t.z - z) < 5);
 /** The underside of the lowest shelter roof over a spot, for whatever is to stand under it. 99 in the open. */
+/** The same for the whole length and depth of a wall, and a little beyond the edge of the roof, where the cloth and its ropes still are. Snow and slack lines do not count. */
+export function clearOver(g, w) {
+  const c = Math.cos(w.rot), s = Math.sin(w.rot); let low = HIGH;
+  for (const t of g.things) if (isRoof(t) && Math.hypot(t.x - w.x, t.z - w.z) < 4) { const taut = { ...t, sag: 0, loose: 0 }; for (const u of [-0.55, -0.28, 0, 0.28, 0.55]) for (const v of [-0.24, 0, 0.24]) low = Math.min(low, underside(g, taut, w.x + c * u + s * v, w.z - s * u + c * v, 0.16)); }
+  return low;
+}
 export const clearAt = (g, x, z) => g.things.reduce((n, t) => (isRoof(t) && Math.hypot(t.x - x, t.z - z) < 4 ? Math.min(n, underside(g, t, x, z)) : n), HIGH);
 /** The height that is free over a spot. He sees an edge coming, so it starts to count a little before he reaches it. */
 export function clearance(g, list, x, z) {
