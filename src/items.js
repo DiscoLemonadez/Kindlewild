@@ -28,6 +28,7 @@ export const ITEMS = {
   sewing:  { name: 'Sewing kit', lb: 0.1, gear: 1, info: 'Needles and strong thread. Mends clothes, and joins hides.' },
   salt:    { name: 'Salt', lb: 1, gear: 2, info: 'Draws the water out of meat and fish, so they keep.' },
   mitts:   { name: 'Wool hat and mitts', lb: 0.5, gear: 2, info: 'Fingers that still work in the cold.' },
+  parka:   { name: 'Winter parka', lb: 3.2, tool: true, info: 'Thick, long and windproof. On me it is worth two sweaters. Off me it fills the pack.' },
   poncho:  { name: 'Rain poncho', lb: 0.9, gear: 2, info: 'Keeps rain off me and most of the pack. The wind gets under it.' },
   whetstone:{ name: 'Whetstone', lb: 0.4, gear: 1, info: 'Puts an edge back on anything made of iron.' },
   spade:   { name: 'Folding spade', lb: 2.4, gear: 3, digs: 3.4, info: 'Holes, hearths, roots and snow.' },

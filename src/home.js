@@ -52,7 +52,7 @@ export function home(ui) {
 
   // Who and when first, then what to carry. Nothing is lost by going back and forth.
   function setup(n) {
-    const pick = chooser(el, store.get('boreal-kit') || DEFAULT_KIT, store.get('boreal-points')), seed = el('input', { id: 'seed', placeholder: 'Random', maxLength: 24, autocomplete: 'off' });
+    let pick = null, want = store.get('boreal-kit') || DEFAULT_KIT; const seed = el('input', { id: 'seed', placeholder: 'Random', maxLength: 24, autocomplete: 'off' });
     let at = startOf(store.get('boreal-start'));
     const old = saves.look(n), leave = () => (saves.empty() ? title() : slots(true));
     const steps = k => el('p', { className: 'steps', textContent: `Step ${k} of 2. This run saves in slot ${n}.` });
@@ -65,16 +65,20 @@ export function home(ui) {
         el('div', { className: 'acts' }, go('Next: what to carry', kit, true), go('Back', leave)));
       ui.back(leave);
     }
+    // What he wants to carry, with what this season already puts on him held back for the other seasons.
+    const chosen = () => [...pick.kit, ...want.filter(k => pick.free.includes(k))];
     function kit() {
+      const free = at.wears || []; if (pick) want = chosen();
+      pick = chooser(el, want, pick ? pick.most : store.get('boreal-points'), free);
       const line = el('p', { className: 'ends', hidden: !old.save, textContent: old.save ? `The day ${old.day} run in slot ${n} ends when you walk in.` : '' });
       let sure = !old.save;                                                            // giving up a run takes a second press
       const enter = go('Walk in', () => {
         if (!sure) { sure = true; enter.textContent = `End day ${old.day} and walk in`; line.textContent = `The day ${old.day} run in slot ${n} ends when you walk in. Press again if that is all right.`; return; }
-        store.set('boreal-kit', pick.kit); store.set('boreal-points', pick.most); const s = seed.value.trim();
+        store.set('boreal-kit', chosen()); store.set('boreal-points', pick.most); const s = seed.value.trim();
         ui.begin(n, { seed: s ? seedFromText(s) : Math.floor(Math.random() * 1e6), kit: pick.kit, start: at.id });
       }, true);
       front('wide home pickgear', el('div', { className: 'choose' }, el('header', {}, el('h2', { textContent: 'What to carry in' }), pick.many, pick.points), pick.kits, pick.box,
-        el('aside', {}, pick.tell, el('div', { className: 'who' }, el('h3', { textContent: `${BUILDER.name}, ${at.date}` }), el('p', { textContent: `${BUILDER.workLb} lb on the back is comfortable, ${BUILDER.heavyLb} lb is a crawl.` }), el('p', { className: 'soft', textContent: 'Wool shirt, sweater, canvas jacket and boots come free.' }), steps(2)),
+        el('aside', {}, pick.tell, el('div', { className: 'who' }, el('h3', { textContent: `${BUILDER.name}, ${at.date}` }), el('p', { textContent: `${BUILDER.workLb} lb on the back is comfortable, ${BUILDER.heavyLb} lb is a crawl.` }), el('p', { className: 'soft', textContent: free.length ? 'Wool shirt, sweater, canvas jacket and boots come free. So do a winter parka and a wool hat and mitts.' : 'Wool shirt, sweater, canvas jacket and boots come free.' }), steps(2)),
           el('label', {}, 'Forest name or number', seed), line, el('div', { className: 'acts' }, enter, go('Back', who)))));
       ui.back(who);
     }

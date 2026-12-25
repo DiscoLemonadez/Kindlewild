@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { WEAR, flatPaint } from './figure.js';
 
 const hex = c => new THREE.Color(c).toArray();
-const HAIR = hex(0x5d4a37), PALE = hex(0xa8967a), HIDE = hex(0x745b3e), SEAM = hex(0x4c3826), BONE = hex(0xb5a986), WOOL = hex(0x5b6650), WOOL2 = hex(0x47513f);
+const HAIR = hex(0x5d4a37), PALE = hex(0xa8967a), HIDE = hex(0x745b3e), SEAM = hex(0x4c3826), BONE = hex(0xb5a986), WOOL = hex(0x5b6650), WOOL2 = hex(0x47513f), COAT = hex(0x4a5d6b), COAT2 = hex(0x34434e);
 const { cos, sin, PI, abs, sign } = Math, mix = (a, b, k) => a + (b - a) * k, on = name => () => [[name, 1]];
 const blend = (a, b, k) => [[a, 1 - k], [b, k]], step = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
 
@@ -101,7 +101,21 @@ function cover(S) {
   S.trim(arch(1.43, 0.4, 0.2, -0.12).map(p => ({ p, out: [p[0] / 0.4, 0, 0.8], side: [0, -1, 0] })), 0.035, 0.018, hold, { closed: false });
 }
 
-const PIECES = { mitts: S => mittens(S, true), furmitts: S => mittens(S, false), hood, vest, liners, shawl, cover };
+// The winter parka: the jacket's own shape made thicker all over, so it bends where the jacket does, with a skirt to mid thigh, stitched rows and a fur collar.
+function parka(S, cloth, coat) {
+  const P = coat.attributes.position, N = coat.attributes.normal, I = coat.attributes.skinIndex, W = coat.attributes.skinWeight, from = S.p.length / 3, sum = {}, key = i => [0, 1, 2].map(a => Math.round(P.array[i * 3 + a] * 2000)).join();
+  for (let i = 0; i < P.count; i++) { const v = sum[key(i)] ||= [0, 0, 0]; v[0] += N.getX(i); v[1] += N.getY(i); v[2] += N.getZ(i); }        // one direction for each spot, so no seam opens
+  for (let i = 0; i < P.count; i++) {
+    const v = sum[key(i)], l = Math.hypot(...v) || 1, x = P.getX(i), y = P.getY(i), z = P.getZ(i), out = abs(x) > 0.2 ? 0.02 : 0.026;
+    S.p.push(x + v[0] / l * out, y + v[1] / l * out, z + v[2] / l * out); S.c.push(...(abs(x) > 0.2 && y < 0.99 ? COAT2 : COAT)); for (let k = 0; k < 4; k++) { S.s.push(I.getComponent(i, k)); S.w.push(W.getComponent(i, k)); }
+  }
+  const list = coat.index ? [...coat.index.array] : Array.from({ length: P.count }, (_, i) => i); for (const i of list) S.i.push(from + i);
+  const leg = (x, y) => { const k = step(0.96, 0.8, y); return [['hips', 1 - k * 0.85], ['thigh_L', k * 0.85 * step(-0.1, 0.1, x)], ['thigh_R', k * 0.85 * step(0.1, -0.1, x)]]; }, skirt = [[1.0, 0.205, 0.168], [0.93, 0.215, 0.176], [0.86, 0.222, 0.182], [0.79, 0.228, 0.186], [0.735, 0.23, 0.188], [0.725, 0.216, 0.174]];
+  S.loft(skirt.map(([y, a, b]) => ring(0, y, 0.002, a, b, 24, 2.5)), j => (j > 3 ? COAT2 : COAT), (x, y, z) => (y > 0.97 ? cloth(x, y, z) : leg(x, y)));
+  S.trim(hoop(0, 1.545, -0.004, 0.118, 0.104, 24, 2.2), 0.026, 0.034, on('torso'), { tones: [PALE.map(c => c * 0.8), PALE] });
+}
+
+const PIECES = { parka, mitts: S => mittens(S, true), furmitts: S => mittens(S, false), hood, vest, liners, shawl, cover };
 
 const LOOKS = { hood: WEAR.fur, shawl: WEAR.robe, cover: WEAR.robe };
 
@@ -114,7 +128,7 @@ export function wornClothes(bones, coat, light, add) {
   const made = {};
   return (id, show, wet = 0) => {
     if (!show && !made[id]) return;
-    if (!made[id]) { const S = new Shape(names), paint = flatPaint([1, 1, 1], light, LOOKS[id]); paint.vertexColors = true; PIECES[id](S, cloth); made[id] = { paint, meshes: add(S.geometry(), paint) }; }
+    if (!made[id]) { const S = new Shape(names), paint = flatPaint([1, 1, 1], light, LOOKS[id]); paint.vertexColors = true; PIECES[id](S, cloth, coat); made[id] = { paint, meshes: add(S.geometry(), paint) }; }
     const m = made[id]; for (const o of m.meshes) o.visible = show; m.paint.color.setScalar(1 - 0.42 * Math.min(1, wet));
   };
 }

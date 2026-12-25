@@ -1,6 +1,6 @@
 // The body, in real units: kilocalories, litres, watts and degrees.
 import { clamp, lerp, smooth } from './rng.js';
-import { furClo, furWords } from './furs.js';
+import { furClo, furWind, furWords } from './furs.js';
 import { ifHurts } from './injuries.js';
 
 export const BUILDER = {
@@ -69,6 +69,7 @@ export function stepBody(b, env, met, dt, asleep) {
     clo += 0.7 * b.stuff.k * (1 - 0.8 * b.stuff.wet);
     if (b.stuff.k < 0.1) b.stuff = null;
   } else if (b.stuff) b.stuff = null;
+  windproof = Math.max(windproof, furWind(b));
   clo += furClo(b);                                                                    // a lot of heat leaves by the head
   const ms = env.wind * 0.447 * (1 - windproof * 0.6) + (met > 2 ? 0.6 : 0.1);
   const air = 1 / (0.61 + 1.9 * Math.pow(ms * 10, 0.5) / 3.16);                        // still air layer, in clo

@@ -2,6 +2,7 @@
 // node tools/check-starts.mjs
 import { Game } from '../src/game.js'; import { Weather } from '../src/weather.js'; import { STARTS, dateOf, dayAt } from '../src/starts.js';
 import { greenBy, autumnBy, closed } from '../src/season.js'; import { pages, story, remember } from '../src/journal.js'; import { THINK, MUSE, NOTICE } from '../src/voice.js'; import { cranberries } from '../src/forage.js';
+import { furClo, furWind } from '../src/furs.js'; import { cleanKit } from '../src/kits.js';
 let bad = 0; const ok = (c, t) => { if (!c) bad++; console.log(c ? 'ok  ' : 'FAILED', t); };
 const KIT = ['axe', 'ferro', 'tarp'], SEEDS = [7, 1, 42, 99, 3], copy = q => JSON.parse(JSON.stringify(q)), begin = (start, seed = 7) => new Game({ seed, kit: KIT, start });
 const well = g => Object.assign(g.body, { core: 37, quick: 1300, thirst: 0.2, tired: 20, mood: 70, dead: null, sick: 0, fever: 0, bugs: [] });
@@ -21,6 +22,13 @@ for (const { id, words } of STARTS) {
   if (id === 'summer') ok(all.every(g => g.season.snow === 0 && g.season.ice === 0 && g.season.leaves > 0.99 && g.season.berries === 0) && dark < 1, 'all green, no berries, hardly any dark');
   if (id === 'fall') ok(all.every(g => g.season.berries === 1 && g.season.leaves === 1 && !g.season.snow), 'berries ripe and leaves on');
 }
+
+console.log('--- warm clothes for winter');
+{ const w = begin('winter'), worn = g => Object.keys(g.body.wear || {}).sort().join(); ok(worn(w) === 'mitts,parka' && ['spring', 'summer', 'fall'].every(id => !worn(begin(id))) && !w.has('parka') && !w.has('mitts'), 'a parka, hat and mitts on him in winter, nothing extra in the other seasons');
+  const h = new Game({ save: copy(w.serialize()) }); ok(worn(h) === 'mitts,parka', 'and still on him after a save');
+  ok(furClo(w.body) > 1.3 && furWind(w.body) > 0.8, `worth ${furClo(w.body).toFixed(2)} clo, and it stops the wind`); w.body.wear.parka.wet = 1; ok(furClo(w.body) < 0.8, `soaked, ${furClo(w.body).toFixed(2)}`);
+  const cold = strip => { const g = begin('winter'); if (strip) g.body.wear = {}; const e = g.t + 300; while (g.t < e && !g.over) g.update(0.25); return g.body.core; }, a = cold(true), b = cold(false); ok(b > a + 0.3, `five hours standing still: ${a.toFixed(1)} C without them, ${b.toFixed(1)} C with them`);
+  ok(cleanKit(['axe', 'mitts', 'ferro'], 18, ['parka', 'mitts']).join() === 'axe,ferro', 'and he is not sold what he wears'); }
 
 console.log('--- leaves by the date');
 ok(greenBy(280 * 1440) === 1 && greenBy(310 * 1440) === 1 && autumnBy(280 * 1440) === 0 && autumnBy(310 * 1440) === 0, 'green in May and June'); ok([0, 3, 12, 40, 200].every(d => greenBy(d * 1440) === 0 && autumnBy(d * 1440) === Math.min(1, Math.max(0, (d - 5) / 25))), 'fall colors as they always were');

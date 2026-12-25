@@ -34,7 +34,7 @@ const SIZES = {
   stoneknife: S(1, 2, 1, 'belt', 'main'), slateknife: S(1, 2, 1, 'belt', 'main'), hatchet: S(1, 3, 1, 'belt', 'straps', 'main'),
   gillnet: S(2, 2, 1, 'main', 'front'), netting: S(2, 2, 1, 'main', 'front'), hooks: S(1, 1, 1, 'hip', 'lid', 'pockets'), wire: S(1, 1, 6, 'hip', 'lid', 'pockets'), rope: S(2, 2, 1, 'main', 'front'),
   bow: S(1, 5, 1, 'straps', 'main'), arrow: S(1, 4, 12, 'straps', 'main'), slingshot: S(1, 2, 1, 'hip', 'belt', 'main'), aid: S(2, 1, 1, 'lid', 'main'), sewing: S(1, 1, 1, 'lid', 'pockets'), salt: S(1, 1, 1, 'main', 'lid'),
-  mitts: S(2, 1, 1, 'lid', 'main'), poncho: S(2, 1, 1, 'lid', 'main'), whetstone: S(1, 1, 1, 'hip', 'lid', 'pockets'), spade: S(1, 3, 1, 'straps', 'main'), candle: S(1, 1, 1, 'lid', 'main'), trailmix: S(1, 1, 8, 'lid', 'main'),
+  mitts: S(2, 1, 1, 'lid', 'main'), parka: S(3, 3, 1, 'main', 'straps'), poncho: S(2, 1, 1, 'lid', 'main'), whetstone: S(1, 1, 1, 'hip', 'lid', 'pockets'), spade: S(1, 3, 1, 'straps', 'main'), candle: S(1, 1, 1, 'lid', 'main'), trailmix: S(1, 1, 8, 'lid', 'main'),
   spear: S(1, 6, 1, 'straps', 'main'), grouse: S(2, 2, 1, 'front', 'main'), hide: S(2, 2, 2, 'main', 'straps'), leather: S(2, 1, 2, 'main', 'straps'), bone: S(1, 1, 4, 'front', 'main'), sinew: S(1, 1, 8, 'lid', 'hip', 'main'), guts: S(1, 1, 3, 'front', 'main'),
   scraped: S(2, 2, 2, 'main', 'straps'), pebble: S(1, 1, 12, 'pockets', 'hip', 'front'),
   fat: S(1, 1, 4, 'main', 'lid'), drymeat: S(1, 1, 10, 'main', 'lid'), dryfish: S(1, 1, 10, 'main', 'lid'),

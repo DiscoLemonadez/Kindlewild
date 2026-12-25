@@ -76,6 +76,7 @@ export class Game {
       this.t = this.began;
       this.p = { x: s.x, z: s.z, dir: 2.4, pace: 'walk' };
       this.body = newBody(this.who);
+      this.body.wear = Object.fromEntries((startOf(start).wears || []).map(id => [id, { wet: 0 }]));
       this.pack = kit.map(KIT_STACK); if (kit.includes('bow')) this.pack.push({ id: 'arrow', n: 9, wet: 0 });
       this.things = [];
       this.nextId = 1;

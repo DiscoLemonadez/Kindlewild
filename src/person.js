@@ -74,7 +74,8 @@ export class Person {
     const soak = Math.min(1, g.body.worn[top] / (CLOTHES[top].hold * 0.6)), legs = Math.min(1, Math.max(soak * 0.8, g.body.feet * 0.7));
     this.coat.color.multiplyScalar(1 - 0.42 * soak);
     const on = g.body.wear || {}, wet = id => (on[id] ? on[id].wet || 0 : 0);
-    for (const id of ['furmitts', 'hood', 'vest']) this.dress(id, !!on[id], wet(id));
+    for (const id of ['parka', 'furmitts', 'hood']) this.dress(id, !!on[id], wet(id));
+    this.dress('vest', !!on.vest && !on.parka, wet('vest'));      // under the parka it can't be seen
     this.dress('mitts', !!on.mitts && !on.furmitts, wet('mitts')); this.dress('liners', !!on.liners && !off.boots, wet('liners')); for (const o of this.hatParts) o.visible = !on.hood;
     for (const n in this.below) this.below[n].m.color.copy(this.below[n].dry).multiplyScalar(1 - 0.36 * legs);
     const s = Math.sin(this.phase), c = Math.cos(this.phase), t = this.phase;
@@ -162,7 +163,7 @@ export class Person {
     this.plant(g, y); if (back) this.recline(back);
     this.axe.visible = what === 'chop' && (g.has('axe') || g.has('hatchet'));
     const worn = !g.bag, rest = g.lying || g.sitting || seat || back > 0.02;
-    this.pack.visible = worn && !rest; { const s = this.worn.parts.straps_worn, k = on.vest ? 1.17 : 1; if (s) { s.scale.set(k, 1 + (k - 1) * 0.3, k); s.position.set(0, (1 - k) * 0.04, 0.14 * (1 - k)); } }          // straps lie over the vest
+    this.pack.visible = worn && !rest; { const s = this.worn.parts.straps_worn, k = on.parka ? 1.2 : on.vest ? 1.17 : 1; if (s) { s.scale.set(k, 1 + (k - 1) * 0.3, k); s.position.set(0, (1 - k) * 0.04, 0.14 * (1 - k)); } }          // straps lie over the vest
     const robe = g.has('robe') && g.stack('robe'); this.dress('shawl', !!robe && !g.moving && low && back < 0.12 && this.down < 0.3 && this.since > 0.25, robe ? robe.wet : 0); this.dress('cover', !!robe && back > 0.6, robe ? robe.wet : 0);
     this.carry(g, worn, rest, what); this.busy(g, seat && a.prop);
   }

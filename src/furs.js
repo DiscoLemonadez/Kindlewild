@@ -3,8 +3,9 @@
 import { clamp } from './rng.js';
 import { THINK } from './voice.js';
 
-// clo: warmth added. hands: how much of the cold it keeps off the fingers. rain: how much of the rain reaching him gets to it.
+// clo: warmth added. hands: how much of the cold it keeps off the fingers. wind: how much of the wind it stops. rain: how much of the rain reaching him gets to it.
 export const GARMENTS = {
+  parka:    { name: 'winter parka', clo: 1.3, rain: 0.7, wind: 0.85, tag: 'A thick parka' },
   mitts:    { name: 'hat and mitts', clo: 0.12, hands: 1, rain: 0.8, wool: true },
   furmitts: { name: 'hide mittens', clo: 0.06, hands: 1.2, rain: 0.8, tag: 'Hide mittens' },
   hood:     { name: 'fur hood', clo: 0.2, rain: 0.8, tag: 'A fur hood' },
@@ -23,6 +24,8 @@ export function furClo(b) {
   for (const id in GARMENTS) { const s = on(b, id); if (s) c += GARMENTS[id].clo * (GARMENTS[id].wool ? 1 - 0.6 * (s.wet || 0) : good(s)) * (id === 'mitts' && on(b, 'hood') ? 0.4 : 1); }
   return c;
 }
+/** How much of the wind the clothes over his jacket stop. */
+export const furWind = b => Math.max(0, ...Object.keys(GARMENTS).filter(id => GARMENTS[id].wind && on(b, id)).map(id => GARMENTS[id].wind * (1 - 0.4 * (b.wear[id].wet || 0))));
 /** How well the hands are covered, 0 bare to 1.2. From the pack he only pulls them on now and then. */
 export function handsCovered(g) {
   let most = 0;

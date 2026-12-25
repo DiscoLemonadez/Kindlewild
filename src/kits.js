@@ -27,7 +27,7 @@ const pic = k => { const t = document.createElement('template'); t.innerHTML = i
 
 // A saved choice may be from another version: keep what still exists and still fits.
 const idle = k => k === 'aid' && !INJURY.on;                 // nothing to treat, so it is not offered
-export function cleanKit(ids, most = BUDGET) { const out = []; for (const k of ids || []) if (ITEMS[k] && ITEMS[k].gear && !idle(k) && !out.includes(k) && cost([...out, k]) <= most) out.push(k); return out; }
+export function cleanKit(ids, most = BUDGET, free = []) { const out = []; for (const k of ids || []) if (ITEMS[k] && ITEMS[k].gear && !idle(k) && !free.includes(k) && !out.includes(k) && cost([...out, k]) <= most) out.push(k); return out; }
 // What has to come out to make room for this one: any single thing that is enough, or else the fewest things that are.
 export function mustGo(kit, k, most = BUDGET) {
   const short = ITEMS[k].gear - (most - cost(kit)), alone = kit.filter(q => ITEMS[q].gear >= short).sort((a, b) => ITEMS[a].gear - ITEMS[b].gear);
@@ -36,10 +36,10 @@ export function mustGo(kit, k, most = BUDGET) {
   return `${out.slice(0, -1).map(the).join(', ')} and ${the(out.at(-1))}`;
 }
 
-// el builds an element. Returns the parts of the screen and the living list of what is chosen.
-export function chooser(el, start, most) {
+// el builds an element. free: what he already has on him, so it is not for sale. Returns the parts of the screen and the living list of what is chosen.
+export function chooser(el, start, most, free = []) {
   if (!POINTS.includes(most)) most = BUDGET;
-  let kit = cleanKit(start, most);
+  let kit = cleanKit(start, most, free);
   const points = el('div', { className: 'points' }), kits = el('div', { className: 'kits' }), box = el('div', { className: 'gear' }), tell = el('div', { className: 'tell' });
   tell.setAttribute('aria-live', 'polite');
   const say = (name, text, warn) => tell.replaceChildren(el('h3', { textContent: name }), el('p', { textContent: text }), ...(warn ? [el('p', { className: 'warn', textContent: warn })] : []));
@@ -47,7 +47,7 @@ export function chooser(el, start, most) {
   const about = k => { const it = ITEMS[k]; say(it.name, it.info + (it.pack ? ` ${it.pack} of them.` : ''), ''); };
   // How many points to spend. Going down leaves behind whatever no longer fits, the last things chosen first.
   const LEVEL = { 12: 'Lean. Three or four things, and the rest is up to me.', 18: 'The usual load. The main tools and a little comfort.', 24: 'Well equipped. Fewer hard choices.', 30: 'Heavy on the back, and easier for it.' };
-  const many = el('div', { className: 'many' }, el('span', { textContent: 'Start with' }), ...POINTS.map(n => el('button', { textContent: n, title: LEVEL[n], onclick: () => { most = n; kit = cleanKit(kit, most); draw(); say(`${n} points`, LEVEL[n]); }, onpointerenter: () => say(`${n} points`, LEVEL[n]), onpointerleave: rest })));
+  const many = el('div', { className: 'many' }, el('span', { textContent: 'Start with' }), ...POINTS.map(n => el('button', { textContent: n, title: LEVEL[n], onclick: () => { most = n; kit = cleanKit(kit, most, free); draw(); say(`${n} points`, LEVEL[n]); }, onpointerenter: () => say(`${n} points`, LEVEL[n]), onpointerleave: rest })));
   many.setAttribute('role', 'group'); many.setAttribute('aria-label', 'Starting points');
   const press = k => {
     const left = most - cost(kit);
@@ -58,7 +58,7 @@ export function chooser(el, start, most) {
   };
   const cards = {};
   for (const [name, span, all] of GROUPS) {
-    const ids = all.filter(k => !idle(k));
+    const ids = all.filter(k => !idle(k) && !free.includes(k));
     const row = el('div', { className: 'set' }), g = el('section', {}, el('h3', { textContent: name }), row); g.style.setProperty('--n', span - all.length + ids.length);
     for (const k of ids) {
       const b = cards[k] = el('button', { onclick: () => press(k), onpointerenter: () => about(k), onpointerleave: rest, onfocus: () => b.matches(':focus-visible') && about(k) }, pic(k), el('span', { textContent: ITEMS[k].name }), el('b', { textContent: ITEMS[k].gear }));
@@ -67,16 +67,16 @@ export function chooser(el, start, most) {
     box.append(g);
   }
   // Something priced but not in any group would be impossible to choose, so it gets a group of its own.
-  const rests = Object.keys(ITEMS).filter(k => ITEMS[k].gear && !cards[k] && !idle(k)); if (rests.length) console.warn('No gear group for', rests.join());
-  for (const [name, ids, why] of KITS) kits.append(cards['kit ' + name] = el('button', { onclick: () => { kit = cleanKit(ids, most); draw(); say(name, `${why} ${names(kit)}.`); }, onpointerenter: () => say(name, `${why} ${names(cleanKit(ids, most))}.`), onpointerleave: rest }, el('span', { textContent: name }), el('i', {}, ...cleanKit(ids, POINTS[0]).map(pic))));
+  const rests = Object.keys(ITEMS).filter(k => ITEMS[k].gear && !cards[k] && !idle(k) && !free.includes(k)); if (rests.length) console.warn('No gear group for', rests.join());
+  for (const [name, ids, why] of KITS) kits.append(cards['kit ' + name] = el('button', { onclick: () => { kit = cleanKit(ids, most, free); draw(); say(name, `${why} ${names(kit)}.`); }, onpointerenter: () => say(name, `${why} ${names(cleanKit(ids, most, free))}.`), onpointerleave: rest }, el('span', { textContent: name }), el('i', {}, ...cleanKit(ids, POINTS[0], free).map(pic))));
   kits.append(el('button', { className: 'none', textContent: 'Clear', onclick: () => { kit = []; draw(); rest(); } }));
   function draw() {
     const used = cost(kit), left = most - used;
     points.replaceChildren(el('b', { textContent: left ? `${left} of ${most} points left` : 'Nothing left to spend' }), el('span', {}, ...Array.from({ length: most }, (_, i) => el('i', { className: i < used ? 'on' : '' }))));
     for (const [, , ids] of GROUPS) for (const k of ids) if (cards[k]) { const on = kit.includes(k); cards[k].setAttribute('aria-pressed', on); cards[k].className = !on && ITEMS[k].gear > left ? 'no' : ''; }
-    for (const [name, ids] of KITS) { const all = cleanKit(ids, most); cards['kit ' + name].setAttribute('aria-pressed', all.length === kit.length && all.every(k => kit.includes(k))); }
+    for (const [name, ids] of KITS) { const all = cleanKit(ids, most, free); cards['kit ' + name].setAttribute('aria-pressed', all.length === kit.length && all.every(k => kit.includes(k))); }
     for (const b of many.querySelectorAll('button')) b.setAttribute('aria-pressed', +b.textContent === most);
   }
   draw(); rest();
-  return { points, many, get most() { return most; }, kits, box, tell, get kit() { return [...kit]; } };
+  return { points, many, free, get most() { return most; }, kits, box, tell, get kit() { return [...kit]; } };
 }
