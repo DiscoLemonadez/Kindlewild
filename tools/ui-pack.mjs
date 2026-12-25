@@ -33,4 +33,13 @@ await page.click('.figure [data-part="legL"]');ok((await page.innerText('.spot')
 await page.click('.wear .act >> nth=0');await run(()=>idle());await wait(900);ok(await run(()=>game.body.off.jacket),'jacket off from the screen');await page.locator('.wear',{hasText:'Boots'}).locator('.act').click();await run(()=>idle());await wait(900);ok(await run(()=>game.body.off.boots),'boots off too');await snap('pk7');
 await page.setViewportSize({width:1920,height:1080});await wait(900);await snap('pk8');await run(()=>{document.querySelector('.me').scrollTop=9999});await snap('pk9');
 }
+if(!half||half==='5'){
+// Body heat in colour, and the clothes under the pointer.
+const tint=()=>page.locator('.figure [data-part="chest"] .heat').getAttribute('fill'),over=async k=>{const r=await rect(`.figure [data-part="${k}"]`);await page.mouse.move(r.x+r.w/2,r.y+r.h*.3);await wait(150);return (await page.locator('#worn').innerText()).replace(/\n+/g,', ')};
+const fine=await tint();ok(/Canvas jacket, fine condition, dry/.test(await over('chest')),'over his chest: '+await over('chest'));await snap('pk10');
+await run(()=>{const b=game.body;b.torn={jacket:.8,sweater:.1,shirt:.4};b.worn.jacket=.3;b.worn.shirt=.2;b.feet=.8;b.core=34.6;b.numb=.6;b.spare=-80;game.weather.at=()=>({rain:0,wind:9,temp:20,cloud:1,from:0,coming:0});game.updateEnv(0);game.simulate(.2,1.2)});await wait(1200);
+const cold=await over('chest');ok(/Canvas jacket, tattered, wet/.test(cold)&&/Wool sweater, a little worn, dry/.test(cold),'torn and wet: '+cold);ok(!/\d/.test(cold),'still no numbers');ok(await tint()!==fine,`the colour follows his warmth: ${fine} to ${await tint()}`);await snap('pk11');console.log('     feet:',await over('footL'));console.log('     hand:',await over('handR'));
+await run(()=>{const b=game.body;b.off.jacket=true;b.worn.shirt=b.feet=b.numb=0;b.spare=260;game.weather.at=()=>({rain:0,wind:0,temp:88,cloud:0,from:0,coming:0});game.updateEnv(0);b.core=39.4});await wait(900);const hot=await tint();ok(/e2402b|ec8a3a/.test(hot),'and hot is another: '+hot);await snap('pk12');
+await page.keyboard.press('Tab');await wait(200);ok(await page.locator('#worn').isHidden(),'it goes away with the screen');
+}
 await done();
