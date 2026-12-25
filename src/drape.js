@@ -8,11 +8,12 @@ import { LINTEL } from './windows.js';
 /** The boxes that whatever may stand tall enough to reach a roof fills: half its length, half its depth and its height. None for the rest. */
 const SIZE = {
   wall: t => (t.done ? [[t.style === 'log' ? 0.82 : t.style === 'brush' ? 0.8 : 0.6, t.style === 'brush' ? 0.5 : 0.27, (t.tall || TALL) + (t.style === 'brush' ? 0.32 : 0.13)]] : null), rack: t => (t.loft ? null : [[0.98, 0.44, 1.3]]), post: () => [[0.12, 0.12, 2.36]],
+  line: t => [[0.12, t.span / 2, 1.8]], limb: () => [[0.12, 0.62, 1.85]],          // both run along their own z
   pile: t => (t.stack ? [[0.6, 0.84, 1.16], ...(t.items.some(s => s.id === 'pole') ? [[1.5, 0.45, 0.95]] : [])] : null), bed: t => [[0.8, 1.3, t.logs ? 0.85 : 0.57]],
 };
 const boxes = t => (SIZE[t.type] ? SIZE[t.type](t) : null), PAD = 0.2;          // the cloth is drawn in patches about this wide
 /** The things a hung tarp could come to rest on. */
-export const restsOn = (g, t) => g.things.filter(q => q !== t && q.id !== t.a.id && q.id !== t.b.id && Math.hypot(q.x - t.x, q.z - t.z) < 3.6 && boxes(q));
+export const restsOn = (g, t) => g.things.filter(q => q !== t && q.id !== t.a.id && q.id !== t.b.id && Math.hypot(q.x - t.x, q.z - t.z) < 3.6 + (q.span || 0) / 2 && boxes(q));
 /** For drawing: how high the cloth has to stay at a spot in the world, or -99. */
 export function restAt(g, list, x, z) {
   let y = -99; for (const q of list) {

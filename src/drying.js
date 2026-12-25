@@ -5,7 +5,7 @@ import { CLOTHES } from './body.js';
 import { ITEMS, wetWord } from './items.js';
 import { bare } from './carry.js';
 import { fireWatts } from './fire.js';
-import { between, isRoof } from './shelter.js';
+import { between, isRoof, local } from './shelter.js';
 import { roomAt } from './rooms.js';
 import { useUp } from './gear.js';
 import { clamp } from './rng.js';
@@ -170,6 +170,8 @@ export function lineWhy(g, a, b) {
   const on = (o, r) => { const L = d * d, k = ((o.x - a.x) * (b.x - a.x) + (o.z - a.z) * (b.z - a.z)) / L; return k > 0.03 && k < 0.97 && Math.hypot(a.x + (b.x - a.x) * k - o.x, a.z + (b.z - a.z) * k - o.z) < r; };
   for (const o of g.world.near((a.x + b.x) / 2, (a.z + b.z) / 2, d / 2 + 1)) if (['spruce', 'birch', 'snag', 'sapling', 'boulder'].includes(o.kind) && !o.gone && o.id !== a.id && o.id !== b.id && on(o, 0.35)) return 'There’s a tree or rock in the way';
   for (const t of g.things) if (t.id !== a.id && t.id !== b.id && (['wall', 'hut', 'lodge', 'post', 'fire'].includes(t.type) || (isRoof(t) && t.side)) && on(t, t.type === 'fire' || t.type === 'post' ? 0.6 : 1)) return t.type === 'fire' ? 'The fire is right underneath' : 'Something is in the way';
+  // Along the ridge of a tarp is fine, and dry. Out toward its edges the cloth is too low.
+  for (const t of g.things) if (t.type === 'tarp') for (let k = 0.05; k < 1; k += 0.1) { const q = local(t, a.x + (b.x - a.x) * k, a.z + (b.z - a.z) * k); if (Math.abs(q.u) < t.span / 2 && Math.abs(q.v) > 0.35 && Math.abs(q.v) < 1.7) return 'The tarp hangs too low there. Along its ridge there’s room'; }
   return null;
 }
 export function lineJob(g, a, b) {

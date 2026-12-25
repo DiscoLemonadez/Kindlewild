@@ -1,4 +1,4 @@
-// Clothes hung up in camp. node tools/shots-drying.mjs [day|night|parts|rack] [zoom]   SCALE=2 QUALITY=high for a picture to show.   Picture: /tmp/drying-<what>.jpg
+// Clothes hung up in camp. node tools/shots-drying.mjs [day|night|parts|rack|limb|tarp] [zoom]   SCALE=2 QUALITY=high for a picture to show.   Picture: /tmp/drying-<what>.jpg
 import { page, done, snap, start } from './ui.mjs';
 const what = process.argv[2] || 'day', zoom = +process.argv[3] || 9, quality = process.env.QUALITY || 'low';
 if (quality !== 'low') await page.addInitScript(q => localStorage.setItem('boreal-prefs-v1', JSON.stringify({ sound: 0, quality: q })), quality);
@@ -15,11 +15,12 @@ const at = await page.evaluate(async ([what, zoom]) => {
     line(post(-2.3, 0.1), post(0.9, -2.5), ['jacket', 0.7], ['sweater', 0.5], ['shirt', 0.4]);
     const f = g.addThing({ type: 'fire', x: x + 0.9, z: z + 0.6, fire: { ...F.newFire(), heat: 6, coals: 5, everLit: true, pieces: [1, 2, 3].map(() => ({ cls: 'round', wet: 0.05, left: 1, lit: true, warm: 0 })) } });
     put(g.addThing({ type: 'boots', x: f.x + 0.2, z: f.z + 1.05, rot: 2.4, items: [] }), ['boots', 0.7]);
+    if (what === 'tarp') { const S = await import('/src/shelter.js'), l = g.things.find(t => t.type === 'line'); g.addThing({ ...S.between('tarp', l.a, l.b), items: [] }); }
     if (what === 'rack') { put(g.addThing({ type: 'rack', x: x - 1.2, z: z + 1.8, rot: 0.8, items: [] }), ['sweater', 0.2], ['jacket', 0.9]); const o = near('spruce', o => o.scale > 0.8)[0]; }
     for (const k of ['jacket', 'sweater', 'shirt', 'boots']) { g.body.off[k] = true; (g.body.away ||= {})[k] = true; } p.x = x - 0.4; p.z = z + 1.6; p.dir = 1.6; g.setPackDown(x - 2, z + 1.5);
     if (what === 'limb') { const o = near('birch')[0] || near('spruce')[0]; p.x = o.x + 1.6; p.z = o.z + 0.8; const e = []; g.body.off = {}; g.body.away = {}; g.body.worn.jacket = 0.4; D.branchEntries(g, e, o); for (const q of e) if (/canvas jacket/.test(q.label)) q.done(); }
   }
-  g.emit('pose'); view.zoomTo = view.zoom = zoom; g.updateEnv(0); return [x, z];
+  g.emit('pose'); view.zoomTo = view.zoom = zoom; g.updateEnv(0); return what === 'parts' ? [x, z] : [x - 0.6, z - 1.1];
 }, [what, zoom]);
-await page.evaluate(async ([x, z]) => { for (let i = 0; i < 40; i++) { view.focus.set(x, game.world.height(x, z) + 0.9, z); await frames(1); } }, what === 'limb' ? await page.evaluate(() => { const t = game.things.find(t => t.type === 'limb'); return t ? [t.x, t.z] : [game.p.x, game.p.z]; }) : at);
+await page.evaluate(async ([x, z]) => { for (let i = 0; i < 14; i++) { view.focus.set(x, game.world.height(x, z) + 0.9, z); await frames(1); } }, what === 'limb' ? await page.evaluate(() => { const t = game.things.find(t => t.type === 'limb'); return t ? [t.x, t.z] : [game.p.x, game.p.z]; }) : at);
 await snap('drying-' + what); await done();
