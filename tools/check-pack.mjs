@@ -1,7 +1,8 @@
 // Rules of the pack: old saves, room, weight, reach, rain and nothing ever lost.
 import { Game } from '../src/game.js'; import { ITEMS } from '../src/items.js'; import { POCKETS, spanOf, sizeOf, allowed, lashed } from '../src/carry.js'; import { menuFor, itemMenu, emptyArms, packDown, price } from '../src/actions.js';
 let bad = 0; const ok = (c, t) => { if (!c) bad++; console.log(c ? 'ok  ' : 'FAILED', t); };
-const total = g => { const n = {}; for (const s of [...g.pack, ...g.things.flatMap(t => t.items || [])]) n[s.id] = (n[s.id] || 0) + s.n; return n; };
+// Berries and the like go into a basket if there is one, so what lies in baskets counts too.
+const total = g => { const n = {}; for (const s of [...g.pack, ...g.things.flatMap(t => t.items || [])].flatMap(s => [s, ...(s.stuff || [])])) n[s.id] = (n[s.id] || 0) + s.n; return n; };
 const sound = g => [g.pack, g.bag ? g.bag.items : []].every(l => l.every((s, i) => { const [w, h] = spanOf(s), P = POCKETS[s.in]; return s.n > 0 && s.n <= sizeOf(s.id).cap && allowed(s.in, s.id) && s.x >= 0 && s.y >= 0 && s.x + w <= P.w && s.y + h <= P.h && l.every((o, j) => j <= i || o.in !== s.in || s.x + w <= o.x || o.x + spanOf(o)[0] <= s.x || s.y + h <= o.y || o.y + spanOf(o)[1] <= s.y); }));
 for (const id in ITEMS) if (!sizeOf(id)) ok(false, 'no size for ' + id);
 { const g = new Game({ seed: 7, kit: ['axe', 'ferro', 'tarp'] }), s = g.serialize();
@@ -10,7 +11,7 @@ for (const id in ITEMS) if (!sizeOf(id)) ok(false, 'no size for ' + id);
   ok(JSON.stringify(Object.entries(total(h)).sort()) === JSON.stringify(Object.entries(want).sort()), 'an old save keeps every item: ' + h.pack.length + ' stacks carried, ' + h.things.length + ' pile'); ok(sound(h), 'and all of it is laid out right');
   ok(h.stack('axe').dull === 0.4 && h.stack('bottle').water === 0.8 && h.stack('bottle').clean, 'edge and water remembered');
   const k = new Game({ save: h.serialize() }); ok(JSON.stringify(k.pack) === JSON.stringify(h.pack), 'saving and loading again changes nothing'); }
-{ const g = new Game({ seed: 7, kit: ['axe', 'ferro', 'pot', 'pemmican'] }), ids = Object.keys(ITEMS); let r = 5; const rnd = n => (r = r * 16807 % 2147483647) % n; let made = total(g);
+for (const start of [5, 77, 101, 4242]) { const g = new Game({ seed: 7, kit: ['axe', 'ferro', 'pot', 'pemmican'] }), ids = Object.keys(ITEMS); let r = start; const rnd = n => (r = r * 16807 % 2147483647) % n; let made = total(g);
   for (let i = 0; i < 4000; i++) { const k = rnd(9), s = g.goods()[rnd(g.goods().length || 1)];
     if (k < 3) { const id = ids[rnd(ids.length)]; g.give(id, 1 + rnd(3), rnd(10) / 10); made = null; }
     else if (k < 6 && s) { const before = JSON.stringify(Object.entries(total(g)).sort()); g.move(s, Object.keys(POCKETS)[rnd(4)], rnd(2) ? rnd(6) : undefined, rnd(7), !!rnd(2)); if (JSON.stringify(Object.entries(total(g)).sort()) !== before) { ok(false, 'a move lost something ' + s.id); break; } }
