@@ -4,7 +4,7 @@ import { Placing } from './placing.js';
 import { STYLES, TALL, stepsOf, wallKey, buildJob, WORD, many, isUp } from './rooms.js';
 import { KINDS } from './world.js';
 import { isRoof, footprint, across } from './shelter.js';
-import { clearAt } from './stoop.js';
+import { roomFor } from './drape.js';
 import { LOW, LINTEL } from './windows.js';
 import { brushTime, pullBrush, brushIn } from './layout.js';
 
@@ -50,7 +50,7 @@ export function pieceAt(g, x, z, turned, loose) {
 /** The rest of what is known about a piece at a spot: how high it can go, what it stands level with, and which building it belongs to. */
 export function fitPiece(g, at, style, door, { low: short, gap } = {}) {
   const w = g.world, [cx, cz] = dirOf(at), pts = [-0.45, -0.2, 0, 0.2, 0.45].map(k => [at.x + cx * k, at.z + cz * k]), beside = walls(g, at.x, at.z, 1.25).sort((a, b) => Math.hypot(a.x - at.x, a.z - at.z) - Math.hypot(b.x - at.x, b.z - at.z)), next = beside[0] || (!at.free && g.things.filter(t => t.type === 'wall' && !t.free && Math.hypot(t.x - at.x, t.z - at.z) < 7).sort((a, b) => Math.hypot(a.x - at.x, a.z - at.z) - Math.hypot(b.x - at.x, b.z - at.z))[0]);          // walls on the grid may close in a room one day, so they stand level
-  const top = Math.max(...pts.map(p => w.height(...p))), base = next && Math.abs(next.base - top) < 0.4 ? next.base : top, low = Math.min(...pts.map(p => clearAt(g, ...p))) - base - 0.03, room = Math.min(TALL, low), tall = short ? Math.min(LOW, room) : room;
+  const top = Math.max(...pts.map(p => w.height(...p))), base = next && Math.abs(next.base - top) < 0.4 ? next.base : top, low = roomFor(g, { x: at.x, z: at.z, rot: at.rot, base, style }), room = Math.min(TALL, low), tall = short ? Math.min(LOW, room) : room;
   const near = e => walls(g, at.x + cx * e * 0.55, at.z + cz * e * 0.55, 0.6).some(t => twist(t.rot, at.rot) < 0.3);
   const s = Math.sin(at.rot) > 0.5 && !at.free, ends = [!near(-1), !near(1)], own = beside.find(q => touching(q, at));
   return { type: 'wall', style, door: !!door, x: at.x, z: at.z, rot: at.rot, base, b: own ? own.b : null, ends: s ? ends.reverse() : ends, ...(at.free ? { free: true } : {}), ...(tall < TALL - 0.03 ? { tall: Math.round(tall * 100) / 100 } : {}), ...(short ? { low: true, ...(room < TALL - 0.03 ? { full: Math.round(room * 100) / 100 } : {}) } : {}), ...(gap ? { gap: 1 } : {}) };
