@@ -1,7 +1,7 @@
 import { chromium } from 'playwright-core';
 import http from 'http'; import fs from 'fs'; import path from 'path';
 const root=new URL('..',import.meta.url).pathname;
-const types={'.css':'text/css','.png':'image/png','.jpg':'image/jpeg','.html':'text/html','.js':'text/javascript','.glb':'model/gltf-binary','.json':'application/json'};
+const types={'.css':'text/css','.png':'image/png','.jpg':'image/jpeg','.html':'text/html','.js':'text/javascript','.glb':'model/gltf-binary','.json':'application/json','.svg':'image/svg+xml'};
 export const srv=http.createServer((q,r)=>{const f=path.join(root,decodeURIComponent(q.url.split('?')[0]));fs.readFile(f,(e,d)=>{if(e){r.writeHead(404);r.end();}else{r.writeHead(200,{'content-type':types[path.extname(f)]||'application/octet-stream'});r.end(d);}})});
 await new Promise(r=>srv.listen(0,r)); export const base='http://localhost:'+srv.address().port;
 export const b=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});
