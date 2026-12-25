@@ -1,5 +1,6 @@
 // Models for what the player makes or moves: fires, huts, beds, wood and piles.
 import * as THREE from 'three';
+import { STYLE } from './style.js';
 import { branchGeo, logGeo, endGeo, rockGeo, shared } from './models.js';
 import { drawPack, newLight } from './figure.js';
 import { packShows } from './person.js';
@@ -40,7 +41,8 @@ export const FLAME = {
       float hot = a * (1.15 - y * 0.95);
       vec3 c = mix(vec3(1.0, 0.16, 0.02), vec3(1.0, 0.52, 0.10), smoothstep(0.15, 0.55, hot));
       c = mix(c, vec3(1.0, 0.88, 0.50), smoothstep(0.55, 0.95, hot));
-      a = smoothstep(0.05, 0.7, a);
+      ${STYLE.calm ? 'a *= 0.55 + 0.75 * smoothstep(0.25, 0.75, n(vec2(p.x * 13.0, y * 7.0 - uT * 6.3)) * (1.0 - y * 0.5) + 0.22 * (1.0 - y)); hot = a * (1.10 - y * 0.95); c = mix(vec3(0.95, 0.24, 0.05), vec3(1.0, 0.56, 0.17), smoothstep(0.10, 0.5, hot)); c = mix(c, vec3(1.0, 0.84, 0.52), smoothstep(0.45, 0.95, hot));' : ''}
+      a = smoothstep(${STYLE.calm ? '0.10, 0.95' : '0.05, 0.7'}, a);
       gl_FragColor = vec4(c * c * vec3(2.6, 1.9, 1.3) * a, a * 0.75); }`,
 };
 
@@ -152,7 +154,7 @@ export function makeProps(view) {
   const roofs = new Map();                                  // thing id -> { mats, seen }, kept while the thing is rebuilt
   // Cut boughs and raked leaves dry to a warm straw brown, so a shelter never looks like another tree.
   const dry = m => {
-    m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n{ float l = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.37, 0.262, 0.120) * (0.30 + 5.2 * min(l, 0.16)), 0.86); }').replace('#include <opaque_fragment>', 'outgoingLight.g = max(outgoingLight.g, outgoingLight.r * 0.50); outgoingLight.b = clamp(outgoingLight.b, outgoingLight.r * 0.15, outgoingLight.g * 0.68);\n#include <opaque_fragment>'); snowOn(s, { patch: 0.5, first: 0.86, hold: 0.25, most: 0.84 }); };        // straw stays straw by firelight, never pink
+    m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>\n{ float l = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1)); diffuseColor.rgb = mix(diffuseColor.rgb, ${STYLE.calm ? 'vec3(0.250, 0.186, 0.104)' : 'vec3(0.37, 0.262, 0.120)'} * (0.30 + 5.2 * min(l, 0.16)), ${STYLE.calm ? '0.74' : '0.86'}); }`).replace('#include <opaque_fragment>', 'outgoingLight.g = max(outgoingLight.g, outgoingLight.r * 0.50); outgoingLight.b = clamp(outgoingLight.b, outgoingLight.r * 0.15, outgoingLight.g * 0.68);\n#include <opaque_fragment>'); snowOn(s, { patch: 0.5, first: 0.86, hold: 0.25, most: 0.84 }); };        // straw stays straw by firelight, never pink
     m.customProgramCacheKey = () => 'dry'; return m;
   };
   // Earth trodden bare around a shelter, longer than it is wide.
@@ -275,7 +277,7 @@ export function makeProps(view) {
       g.add(trodden(t, 1.7, 2.3));
       const stage = (name, share, shadow = true) => {
         for (const p of view.art.stages[name]) {
-          const geo = p.geo.clone(), n = p.geo.index.count; geo.setDrawRange(0, Math.floor(n / 6 * share) * 6);
+          const geo = p.geo.clone(), n = p.geo.index.count; if (STYLE.calm && name === 'debris') { const uv = geo.attributes.uv, x = geo.index.array, seen = new Set(); for (let i = 0; i < uv.count; i++) if (uv.getY(i) > 0.74) uv.setY(i, uv.getY(i) - 0.75); }       // all of it cut boughs, no round mats geo.setDrawRange(0, Math.floor(n / 6 * share) * 6);
           const o = mesh(geo, p.mat === 'foliage' ? leaves : bark, shadow); o.userData.rim = p.mat === 'foliage'; hut.add(o);
         }
       };
@@ -434,6 +436,13 @@ export function makeProps(view) {
       const o = mesh(logGeo(L, R, 5, tree ? 0 : t.limbs * 5), m), e = mesh(endGeo(L, R), end); o.position.x = e.position.x = L / 2 + 0.5; inner.add(o, e);
     },
     stump(t, g) {
+      if (STYLE.calm) {                      // roots spreading into the ground, a trunk that is not quite round, and a slanting cut with a rim of bark
+        const s = 0.18 * (t.scale || 1), n = 18, k = rng(Math.floor(Math.abs(t.x * 71 + t.z * 37)) + 3), off = k() * 6, R = a => 1 + 0.05 * Math.sin(a * 2 + off) + 0.03 * Math.sin(a * 5 + off * 2), root = a => Math.max(0, Math.sin(a * 2 + off)) ** 2, cut = (x, z) => 0.22 * (x * Math.cos(off) + z * Math.sin(off)) + 0.30 * Math.max(0, x * Math.sin(off) - z * Math.cos(off) - s * 0.25), P = [], U = [], I = [], C = [];
+        [[1.30, -0.05], [1.14, 0.05], [1.03, 0.14], [1.0, 0.24], [0.98, 0.305], [0.90, 0.312]].forEach(([w, y], j) => { for (let i = 0; i <= n; i++) { const a = i / n * 2 * Math.PI, m = s * R(a) * (w + (j < 2 ? root(a) * (j ? 0.22 : 0.62) : 0)), px = Math.cos(a) * m, pz = Math.sin(a) * m; P.push(px, y - (j > 1 ? cut(px, pz) * Math.min(1, (j - 1) / 3) : 0), pz); U.push(i / n * 1.5, y * 1.6); const c = (t.kind === 'birch' ? 0.20 : 0.40) + Math.min(j, 3) * (t.kind === 'birch' ? 0.09 : 0.12); C.push(c, c, c); if (j && i < n) { const q = j * (n + 1) + i, p = q - n - 1; I.push(p, q, p + 1, p + 1, q, q + 1); } } });
+        const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); geo.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); geo.setIndex(I); geo.computeVertexNormals();
+        const top = new THREE.CircleGeometry(s * 0.93, n).rotateX(-Math.PI / 2), p = top.attributes.position; for (let i = 1; i < p.count; i++) { const a = Math.atan2(p.getZ(i), p.getX(i)); p.setX(i, p.getX(i) * R(a)); p.setZ(i, p.getZ(i) * R(a)); p.setY(i, -cut(p.getX(i), p.getZ(i))); } top.computeVertexNormals();
+        const c = mesh(top, end); c.position.y = 0.313; g.add(mesh(geo, t.kind === 'char' ? burnt : t.kind === 'snag' ? bark : t.kind === 'birch' ? birch : green), c); return;
+      }
       const s = 0.17 * (t.scale || 1), o = mesh(new THREE.CylinderGeometry(s, s * 1.25, 0.34, 9), t.kind === 'char' ? burnt : t.kind === 'snag' ? bark : t.kind === 'birch' ? birch : green), c = mesh(new THREE.CircleGeometry(s, 9).rotateX(-Math.PI / 2), end); o.position.y = 0.14; c.position.y = 0.312; g.add(o, c);
     },
     // The pack set down, showing only what is really on it.

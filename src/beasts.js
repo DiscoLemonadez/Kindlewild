@@ -3,10 +3,11 @@
 import * as THREE from 'three';
 import { brushed } from './paint.js';
 import { newLight, outline } from './figure.js';
+import { STYLE } from './style.js';
 import { BEASTS, SORTS, clear } from './animals.js';
 import { clamp, lerp, smooth } from './rng.js';
 
-const V = (x, y, z) => new THREE.Vector3(x, y, z), hex = c => new THREE.Color(c).toArray(), mix = (a, b, k) => a.map((v, i) => lerp(v, b[i], k));
+const V = (x, y, z) => new THREE.Vector3(x, y, z), hex = c => { const q = new THREE.Color(c), l = 0.3 * q.r + 0.59 * q.g + 0.11 * q.b; return (STYLE.calm ? q.lerp(new THREE.Color(l, l, l), 0.26) : q).toArray(); }, mix = (a, b, k) => a.map((v, i) => lerp(v, b[i], k));
 const X = V(1, 0, 0);
 
 // ---------- shapes ----------

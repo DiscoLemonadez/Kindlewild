@@ -14,7 +14,7 @@ import { THINK } from './voice.js';
 const LAYERS = ['jacket', 'sweater', 'shirt'], ORDER = ['shirt', 'sweater', 'jacket', 'boots'];
 // wide: how much line it takes, in metres. dries: how fast beside a wool shirt.
 const HANGS = {
-  jacket: { wide: 0.62, dries: 1.1 }, sweater: { wide: 0.6, dries: 0.9 }, shirt: { wide: 0.95, dries: 1 }, boots: { wide: 0.34, dries: 0.42 }, poncho: { wide: 0.8, dries: 3 },
+  jacket: { wide: 0.68, dries: 1.1 }, sweater: { wide: 0.65, dries: 0.9 }, shirt: { wide: 1.12, dries: 1 }, boots: { wide: 0.34, dries: 0.42 }, poncho: { wide: 0.8, dries: 3 },
   mitts: { wide: 0.42, dries: 1.2 }, furmitts: { wide: 0.36, dries: 0.6 }, hood: { wide: 0.36, dries: 0.6 }, vest: { wide: 0.5, dries: 0.5 }, liners: { wide: 0.36, dries: 1 },
 };
 export const isCloth = id => id in HANGS;

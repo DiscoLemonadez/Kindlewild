@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { STYLE } from './style.js';
 
 // Target looks from the art style. Live light is always a blend of these, following the clock, the clouds and the moon.
 // cool and warm tint the dark and the light tones. mist is how thick it lies in the low ground, shaft how strong the slanting light is.
@@ -26,6 +27,19 @@ const WINTER = {
 };
 
 const COLOURS = ['sun', 'sky', 'bounce', 'haze', 'cool', 'warm', 'mistC'];
+// Calmer light: a blue-grey dusk instead of a violet one, a low sun that is gold and not orange, and a night that is dark, not blue.
+if (STYLE.calm) {
+  const set = (n, o) => Object.assign(LOOKS[n], o), k = STYLE.purple;
+  set('clear', { sun: 0xfff0d6, sky: 0xb3c6e2, bounce: 0x5c5d42, haze: 0xb2bdc2 });
+  set('dawn', { sun: 0xffd0a0, sky: 0xb4bed0, bounce: 0x59564a, haze: 0xcfc2b4, mistC: 0xc2bfbb });
+  set('golden', { sun: 0xffc07c, power: 8.6, sky: 0xa3b0c8, bounce: 0x665a42, ambient: 2.8, haze: 0xcdb592, mistC: 0xcdb592, exposure: 1.28 });
+  set('dusk', { sun: 0xf0a67e, power: 1.8, sky: 0x8297b4, bounce: 0x474a4c, haze: 0x6c7480, mistC: 0x5d6a7a, warm: 0xfff8f0, cool: 0xe8eef6, ambient: 4.4 });
+  set('dark', { sky: 0x566c8c, bounce: 0x20262e }); set('moon', { sun: 0xb4c8e8, sky: 0x587098, bounce: 0x28303e, haze: 0x202c3e, mistC: 0x3a4a62 });
+  // Shade on snow is blue-grey, not bright blue.
+  const dull = (c, k) => { const q = new THREE.Color(c), l = 0.3 * q.r + 0.59 * q.g + 0.11 * q.b; return q.lerp(new THREE.Color(l, l, l), k).getHex(); };
+  for (const n in WINTER) for (const c of ['sky', 'bounce', 'haze', 'sun']) if (WINTER[n][c]) WINTER[n][c] = dull(WINTER[n][c], c === 'sun' ? 0.12 : 0.42);
+  for (const n in LOOKS) { LOOKS[n].fire *= 1.25; LOOKS[n].saturation *= STYLE.sat; LOOKS[n].exposure *= STYLE.light; LOOKS[n].contrast += STYLE.contrast; }
+}
 // white: how much snow lies, from 0 to 1.
 export function look(name, white = 0) {
   const q = { ...LOOKS[name] }; for (const c of COLOURS) q[c] = new THREE.Color(q[c]); if (!white) return q;

@@ -2,6 +2,7 @@
 // Only for the eye. None of it can be hunted or picked up, and animals show only where he can see them.
 import { autumnBy, greenBy } from './season.js';
 import * as THREE from 'three';
+import { STYLE } from './style.js';
 import { KINDS, tall } from './world.js';
 import { coreF } from './body.js';
 import { clamp, lerp, smooth } from './rng.js';
@@ -54,8 +55,8 @@ export class Alive {
       const g0 = ground(l.x, l.z) + 0.03; l.life -= dt;
       if (l.y > g0 + 0.02 && !l.rest) { const lift = Math.sin(l.life * 2.3 + l.spin) * 0.5; l.x += (windX * blow * 0.42 + Math.sin(l.life * 3 + l.tint * 9) * 0.5) * dt; l.z += (windZ * blow * 0.42 + Math.cos(l.life * 2.6 + l.tint * 9) * 0.5) * dt; l.y = Math.max(g0, l.y - (0.75 - lift * (0.4 + gust)) * dt); l.spin += l.turn * dt; } else if (!l.rest) { l.rest = 1; l.life = Math.min(l.life, 3); }
       const k = l.size * clamp(l.life / 1.2, 0, 1) * clamp((l.max - l.life) / 0.6, 0, 1); if (k <= 0) continue;
-      M.compose(P.set(l.x, l.y, l.z), Q.setFromEuler(E.set(l.rest ? 0 : Math.sin(l.life * 4 + l.spin) * 0.9, l.spin, l.rest ? 0.1 : Math.cos(l.life * 3.1) * 0.8)), S.setScalar(k));
-      this.leafMesh.setMatrixAt(n, M); this.leafMesh.setColorAt(n++, C.setRGB(lerp(0.3, 0.62, l.tint), lerp(0.25, 0.36, l.tint), 0.06));
+      M.compose(P.set(l.x, l.y, l.z), Q.setFromEuler(E.set(l.rest ? 0 : Math.sin(l.life * 4 + l.spin) * 0.9, l.spin, l.rest ? 0.1 : Math.cos(l.life * 3.1) * 0.8)), S.setScalar(k * (STYLE.calm ? 0.72 : 1)));
+      this.leafMesh.setMatrixAt(n, M); this.leafMesh.setColorAt(n++, STYLE.calm ? C.setRGB(lerp(0.14, 0.30, l.tint), lerp(0.09, 0.19, l.tint), 0.045) : C.setRGB(lerp(0.3, 0.62, l.tint), lerp(0.25, 0.36, l.tint), 0.06));
     }
     this.leafMesh.count = n; this.leafMesh.instanceMatrix.needsUpdate = true; this.leafMesh.instanceColor.needsUpdate = true;
 
