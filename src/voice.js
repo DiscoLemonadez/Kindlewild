@@ -33,6 +33,8 @@ export const THINK = {
   allWood: ['That’s all the wood I’ve got.', 'And that’s the last of it.', 'Woodpile’s gone.', 'Nothing left but bark dust.', 'That’s everything. I need to go get more.'],
   // the pack
   full: ['No room. It can stay on the ground for now.', 'Can’t fit it. Something has to come out first.', 'Pack’s stuffed. I’ll leave it here.', 'Nope. Not without leaving something behind.', 'It won’t go. I’ve tried it three ways.', 'Leave it. It’s not going anywhere.'],
+  laden: ['Straps are digging in.', 'My shoulders are going to hear about this.', 'Slow and steady. It’s a lot.', 'Oof. Did I need all of this?', 'Lean into it. One foot, then the other.'],
+  crushed: ['This is too much. My back’s going to go.', 'Can’t... stand up straight.', 'Half of this has to stay behind.', 'My knees are shaking.', 'I’m a mule. A stupid mule.', 'Every step. Every single step.'],
   heavy: ['My back says no.', 'That’s more than I can carry. Leave it.', 'Too heavy. Two trips, then.', 'I’m not twenty anymore.', 'If I pick that up, I’m not walking anywhere.', 'Greedy. Put something down.'],
   // the body
   shiver: ['Can’t stop shivering. I need heat, now.', 'My teeth won’t quit chattering.', 'This is getting bad. Fire. Get to the fire.', 'Shaking so hard I bit my tongue.', 'Move. Keep moving. Or get warm. One of those.', 'My whole body’s buzzing. That’s not good.', 'I can hear my own teeth.'],

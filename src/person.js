@@ -31,6 +31,9 @@ export function packShows(items) {
   return { bedroll: !!roll, ...(roll ? { rollTone: ROLLS[roll.id] } : {}) };
 }
 
+// What the load does to him: load runs from nothing to heavy, crush from there to the most he can lift.
+const laden = g => { const lb = g.env.load || 0, w = g.who; return { load: Math.min(1, lb / w.heavyLb), crush: Math.max(0, Math.min(1, (lb - w.heavyLb) / (w.maxLb - w.heavyLb) + (lb > w.heavyLb ? 0.35 : 0))) }; };
+
 export class Person {
   constructor(scene, art, props) {
     this.group = new THREE.Group(); this.body = new THREE.Group(); this.group.add(this.body);
@@ -102,8 +105,8 @@ export class Person {
     if (what === 'walk') {
       const run = Math.min(1, Math.max(0, (g.moving - 1.2) / 2.6)), k = 0.48 + run * 0.4;
       // Each step lands: he sinks over the front foot and leans to that side, and a full pack bends him forward and slows the swing of his arms.
-      const load = Math.min(1, (g.env.load || 0) / g.who.heavyLb);
-      q = { ...q, lean: 0.08 + run * 0.2 + load * 0.16, head: -load * 0.08, roll: c * (0.035 + load * 0.03), twist: s * (0.11 - load * 0.03), y: Math.abs(c) * 0.05 - 0.045 - run * 0.02 - load * 0.015, lL: s * k, lR: -s * k, kL: Math.max(0, c) * (0.75 + run * 0.7) + 0.06, kR: Math.max(0, -c) * (0.75 + run * 0.7) + 0.06, aL: -s * k * (0.85 - load * 0.3), aR: s * k * (0.85 - load * 0.3), eL: 0.35 + run * 0.9, eR: 0.35 + run * 0.9 };
+      const { load, crush } = laden(g);
+      q = { ...q, lean: 0.08 + run * 0.2 + load * load * 0.3 + crush * 0.22, head: -load * 0.1 - crush * 0.1, roll: c * (0.035 + load * 0.03), twist: s * (0.11 - load * 0.03), y: Math.abs(c) * 0.05 - 0.045 - run * 0.02 - load * 0.015 - crush * 0.05, lL: s * k, lR: -s * k, kL: Math.max(0, c) * (0.75 + run * 0.7) + 0.06 + crush * 0.26, kR: Math.max(0, -c) * (0.75 + run * 0.7) + 0.06 + crush * 0.26, aL: -s * k * (0.85 - load * 0.3), aR: s * k * (0.85 - load * 0.3), eL: 0.35 + run * 0.9, eR: 0.35 + run * 0.9 };
     } else if (what === 'chop') {
       const u = (t * 0.62) % 1, up = u < 0.62 ? u / 0.62 : 1 - Math.pow((u - 0.62) / 0.13, 2), h = Math.max(0, Math.min(1, up)), w = h * h * (3 - 2 * h);
       q = { ...q, lean: 0.5 - w * 0.46, twist: -0.35 + w * 0.35, y: -0.06, lL: 0.28, lR: -0.22, kL: 0.24, kR: 0.18, aL: 0.75 + w * 1.75, aR: 0.75 + w * 1.75, eL: 0.25 + w * 0.7, eR: 0.25 + w * 0.7, sL: -0.28, sR: 0.28, head: -0.2 };
@@ -141,7 +144,7 @@ export class Person {
       if (what === 'lie') for (const n in LIE) if (!/^[lk][LR]$/.test(n)) q[n] += (LIE[n] - q[n]) * back;
       if (what === 'lie' && g.has('robe')) Object.assign(q, { aL: q.aL * (1 - back), aR: q.aR * (1 - back), eL: ease(q.eL, 0.12, back), eR: ease(q.eR, 0.12, back), sL: ease(q.sL, 0.04, back), sR: ease(q.sR, -0.04, back) });      // arms under the robe
     }
-    else { const br = Math.sin(t * 1.5) * 0.015; Object.assign(q, { lL: 0.1, lR: -0.07, kL: 0.1 }); q.lean += br; if (g.body.shiver > 40) q.twist = Math.sin(t * 38) * 0.025, q.aL = 0.7, q.aR = 0.7, q.eL = 1.7, q.eR = 1.7, q.sL = -0.35, q.sR = 0.35; }
+    else { const br = Math.sin(t * 1.5) * 0.015; const { load, crush } = laden(g); Object.assign(q, { lL: 0.1 + crush * 0.12, lR: -0.07 + crush * 0.12, kL: 0.1 + crush * 0.24, kR: 0.02 + crush * 0.24, y: -crush * 0.04, head: -load * 0.06 - crush * 0.1 }); q.lean += br + load * load * 0.17 + crush * 0.2; if (g.body.shiver > 40) q.twist = Math.sin(t * 38) * 0.025, q.aL = 0.7, q.aR = 0.7, q.eL = 1.7, q.eR = 1.7, q.sL = -0.35, q.sR = 0.35; }
 
     if ((what === 'walk' || what === 'stand') && g.pack.some(s => s.in === 'arms')) Object.assign(q, { aL: 0.55, aR: 0.55, eL: 1.15, eR: 1.15, sL: -0.18, sR: 0.18 });
 

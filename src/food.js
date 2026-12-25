@@ -200,7 +200,7 @@ function storeTemp(t, air) {
 function putIn(g, t, want) {
   let left = false, moved = 0;
   for (const s of [...g.goods()]) if (want(s)) while (s.n > 0) {
-    if (g.weigh(t.items) + g.weigh([{ ...s, n: 1 }]) > roomOf(t)) { left = true; break; }
+    if (!storeHolds(g, t, s)) { left = true; break; }
     merge(g, t.items, s.id, 1, s.wet || 0, single(s.id) ? bare(s) : aging(s)); s.n--; moved++;
   }
   g.tidy(); g.touch(t);
@@ -212,10 +212,16 @@ const takeOut = (g, t, s) => () => {
   t.items = t.items.filter(i => i.n > 0); g.touch(t); g.emit('pack');
 };
 const eatable = s => isFood(s.id) || (ITEMS[s.id].kill && true);
+/** What reaching into a store takes. The bag screen uses it too. */
+export function storeHand(t) {
+  const up = t.kind === 'hoist' || t.kind === 'cache';
+  return { time: up ? (t.rope ? 1 : 1.6) : t.kind === 'pit' ? 1.6 : t.kind === 'snow' ? 1.4 : 0.8, met: up ? 3.4 : 2.8, pose: up ? 'reach' : 'kneel', sound: up ? 'rustle' : t.kind === 'pit' ? 'stone' : t.kind === 'stream' ? 'water' : 'rustle', reach: t.kind === 'cache' ? 1.9 : 1.5 };
+}
+export const storeName = t => STORES[t.kind].title;
+export const storeHolds = (g, t, s) => g.weigh(t.items) + g.weigh([{ ...s, n: 1 }]) <= roomOf(t);
 function storeMenu(g, t, at, e, job) {
-  const S = STORES[t.kind], up = t.kind === 'hoist' || t.kind === 'cache', by = { pose: up ? 'reach' : 'kneel', sound: up ? 'rustle' : t.kind === 'pit' ? 'stone' : t.kind === 'stream' ? 'water' : 'rustle', reach: t.kind === 'cache' ? 1.9 : 1.5 };
-  const slow = up ? (t.rope ? 1 : 1.6) : t.kind === 'pit' ? 1.6 : t.kind === 'snow' ? 1.4 : 0.8, met = up ? 3.4 : 2.8, food = g.goods().filter(eatable);
-  e.push({ label: 'Look at it', time: 0, at, reach: 3.2, done: () => g.say(storeWords(g, t)) });
+  const S = STORES[t.kind], up = t.kind === 'hoist' || t.kind === 'cache', { time: slow, met, ...by } = storeHand(t), food = g.goods().filter(eatable);
+  e.push({ label: 'Look inside', time: 0, at, reach: 2, done: () => g.emit('open', t) }, { label: 'Look it over', time: 0, at, reach: 3.2, done: () => g.say(storeWords(g, t)) });
   if (food.length) job(`${S.put} all the food I have`, slow + 1, met, () => putIn(g, t, eatable), { ...by, uses: [...new Set(food.map(s => s.id))] });
   for (const id of new Set(g.goods().filter(s => !['pole', 'round'].includes(s.id)).map(s => s.id))) job(`${ITEMS[id].name}`, slow, met, () => putIn(g, t, s => s.id === id), { ...by, in: S.group });
   for (const s of t.items) job(`${S.out} the ${ITEMS[s.id].name.toLowerCase()}${s.n > 1 ? ` (all ${s.n})` : ''}${foodWord(s) ? ', ' + foodWord(s) : ''}`, slow, met, takeOut(g, t, s), by);
