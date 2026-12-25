@@ -176,6 +176,7 @@ const uncover = (g, t) => { if (!t.cover) return; g.drop(t.cover, 1, t.keepWet |
 const spill = (g, t) => { for (const s of t.items) g.drop(s.id, s.n, s.wet || 0, single(s.id) ? bare(s) : aging(s), t.x, t.z); t.items = []; };
 function rackWords(g, t) {
   if (!t.items.length) return 'Empty. Thin strips of meat or fish go over the poles.';
+  if (t.items.some(s => isCloth(s.id))) { const food = t.items.filter(s => !isCloth(s.id)), it = clothWords(g, t); return food.length ? `${it} ${rackWords(g, { ...t, items: food })}` : it; }
   const raw = t.items.filter(s => HANGS[s.id]), old = Math.max(0, ...t.items.map(s => (s.id in HANGS ? s.age || 0 : 0))), smoke = smokeOn(g, t);
   if (!raw.length) return 'Dry through. It can come down and go somewhere safe.';
   const d = raw.reduce((n, s) => n + (s.dry || 0) * s.n, 0) / raw.reduce((n, s) => n + s.n, 0);

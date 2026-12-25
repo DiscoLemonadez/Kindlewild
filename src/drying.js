@@ -191,7 +191,7 @@ export function bootsByFire(g, f, job) {
   job(`Stand my boots by the fire, ${wetWord(q.wet)}`, 0.8, 1.6, () => {
     const n = wearables(g).find(q => q.id === 'boots'); if (!n) return;
     const a = Math.atan2(g.p.x - f.x, g.p.z - f.z) + 0.6, t = g.addThing({ type: 'boots', x: f.x + Math.sin(a) * 1.05, z: f.z + Math.cos(a) * 1.05, rot: a + Math.PI, items: [] }); putUp(g, t, n);
-  }, { pose: 'kneel', sound: 'rustle', why: q.wet < DAMP ? 'They’re dry' : null, note: q.on ? 'Barefoot until they’re dry' : 'They dry slowly, even here' });
+  }, { pose: 'kneel', sound: 'rustle', why: q.wet < DAMP ? 'They’re dry' : null, note: q.on ? 'In my socks until they’re dry' : 'They dry slowly, even here' });
 }
 /** When the tree or post goes, so does what was tied to it. */
 export function lineDown(g, id) {
@@ -206,7 +206,7 @@ export function lineDown(g, id) {
    Below freezing the ice still leaves cloth, only far more slowly. heat: watts from a fire, as he would feel them there. */
 export function dryRate({ temp, wind, sun, light, heat }) {
   const air = temp < FROZEN ? 0.3 : clamp((temp - 18) / 45, 0.3, 1.3), night = light < 0.2 && temp >= FROZEN ? 0.45 : 1;
-  return (0.03 + 0.09 * sun + 0.011 * Math.min(12, wind)) * air * night + heat / 130 * 0.34;
+  return (0.025 + 0.07 * sun + 0.008 * Math.min(12, wind)) * air * night + heat / 130 * 0.22;
 }
 /** What reaches a place where things hang. */
 export function airAt(g, t) {
@@ -251,7 +251,7 @@ export function oldClothes(g) {
 
 export function clothWords(g, t) {
   const up = t.items.filter(s => isCloth(s.id)); if (!up.length) return 'Just the cord, for now.';
-  const air = airAt(g, t), wet = up.filter(s => s.wet >= DAMP), how = air.rain > 0.03 ? 'And it’s raining on it.' : air.heat > 40 ? 'The fire’s doing most of the work.' : air.heat > 12 ? 'A little warmth from the fire reaches it.' : air.temp < FROZEN ? 'In this cold it’ll be days.' : air.light < 0.2 ? 'Nothing dries much at night, away from a fire.' : air.sun > 0.4 && air.wind > 2 ? 'Sun and a breeze. Good drying weather.' : air.sun > 0.4 ? 'The sun is on it.' : air.wind > 3 ? 'The wind is helping.' : 'Slow, in still gray air.';
+  const air = airAt(g, t), wet = up.filter(s => s.wet >= DAMP), how = air.rain > 0.03 ? 'And it’s raining on it.' : air.heat > 40 ? 'The fire’s doing most of the work.' : air.heat > 12 ? 'A little warmth from the fire reaches it.' : air.temp < FROZEN ? 'Frozen things dry, but it takes an age.' : air.light < 0.2 ? 'Nothing dries much at night, away from a fire.' : air.sun > 0.4 && air.wind > 2 ? 'Sun and a breeze. Good drying weather.' : air.sun > 0.4 ? 'The sun is on it.' : air.wind > 3 ? 'The wind is helping.' : 'Slow, in still gray air.';
   return `${list(up.map(s => `${nameOf(s.id)} ${s.cold ? 'frozen stiff' : wetWord(s.wet)}`))}. ${wet.length ? how : 'It can all come down.'}`;
 }
 /** Mending what is off him but at hand. my(label, minutes, effort, why, done) adds a line. */

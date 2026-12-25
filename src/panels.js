@@ -158,8 +158,8 @@ export class Panels {
   // Resting the pointer on him tells about the clothes there, outermost first, and the part under them.
   hint(k, x, y) {
     const tip = this.tip ||= document.body.appendChild(el('div', { id: 'worn', hidden: true })); this.over = k ? { k, x, y } : null; tip.hidden = !k; if (!k) return;
-    const b = this.g.body, part = bodyParts(b, this.g.env)[k], on = pieces(b).filter(q => q.on && q.covers.includes(k));
-    tip.replaceChildren(el('b', { textContent: part.name }), ...(on.length ? on.map(q => el('div', {}, el('span', { textContent: q.name }), el('i', { className: q.torn >= 0.3 || q.wet >= 0.38 ? 'poor' : '', textContent: pieceWords(q) }))) : [el('p', { textContent: k === 'head' ? 'Only my cap.' : 'Bare.' })]), el('p', { className: `l${part.level}`, textContent: `${WARMTH[heatOf(b, this.g.env)[k]]}.${part.level ? ' ' + part.text : ''}` }));
+    const b = this.g.body, part = bodyParts(b, this.g.env)[k], on = pieces(b, this.g).filter(q => q.on && q.covers.includes(k));
+    tip.replaceChildren(el('b', { textContent: part.name }), ...(on.length ? on.map(q => el('div', {}, el('span', { textContent: q.name }), el('i', { className: q.torn >= 0.3 || q.wet >= 0.38 ? 'poor' : '', textContent: pieceWords(q) }))) : [el('p', { textContent: k === 'head' ? 'Only my cap.' : /^foot/.test(k) ? 'Only my socks.' : 'Bare.' })]), el('p', { className: `l${part.level}`, textContent: `${WARMTH[heatOf(b, this.g.env)[k]]}.${part.level ? ' ' + part.text : ''}` }));
     tip.style.left = Math.max(8, Math.min(x + 10, innerWidth - tip.offsetWidth - 8)) + 'px'; tip.style.top = Math.max(8, Math.min(y - 20, innerHeight - tip.offsetHeight - 8)) + 'px';
   }
   // How he is, at a glance: a drawing, a few words, and one line about whatever is worst or was clicked.
@@ -177,13 +177,13 @@ export class Panels {
       ...(now && now.key === 'Warmth' ? [el('div', { className: 'tags' }, ...heatWords(b, g.env, g.met || 0).map(([t, k]) => el('span', { className: k > 0 ? 'up' : k < 0 ? 'down' : '', textContent: t })))] : []));
     const self = selfMenu(g), dress = k => self.entries.find(e => e.label.endsWith(CLOTHES[k].name.toLowerCase())), care = self.entries.filter(e => e.care || /Wring|Empty my boots/.test(e.label));
     const boots = bootEntry(g), row = (name, off, word, e) => { const r = el('div', { className: 'row wear' }, el('span', { className: off ? 'off' : '', textContent: name }), el('span', { textContent: word })); if (e) r.append(button(off ? 'Put on' : 'Take off', () => g.order(e))); return r; };
-    const worn = pieces(b), good = HANDY.map(([v, word], i) => [word, Object.keys(SKILLS).filter(k => { const n = b.skills[k] ?? 1; return n >= v && (!i || n < HANDY[i - 1][0]); }).map(k => SKILLS[k])]).filter(q => q[1].length);
+    const worn = pieces(b, g), good = HANDY.map(([v, word], i) => [word, Object.keys(SKILLS).filter(k => { const n = b.skills[k] ?? 1; return n >= v && (!i || n < HANDY[i - 1][0]); }).map(k => SKILLS[k])]).filter(q => q[1].length);
     return el('section', { className: 'me' },
       el('div', { className: 'glance' }, fig, el('div', {}, el('h2', { textContent: g.who.name }), el('div', { className: 'states' }, ...states))),
       spot,
       el('div', {}, ...(care.length ? [el('div', { className: 'acts' }, ...care.map(e => button(e.label, () => g.order(e))))] : [])),
       el('div', {}, el('h3', { textContent: 'Wearing' }),
-        ...worn.map(q => row(q.name, !q.on, q.on ? pieceWords(q).replace('fine condition, ', '') : `taken off, ${dampWord(q.wet)}`, q.id === 'boots' ? (boots.why ? null : boots) : CLOTHES[q.id] ? dress(q.id) : wearEntries(g, q.id)[0])),
+        ...worn.map(q => row(q.name, !q.on, q.on ? pieceWords(q).replace('fine condition, ', '') : `${q.where || 'taken off'}${q.where === 'lost' ? '' : `, ${q.frozen ? 'frozen stiff' : dampWord(q.wet)}`}`, q.id === 'boots' ? (boots.why ? null : boots) : CLOTHES[q.id] ? dress(q.id) : wearEntries(g, q.id)[0])),
         ...Object.keys(WEAR).filter(k => !(b.wear && b.wear[k]) && g.has(k)).map(k => row(ITEMS[k].name, true, 'in the bag', wearEntries(g, k)[0])),
         ...(b.stuff ? [row('In the jacket', false, b.stuff.wet > 0.4 ? 'wet stuffing' : b.stuff.k > 0.5 ? 'stuffed thick' : 'stuffing gone flat')] : [])),
       el('div', {}, el('h3', { textContent: 'On my mind' }), ...(g.log.length ? g.log.slice(-2).reverse().map(l => el('p', { className: 'thought ' + (l.tone || ''), textContent: l.text })) : [el('p', { textContent: 'Nothing much.' })])),
@@ -229,9 +229,9 @@ export class Panels {
 // The character, drawn front on: clothes as worn, coloured by how warm each part is, blue for cold and red for hot. A dot marks a part with something wrong.
 const DOTS = { head: [100, 14], chest: [100, 108], belly: [100, 170], armL: [153, 130], armR: [47, 130], handL: [157, 212], handR: [43, 212], legL: [118, 262], legR: [82, 262], footL: [118, 356], footR: [82, 356] };
 function figure(g, parts, pick) {
-  const b = g.body, on = Object.fromEntries(pieces(b).map(q => [q.id, q.on && q])), skin = '#c99775', pants = '#5b5340';
-  const top = on.poncho ? ['#7d8a5a', '#6a764b'] : on.jacket ? ['#9d3b2c', '#7f2d22'] : on.sweater ? ['#8b8063', '#716850'] : ['#6d7c86', '#57656e'], torso = on.vest && !on.poncho ? '#80613f' : top[0];
-  const boot = on.boots ? '#4a3324' : skin, hand = on.furmitts ? '#80613f' : on.mitts ? '#77808a' : skin, hat = on.hood ? ['#80613f', '#6a4f33'] : ['#6b7a4b', '#59663d'];
+  const b = g.body, on = Object.fromEntries(pieces(b, g).map(q => [q.id, q.on && q])), skin = '#c99775', pants = on.shirt ? '#5b5340' : '#b3a78c';
+  const top = on.poncho ? ['#7d8a5a', '#6a764b'] : on.jacket ? ['#9d3b2c', '#7f2d22'] : on.sweater ? ['#8b8063', '#716850'] : on.shirt ? ['#6d7c86', '#57656e'] : ['#b3a78c', '#9c9178'], torso = on.vest && !on.poncho ? '#80613f' : top[0];
+  const boot = on.boots ? '#4a3324' : '#8d897d', hand = on.furmitts ? '#80613f' : on.mitts ? '#77808a' : skin, hat = on.hood ? ['#80613f', '#6a4f33'] : ['#6b7a4b', '#59663d'];
   const packed = !g.bag, roll = g.pack.filter(lashed).find(s => s.id === 'bag' || s.id === 'blanket' || s.id === 'tarp'), heat = heatOf(b, g.env);
   // The further from comfortable, the stronger the colour.
   const wash = k => `fill="${HEAT[heat[k]]}" fill-opacity="${[0.72, 0.66, 0.6, 0.5, 0.36, 0.18, 0.05, 0.22, 0.45, 0.66][heat[k]]}"`;
@@ -243,7 +243,7 @@ function figure(g, parts, pick) {
     <defs><radialGradient id="glow"><stop offset=".25" stop-color="${HEAT[heat.chest]}" stop-opacity=".5"/><stop offset="1" stop-color="${HEAT[heat.chest]}" stop-opacity="0"/></radialGradient></defs><ellipse class="gear" cx="100" cy="190" rx="100" ry="200" fill="url(#glow)"/>
     ${packed ? `<g class="gear"><path d="M58 62 Q100 44 142 62 L148 176 Q100 188 52 176 Z" fill="#5a6a44"/><path d="M60 50 Q100 34 140 50 L142 68 H58 Z" fill="#6c7d51"/></g>` : ''}
     ${roll && packed ? `<rect x="40" y="26" width="120" height="22" rx="11" fill="${{ bag: '#3f6474', blanket: '#8b3a2d', tarp: '#7d7350' }[roll.id]}"/><path d="M66 26 V48 M134 26 V48" stroke="#d3b16b" stroke-width="3"/>` : ''}
-    ${part('legL', 'M101 196 L133 196 Q136 270 128 340 L106 340 Z', pants)}${part('legR', 'M99 196 L67 196 Q64 270 72 340 L94 340 Z', '#544c3a')}
+    ${part('legL', 'M101 196 L133 196 Q136 270 128 340 L106 340 Z', pants)}${part('legR', 'M99 196 L67 196 Q64 270 72 340 L94 340 Z', on.shirt ? '#544c3a' : '#a59a80')}
     ${part('footL', 'M106 338 H129 L134 362 Q135 371 126 371 H109 Q104 371 105 362 Z', boot)}${part('footR', 'M94 338 H71 L66 362 Q65 371 74 371 H91 Q96 371 95 362 Z', boot)}
     ${part('armL', 'M137 82 Q155 86 158 116 L164 196 L146 199 L136 128 Z', top[1])}${part('armR', 'M63 82 Q45 86 42 116 L36 196 L54 199 L64 128 Z', top[1])}
     ${part('handL', 'M146 199 L164 196 Q170 210 165 221 Q157 228 149 221 Q144 211 146 199 Z', hand)}${part('handR', 'M54 199 L36 196 Q30 210 35 221 Q43 228 51 221 Q56 211 54 199 Z', hand)}

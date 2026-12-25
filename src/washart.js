@@ -3,26 +3,34 @@ import * as THREE from 'three';
 import { isCloth, wideOf } from './drying.js';
 
 const hex = c => new THREE.Color(c).toArray(), { cos, sin, PI, abs, sign } = Math, mix = (a, b, k) => a + (b - a) * k;
-const RED = hex(0x7f2f22), DARKRED = hex(0x5a2018), WOOL = hex(0x7d7558), WOOL2 = hex(0x655e46), BLUE = hex(0x4f6069), BLUE2 = hex(0x3c4a52), PANTS = hex(0x564d3a), LEATHER = hex(0x4a3221), SOLE = hex(0x241a13), SOCK = hex(0x8a8168);
+const pale = (c, k) => c.map(v => v * k);
+// The same cloth he wears, see LAYERS in person.js.
+const RED = pale([0.118, 0.05, 0.03], 1.25), DARKRED = pale(RED, 0.6), WOOL = pale([0.13, 0.12, 0.075], 1.15), WOOL2 = pale(WOOL, 0.7), BLUE = pale([0.062, 0.075, 0.09], 1.25), BLUE2 = pale(BLUE, 0.6), PANTS = hex(0x564d3a), LEATHER = hex(0x4a3221), SOLE = hex(0x241a13), SOCK = hex(0x8a8168);
 const GREEN = hex(0x5b6650), HIDE = hex(0x745b3e), HAIR = hex(0x5d4a37), PALE = hex(0xa8967a), OIL = hex(0x5c6a4a);
 
 // Points, colours and faces of one garment. x runs along the line, y hangs down from it, z is its thickness.
 class Cut {
   constructor(r) { this.p = []; this.c = []; this.i = []; this.r = r; }
   // Rings joined one to the next and closed at both ends. Each ring: centre x, y, z, half width, half thickness.
-  tube(rings, tone, { n = 14, flat = 3 } = {}) {
+  tube(rows, how, { n = 14, flat = 3 } = {}) {
+    // Long stretches get rings of their own, so that a fold runs straight down.
+    const rings = [], from = [], tone = typeof how === 'function' ? (j, k) => how(from[j], k) : how;
+    rows.forEach((q, j) => { const last = rows[j - 1]; if (last) { const m = Math.ceil(abs(q[1] - last[1]) / 0.07); for (let i = 1; i < m; i++) { rings.push(q.map((v, k) => mix(last[k], v, i / m))); from.push(j - 1); } } rings.push(q.map(v => v)); from.push(j); });
+    for (const q of rings) while (q.length < 6) q.push(0);
     const at = rings.map(([x, y, z, w, d, lean = 0], j) => Array.from({ length: n }, (_, k) => { const a = k / n * 2 * PI, c = cos(a), s = sin(a), e = 2 / flat, X = w * sign(c) * abs(c) ** e; this.p.push(x + X, y + X * lean, z + d * sign(s) * abs(s) ** e); this.c.push(...(typeof tone === 'function' ? tone(j, k) : tone)); return this.p.length / 3 - 1; }));
     for (let j = 0; j + 1 < at.length; j++) for (let k = 0; k < n; k++) { const m = (k + 1) % n; this.i.push(at[j][k], at[j][m], at[j + 1][m], at[j][k], at[j + 1][m], at[j + 1][k]); }
     for (const e of [0, at.length - 1]) { const [x, y, z] = rings[e]; this.p.push(x, y, z); this.c.push(...(typeof tone === 'function' ? tone(e, 0) : tone)); const m = this.p.length / 3 - 1; for (let k = 0; k < n; k++) this.i.push(...(e ? [m, at[e][k], at[e][(k + 1) % n]] : [m, at[e][(k + 1) % n], at[e][k]])); }
     return this;
   }
-  geometry(wet) {
+  geometry(wet, hangs = false) {
     const g = new THREE.BufferGeometry(), k = 1 - 0.45 * Math.min(1, wet * 1.3), p = this.p, f = this.r() * 6;
     // Folds, deeper toward the hem. Wet cloth hangs straighter.
-    for (let i = 0; i < p.length; i += 3) p[i + 2] += (sin(p[i] * 19 + f) * 0.5 + sin(p[i] * 9 + f * 2) * 0.6) * 0.022 * (1 - 0.5 * wet) * Math.min(1, -p[i + 1] * 2);
+    for (let i = 0; i < p.length; i += 3) p[i + 2] += (sin(p[i] * 24 + f) * 0.4 + sin(p[i] * 11 + f * 2) * 0.6) * 0.016 * (1 - 0.5 * wet) * Math.min(1, -p[i + 1] * 2);
     g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(this.c.map(c => c * k), 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(p.length / 3 * 2), 2)); g.setIndex(this.i); g.computeVertexNormals();
     // Faces are wound by hand, so make sure they look outward.
     const n = g.attributes.normal; let out = 0; for (let i = 0; i < n.count; i++) out += n.getZ(i) * (p[i * 3 + 2] > 0 ? 1 : -1); if (out < 0) { for (let i = 0; i < this.i.length; i += 3) [this.i[i + 1], this.i[i + 2]] = [this.i[i + 2], this.i[i + 1]]; g.setIndex(this.i); g.computeVertexNormals(); }
+    // The brush runs down the cloth, so its dark strokes read as folds.
+    if (hangs) { const m = p.length / 3, a = new Float32Array(m * 4); for (let i = 0; i < m; i++) { a[i * 4] = p[i * 3] * 0.8; a[i * 4 + 1] = p[i * 3 + 1] * 0.06; a[i * 4 + 2] = f; a[i * 4 + 3] = 2; n.setY(i, n.getY(i) + 0.13); } g.setAttribute('aBrush', new THREE.BufferAttribute(a, 4)); }
     g.userData.own = true; return g;
   }
 }
@@ -40,9 +48,10 @@ function trousers(c, x) {
 // One boot standing on its sole, toe toward z. y is the ground.
 function boot(c, x, y, z, turn = 0) {
   const t = (dx, dz) => [x + dx * cos(turn) + dz * sin(turn), z + dz * cos(turn) - dx * sin(turn)], ring = (dy, dz, w, d, lean) => { const [X, Z] = t(0, dz); return [X, y + dy, Z, w, d, lean]; };
-  c.tube([ring(0, 0.045, 0.05, 0.135), ring(0.028, 0.045, 0.051, 0.137)], SOLE, { n: 14, flat: 2.4 });
-  c.tube([ring(0.026, 0.045, 0.046, 0.13), ring(0.07, 0.035, 0.046, 0.118), ring(0.11, -0.005, 0.044, 0.078), ring(0.17, -0.03, 0.045, 0.056), ring(0.25, -0.032, 0.05, 0.06), ring(0.262, -0.032, 0.053, 0.063), ring(0.285, -0.032, 0.052, 0.062)], j => (j > 4 ? LEATHER.map(v => v * 1.35) : LEATHER), { n: 14, flat: 2.3 });
-  c.tube([ring(0.27, -0.032, 0.036, 0.044), ring(0.3, -0.03, 0.04, 0.045), ring(0.325, -0.02, 0.026, 0.03)], SOCK, { n: 8, flat: 2 });
+  const wide = q => q.map(([X, Y, Z, w, d]) => [X, Y, Z, w * 1.3, d * 1.05]);
+  c.tube(wide([ring(0, 0.045, 0.05, 0.135), ring(0.028, 0.045, 0.051, 0.137)]), SOLE, { n: 14, flat: 2.4 });
+  c.tube(wide([ring(0.026, 0.045, 0.046, 0.13), ring(0.07, 0.035, 0.046, 0.118), ring(0.11, -0.005, 0.044, 0.078), ring(0.17, -0.03, 0.045, 0.056), ring(0.25, -0.032, 0.05, 0.06), ring(0.262, -0.032, 0.053, 0.063), ring(0.285, -0.032, 0.052, 0.062)]), j => (j > 4 ? LEATHER.map(v => v * 1.35) : LEATHER), { n: 14, flat: 2.3 });
+  c.tube(wide([ring(0.27, -0.032, 0.036, 0.044), ring(0.3, -0.03, 0.04, 0.045), ring(0.325, -0.02, 0.026, 0.03)]), SOCK, { n: 8, flat: 2 });
 }
 const SHAPES = {
   jacket: c => top(c, RED, DARKRED, { open: true, wide: 0.215, thick: 0.05 }), sweater: c => top(c, WOOL, WOOL2, { long: 0.62, thick: 0.05 }),
@@ -58,7 +67,7 @@ const SHAPES = {
 
 /* mesh, rod, gather, unit, stick, rope, plain, knot, ends and so on come from props.js. Garments are left in g.userData.hang, to be added after the rest is joined, so that each can swing. */
 export function washShapes({ mesh, rod, gather, unit, stick, rope, bark, plain, ends }) {
-  const garment = (id, wet, r) => { const c = new Cut(r); SHAPES[id](c); const o = mesh(c.geometry(wet), plain); return o; };
+  const garment = (id, wet, r) => { const c = new Cut(r); SHAPES[id](c); const o = mesh(c.geometry(wet, id !== 'boots'), plain); return o; };
   // Everything on t in a row, starting at x and going along the line. y(x) is the height of whatever holds it.
   const row = (t, g, r, from, y, { z = 0, turn = t.rot - PI / 2, squeeze = 1, still = false } = {}) => {
     const hung = g.userData.hang ||= [], base = new THREE.Group(); base.rotation.y = turn; hung.push(base); let x = from; const pins = [];
@@ -87,7 +96,7 @@ export function washShapes({ mesh, rod, gather, unit, stick, rope, bark, plain, 
       inner.add(mesh(gather(wood), bark)); row(t, g, r, -0.5, y);
     },
     boots(t, g, r) {
-      const s = t.items.find(q => q.id === 'boots'); if (!s) return; const c = new Cut(r); for (const k of [-1, 1]) boot(c, k * 0.09, 0.02, 0, k * 0.16 + (r() - 0.5) * 0.2);
+      const s = t.items.find(q => q.id === 'boots'); if (!s) return; const c = new Cut(r); for (const k of [-1, 1]) boot(c, k * 0.1, 0.02, 0, k * 0.16 + (r() - 0.5) * 0.2);
       const h = new THREE.Group(); h.rotation.y = t.rot; const geo = c.geometry(s.wet || 0); h.add(mesh(geo, plain)); g.add(h);
     },
     // Folded over the bars of a rack, or the poles of a smokehouse.

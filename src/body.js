@@ -230,7 +230,7 @@ export function feelings(b) {
   if (wet > 0.65) add(2, 'Soaked', 'Wet clothes have lost most of their warmth.');
   else if (wet > 0.3) add(1, 'Wet clothes', 'They will steal heat once the work stops.');
   else if (wet > 0.12) add(0, 'Damp clothes', 'A little damp. A fire or a breeze will dry them.');
-  if (b.off.boots) add(1, 'Barefoot', ifHurts('Cold, slow, and one sharp stone from trouble.', 'Cold, and slow going.')); else if (b.feet > 0.45) add(1, 'Wet boots', ifHurts('Cold feet, and blisters later.', 'Cold feet. They need a fire.'));
+  if (b.off.boots) add(1, 'No boots on', ifHurts('Cold, slow, and one sharp stone from trouble.', 'Cold, and slow going.')); else if (b.feet > 0.45) add(1, 'Wet boots', ifHurts('Cold feet, and blisters later.', 'Cold feet. They need a fire.'));
   if (w > 0.075) add(3, 'Badly dried out', 'Dizzy. The head pounds with every step.');
   else if (w > 0.045) add(2, 'Very thirsty', 'A headache is starting.');
   else if (w > 0.014) add(w > 0.025 ? 1 : 0, 'Thirsty', 'Water soon.');

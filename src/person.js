@@ -10,6 +10,7 @@ import { WEAR, drawPack, flatPaint, newLight, outline } from './figure.js';
 
 const ease = (a, b, k) => a + (b - a) * k;
 
+const SOCKS = new THREE.Color(0.2, 0.19, 0.16);          // thick wool, all there is when the boots are off
 const LAYERS = { jacket: [0.118, 0.05, 0.03], sweater: [0.13, 0.12, 0.075], shirt: [0.062, 0.075, 0.09], under: [0.30, 0.255, 0.185] };
 
 // How he lies. The rest of the way there he is sitting.
@@ -80,7 +81,7 @@ export class Person {
     for (const id of ['furmitts', 'hood', 'vest']) this.dress(id, !!on[id], wet(id));
     this.dress('mitts', !!on.mitts && !on.furmitts, wet('mitts')); this.dress('liners', !!on.liners && !off.boots, wet('liners')); for (const o of this.hatParts) o.visible = !on.hood;
     for (const n in this.below) (off.shirt ? this.below[n].m.color.setRGB(...LAYERS.under) : this.below[n].m.color.copy(this.below[n].dry)).multiplyScalar(1 - 0.36 * legs);
-    if (this.leather) { this.leather.color.copy(off.boots ? this.skin.color : this.leather.userData.dry); this.leather.userData.wear.value = off.boots ? WEAR.plain : WEAR.boots; }          // barefoot
+    if (this.leather) { this.leather.color.copy(off.boots ? SOCKS : this.leather.userData.dry); this.leather.userData.wear.value = off.boots ? WEAR.plain : WEAR.boots; }
     const s = Math.sin(this.phase), c = Math.cos(this.phase), t = this.phase;
     // Joint angles for this moment. Positive swings the limb forward.
     let q = { y: 0, lean: 0.03, roll: 0, twist: 0, head: 0, aL: 0.1, aR: 0.02, eL: 0.3, eR: 0.22, lL: 0, lR: 0, kL: 0.02, kR: 0.02, sL: -0.1, sR: 0.1, cross: 0 };
