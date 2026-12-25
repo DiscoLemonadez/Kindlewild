@@ -5,7 +5,7 @@ import { loadArt } from './art.js';
 import { Sound } from './audio.js';
 import { menuFor, selfMenu, price } from './actions.js';
 import { ITEMS } from './items.js';
-import { coreF, feelings, weightKg } from './body.js';
+import { LOADS, coreF, feelings, loadStep, lostShare } from './body.js';
 import { KINDS, wide } from './world.js';
 import { BEASTS } from './animals.js';
 import { sheltered, isRoof, compass } from './shelter.js';
@@ -53,7 +53,7 @@ function begin(n, opts) {
     if (type === 'pack' || type === 'queue') { if (panel === 'pack' || panel === 'craft') drawPanel(); }
     if (type === 'thing' || type === 'unthing') stale = true;
     if (type === 'showmap') openMap(d); if (type === 'map' && panel === 'map') { $('panel').dataset.sig = ''; drawPanel(); }
-    if (type === 'open') { panel = 'pack'; drawPanel(); }
+    if (type === 'open') { panels.look(d); panel = 'pack'; drawPanel(); }
     if (type === 'build') panels.ui.build(d);
     if (type === 'tie') { untie(); closePanel(); tying = new Tying(view, game, d, $('tie')); if (lastPick) tying.pointer = { x: lastPick.x, y: lastPick.y }; }
     if (type === 'sleep' && d && tying) tying.close();
@@ -143,7 +143,8 @@ function pause() {
     go('Keep going', resume, true), go('How to play', () => help(() => { playing = true; pause(); })), quality(), volumes(), go('Save and leave', leave)); back = resume;
 }
 
-const facts = g => html(`<div class="facts"><div><b>${Math.round(g.body.burned).toLocaleString()}</b><span>kcal burned</span></div><div><b>${Math.round(g.body.eaten).toLocaleString()}</b><span>kcal eaten</span></div><div><b>${((g.who.weightLb / 2.2046 + 1.5 - weightKg(g.body)) * 2.2046).toFixed(1)} lb</b><span>body weight lost</span></div><div><b>${(g.stats.walked / 160.9).toFixed(1)} mi</b><span>of country walked</span></div></div>`);
+const thinner = k => (k < 0.01 ? 'No thinner' : k < 0.05 ? 'Belt one hole in' : k < 0.12 ? 'Thinner' : k < 0.25 ? 'Very thin' : 'Skin and bone');
+const facts = g => html(`<div class="facts"><div><b>${Math.round(g.body.burned).toLocaleString()}</b><span>kcal burned</span></div><div><b>${Math.round(g.body.eaten).toLocaleString()}</b><span>kcal eaten</span></div><div><b>${thinner(lostShare(g.body))}</b><span>in the mirror of a still pond</span></div><div><b>${(g.stats.walked / 160.9).toFixed(1)} mi</b><span>of country walked</span></div></div>`);
 
 function dawn(day) {
   if (day !== 2) { game.say(`Day ${day}. Still here.`, 'good'); return; }
@@ -238,7 +239,7 @@ const panels = new Panels({
     placeIt(r);
   },
 });
-function closePanel() { if (panels.stop) panels.stop(); panels.hint(null); panel = null; $('panel').dataset.shows = ''; $('panel').hidden = true; arrange(); }
+function closePanel() { if (panels.stop) panels.stop(); panels.hide(); panels.look(null); panel = null; $('panel').dataset.shows = ''; $('panel').hidden = true; arrange(); }
 // Thoughts, the job line and the man himself keep to the part of the screen that is free.
 function arrange() {
   const free = $('panel').hidden ? innerWidth : $('panel').getBoundingClientRect().left, tight = free < 300, hud = $('hud');
@@ -257,7 +258,7 @@ function drawPanel() {
     p.className = 'log'; p.dataset.shows = 'log'; p.dataset.sig = sig;
     p.replaceChildren(el('header', {}, el('h2', { textContent: 'Journal' }), panels.x()), ...all.flatMap(d => [el('h3', { textContent: `Day ${d.day}` }), ...(d.sky ? [el('p', { textContent: d.sky })] : []),
       el('dl', {}, ...(d.parts.length ? d.parts : [['', 'Nothing done yet worth writing down.']]).concat(d.night ? [['The night', d.night]] : []).flatMap(([a, t]) => [el('dt', { textContent: a }), el('dd', { textContent: t })]))]),
-      ...(g.log.length ? [el('h3', { textContent: 'Lately on my mind' }), el('ol', {}, ...g.log.slice(-6).reverse().map(l => el('li', { textContent: l.text })))] : []));
+      ...(g.log.length ? [el('h3', { textContent: 'Lately on my mind' }), el('ol', {}, ...g.log.slice(-6).reverse().map(l => el('li', { textContent: l.text })))] : []), ...panels.skills(g));
   }
   arrange();
 }
@@ -383,7 +384,7 @@ function hud(now) {
   const g = game;
   $('day').textContent = `Day ${g.day}`;
   showWind(g);
-  const f = feelings(g.body).sort((a, b) => b.level - a.level).slice(0, 7), roof = sheltered(g.env); if (roof) f.unshift(roof); const way = word(g); if (way) f.unshift(way);
+  const f = feelings(g.body).sort((a, b) => b.level - a.level).slice(0, 7), roof = sheltered(g.env); if (roof) f.unshift(roof); const load = loadStep(g.who, g.load()); if (load > 1) f.unshift({ level: load - 1, word: LOADS[load][0], note: LOADS[load][1] }); const way = word(g); if (way) f.unshift(way);
   const sig = f.map(x => x.word + x.level + (x === roof ? x.note : '')).join();
   if ($('feel').dataset.sig !== sig) { $('feel').dataset.sig = sig; $('feel').replaceChildren(...f.map(x => el('li', { className: x.level < 0 ? 'calm' : 'l' + x.level }, x.word, el('small', { textContent: x.note })))); }
   for (const b of $('pace').children) b.classList.toggle('on', b.dataset.p === g.p.pace);

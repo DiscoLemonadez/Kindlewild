@@ -74,7 +74,7 @@ export function home(ui) {
         ui.begin(n, { seed: s ? seedFromText(s) : Math.floor(Math.random() * 1e6), kit: pick.kit, start: at.id });
       }, true);
       front('wide home pickgear', el('div', { className: 'choose' }, el('header', {}, el('h2', { textContent: 'What to carry in' }), pick.many, pick.points), pick.kits, pick.box,
-        el('aside', {}, pick.tell, el('div', { className: 'who' }, el('h3', { textContent: `${BUILDER.name}, ${at.date}` }), el('p', { textContent: `${BUILDER.workLb} lb on the back is comfortable, ${BUILDER.heavyLb} lb is a crawl.` }), el('p', { className: 'soft', textContent: 'Wool shirt, sweater, canvas jacket and boots come free.' }), steps(2)),
+        el('aside', {}, pick.tell, el('div', { className: 'who' }, el('h3', { textContent: `${BUILDER.name}, ${at.date}` }), el('p', { textContent: 'Strong back. A medium load all day is nothing new. A heavy one is a crawl.' }), el('p', { className: 'soft', textContent: 'Wool shirt, sweater, canvas jacket and boots come free.' }), steps(2)),
           el('label', {}, 'Forest name or number', seed), line, el('div', { className: 'acts' }, enter, go('Back', who)))));
       ui.back(who);
     }

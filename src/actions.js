@@ -3,7 +3,7 @@ import { forageEntries, barkFood, PLANTS } from './forage.js';
 import { KINDS, World } from './world.js';
 import { roofEntries, slabMenu } from './roofing.js';
 import { ITEMS, FUEL, describe, wetWord, single, SHARPENS, aging, foodWord } from './items.js';
-import { CLOTHES, hindrance } from './body.js';
+import { CLOTHES, LOADS, hindrance, loadStep } from './body.js';
 import { newFire, isLit, flames, addFuel, fireWords, draft, lasts, lastWords } from './fire.js';
 import { Game, isWood } from './game.js';
 import { POCKETS, PACK_LB, allowed, bare, findRoom, sizeOf, stowed } from './carry.js';
@@ -40,7 +40,7 @@ const rnd = Math.random;
 const digNote = (g, id) => (g.dig(id) > 1 ? '. Deep in the pack, so it takes some digging' : g.dig(id) > 0.3 ? '. In the pack' : '');
 const roomFor = (list, k, s) => findRoom(list, k, s.id, s) || list.some(o => o !== s && o.id === s.id && o.in === k && o.n < sizeOf(s.id).cap);
 // How a load feels on the back.
-export const heft = (g, lb = g.load()) => { const w = g.who; return lb <= 40 ? 'Light. I can still run' : lb <= w.workLb ? 'Too heavy to run with' : lb <= w.heavyLb ? 'Heavy. I can only walk' : lb < w.maxLb - 1 ? 'I’m staggering under it' : 'I can’t lift any more'; };
+export const heft = (g, lb = g.load()) => LOADS[loadStep(g.who, lb)].join('. ').replace(/\.$/, '');
 const effort = met => (met < 1.8 ? 'restful' : met < 3 ? 'light work' : met < 4.6 ? 'steady work' : met < 7 ? 'hard work' : 'very hard work');
 
 export function duration(min) {
@@ -211,7 +211,7 @@ function foldPot(g) {
 }
 
 // ---------- things the player made ----------
-function thingMenu(g, t) {
+export function thingMenu(g, t) {
   const m = !t.gone && thingLines(g, t);
   return m && { ...m, entries: rounds(m.entries, () => thingMenu(g, t)) };
 }

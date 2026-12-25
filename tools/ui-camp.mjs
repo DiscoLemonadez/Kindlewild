@@ -15,7 +15,7 @@ if(!part||part==='1'){
   await page.locator('#ctx .col').nth(1).locator('button',{hasText:'Build'}).hover();await page.waitForTimeout(250);ok(await page.locator('#ctx .col').count()===3,'Ground, then Build, opens a third column');await snap('cm2');
   await page.keyboard.press('ArrowDown');await page.keyboard.press('Escape');ok(await page.locator('#ctx').isHidden(),'Esc closes it');
   await page.keyboard.press('Tab');await page.waitForTimeout(300);ok(await page.locator('#panel').getAttribute('data-shows')==='pack','Tab opens the pack');await snap('cm3');
-  ok(await page.locator('.state').count()>=6,'the body in words, beside the bag');ok(!/\d/.test((await page.locator('.glance').innerText())+(await page.locator('.spot').innerText())),'no body numbers');await snap('cm4');
+  ok(await page.locator('.state').count()>=6,'the body in words, beside the bag');ok(!/\d/.test(await page.locator('.me').innerText()),'no body numbers');await snap('cm4');
   await page.keyboard.press('Tab');ok(await page.locator('#panel').isHidden(),'Tab closes it');await page.keyboard.press('b');await page.waitForTimeout(200);ok(await page.locator('#panel').getAttribute('data-shows')==='pack','B opens it too');
   await page.keyboard.press('c');await page.waitForTimeout(300);ok(await page.locator('.cards button').count()>18,'C opens crafting');await page.click('.cards button:has-text("Raised bed")');await snap('cm5');
   await page.keyboard.press('c');await run(()=>{game.say('The clouds are building in the west.');game.say('I cannot stop shivering.','bad')});await page.waitForTimeout(200);await snap('cm6');

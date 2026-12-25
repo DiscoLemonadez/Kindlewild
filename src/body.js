@@ -35,6 +35,10 @@ export function newBody(who) {
   };
 }
 
+// A load on the back, in the four steps he would tell it in. The first he can run with, and past the second he can only walk.
+export const LOADS = [['Light', 'I can still run with this.'], ['Medium load', 'I can walk with this all day. Running is out.'], ['Heavy load', 'My shoulders know about it. No going fast.'], ['CRUSHING WEIGHT', 'I’m bent double. Something has to come out.']];
+export const loadStep = (who, lb) => (lb <= RUNS ? 0 : lb <= who.workLb ? 1 : lb <= who.heavyLb ? 2 : 3);
+export const RUNS = 40;
 export const weightKg = b => b.fatKg + b.leanKg + 1.6 * b.quick / 1600;
 export const lostShare = b => Math.max(0, 1 - (weightKg(b) + 0) / (b.startKg + 1.5));
 export const coreF = b => F(b.core);
