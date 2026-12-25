@@ -1,6 +1,6 @@
-# Boreal survival (working title: Alone)
+# Kinderwild
 
-A realistic survival game set in a boreal forest, played in the browser. First playable test: one character (the Builder), one autumn start, and the first night.
+A realistic primitive survival game set in a boreal forest, played in the browser. First playable test: one character (the Builder), one autumn start, and as long as you can last. (The save keys in `src/main.js` still begin with `boreal-`, from an earlier working title. Changing them would lose saved runs.)
 
 ## Play it on your computer
 
