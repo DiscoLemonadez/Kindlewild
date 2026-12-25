@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { hunched } from './alive.js';
 import { overhead, clearance, bendUnder, roomBeside, higher } from './stoop.js';
 import { CLOTHES } from './body.js';
+import { lashed } from './carry.js';
 import { lengthOf } from './fallen.js';
 import { wornClothes } from './worn.js';
 import { WEAR, drawPack, flatPaint, newLight, outline } from './figure.js';
@@ -24,7 +25,7 @@ export const ROLLS = { bag: [0.05, 0.13, 0.18], blanket: [0.25, 0.045, 0.03], ta
 
 // Only what is really carried shows on the pack: a roll lashed to the straps, or none.
 export function packShows(items) {
-  const roll = items.find(s => s.in === 'straps' && ROLLS[s.id]);
+  const roll = items.find(s => lashed(s) && ROLLS[s.id]);
   return { bedroll: !!roll, ...(roll ? { rollTone: ROLLS[roll.id] } : {}) };
 }
 

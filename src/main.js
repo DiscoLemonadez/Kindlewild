@@ -3,7 +3,7 @@ import { Game, PACES } from './game.js';
 import { View, ZOOM } from './view.js';
 import { loadArt } from './art.js';
 import { Sound } from './audio.js';
-import { menuFor, moveMenu, selfMenu, price } from './actions.js';
+import { menuFor, selfMenu, price } from './actions.js';
 import { ITEMS } from './items.js';
 import { coreF, feelings, weightKg } from './body.js';
 import { KINDS, wide } from './world.js';
@@ -54,7 +54,6 @@ function begin(n, opts) {
     if (type === 'thing' || type === 'unthing') stale = true;
     if (type === 'showmap') openMap(d); if (type === 'map' && panel === 'map') { $('panel').dataset.sig = ''; drawPanel(); }
     if (type === 'open') { panel = 'pack'; drawPanel(); }
-    if (type === 'move') { moving = [moveMenu(game, d), lastMenu.x, lastMenu.y]; }
     if (type === 'build') panels.ui.build(d);
     if (type === 'tie') { untie(); closePanel(); tying = new Tying(view, game, d, $('tie')); if (lastPick) tying.pointer = { x: lastPick.x, y: lastPick.y }; }
     if (type === 'sleep' && d && tying) tying.close();
@@ -111,7 +110,7 @@ function help(to) {
   front(game ? 'wide' : 'wide home', el('h2', { textContent: 'How to play' }), html(`<div class="tips">
     ${card('Moving', '<kbd>W A S D</kbd>, or click the ground. <kbd>X</kbd> changes pace. <kbd>Q</kbd> <kbd>E</kbd> turn the view, and the wheel zooms.')}
     ${card('Doing things', '<kbd>Right-click</kbd> anything: a tree, the ground, water, yourself. Work goes on until it is done. <kbd>Esc</kbd> stops it, and <kbd>Shift</kbd> lines up the next job.')}
-    ${card('Pack and body', '<kbd>Tab</kbd> opens both. Drag things between pockets, <kbd>R</kbd> turns one, and a click shows what it is good for.')}
+    ${card('Me and my bag', '<kbd>Tab</kbd> opens both. Drag things around or out onto the ground, <kbd>R</kbd> turns one, and a click shows what it is good for.')}
     ${card('Crafting', '<kbd>C</kbd> shows everything that can be made or built, and where to find what is missing.')}
     ${card('Finding the way', 'Cut blazes on trees and stack stones, or draw a map on birch bark with charcoal. <kbd>M</kbd> opens it. In the dark or in fog he can lose his way.')}
     ${card('Time', '<kbd>1</kbd> pauses, <kbd>2</kbd> is normal, <kbd>3</kbd> and <kbd>4</kbd> run faster. The body burns faster too.')}
@@ -161,12 +160,12 @@ function over({ cause, day }) {
 }
 
 // ---------- right-click menu ----------
-let menu = null, moving = null, stale = false, lastMenu = { x: 0, y: 0 };
+let menu = null, stale = false;
 function closeMenu() { menu = null; clearTimeout(hoverWait); $('ctx').hidden = true; $('ctx').replaceChildren(); view && view.mark(null); }
 // The menu opens in columns: first what is there, then what can be done with it, then more of the same kind.
 let hoverWait = 0;
 function openMenu(groups, x, y, at) {
-  closeMenu(); menu = { at }; lastMenu = { x, y };
+  closeMenu(); menu = { at };
   // Lines of one kind share a row that opens its own column. What cannot be done now waits behind one line at the end.
   const fold = list => { const no = list.filter(e => e.why), yes = list.filter(e => !e.why); return yes.length && no.length > 1 ? [...yes, { label: 'Not yet', later: true, sub: no }] : [...yes, ...no]; };
   const nest = list => {
@@ -204,7 +203,7 @@ function column(level, { title, note, rows }, x, y) {
       b.setAttribute('aria-haspopup', 'menu');
       b.open = () => { clearTimeout(hoverWait); if (b.classList.contains('on') && box.children.length > level + 1) return; mark(); const r = b.getBoundingClientRect(), c = col.getBoundingClientRect(); return column(level + 1, { rows: e.sub, note: e.note }, c.right + 3, r.top - 5); };
       b.onclick = b.open;
-    } else b.onclick = ev => { if (e.why) return; closeMenu(); if (e.lay) return placeIt({ key: e.key, name: thingName(e) }, e.at); if (e.instant) { e.done(); if (moving) { openMenu([moving[0]], moving[1], moving[2]); moving = null; } refresh(); } else game.order({ ...e }, !ev.shiftKey); };
+    } else b.onclick = ev => { if (e.why) return; closeMenu(); if (e.lay) return placeIt({ key: e.key, name: thingName(e) }, e.at); if (e.instant) { e.done(); refresh(); } else game.order({ ...e }, !ev.shiftKey); };
     b.onfocus = tell;
     b.onpointerenter = ev => { tell(); if (ev.pointerType === 'touch') return; clearTimeout(hoverWait); hoverWait = setTimeout(() => { if (e.sub) b.open(); else { mark(); while (box.children.length > level + 1) box.lastChild.remove(); } }, e.sub ? 70 : 220); };
     list.append(b);
@@ -228,7 +227,6 @@ function menuKey(e) {
 }
 
 // ---------- side panels ----------
-let lastScreen = 'pack';
 const panels = new Panels({
   menu: (groups, x, y) => openMenu(groups, x, y), close: () => closePanel(), open: name => { if (panel !== name) toggle(name); },
   build(r) {
@@ -240,7 +238,7 @@ const panels = new Panels({
     placeIt(r);
   },
 });
-function closePanel() { if (panels.stop) panels.stop(); panel = null; $('panel').dataset.shows = ''; $('panel').hidden = true; arrange(); }
+function closePanel() { if (panels.stop) panels.stop(); panels.hint(null); panel = null; $('panel').dataset.shows = ''; $('panel').hidden = true; arrange(); }
 // Thoughts, the job line and the man himself keep to the part of the screen that is free.
 function arrange() {
   const free = $('panel').hidden ? innerWidth : $('panel').getBoundingClientRect().left, tight = free < 300, hud = $('hud');
@@ -251,10 +249,8 @@ function toggle(name) { if (panel === name) closePanel(); else { panel = name; d
 function refresh() { if (panel) drawPanel(); }
 function drawPanel() {
   const p = $('panel'), g = game; p.hidden = false;
-  if (panel === 'pack' || panel === 'body') lastScreen = panel;
   if (panel === 'pack') panels.pack(p, g);
   else if (panel === 'craft') panels.craft(p, g);
-  else if (panel === 'body') panels.body(p, g);
   else if (panel === 'map') mapPanel(p, g);
   else if (panel === 'log') {
     const all = pages(g), sig = 'log' + JSON.stringify(all) + g.log.length; if (p.dataset.sig === sig && p.dataset.shows === 'log') return;
@@ -316,8 +312,8 @@ addEventListener('keydown', e => {
   if (/^[1-4]$/.test(k) && !e.ctrlKey && !e.metaKey && !e.altKey && (!game.asleep || k < '3')) setSpeed([0, 1, 2, 5][k - 1]);
   if (k === 'x' && !e.repeat && !e.ctrlKey && !e.metaKey) { const all = Object.keys(PACES); setPace(all[(all.indexOf(game.p.pace) + 1) % all.length]); }
   if (k === 't' && !e.repeat && !e.ctrlKey && !e.metaKey && !game.asleep) setSpeed(speed === 1 ? 2 : speed === 2 ? 5 : 1);
-  if (k === 'tab') { if (panel === 'pack' || panel === 'body' || panel === 'craft') closePanel(); else toggle(lastScreen); }
-  if (k === 'i') toggle('pack'); if (k === 'b') toggle('body'); if (k === 'c' && !e.ctrlKey && !e.metaKey) toggle('craft'); if (k === 'j') toggle('log'); if (k === 'm' && !e.repeat && !e.ctrlKey && !e.metaKey) { if (panel === 'map') closePanel(); else openMap(); }
+  if (k === 'tab') { if (panel === 'pack' || panel === 'craft') closePanel(); else toggle('pack'); }
+  if (k === 'i' || k === 'b') toggle('pack'); if (k === 'c' && !e.ctrlKey && !e.metaKey) toggle('craft'); if (k === 'j') toggle('log'); if (k === 'm' && !e.repeat && !e.ctrlKey && !e.metaKey) { if (panel === 'map') closePanel(); else openMap(); }
 });
 addEventListener('keyup', e => { keys.delete(e.key.toLowerCase()); if (e.key === 'Alt' && tying && tying.loose) { e.preventDefault(); tying.loose(false); } });
 addEventListener('blur', () => { keys.clear(); if (tying && tying.loose) tying.loose(false); });
@@ -350,7 +346,7 @@ function bindView(c) {
   c.addEventListener('pointerleave', () => { lastPick = null; view.cursor = null; view.point(null); if (tying) tying.pointer = null; $('tag').hidden = true; });
   c.addEventListener('wheel', e => { e.preventDefault(); view.zoomTo = Math.max(ZOOM.near, Math.min(ZOOM.far, view.zoomTo * Math.exp(Math.sign(e.deltaY) * Math.min(0.14, Math.abs(e.deltaY) * 0.0014)))); }, { passive: false });
 }
-$('day').onclick = () => toggle('log'); $('bPack').onclick = () => toggle('pack'); $('bBody').onclick = () => toggle('body'); $('bCraft').onclick = () => toggle('craft'); $('bMenu').onclick = pause;
+$('day').onclick = () => toggle('log'); $('bPack').onclick = () => toggle('pack'); $('bCraft').onclick = () => toggle('craft'); $('bMenu').onclick = pause;
 $('jobstop').onclick = () => game && game.stop();
 $('pace').onclick = e => e.target.dataset.p && setPace(e.target.dataset.p);
 $('speed').onclick = e => { if (e.target.dataset.x && game && !game.asleep) setSpeed(+e.target.dataset.x); if (e.detail) e.target.blur(); };
@@ -398,8 +394,7 @@ function hud(now) {
   const at = `${Math.round(g.p.x)},${Math.round(g.p.z)}`;
   if (panel === 'log' && now - drawnAt > 1500) { drawnAt = now; drawPanel(); }
   if (panel === 'map' && now - drawnAt > 1500 && !$('panel').matches(':active')) { drawnAt = now; drawPanel(); }
-  if (panel === 'body' && now - drawnAt > 700 && !$('panel').matches(':active')) { drawnAt = now; drawPanel(); }
-  if (panel === 'pack' && (stale || at !== drawnFrom || now - drawnAt > 3000) && !$('panel').matches(':active')) { drawnAt = now; drawnFrom = at; stale = false; drawPanel(); }
+  if (panel === 'pack' && (stale || at !== drawnFrom || now - drawnAt > 700) && !$('panel').matches(':active')) { drawnAt = now; drawnFrom = at; stale = false; drawPanel(); }
 }
 function tick(now) {
   requestAnimationFrame(tick);

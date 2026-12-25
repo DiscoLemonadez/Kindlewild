@@ -437,7 +437,7 @@ export function makeProps(view) {
     pack(t, g, r, light = packLights[t.id] ||= newLight()) {
       const pack = drawPack(view.art.pack, light); pack.show({ straps_worn: false, straps_loose: true, ...packShows(t.items) });
       pack.group.rotation.y = t.rot || 0; g.add(pack.group); g.userData.light = light;
-      if (t.items.some(s => s.in === 'straps' && s.id === 'axe')) { const a = model('axe'); a.position.set(0.24, 0, -0.03); g.add(a); }
+      if (t.items.some(s => s.id === 'axe')) { const a = model('axe'); a.position.set(0.24, 0, -0.03); g.add(a); }
     },
     carcass(t, g) { g.add(carcass(t)); },
     pile(t, g, r) {

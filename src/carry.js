@@ -1,23 +1,28 @@
-// Where things are carried: on the body, and in the pockets of the pack.
-// Every pocket is a grid. A square is about a fist across, and big things take many.
+// Where things are carried: in the bag, which is one open space, and a few things on the body.
+// The space is a grid the player never has to think about. A square is about a fist across, and big things take many.
 
-// dig: minutes to get something out. rain: how much of the rain gets in. body: stays on when the pack comes off.
+// body: stays on when the bag comes off.
 export const POCKETS = {
-  arms:    { name: 'In my arms', w: 6, h: 6, body: true, dig: 0, rain: 0.9, note: 'Only for carrying things back while the pack is off. It all gets rained on.' },
-  belt:    { name: 'Belt', w: 2, h: 3, body: true, dig: 0, rain: 0.8, note: 'Always at hand.' },
-  pockets: { name: 'Trouser pockets', w: 4, h: 1, body: true, dig: 0, rain: 0.3, note: 'Small things that must never be left behind.' },
-  main:    { name: 'Main', w: 5, h: 7, dig: 1.2, rain: 0.08, note: 'The driest place, and the slowest to dig through.' },
-  lid:     { name: 'Lid', w: 4, h: 2, dig: 0.4, rain: 0.15, note: 'Quick to open, and it stays fairly dry.' },
-  front:   { name: 'Front', w: 4, h: 3, dig: 0.4, rain: 0.5, note: 'Stretchy and open at the top. Rain finds its way in.' },
-  left:    { name: 'Left side', w: 1, h: 3, dig: 0.2, rain: 0.8, note: 'Open at the top. Made for a bottle.' },
-  right:   { name: 'Right side', w: 1, h: 3, dig: 0.2, rain: 0.8, note: 'Open at the top. Made for a bottle.' },
-  hip:     { name: 'Hip belt', w: 4, h: 1, dig: 0, rain: 0.3, note: 'In reach without taking the pack off.' },
-  straps:  { name: 'Straps', w: 6, h: 4, dig: 0.4, rain: 1, note: 'Lashed to the outside: logs, poles and a bedroll. Open to the weather.' },
+  arms:    { name: 'In my arms', w: 6, h: 6, body: true },          // only while the bag is off and out of reach
+  belt:    { name: 'On my belt', w: 4, h: 3, body: true },
+  pockets: { name: 'In my pockets', w: 4, h: 1, body: true },
+  bag:     { name: 'In the bag', w: 10, h: 10 },
 };
-export const PACK_LB = 4.5;                     // the empty pack
+export const PACK_LB = 4.5;                     // the empty bag
 export const inPack = p => !POCKETS[p].body;
 
-// Squares across and down, how many share a stack, and where it goes first.
+// How anybody would stow a thing: deep inside, near the top, in reach, or lashed to the outside.
+// dig: minutes to get it out. rain: how much of the rain gets to it. The player only sees what comes of it.
+const STOWED = {
+  main: { dig: 1.2, rain: 0.08 }, lid: { dig: 0.4, rain: 0.15 }, front: { dig: 0.4, rain: 0.5 }, left: { dig: 0.2, rain: 0.8 }, right: { dig: 0.2, rain: 0.8 }, hip: { dig: 0, rain: 0.3 }, straps: { dig: 0.4, rain: 1 },
+};
+const WORN = { arms: { dig: 0, rain: 0.9 }, belt: { dig: 0, rain: 0.8 }, pockets: { dig: 0, rain: 0.3 } };
+const spot = id => SIZES[id].first.find(k => STOWED[k]) || 'main';
+export const stowed = s => WORN[s.in] || STOWED[spot(s.id)];
+export const lashed = s => s.in === 'bag' && spot(s.id) === 'straps';
+export const deep = s => s.in === 'bag' && spot(s.id) === 'main';
+
+// Squares across and down, how many share a stack, and where it goes first: on the body, or somewhere in the bag.
 const S = (w, h, cap, ...first) => ({ w, h, cap, first });
 const SIZES = {
   axe: S(2, 3, 1, 'belt', 'straps', 'main'), saw: S(1, 3, 1, 'front', 'main', 'belt'), knife: S(1, 2, 1, 'belt', 'main'), ferro: S(1, 1, 1, 'pockets', 'hip', 'lid'),
@@ -47,10 +52,10 @@ const SIZES = {
   awl: S(1, 2, 1, 'hip', 'lid', 'main'), legbone: S(1, 3, 1, 'main', 'straps', 'front'), marrow: S(1, 1, 6, 'lid', 'main'), fatlamp: S(2, 1, 1, 'main', 'front'), waterskin: S(2, 2, 1, 'main', 'front'),
   tallow: S(1, 1, 4, 'main', 'lid'), grubs: S(1, 1, 20, 'lid', 'pockets', 'front'), netbag: S(1, 1, 1, 'front', 'main'), dipnet: S(1, 5, 1, 'straps', 'main'), seine: S(2, 3, 1, 'main', 'straps'),
 };
-const BULKY = new Set(['withes', 'gblank', 'gbody', 'gtop', 'gneck', 'guitar', 'dipnet', 'digstick', 'shovel', 'spear', 'bow', 'arrow', 'spade', 'round', 'pole', 'boughs', 'debris']), WOOD = new Set(['twigs', 'sticks', 'split']), BIG = new Set(['main', 'straps', 'arms']);       // too big for the small pockets; firewood also goes in the front one
 export const sizeOf = id => SIZES[id];
 export const spanOf = s => { const z = SIZES[s.id]; return s.turn ? [z.h, z.w] : [z.w, z.h]; };
-export const allowed = (pocket, id) => BIG.has(pocket) || (pocket === 'front' ? !BULKY.has(id) : !BULKY.has(id) && !WOOD.has(id));
+// Anything can go in the bag. The belt and the pockets take only what belongs there.
+export const allowed = (place, id) => place === 'bag' || place === 'arms' || SIZES[id].first.includes(place);
 
 // Does a w by h thing fit here, ignoring one stack (the one being moved)?
 export function fits(list, pocket, w, h, x, y, skip) {
@@ -67,7 +72,7 @@ export function findRoom(list, pocket, id, skip) {
   }
   return null;
 }
-// Pack a pocket tighter to make room for one more. Null if it cannot be done.
+// Pack it tighter to make room for one more. Null if it cannot be done.
 export function shuffle(list, pocket, id) {
   if (!allowed(pocket, id)) return null;
   const all = [...list.filter(s => s.in === pocket), { id, fresh: true }].sort((a, b) => area(b.id) - area(a.id)), out = [];
@@ -77,8 +82,15 @@ export function shuffle(list, pocket, id) {
   return { in: pocket, x: n.x, y: n.y, turn: n.turn };
 }
 const area = id => SIZES[id].w * SIZES[id].h;
-// The pockets to try for a thing, its usual ones first. The arms come last, and only count while the pack is off.
-export const tryOrder = id => [...SIZES[id].first, ...Object.keys(POCKETS).filter(k => k !== 'arms' && !SIZES[id].first.includes(k)), 'arms'];
+// The places to try for a thing, its usual one first. The arms come last, and only count while the bag is off.
+export const tryOrder = id => [...new Set([...SIZES[id].first.map(k => (WORN[k] ? k : 'bag')), 'bag', 'arms'])];
 // What makes one stack different from another of its kind, without where it is kept.
 export function bare({ id, n, wet, in: _in, x, y, turn, ...rest }) { return rest; }
-export const fill = (list, pocket) => { const p = POCKETS[pocket]; return list.reduce((s, i) => { if (i.in !== pocket) return s; const [w, h] = spanOf(i); return s + w * h; }, 0) / (p.w * p.h); };
+export const fill = (list, place) => { const p = POCKETS[place]; return list.reduce((s, i) => (i.in === place ? s + area(i.id) : s), 0) / (p.w * p.h); };
+// Runs saved when the bag had separate pockets: everything moves into the one space, biggest first. Returns what finds no room.
+export function gather(list) {
+  const old = list.filter(s => !POCKETS[s.in] || !allowed(s.in, s.id)).sort((a, b) => area(b.id) - area(a.id)), left = [];
+  for (const s of old) s.in = null;
+  for (const s of old) { const at = findRoom(list, 'bag', s.id); if (at) Object.assign(s, at); else { list.splice(list.indexOf(s), 1); left.push(s); } }
+  return left;
+}
