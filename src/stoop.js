@@ -2,6 +2,8 @@
 import { isRoof, under, local, footprint, ridgeHeight } from './shelter.js';
 import { LODGES, stageOf, stageShare } from './lodges.js';
 import { TALL, isUp, roomAt } from './rooms.js';
+import { slabUnder } from './roofing.js';
+import { bellied, hangs } from './canvas.js';
 import { clamp, lerp } from './rng.js';
 
 const HIGH = 99, GAP = 0.05, feet = new WeakMap();
@@ -17,6 +19,8 @@ const LODGE = {
     if (Math.abs(u) < 0.5 && v > 0.8) return v < 2.05 ? 1.34 : HIGH; const R = (u ** 4 + v ** 4) ** 0.25; if (R > 2.1) return HIGH;
     return Math.min(R > 0.68 && R < 0.96 ? 1.36 : HIGH, 0.06 + 1.96 * clamp((2.1 - R) / 1.68, 0, 1) ** 0.78 - 0.14);
   },
+  // Highest where the poles meet the rock.
+  hollow(K, u, v, t) { return Math.abs(v) > 1.4 || u * t.side < -1.35 || u * t.side > 0.85 ? HIGH : 0.24 + 1.44 * clamp((u * t.side + 1.18) / 2.04, 0, 1); },
   snowhut(K, u, v, t) { const R = K.round + 0.26, d = Math.hypot(u, v), q = clamp(1 - (d / R) ** 2.3, 0, 1) ** (1 / 2.3), door = Math.abs(Math.atan2(u, v)) < 0.36; return d > R + 0.35 ? HIGH : door && d > R - 0.45 ? 1.12 : q * K.high * 1.12 * (1 - 0.4 * (t.melt || 0)) - 0.06; },
 };
 
@@ -25,19 +29,20 @@ function underside(g, t, x, z) {
   if (isRoof(t)) {
     if (t.type === 'leanto' && !t.ribs) return HIGH; if (!under(t, x, z, t.type === 'leanto' ? 0.14 : 0.06)) return HIGH;
     const p = local(t, x, z), f = footprint(t), at = clamp(p.u / t.span + 0.5, 0, 1), e = ground(g, t), top = lerp(e.a, e.b, at) + ridgeHeight(t), out = clamp(p.v / f.to, 0, 1);
-    if (!t.side) { const k = Math.min(1, Math.abs(p.v) / f.to); return top - Math.abs(p.v) * 0.6 - 0.12 - 0.09 * k * k - 0.3 * (t.sag || 0); }
+    if (!t.side) { const k = Math.min(1, Math.abs(p.v) / f.to); return top - Math.abs(p.v) * 0.6 - 0.12 - 0.09 * k * k - bellied(t, k) - (p.v > 0 ? hangs(t, p.u / f.half, k) : 0); }
     const droop = t.type === 'leanto' ? 0.2 * clamp((Math.abs(p.u) - t.span / 2 + 0.3) / 0.25, 0, 1) : 0;          // boughs hang down past its ends
-    return lerp(top, e.low, out) - droop - (t.type === 'tarp' ? 0.12 : 0.14) - 0.3 * (t.sag || 0) * (1 - out);
+    return lerp(top, e.low, out) - droop - (t.type === 'tarp' ? 0.12 : 0.14) - (t.type === 'tarp' ? bellied(t, out) : 0);
   }
+  if (t.type === 'slab') return slabUnder(t, x, z);
   if (t.type === 'lodge') { const K = LODGES[t.kind]; if (stageOf(t).i < K.room || !stageShare(t, K.cover)) return HIGH; return ground(g, t).mid + LODGE[t.kind](K, ...turned(t, x, z), t); }
   if (t.type === 'roof') {
     const over = t.style === 'brush' ? 0.55 : 0.32; if (!t.rafters || Math.abs(x - t.x) > t.w / 2 + over || Math.abs(z - t.z) > t.d / 2 + over) return HIGH;
-    const S = Math.min(t.w, t.d) / 2, v = Math.abs(t.d > t.w ? x - t.x : z - t.z); return t.base + TALL + (0.24 + S * 0.42) * (1 - v / S) - (t.skin ? 0.14 : t.style === 'brush' && v > S ? 0.14 : 0.07);
+    const S = Math.min(t.w, t.d) / 2, v = Math.abs(t.d > t.w ? x - t.x : z - t.z); return t.base + TALL + (0.24 + S * 0.42) * (1 - v / S) - (t.skin ? 0.14 + bellied(t, clamp(v / S, 0, 1)) : t.style === 'brush' && v > S ? 0.14 : 0.07);
   }
   const [u, v] = turned(t, x, z); return Math.abs(u) < 0.6 && Math.abs(v) < 0.34 && t.done ? t.base + Math.min(1.49, (t.tall || TALL) - 0.1) : HIGH;          // the lintel of a door
 }
 /** Every roof and doorway close enough to matter. */
-export const overhead = (g, x, z) => g.things.filter(t => (isRoof(t) || t.type === 'lodge' || t.type === 'roof' || (t.type === 'wall' && t.door && isUp(t))) && Math.hypot(t.x - x, t.z - z) < 5);
+export const overhead = (g, x, z) => g.things.filter(t => (isRoof(t) || t.type === 'lodge' || t.type === 'roof' || t.type === 'slab' || (t.type === 'wall' && t.door && isUp(t))) && Math.hypot(t.x - x, t.z - z) < 5);
 /** The underside of the lowest shelter roof over a spot, for whatever is to stand under it. 99 in the open. */
 export const clearAt = (g, x, z) => g.things.reduce((n, t) => (isRoof(t) && Math.hypot(t.x - x, t.z - z) < 4 ? Math.min(n, underside(g, t, x, z)) : n), HIGH);
 /** The height that is free over a spot. He sees an edge coming, so it starts to count a little before he reaches it. */

@@ -1,5 +1,6 @@
 // Food that keeps and food that does not: spoiling, drying, smoking, and places to store it out of reach.
 import { roomHold, roomAt, roofShare } from './rooms.js';
+import { openings } from './windows.js';          // smoke drifts out by an open window
 import { ITEMS, single, aging, foodWord } from './items.js';
 import { bare } from './carry.js';
 import { KINDS } from './world.js';
@@ -133,7 +134,7 @@ function stepRack(g, t, min, days) {
   const w = g.env.weather, h = min / 60; t.canopy ??= g.world.canopy(t.x, t.z); t.still ??= g.world.windShelter(t.x, t.z); t.open ??= g.world.open(t.x, t.z);
   const smoke = smokeOn(g, t), rain = (w.rain + (w.snow || 0) * 0.3) * (1 - g.roofAt(t.x, t.z).rain) * (1 - t.canopy) * (t.cover === 'poncho' ? 0.12 : 1);
   const air = (0.008 + 0.04 * (1 - w.cloud) * g.env.light * (0.35 + 0.65 * t.open) + 0.0022 * Math.min(10, w.wind * (1 - t.still * 0.6))) * clamp((w.temp - 15) / 38, 0.12, 1.2);
-  const fast = rain > 0.05 ? -0.07 * rain : air + (smoke ? (t.loft ? 0.09 : 0.055) : 0), flies = w.temp > 48 && rain < 0.05 && g.env.light > 0.2 && !smoke && g.season.frost < 0.3 ? 1.2 : 0;
+  const fast = rain > 0.05 ? -0.07 * rain : air + (smoke ? (t.loft ? 0.09 * (1 - Math.min(0.5, openings(roomAt(g, t.x, t.z)) * 0.22)) : 0.055) : 0), flies = w.temp > 48 && rain < 0.05 && g.env.light > 0.2 && !smoke && g.season.frost < 0.3 ? 1.2 : 0;
   t.hot = smoke === 2 ? (t.hot || 0) + min : 0; let changed = false;
   for (const s of t.items) {
     g.wetItem(s, rain, smoke ? 30 : 0, min);

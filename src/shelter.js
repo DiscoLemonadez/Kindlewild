@@ -3,6 +3,7 @@
 // Along the line is u, across it is v, both in metres from the middle. `side` is the side that reaches the ground (0 if neither does).
 import { THINK } from './voice.js';
 import { KINDS } from './world.js';
+import { wornOf } from './canvas.js';
 import { clamp, lerp } from './rng.js';
 
 export const SPAN = { tarp: [2.2, 6.5], leanto: [1.9, 3.7] };        // how far apart the anchors can stand
@@ -102,9 +103,9 @@ export function hang(g, type, a, b) {
     label: tarp ? 'String up the tarp' : 'Lash up a ridgepole', time: (tarp ? 3.5 : 5) * sk, met: tarp ? 2.8 : 3.8, at: { x: t.x, z: t.z }, reach: 1.4, pose: 'reach', sound: tarp ? 'rustle' : 'wood',
     can: () => (tarp ? (g.has('tarp') ? null : 'I no longer have the tarp.') : g.has('pole') && g.has('cord') ? null : 'I need a long pole and cord for that.') || whyNot(g, type, a, b),
     done: () => {
-      if (tarp) g.take('tarp'); else { g.take('pole'); g.take('cord'); }
+      const old = tarp && g.take('tarp'); if (!tarp) { g.take('pole'); g.take('cord'); }
       const long = tarp && t.span > SPAN.tarp[1] && g.stack('rope'); if (long) { t.rope = { used: long.used || 0 }; g.take('rope', 1, long); }      // a rope makes a longer ridge line
-      g.addThing({ ...t, bed: 0, bedWet: 0, ...(tarp ? {} : { ribs: 0, thatch: 0, thatchWet: 0 }) });
+      g.addThing({ ...t, bed: 0, bedWet: 0, ...(tarp ? wornOf(old) : { ribs: 0, thatch: 0, thatchWet: 0 }) });
       g.gain('shelter', tarp ? 0.05 : 0.12); g.gain('knots', tarp ? 0.06 : 0.1);
       g.say(tarp ? THINK.tarpUp : THINK.poleUp);
       if (tarp) g.first('roof', '');

@@ -145,7 +145,7 @@ function rimOf(map) {
   return rims.get(map);
 }
 export function outlineThing(group) {
-  const leafy = [], list = [], lines = group.userData.lines = []; group.traverse(o => { if (o.isMesh && o.castShadow && !o.material.isMeshBasicMaterial && !o.material.transparent && !o.material.alphaTest && o.material.side !== THREE.DoubleSide) list.push(o); });
+  const leafy = [], list = [], lines = group.userData.lines = []; group.traverse(o => { if (o.isMesh && o.castShadow && !o.userData.noLine && !o.material.isMeshBasicMaterial && !o.material.transparent && !o.material.alphaTest && o.material.side !== THREE.DoubleSide) list.push(o); });
   for (const o of list) { outward(o.geometry); const l = new THREE.Mesh(o.geometry, thing); l.raycast = () => {}; o.add(l); lines.push(l); }
   group.traverse(o => { if (o.userData.rim) leafy.push(o); });
   for (const o of leafy) { o.geometry.computeBoundingBox(); o.geometry.boundingBox.getCenter(middle); const l = new THREE.Mesh(o.geometry, rimOf(o.material.map)); l.scale.setScalar(1.035); l.position.copy(middle).multiplyScalar(-0.035); l.raycast = () => {}; o.add(l); lines.push(l); }

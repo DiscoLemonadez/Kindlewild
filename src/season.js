@@ -2,6 +2,7 @@
 // frost: white on open ground now, 0 to 1. snow: depth on open ground in metres. ice: thickness on the stream in metres.
 // leaves: share still on the birches and bushes, 1 to 0. bloom: flowers and green plants, 1 to 0. berries: share of fruit still good, 1 to 0.
 // The land is worked out hour by hour, always the same hours, so it comes out the same however fast the clock runs.
+import { isCloth, wornOf } from './canvas.js';
 import { bootLeak, drench } from './furs.js';
 import { remember } from './journal.js';
 import { clamp, lerp, smooth, hash2 } from './rng.js';
@@ -90,7 +91,7 @@ function catchUp(g) {
 export function snowOn(g, t) {
   const s = g.season; if (!(s.snow > 0) || t.f0 === undefined) return 0;
   if (!t.canopy) t.canopy = g.world.canopy(t.x, t.z) + 0.001;
-  const roof = isRoof(t) || t.type === 'hut' ? 0 : g.roofAt(t.x, t.z).rain;
+  const roof = isRoof(t) || t.type === 'hut' || t.skin === 'tarp' ? 0 : g.roofAt(t.x, t.z).rain;
   return Math.min(s.snow, (s.fallen - t.f0) * 0.8) * (1 - t.canopy * 0.6) * (1 - roof);
 }
 export const clearSnow = (g, t) => { t.f0 = g.season.fallen; };
@@ -208,12 +209,12 @@ export function stepSeason(g, dt) {
     if (t.type === 'snowwall') { if (w.temp > 32) { t.h -= ((w.temp - 32) * 0.004 + w.rain * 0.04) * h; if (t.h < 0.25) g.removeThing(t); } continue; }
     if (t.type === 'fire') { fireOnSnow(g, t, dt); continue; }
     if (!(s.snow > 0)) { if (t.sag) { t.sag = 0; g.touch(t); } continue; }
-    if (t.type === 'tarp') {
-      const load = snowOn(g, t), sag = smooth(0.06, 0.26, load), was = t.sag || 0;
+    if (isCloth(t)) {
+      const load = snowOn(g, t); if (t.bare && load > 0.012) { t.bare = false; g.touch(t); } const sag = smooth(0.06, 0.26, load), was = t.sag || 0;
       if (Math.abs(sag - was) > 0.06 || (sag === 0) !== (was === 0)) { t.sag = sag; g.touch(t); }
       if (sag > 0.4 && Math.hypot(t.x - g.p.x, t.z - g.p.z) < 14) g.mull('sag', 6, THINK.sag, 'bad');
-      if (load > 0.3) {                                                         // cloth and cord have a limit
-        g.strike(t); if (t.weights) g.drop('stone', 4, 0.1, undefined, t.x, t.z); g.drop('tarp', 1, 0.2, undefined, t.x, t.z);
+      if (load > (t.type === 'roof' ? 0.36 : 0.3)) {                                                         // cloth and cord have a limit
+        g.strike(t); g.drop('tarp', 1, 0.2, wornOf(t), t.x, t.z); if (t.type === 'roof') g.drop('pole', 1, 0.2, undefined, t.x, t.z);
         if (g.inside === t) { g.inside = null; if (g.asleep) g.wake(''); }
         if (Math.hypot(t.x - g.p.x, t.z - g.p.z) < 40) g.say(THINK.tarpFell, 'bad');
       }
@@ -320,4 +321,11 @@ export function seasonHints(g, env) {
   if (s.snow > 0.1 && g.moving && wade(g, g.p.x, g.p.z) > 0.28) g.mull('deep', 20, THINK.deepSnow);
   if (w.temp < 0 && s.lastCold !== undefined && s.lastCold > 12) g.mull('snap', 90, THINK.coldSnap, 'bad');   // a snap is a drop, not a level
   s.lastCold = (s.lastCold ?? w.temp) + (w.temp - (s.lastCold ?? w.temp)) * Math.min(1, (g.t - (s.lastSeen ?? g.t)) / 2880); s.lastSeen = g.t;
+}
+
+// The colour of a tree's leaves or needles at this time of the year, as red, green and blue. leaves: how much of the leaf is still up.
+export function treeTone(o, t, leaves) {
+  const k = 0.8 + o.tint * 0.4; if (o.kind !== 'birch') return [k * (0.9 + 0.2 * o.tint), k, k * 0.95];
+  const old = 1 - greenBy(t), y = clamp((o.tint * 1.2 - 0.35) * old + autumnBy(t), 0, 1), gold = Math.min(1, (1 - leaves) * old * 2.2) * (0.6 + 0.4 * o.tint);
+  return [lerp(k * lerp(0.95, 2.3, y * y), k * 2.2, gold), lerp(k * lerp(1, 1.25, y), k * 1.2, gold), lerp(k * lerp(0.9, 0.5, y), k * 0.5, gold)];
 }

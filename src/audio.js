@@ -1,4 +1,5 @@
 // The forest is real recordings (see assets/sound/CREDITS.md). Footsteps, tools and the owl are made live, and so is the music.
+import { isCloth, flapOf } from './canvas.js';
 import { Music, echo } from './music.js';
 import { life } from './fire.js';
 import { Strings } from './strings.js';
@@ -144,6 +145,9 @@ export class Sound {
     const f = g.env.fireThing; this.hearth(f, f ? Math.hypot(f.x - g.p.x, f.z - g.p.z) : 99, near, now, every);
     // Rain on stretched cloth: many small, dull taps.
     if (cloth && w.rain > 0.05) every('patter', 0.03, 0.03 + 0.12 / (0.4 + w.rain), () => this.burst({ freq: 420 + Math.random() * 520, q: 2.2, len: 0.035 + Math.random() * 0.03, vol: Math.min(0.055, 0.022 + w.rain * 0.02) * (0.5 + Math.random() * 0.5) }));
+    // Loose cloth snapping in the wind, close by.
+    if (g !== this.clothOf || now > (this.clothAt || 0)) { this.clothOf = g; this.clothAt = now + 1; this.snapping = g.things.reduce((n, t) => { const d = isCloth(t) ? Math.hypot(t.x - g.p.x, t.z - g.p.z) : 99; return d < 14 ? Math.max(n, (flapOf(g, t) - 0.3) * (1 - d / 14)) : n; }, 0); }
+    if (this.snapping > 0.03) every('snap', 0.5, 2.4 - Math.min(1.4, this.snapping * 2), () => { for (let i = 0; i < 1 + Math.random() * 3; i++) this.burst({ type: 'lowpass', freq: 520 + Math.random() * 380, q: 0.8, len: 0.07, vol: 0.22 * Math.min(1, this.snapping) * near * (0.5 + Math.random() * 0.5), delay: i * 0.09, soft: 0.01 }); });
     // Birds sing by day, most at dawn, and stop when the weather is about to turn. They come and go.
     every('flock', 18, 55, () => (this.flock = Math.random() < 0.3 ? 0.08 : 0.35 + Math.random() * 0.65));
     const sing = g.env.light > 0.3 && w.rain < 0.1 && w.coming < 0.45 && !g.asleep ? (g.hour < 9 ? 1 : this.flock ?? 0.6) : 0;

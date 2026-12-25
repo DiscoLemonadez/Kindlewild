@@ -27,6 +27,7 @@ export const boxAt = (key, p) => { const [w, d] = SIZE[key] || [2, 2]; return { 
 function boxOf(t) {
   if (t.type === 'wall') return { x: t.x, z: t.z, w: 0.5, d: 0.04, rot: t.rot };
   if (t.type === 'trunk') { const L = 6 * t.scale; return { x: t.x + Math.sin(t.rot) * L / 2, z: t.z + Math.cos(t.rot) * L / 2, w: 0.25, d: L / 2, rot: t.rot }; }
+  if (t.kind === 'hollow') return { x: t.x, z: t.z, w: 1.05, d: 1.2, rot: t.rot };
   return boxAt(keyOf(t), t);
 }
 const axes = b => [[Math.cos(b.rot), -Math.sin(b.rot), b.w], [Math.sin(b.rot), Math.cos(b.rot), b.d]];
@@ -58,10 +59,11 @@ export function layWhy(g, key, p) {
   if (w.slope(p.x, p.z) > 0.4) return 'Too steep';
   if (HOT.has(key) && airless(roomAt(g, p.x, p.z))) return 'The smoke would have nowhere to go. Open a smoke hole in the roof first';
   const big = LODGES[key]; if (big) { let lo = 1e9, hi = -1e9; for (const i of [-1, 0, 1]) for (const k of [-1, 0, 1]) { const x = p.x + i * b.w, z = p.z + k * b.d, h = w.height(x, z); if (w.bank(x, z) < 0.6) return 'Too close to the water'; lo = Math.min(lo, h); hi = Math.max(hi, h); } if (hi - lo > (big.store ? 0.6 : 0.8)) return 'The ground is too uneven'; }
-  for (const o of w.near(p.x, p.z, Math.hypot(b.w, b.d) + 1)) if (KINDS[o.kind].solid && !o.gone && fromBox(b, o.x, o.z) < KINDS[o.kind].solid * o.scale + (LOW.has(key) ? 0.05 : 0.2)) return `A ${KINDS[o.kind].name.toLowerCase()} is in the way`;
+  const dug = g.things.find(t => t.kind === 'hollow' && Math.hypot(t.x - p.x, t.z - p.z) < 0.8);
+  for (const o of w.near(p.x, p.z, Math.hypot(b.w, b.d) + 1)) if (KINDS[o.kind].solid && !o.gone && !(dug && dug.rock === o.id) && fromBox(b, o.x, o.z) < KINDS[o.kind].solid * o.scale + (LOW.has(key) ? 0.05 : 0.2)) return `A ${KINDS[o.kind].name.toLowerCase()} is in the way`;
   for (const t of g.things) {
     if (Math.hypot(t.x - p.x, t.z - p.z) > 14) continue;
-    if (t.type === 'roof' || t.loft) continue;
+    if (t.type === 'roof' || t.type === 'slab' || t.loft) continue;
     if (isRoof(t)) { if (OPEN_SKY.has(key) && under(t, p.x, p.z, 0.3)) return 'Too close under the roof'; continue; }
     const k = keyOf(t);
     if (k === 'pack' || k === 'blaze') continue;
@@ -99,7 +101,7 @@ export function moveOver(g, key, p) {
     const from = Math.atan2(t.x - p.x, t.z - p.z);
     search: for (let r = 0.5; r < 4; r += 0.25) for (let i = 0; i < 12; i++) {
       const a = from + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.52, x = p.x + Math.sin(a) * r, z = p.z + Math.cos(a) * r;
-      if (fromBox(b, x, z) < 0.55 || g.world.bank(x, z) < 0.5 || g.things.some(q => q !== t && !isRoof(q) && fromBox(boxOf(q), x, z) < 0.4)) continue;
+      if (fromBox(b, x, z) < 0.55 || g.world.bank(x, z) < 0.5 || g.things.some(q => q !== t && !isRoof(q) && q.type !== 'slab' && fromBox(boxOf(q), x, z) < 0.4)) continue;
       t.x = x; t.z = z; g.touch(t); break search;
     }
   }

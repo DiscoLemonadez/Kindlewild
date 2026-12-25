@@ -5,7 +5,7 @@ import { hash2, noise, fbm, rng, clamp, lerp, smooth } from './rng.js';
 import { Places } from './places.js';
 
 export const CHUNK = 32;            // metres along one side of a map square
-export const LAND = 5;              // goes up when the way land grows changes; a saved run keeps the land it began with. 3 was tried and taken out. 4 has the places in places.js. 5 has large boulders. The next is 6
+export const LAND = 6;              // goes up when the way land grows changes; a saved run keeps the land it began with. 3 was tried and taken out. 4 has the places in places.js. 5 has large boulders, 6 upturned stumps. The next is 7
 const RIVER_SPACING = 420;          // rough distance between streams
 
 // The walls of the trapper's cabin that still stand, with the gap where the door was.
@@ -18,6 +18,7 @@ export const KINDS = {
   log:      { name: 'Fallen log', solid: 0.45, tall: 0.5, wide: 2 },
   rock:     { name: 'Rock', solid: 0.6, tall: 0.8, wide: 0.9 },
   boulder:  { name: 'Boulder', solid: 1.35, tall: [2.1, 1.75, 2.35], wide: [1.75, 1.8, 1.7] },          // as big as a truck. Left by the ice, and a wall that is already there
+  roots:    { name: 'Upturned stump', solid: 0.8, tall: 1.75, wide: 1.5, blocks: [[0, -1.3, 0.3], [0, -1.9, 0.28], [0, -2.5, 0.25]] },          // a big spruce the wind threw over long ago, its roots standing up beside the hole they left
   stones:   { name: 'Loose stones', solid: 0, tall: 0.2, wide: 0.6 },
   blueberry:{ name: 'Blueberry bush', solid: 0, tall: 0.5, wide: 0.7 },
   dwarf:    { name: 'Dwarf birch', solid: 0, tall: 0.9, wide: 0.8 },
@@ -174,6 +175,8 @@ export class World {
     // Large boulders first, so that the trees keep clear of them. Every third square or so has one, on ground level enough to camp beside it.
     if (this.land >= 5) for (let i = 0; i < 2; i++) { const x = X(), z = Z(), roll = r(); if (roll < 0.22 && this.bank(x, z) > 7 && this.slope(x, z) < 0.35) add('boulder', x, z, 3.1, { scale: 0.85 + r() * 0.35 }); }
 
+    if (this.land >= 6) { const x = X(), z = Z(), roll = r(); if (roll < 0.3 && this.bank(x, z) > 6 && this.slope(x, z) < 0.35 && this.open(x, z) < 0.75) add('roots', x, z, 3, { scale: 0.9 + r() * 0.25 }); }
+
     for (let i = 0; i < 74; i++) {
       const x = X(), z = Z(), d = this.bank(x, z), open = this.open(x, z), roll = r();
       if (d < 1.6 || roll < open * 0.93) continue;
@@ -232,10 +235,12 @@ export class World {
   }
 
   // The large boulders near a spot. Asked for often, so each square keeps its own list.
-  boulders(x, z, radius) {
+  boulders(x, z, radius) { return this.large(x, z, radius).filter(o => o.kind === 'boulder'); }
+  // Those, and the upturned stumps.
+  large(x, z, radius) {
     const out = []; if (this.land < 5) return out;
     for (let cx = Math.floor((x - radius) / CHUNK); cx <= Math.floor((x + radius) / CHUNK); cx++) for (let cz = Math.floor((z - radius) / CHUNK); cz <= Math.floor((z + radius) / CHUNK); cz++) {
-      const c = this.chunk(cx, cz); for (const o of c.big ||= c.objects.filter(o => o.kind === 'boulder')) if (!o.gone && Math.hypot(o.x - x, o.z - z) < radius) out.push(o);
+      const c = this.chunk(cx, cz); for (const o of c.big ||= c.objects.filter(o => o.kind === 'boulder' || o.kind === 'roots')) if (!o.gone && Math.hypot(o.x - x, o.z - z) < radius) out.push(o);
     }
     return out;
   }
