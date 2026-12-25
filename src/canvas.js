@@ -7,6 +7,7 @@ import { rooms } from './rooms.js';
 import { snowOn, clearSnow } from './season.js';
 import { useUp } from './gear.js';
 import { THINK } from './voice.js';
+import { stepDrape } from './drape.js';
 
 /** A tarp in use as a roof, whichever way it is held up. */
 export const isCloth = t => t.type === 'tarp' || (t.type === 'roof' && t.skin === 'tarp' && !!t.cover);
@@ -25,6 +26,7 @@ const LOOSEN = 0.055, RIP = 0.05, MOST = 0.8, GRACE = 90, RIPS = 0.65;          
 const near = (g, t, r) => Math.hypot(t.x - g.p.x, t.z - g.p.z) < r;
 
 export function stepCanvas(g, dt) {
+  stepDrape(g);
   for (const t of g.things) if (isCloth(t)) {
     const over = clothWind(g, t) - holdOf(t); if (over <= 0) continue; const h = dt / 60, was = t.loose || 0, torn = t.tear || 0;
     t.loose = Math.min(1, was + over * LOOSEN * h); if ((was < RIPS) !== (t.loose < RIPS)) g.touch(t);
