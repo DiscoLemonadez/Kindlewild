@@ -5,7 +5,7 @@ import { ITEMS, FUEL, describe, wetWord, single, SHARPENS, aging, foodWord } fro
 import { CLOTHES, hindrance } from './body.js';
 import { newFire, isLit, flames, addFuel, fireWords, draft, lasts, lastWords } from './fire.js';
 import { Game, isWood } from './game.js';
-import { POCKETS, bare, findRoom, sizeOf } from './carry.js';
+import { POCKETS, PACK_LB, allowed, bare, findRoom, sizeOf, stowed } from './carry.js';
 import { clamp } from './rng.js';
 import { THINK, pick } from './voice.js';
 import { windWords } from './lee.js';
@@ -35,6 +35,8 @@ import { canTie, anchorOf, isRoof, sideName, blockedBy } from './shelter.js';
 const rnd = Math.random;
 const digNote = (g, id) => (g.dig(id) > 1 ? '. Deep in the pack, so it takes some digging' : g.dig(id) > 0.3 ? '. In the pack' : '');
 const roomFor = (list, k, s) => findRoom(list, k, s.id, s) || list.some(o => o !== s && o.id === s.id && o.in === k && o.n < sizeOf(s.id).cap);
+// How a load feels on the back.
+export const heft = (g, lb = g.load()) => { const w = g.who; return lb <= 40 ? 'Light. I can still run' : lb <= w.workLb ? 'Comfortable, but I can’t run' : lb <= w.heavyLb ? 'Heavy. I can only walk' : lb < w.maxLb - 1 ? 'I’m staggering under it' : 'I can’t lift any more'; };
 const effort = met => (met < 1.8 ? 'restful' : met < 3 ? 'light work' : met < 4.6 ? 'steady work' : met < 7 ? 'hard work' : 'very hard work');
 
 export function duration(min) {
@@ -47,9 +49,8 @@ export function duration(min) {
 // The price of a job, in words: time, effort and risk.
 export function price(g, e) {
   if (!e.time) return '';
-  const min = g.cost(e), kcal = Math.round(min / 60 * 81 * (e.met || 1.4) / 5) * 5;
+  const min = g.cost(e);
   let s = `${duration(min)}, ${effort(e.met || 1.4)}`;
-  if (min >= 5) s += `, ${kcal} kcal`;
   if (e.risk) s += `. ${e.risk}`;
   return s;
 }
@@ -264,7 +265,7 @@ function thingLines(g, t) {
   }
 
   if (t.type === 'pack') {
-    e.push({ label: 'Put the pack on', time: 0.5, met: 3, at, reach: 1, pose: 'kneel', sound: 'rustle', note: `${Math.round(g.weigh(t.items) + 4.5)} lb`, done: () => g.wearPack() });
+    e.push({ label: 'Put the pack on', time: 0.5, met: 3, at, reach: 1, pose: 'kneel', sound: 'rustle', note: heft(g, g.load() + g.weigh(t.items) + PACK_LB), done: () => g.wearPack() });
     e.push({ label: 'Open the pack', time: 0, at, reach: 1.1, done: () => g.emit('open') });
     return { title: 'My pack', entries: e, target: t };
   }
@@ -754,7 +755,7 @@ function usesFor(g, id, e, group = 'Use it for') {
 // ---------- items in hand ----------
 export function itemMenu(g, s) {
   const it = ITEMS[s.id], e = [], b = g.body, name = it.name.toLowerCase(); if (s.id === 'map') mapItem(g, s, e);
-  const dig = POCKETS[s.in].dig;
+  const dig = stowed(s).dig;
   const use = (label, time, met, done, more = {}) => e.push({ label, time: time + dig, met, at: null, pose: 'kneel', can: () => (g.goods().includes(s) ? null : 'It isn’t at hand.'), done, ...more });
   e.push({ label: 'Inspect', time: 0, at: null, instant: true, done: () => g.say([describe(s, b.skills.fire), describeCraft(s)].filter(Boolean).join(' ')) });
   eveningItem(g, s, e);
@@ -777,7 +778,8 @@ export function itemMenu(g, s) {
   if (s.id === 'tarp' || s.id === 'pole') tieEntries(g, e, null);
   if (s.id === 'lamp') e.push({ label: g.lampOn ? 'Switch it off' : 'Switch it on', time: 0, instant: true, done: () => { g.lampOn = !g.lampOn; g.emit('pose'); } });
   const dropN = n => () => { const k = Math.min(n, s.n), wet = s.wet; if (!g.goods().includes(s)) return; s.n -= k; g.drop(s.id, k, wet, single(s.id) ? bare(s) : aging(s)); g.tidy(); };
-  e.push({ label: 'Move it to…', time: 0, instant: true, done: () => g.emit('move', s) });
+  for (const [k, label] of [['belt', 'Hang it on my belt'], ['pockets', 'Put it in my pocket'], ['bag', 'Put it in the bag']]) if (k !== s.in && allowed(k, s.id) && (k !== 'bag' || !g.bag || g.bagNear()) && roomFor(k === 'bag' && g.bag ? g.bagNear().items : g.pack, k, s))
+    e.push({ label, time: 0, instant: true, done: () => { const no = g.move(s, k); if (no) g.say(`${no}.`); } });
   e.push({ label: s.n > 1 ? `Put down all ${s.n}` : 'Put it down', time: 0, instant: true, done: dropN(99) });
   const every = g.goods().filter(o => o.id === s.id), total = every.reduce((n, o) => n + o.n, 0);
   if (every.length > 1) e.push({ label: `Put down every one I have (${total})`, time: 0, instant: true, done: () => { for (const o of every) { g.drop(o.id, o.n, o.wet, single(s.id) ? bare(o) : aging(o)); o.n = 0; } g.tidy(); } });
@@ -791,16 +793,6 @@ export function emptyArms(g) {
 }
 // Beside me, to the right.
 export const packDown = g => g.setPackDown(g.p.x - Math.cos(g.p.dir) * 0.75, g.p.z + Math.sin(g.p.dir) * 0.75);
-// Asks where a thing should go, listing only the pockets with room.
-export function moveMenu(g, s) {
-  const e = [];
-  for (const k in POCKETS) if (k !== s.in && (k !== 'arms' || g.bag) && (POCKETS[k].body || !g.bag || g.bagNear())) {
-    const list = POCKETS[k].body || !g.bag ? g.pack : g.bagNear().items;
-    if (roomFor(list, k, s)) e.push({ label: POCKETS[k].name, note: POCKETS[k].note, time: 0, instant: true, done: () => { const no = g.move(s, k); if (no) g.say(`${no}.`); } });
-  }
-  return { title: `Move ${ITEMS[s.id].name.toLowerCase()}`, note: e.length ? '' : 'There’s no room for it anywhere else.', entries: e.length ? e : [{ label: 'Leave it where it is', time: 0, instant: true, done() {} }], target: null };
-}
-
 export function selfMenu(g) {
   const b = g.body, e = shove(g);
   for (const k of ['jacket', 'sweater']) {

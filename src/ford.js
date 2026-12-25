@@ -4,7 +4,7 @@ import { THINK } from './voice.js';
 import { ITEMS } from './items.js';
 import { CLOTHES } from './body.js';
 import { bootLeak, drench } from './furs.js';
-import { POCKETS } from './carry.js';
+import { stowed, lashed, deep } from './carry.js';
 import { iceAt } from './season.js';
 import { lie } from './shelter.js';
 import { remember } from './journal.js';
@@ -116,7 +116,7 @@ export function wadeOn(g, x, z, moved, dt, bank, dry, on) {
 function soak(g, k) {
   const b = g.body; if (!b.off.boots) b.feet = 1;
   for (const q in CLOTHES) if (!b.off[q]) b.worn[q] = Math.max(b.worn[q], CLOTHES[q].hold * 0.8 * k);
-  drench(b, k); for (const s of g.pack) s.wet = Math.max(s.wet || 0, k * clamp(0.1 + 0.6 * POCKETS[s.in].rain, 0, 0.7));
+  drench(b, k); for (const s of g.pack) s.wet = Math.max(s.wet || 0, k * clamp(0.1 + 0.6 * stowed(s).rain, 0, 0.7));
   if (g.lampOn && rnd() < 0.15) g.lampOn = false;
   b.core -= 0.4 * k; b.breath = Math.min(b.breath, 25); b.fear = Math.min(100, b.fear + 22 * k); b.mood = Math.max(0, b.mood - 7 * k);
   g.said = { ...(g.said || {}), soaked: g.t }; g.emit('hurt'); g.emit('pack');
@@ -146,7 +146,7 @@ function sweep(g, x, z) {
 }
 // The river takes what is loose first. Real gear snags on the bank somewhere below, and can be looked for.
 function lose(g, k, z) {
-  const loose = g.pack.filter(s => s.in === 'arms' || s.in === 'straps' || (s.in === 'pockets' && rnd() < 0.35)), inner = g.pack.filter(s => s.in === 'main'), take = loose.sort(() => rnd() - 0.5).slice(0, 2);
+  const loose = g.pack.filter(s => s.in === 'arms' || lashed(s) || (s.in === 'pockets' && rnd() < 0.35)), inner = g.pack.filter(deep), take = loose.sort(() => rnd() - 0.5).slice(0, 2);
   if (!take.length && inner.length && rnd() < 0.5) take.push(inner[Math.floor(rnd() * inner.length)]);
   const names = [];
   for (const s of take) {

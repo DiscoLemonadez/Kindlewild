@@ -1,10 +1,10 @@
-// The pack screen and the body screen.
-import { ITEMS, wetWord } from './items.js';
-import { POCKETS, PACK_LB, spanOf, sizeOf, allowed, fits, fill, inPack } from './carry.js';
+// The bag with the character beside it, and the crafting screen. Everything is told in words: nobody out here has a scale or a gauge.
+import { ITEMS, waterWord, wetWord } from './items.js';
+import { POCKETS, spanOf, sizeOf, allowed, fits, fill, inPack, lashed } from './carry.js';
 import { WEAR, wearEntries } from './hurts.js';
-import { CLOTHES, bodyParts, feelings, heatWords, vitals } from './body.js';
+import { CLOTHES, bodyParts, heatWords, vitals } from './body.js';
 import { RECIPES, missing, where, stepOf } from './recipes.js';
-import { selfMenu, itemMenu, emptyArms, packDown, pickUpJob } from './actions.js';
+import { selfMenu, itemMenu, emptyArms, packDown, pickUpJob, heft } from './actions.js';
 import { sheltered } from './shelter.js';
 import { icon } from './icons.js';
 
@@ -18,64 +18,47 @@ function patch(a, b) {
   for (const { name, value } of [...b.attributes]) a.setAttribute(name, value);
   const from = [...b.childNodes]; [...a.childNodes].forEach((c, k) => patch(c, from[k]));
 }
-const PACK_TABS = ['main', 'lid', 'front', 'left', 'right', 'hip', 'straps'];
-
 // What a thing is and how it is doing, in one line.
 export function words(s) {
   const it = ITEMS[s.id], w = [`${it.name}${s.n > 1 ? ` × ${s.n}` : ''}`];
-  if (it.holds) w.push(s.water > 0.02 ? `${s.water.toFixed(1)} L ${s.clean ? 'boiled' : 'raw'} water` : 'empty');
+  if (it.holds) w.push(waterWord(s));
   if (it.fuel || s.wet > 0.18) w.push(wetWord(s.wet || 0));
   return w.join(', ');
 }
-const pounds = lb => (lb < 1 ? lb.toFixed(1) : String(Math.round(lb))) + ' lb';
+const roomWord = k => (k < 0.02 ? 'Empty' : k < 0.35 ? 'Plenty of room' : k < 0.65 ? 'About half full' : k < 0.9 ? 'Getting full' : 'Stuffed full');
+// How good he is at something, the way he would put it himself.
+const SKILLS = { fire: 'fire', axe: 'axe work', shelter: 'building shelter', carving: 'carving', plants: 'plants', weather: 'reading weather', knots: 'knots', hunt: 'hunting', music: 'music' };
+const HANDY = [[7, 'Second nature'], [4, 'Good at'], [2.5, 'Getting the hang of'], [1.5, 'Still learning'], [-1, 'New to']];
+const andList = a => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]);
 
 /* ui: { menu(groups, x, y) opens a right-click menu, close(), open(name) shows another screen, build(recipe) picks a spot for it } */
 export class Panels {
-  constructor(ui) { this.ui = ui; this.tab = 'main'; this.drag = null; this.part = null; this.recipe = null; this.used = null; this.ask = null; }
-  // The three screens, one click apart.
+  constructor(ui) { this.ui = ui; this.drag = null; this.pick = null; this.recipe = null; this.used = null; this.ask = null; }
+  // The two screens, one click apart.
   screens(now) {
-    return el('div', { className: 'screens', role: 'tablist' }, ...[['pack', 'Pack'], ['body', 'Body'], ['craft', 'Crafting']].map(([id, text]) => { const b = el('button', { textContent: text, onclick: () => this.ui.open(id) }); b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', id === now); return b; }), this.x());
+    return el('div', { className: 'screens', role: 'tablist' }, ...[['pack', 'Me and my bag'], ['craft', 'Crafting']].map(([id, text]) => { const b = el('button', { textContent: text, onclick: () => this.ui.open(id) }); b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', id === now); return b; }), this.x());
   }
 
-  // ---------- pack ----------
+  // ---------- the bag, and me ----------
   pack(p, g) {
     if (this.drag) { this.late = true; return; }
     this.g = g; this.p = p;
-    const w = g.who, lb = g.load(), bag = g.bag, near = g.bagNear(), t = this.tab;
-    // Nothing new to show: leave the screen alone, so it never moves under the pointer.
-    const show = s => [s.in, s.x, s.y, s.turn, words(s), s.wet > 0.38], sig = JSON.stringify(['pack', t, Math.round(lb), !!near, g.lying, g.pack.map(show), bag && (near ? bag.items.map(show) : this.whereabouts(g, bag)), g.thingsNear(g.p.x, g.p.z, 1.8, 'pile').map(q => [q.id, q.items.map(words)])]);
-    if (sig === this.sig && p.dataset.shows === 'pack') return;
-    this.sig = sig; p.dataset.shows = 'pack';
-    const at = document.activeElement && p.contains(document.activeElement) ? document.activeElement.dataset.key : null;
-    const state = lb <= w.workLb ? 'Comfortable' : lb <= w.heavyLb ? 'Heavy. I can only walk' : lb < w.maxLb - 1 ? 'Staggering under it' : 'I cannot lift any more';
-    const bar = el('div', { className: 'load' }), i = el('i', { className: lb > w.heavyLb ? 'bad' : lb > w.workLb ? 'over' : '' });
-    i.style.width = Math.min(100, lb / w.maxLb * 100) + '%'; bar.append(i);
-    for (const k of [w.workLb, w.heavyLb]) { const m = el('u'); m.style.left = k / w.maxLb * 100 + '%'; bar.append(m); }
-    const head = el('header', {}, el('div', {}, el('h2', { textContent: 'Pack' }), el('p', {}, el('b', { textContent: pounds(lb) }), ` of ${w.maxLb} lb. ${state}.`)),
-      el('div', { className: 'scale' }, bar, el('small', { textContent: `Comfortable to ${w.workLb} lb, heavy to ${w.heavyLb}, limit ${w.maxLb}` })));
-
-    const arms = g.pack.some(s => s.in === 'arms');
-    const body = el('section', { className: 'onme' }, el('h3', { textContent: 'On me' }),
-      ...(bag || arms ? [this.field('arms', g.pack)] : []), el('div', { className: 'pair' }, this.field('belt', g.pack), el('div', {}, this.field('pockets', g.pack), arms ? button('Empty my arms', () => emptyArms(g)) : '')));
-
-    const items = bag ? bag.items : g.pack, here = !bag || !!near, side = el('section', { className: 'inpack' });
-    const tabs = el('div', { className: 'tabs', role: 'tablist' }, ...PACK_TABS.map(k => {
-      const n = items.filter(s => s.in === k).length, b = el('button', { textContent: POCKETS[k].name, onclick: () => { this.tab = k; this.pack(p, g); } });
-      b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', k === t); b.dataset.pocket = k; b.dataset.key = 'tab-' + k;
-      const f = el('i'); f.style.width = Math.round(fill(items, k) * 100) + '%'; b.append(f); if (n && here) b.classList.add('has');
-      return b;
-    }));
-    const onme = PACK_LB + g.weigh(items.filter(s => inPack(s.in)));
+    const bag = g.bag, near = g.bagNear(), here = !bag || !!near, items = bag ? (near ? bag.items : []) : g.pack, load = heft(g);
+    // Nothing new in the bag: leave it alone, so it never moves under the pointer. How he feels changes on its own.
+    const show = s => [s.in, s.x, s.y, s.turn, words(s), s.wet > 0.38], sig = JSON.stringify([load, !!near, g.lying, g.pack.map(show), bag && (near ? bag.items.map(show) : this.whereabouts(g, bag)), g.thingsNear(g.p.x, g.p.z, 1.8, 'pile').map(q => [q.id, q.items.map(words)])]);
+    const me = this.me(g);
+    if (sig === this.sig && p.dataset.shows === 'pack') { const next = [...me.children]; [...p.querySelector('.me').children].forEach((c, k) => patch(c, next[k])); return; }
+    this.sig = sig;
+    const again = p.dataset.shows === 'pack', at = again && document.activeElement && p.contains(document.activeElement) ? document.activeElement.dataset.key : null, top = again ? p.querySelector('.me').scrollTop : 0; p.dataset.shows = 'pack';
+    const side = el('section', { className: 'inpack' });
     if (here) {
-      side.append(el('h3', {}, bag ? 'Pack, set down beside me' : 'Pack, on my back', el('small', { textContent: `${pounds(onme)} with the pack` })), tabs,
-        el('div', { className: 'pocket' }, this.field(t, items), this.map(t, p, g)), el('p', { className: 'soft note', textContent: POCKETS[t].note + (POCKETS[t].dig > 0.5 ? ` Getting something out takes about ${POCKETS[t].dig > 1 ? 'a minute' : 'half a minute'}.` : '') }),
-        el('div', { className: 'acts' }, bag ? button('Put it on', () => { if (near) g.order({ label: 'Put the pack on', time: 0.5, met: 3, at: { x: bag.x, z: bag.z }, reach: 1, pose: 'kneel', sound: 'rustle', done: () => g.wearPack() }); }) : button('Set it down', () => g.order({ label: 'Set my pack down', time: 0.4, met: 2.4, at: null, pose: 'kneel', sound: 'rustle', done: () => packDown(g) }), g.lying ? 'Not while lying down' : null)));
-    } else {
-      side.append(el('h3', { textContent: 'My pack is not here' }), el('p', { textContent: `I set it down ${this.whereabouts(g, bag)}. What is in it stays there until I go back.` }));
-    }
-    const ground = this.ground(g);
-    p.className = 'wide'; p.replaceChildren(this.screens('pack'), head, el('div', { className: 'two' }, body, side), ground);
-    if (at) p.querySelector(`[data-key="${at}"]`)?.focus({ preventScroll: true });
+      side.append(el('header', {}, el('div', {}, el('h2', { textContent: bag ? 'My bag, beside me' : 'My bag' }), el('p', { textContent: `${roomWord(fill(items, 'bag'))}. ${bag ? 'Nothing on my back' : load}.` })),
+          bag ? button('Put it on', () => { if (near) g.order({ label: 'Put the pack on', time: 0.5, met: 3, at: { x: bag.x, z: bag.z }, reach: 1, pose: 'kneel', sound: 'rustle', done: () => g.wearPack() }); }) : button('Set it down', () => g.order({ label: 'Set my pack down', time: 0.4, met: 2.4, at: null, pose: 'kneel', sound: 'rustle', done: () => packDown(g) }), g.lying ? 'Not while lying down' : null)),
+        this.space(items));
+    } else side.append(el('header', {}, el('h2', { textContent: 'My bag is not here' })), el('p', { textContent: `I set it down ${this.whereabouts(g, bag)}. What is in it stays there until I go back.` }));
+    side.append(this.onMe(g));
+    p.className = 'wide kit'; p.replaceChildren(this.screens('pack'), el('div', { className: 'two' }, me, side), this.ground(g));
+    p.querySelector('.me').scrollTop = top; if (at) p.querySelector(`[data-key="${at}"]`)?.focus({ preventScroll: true });
   }
   whereabouts(g, bag) {
     const dx = bag.x - g.p.x, dz = bag.z - g.p.z, yd = Math.hypot(dx, dz) * 1.094, way = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'][Math.round(Math.atan2(dx, -dz) / Math.PI * 4 + 8) % 8];
@@ -83,40 +66,37 @@ export class Panels {
   }
   x() { const b = el('button', { className: 'x', textContent: 'Close', onclick: () => this.ui.close() }); return b; }
 
-  // One pocket as a grid.
-  field(k, list) {
-    const P = POCKETS[k], f = el('div', { className: 'field' }), grid = el('div', { className: 'grid' });
-    grid.dataset.grid = k; grid.style.cssText = `--w:${P.w};--h:${P.h}`;
-    for (const s of list) if (s.in === k && s.n > 0) grid.append(this.tile(s));
-    if (POCKETS[k].body) f.append(el('h4', { textContent: P.name, title: P.note }));
-    f.append(grid); return f;
+  // The inside of the bag, all of it at once.
+  space(list) {
+    const grid = el('div', { className: 'grid' }); grid.dataset.grid = 'bag'; grid.style.cssText = `--w:${POCKETS.bag.w};--h:${POCKETS.bag.h}`;
+    for (const s of list) if (s.in === 'bag' && s.n > 0) grid.append(this.tile(s));
+    return grid;
+  }
+  // What is on the body itself: belt, pockets, and the arms while the bag is somewhere else.
+  onMe(g) {
+    const f = el('div', { className: 'chips' }), have = ['arms', 'belt', 'pockets'].flatMap(k => g.pack.filter(s => s.in === k && s.n > 0)), arms = g.pack.some(s => s.in === 'arms'); f.dataset.onme = '1';
+    for (const s of have) {
+      const b = el('button', { className: 'chip' }, svg(icon(s.id, sizeOf(s.id).h > sizeOf(s.id).w)), words(s)); b.title = POCKETS[s.in].name; b.dataset.key = `${s.in}-${s.x}-${s.y}`; this.hold(b, s); f.append(b);
+    }
+    f.prepend(el('h3', { textContent: 'On me' })); if (!have.length) f.append(el('small', { textContent: 'Empty belt, empty pockets.' }));
+    if (arms) f.append(button('Empty my arms', () => emptyArms(g)));
+    return f;
   }
   tile(s) {
     const [w, h] = spanOf(s), b = el('button', { className: 'tile' + (s.wet > 0.38 && !ITEMS[s.id].holds ? ' wet' : '') });
     b.style.cssText = `--x:${s.x};--y:${s.y};--a:${w};--b:${h}`; b.dataset.key = `${s.in}-${s.x}-${s.y}`;
     b.append(svg(icon(s.id, s.turn))); if (s.n > 1) b.append(el('span', { textContent: s.n }));
     if (ITEMS[s.id].holds) { const l = el('em'); l.style.height = Math.round(s.water / ITEMS[s.id].holds * 100) + '%'; b.append(l); }
-    const text = `${words(s)}, ${pounds(ITEMS[s.id].lb * s.n + (s.water || 0) * 2.2)}`; b.title = text; b.setAttribute('aria-label', text);
+    b.title = words(s); b.setAttribute('aria-label', words(s)); this.hold(b, s); return b;
+  }
+  // A thing that can be picked up with the mouse, or clicked for its menu.
+  hold(b, s) {
     b.onpointerdown = e => { if (e.button === 0) this.grab(e, s, b); };
     b.onclick = e => { if (e.detail === 0) { const r = b.getBoundingClientRect(); this.menu(s, r.right, r.top); } };       // from the keyboard
     b.oncontextmenu = e => { e.preventDefault(); this.menu(s, e.clientX, e.clientY); };
-    return b;
   }
   menu(s, x, y) { if (this.g.goods().includes(s)) this.ui.menu([itemMenu(this.g, s)], x, y); }
 
-  // A drawing of the pack. Its pockets can be clicked too.
-  map(t, p, g) {
-    const m = svg(`<svg class="packmap" viewBox="0 0 120 172" role="img" aria-label="The pack, with the ${POCKETS[t].name.toLowerCase()} marked">
-      <path d="M40 30 Q18 60 26 118 M80 30 Q102 60 94 118" fill="none" stroke="currentColor" stroke-width="3" opacity=".35"/>
-      <path data-pocket="straps" d="M18 0 H102 Q108 0 108 7 Q108 14 102 14 H18 Q12 14 12 7 Q12 0 18 0 Z"/>
-      <path data-pocket="lid" d="M34 18 H86 Q95 20 96 38 H24 Q25 20 34 18 Z"/>
-      <path data-pocket="main" d="M25 41 H95 L98 132 Q97 142 88 142 H32 Q23 142 22 132 Z"/>
-      <path data-pocket="front" d="M35 66 H85 L87 126 Q86 133 79 133 H41 Q34 133 33 126 Z"/>
-      <path data-pocket="left" d="M19 84 L9 88 L8 132 Q9 138 19 137 Z"/><path data-pocket="right" d="M101 84 L111 88 L112 132 Q111 138 101 137 Z"/>
-      <path data-pocket="hip" d="M4 146 H116 Q120 152 114 160 H76 L70 154 H50 L44 160 H6 Q0 152 4 146 Z"/></svg>`);
-    for (const q of m.querySelectorAll('[data-pocket]')) { q.classList.toggle('on', q.dataset.pocket === t); q.onclick = () => { this.tab = q.dataset.pocket; this.pack(p, g); }; }
-    return m;
-  }
   ground(g) {
     const f = el('footer', {}, el('h3', { textContent: 'On the ground here' })), piles = g.thingsNear(g.p.x, g.p.z, 1.8, 'pile');
     f.dataset.ground = '1';
@@ -131,28 +111,28 @@ export class Panels {
 
   // ---------- dragging ----------
   grab(e, s, tile) {
-    const r = tile.getBoundingClientRect(), [w, h] = spanOf(s), cell = r.width / w;
-    const d = { s, tile, cell, turn: !!s.turn, gx: (e.clientX - r.left) / r.width, gy: (e.clientY - r.top) / r.height, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, ghost: null };
+    const r = tile.getBoundingClientRect(), [w] = spanOf(s), chip = tile.classList.contains('chip'), grid = this.p.querySelector('[data-grid]'), cell = !chip ? r.width / w : grid ? grid.getBoundingClientRect().width / POCKETS.bag.w : 38;
+    const d = { s, tile, cell, turn: !!s.turn, gx: chip ? 0.5 : (e.clientX - r.left) / r.width, gy: chip ? 0.5 : (e.clientY - r.top) / r.height, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, ghost: null };
     const move = ev => { d.x = ev.clientX; d.y = ev.clientY; if (!d.ghost && Math.hypot(d.x - d.sx, d.y - d.sy) > 5) this.lift(d); if (d.ghost) this.hover(d); };
     const end = ev => {
       removeEventListener('pointermove', move); removeEventListener('pointerup', end); removeEventListener('pointercancel', end);
       this.stop = null;
       if (!d.ghost) { if (ev.type === 'pointerup') this.menu(s, ev.clientX, ev.clientY); return; }
-      clearTimeout(d.wait); d.ghost.remove(); d.mark.remove(); this.drag = null;
+      d.ghost.remove(); d.mark.remove(); this.drag = null; this.sig = null; this.p.classList.remove('moving'); this.p.querySelector('.taking')?.classList.remove('taking');
       if (ev.type === 'pointerup') this.dropAt(d);
       if (this.p.isConnected && !this.p.hidden) this.pack(this.p, this.g);
     };
     this.stop = () => end({ type: 'cancel' });
     addEventListener('pointermove', move); addEventListener('pointerup', end); addEventListener('pointercancel', end);
   }
-  lift(d) { this.drag = d; d.tile.classList.add('lifted'); d.mark = el('div', { className: 'mark' }); d.ghost = el('div', { className: 'ghost' }); document.body.append(d.ghost); this.dress(d); }
+  lift(d) { this.drag = d; this.p.classList.add('moving'); d.tile.classList.add('lifted'); d.mark = el('div', { className: 'mark' }); d.ghost = el('div', { className: 'ghost' }); document.body.append(d.ghost); this.dress(d); }
   dress(d) { const [w, h] = spanOf({ ...d.s, turn: d.turn }); d.ghost.replaceChildren(svg(icon(d.s.id, d.turn))); d.ghost.style.width = w * d.cell + 'px'; d.ghost.style.height = h * d.cell + 'px'; d.w = w; d.h = h; }
   turn() { const d = this.drag; if (!d) return false; d.turn = !d.turn; [d.gx, d.gy] = [d.gy, d.gx]; this.dress(d); this.hover(d); return true; }
   hover(d) {
     const left = d.x - d.gx * d.w * d.cell, top = d.y - d.gy * d.h * d.cell;
     d.ghost.style.transform = `translate(${left}px, ${top}px)`;
-    const under = document.elementFromPoint(d.x, d.y), grid = under && under.closest('[data-grid]'), tab = under && under.closest('[data-pocket]');
-    d.mark.remove(); d.to = null;
+    const under = document.elementFromPoint(d.x, d.y), grid = under && under.closest('[data-grid]'), me = under && under.closest('.me, [data-onme]'), mine = me && ['belt', 'pockets'].find(k => k !== d.s.in && allowed(k, d.s.id));
+    d.mark.remove(); d.to = null; this.p.querySelector('[data-onme]')?.classList.toggle('taking', !!mine);
     if (grid) {
       const k = grid.dataset.grid, r = grid.getBoundingClientRect(), list = this.listOf(k), P = POCKETS[k];
       const x = Math.max(0, Math.min(P.w - d.w, Math.round((left - r.left) / d.cell))), y = Math.max(0, Math.min(P.h - d.h, Math.round((top - r.top) / d.cell)));
@@ -160,56 +140,46 @@ export class Panels {
       const ok = allowed(k, d.s.id) && (on || fits(list, k, d.w, d.h, x, y, d.s));
       d.mark.className = 'mark' + (ok ? '' : ' no'); d.mark.style.cssText = `--x:${x};--y:${y};--a:${Math.min(d.w, P.w)};--b:${Math.min(d.h, P.h)}`; grid.append(d.mark);
       d.to = { k, x, y };
-    } else if (tab) d.to = { k: tab.dataset.pocket };
+    } else if (me) d.to = d.s.in === 'bag' ? { k: mine || 'belt' } : mine ? { k: mine } : null;
     else if (under && (under.closest('[data-ground]') || !this.p.contains(under))) d.to = { ground: true };
     d.ghost.classList.toggle('out', !!(d.to && d.to.ground));
-    // Resting on a tab opens it.
-    const k = tab && tab.dataset.pocket;
-    if (k !== d.over) { d.over = k; clearTimeout(d.wait); if (k && k !== this.tab) d.wait = setTimeout(() => { this.tab = k; const s = this.drag; this.drag = null; this.pack(this.p, this.g); this.drag = s; }, 420); }
   }
   listOf(k) { return inPack(k) && this.g.bag ? (this.g.bagNear() || { items: [] }).items : this.g.pack; }
   dropAt(d) {
     const g = this.g, to = d.to;
     if (!to || !g.goods().includes(d.s)) return;
-    if (to.ground) { const e = itemMenu(g, d.s).entries.find(e => /^Put (it down|down all)/.test(e.label)); if (e) e.done(); return; }
+    if (to.ground) { const e = itemMenu(g, d.s).entries.find(e => /^Put (it down$|down all)/.test(e.label)); if (e) e.done(); return; }
     const no = to.x === undefined ? g.move(d.s, to.k) : g.move(d.s, to.k, to.x, to.y, d.turn);
     if (no) g.say(`${no}.`);
   }
 
-  // ---------- body ----------
-  body(p, g) {
-    this.g = g; this.p = p;
-    const b = g.body, parts = bodyParts(b, g.env), roof = sheltered(g.env);
-    const worst = Object.keys(parts).sort((a, c) => parts[c].level - parts[a].level)[0], pick = this.part || (parts[worst].level ? worst : 'chest');
-    const fig = figure(g, parts, pick);
-    for (const q of fig.querySelectorAll('[data-part]')) { q.onclick = () => { this.part = q.dataset.part; this.body(p, g); }; q.append(document.createElementNS('http://www.w3.org/2000/svg', 'title')); q.lastChild.textContent = `${parts[q.dataset.part].name}. ${parts[q.dataset.part].text}`; }
-    // A word, and where it stands between the worst and the best.
-    const scale = v => el('div', { className: `vital l${v.level}` }, el('span', { textContent: v.name }), el('b', { textContent: v.words[v.at] }), el('div', { className: 'steps5', title: v.words.join(', ') }, ...v.words.map((_, i) => el('i', { className: i === v.at ? 'on' : '' }))), el('small', { textContent: v.note }));
-    const line = (a, c, title) => el('div', { className: 'row', title: title || '' }, a, el('span', { textContent: c }));
-    const self = selfMenu(g), dress = k => self.entries.find(e => e.label.endsWith(CLOTHES[k].name.toLowerCase())), holding = g.pack.filter(s => s.in === 'arms'), belt = g.pack.filter(s => s.in === 'belt');
-    const list = a => { const n = {}; for (const s of a) n[s.id] = (n[s.id] || 0) + s.n; return Object.keys(n).map(id => ITEMS[id].name.toLowerCase() + (n[id] > 1 ? ` × ${n[id]}` : '')).join(', '); };
-    const S = { fire: 'Fire', axe: 'Axe work', shelter: 'Shelter', carving: 'Carving', plants: 'Plants', weather: 'Weather', knots: 'Cord', hunt: 'Hunting', music: 'Music' };
-    const care = self.entries.filter(e => e.care || /Wring|Empty my boots/.test(e.label));
-    const bad = Object.keys(parts).filter(k => parts[k].level && k !== pick).sort((a, c) => parts[c].level - parts[a].level);
-    p.className = 'wide body'; const was = p.dataset.shows; p.dataset.shows = 'body'; const all = [
-      this.screens('body'),
-      el('header', {}, el('div', {}, el('h2', { textContent: g.who.name }), el('p', { textContent: feelings(b).filter(f => f.level > 0).map(f => f.note).slice(0, 2).join(' ') || 'All in working order.' })), ),
-      el('div', { className: 'two' },
-        el('section', { className: 'me' }, fig, el('div', { className: `spot l${parts[pick].level}` }, el('b', { textContent: parts[pick].name }), el('span', { textContent: parts[pick].text })), ...bad.slice(0, 3).map(k => el('button', { className: `spot l${parts[k].level}`, onclick: () => { this.part = k; this.body(p, g); } }, el('b', { textContent: parts[k].name }), el('span', { textContent: parts[k].text })))),
-        el('section', { className: 'about' },
-          el('div', { className: 'vitals' }, ...vitals(b, g.env).map(scale)),
-          el('h3', { textContent: 'Warming and cooling me' }), el('div', { className: 'tags' }, ...heatWords(b, g.env, g.met || 0).map(([t, k]) => el('span', { className: k > 0 ? 'up' : k < 0 ? 'down' : '', textContent: t }))),
-          el('h3', { textContent: 'On my mind' }), ...g.log.slice(-4).reverse().map(l => el('p', { className: 'thought ' + (l.tone || ''), textContent: l.text })),
-          el('h3', { textContent: 'Wearing' }),
-          ...['jacket', 'sweater', 'shirt'].map(k => { const c = CLOTHES[k], e = dress(k), wet = wetWord(b.worn[k] / c.hold), r = el('div', { className: 'row wear' }, el('span', { className: b.off[k] ? 'off' : '', textContent: c.name }), el('span', { textContent: b.off[k] ? 'taken off' : [((b.torn || {})[k] || 0) > 0.6 ? 'in rags' : ((b.torn || {})[k] || 0) > 0.25 ? 'torn' : '', wet].filter(Boolean).join(', ') })); if (e) r.append(button(b.off[k] ? 'Put on' : 'Take off', () => g.order(e))); return r; }),
-          ...Object.keys(WEAR).filter(k => (b.wear && b.wear[k]) || g.has(k)).map(k => { const e = wearEntries(g, k)[0], on = !!(b.wear && b.wear[k]), r = el('div', { className: 'row wear' }, el('span', { className: on ? '' : 'off', textContent: ITEMS[k].name }), el('span', { textContent: on ? (b.wear[k].stiff > 0.3 ? 'stiff, ' : '') + wetWord(b.wear[k].wet || 0) : 'in the pack' })); if (e) r.append(button(on ? 'Take off' : 'Put on', () => g.order(e))); return r; }),
-          ...(b.stuff ? [line('In the jacket', b.stuff.wet > 0.4 ? 'wet stuffing' : b.stuff.k > 0.5 ? 'stuffed thick' : 'stuffing gone flat')] : []),
-          line('Boots', b.off.boots ? 'taken off' : b.feet > 0.45 ? 'soaked' : b.feet > 0.15 ? 'damp' : 'dry'), line('Pack', g.bag ? 'set down' : `${pounds(PACK_LB + g.weigh(g.pack.filter(s => inPack(s.in))))}`),
-          el('h3', { textContent: 'Holding' }), ...(holding.length ? [line('In my arms', list(holding))] : []), line('On my belt', belt.length ? list(belt) : 'nothing'),
-          ...(care.length ? [el('h3', { textContent: 'Care' }), el('div', { className: 'acts' }, ...care.map(e => button(e.label, () => g.order(e))))] : []),
-          el('h3', { textContent: 'Shelter' }), el('p', { textContent: roof ? `${roof.word}. ${roof.note}` : 'In the open.' }),
-          el('h3', { textContent: 'Skills, out of 10' }), el('div', { className: 'skills' }, ...Object.keys(S).map(k => line(S[k], (b.skills[k] || 1).toFixed(1))))))];
-    if (was !== 'body') p.replaceChildren(...all); else [...p.children].forEach((c, k) => patch(c, all[k]));
+  // How he is, at a glance: a drawing, a few words, and one line about whatever is worst or was clicked.
+  me(g) {
+    const b = g.body, parts = bodyParts(b, g.env), all = vitals(b, g.env), roof = sheltered(g.env), again = () => this.pack(this.p, g);
+    const told = [...all.map(v => ({ key: v.name, name: v.words[v.at], text: v.note, level: v.level })), ...Object.keys(parts).map(k => ({ key: k, name: parts[k].name, text: parts[k].text, level: parts[k].level }))];
+    const now = told.find(q => q.key === this.pick) || told.filter(q => q.level).sort((a, c) => c.level - a.level)[0], choose = k => () => { this.pick = this.pick === k ? null : k; again(); };
+    const fig = figure(g, parts, now ? now.key : null);
+    for (const q of fig.querySelectorAll('[data-part]')) { q.onclick = choose(q.dataset.part); q.append(document.createElementNS('http://www.w3.org/2000/svg', 'title')); q.lastChild.textContent = `${parts[q.dataset.part].name}. ${parts[q.dataset.part].text}`; }
+    // Six things always show. The rest only when something is off.
+    const always = new Set(['Warmth', 'Clothes', 'Food', 'Water', 'Energy', 'Spirits']);
+    const states = all.filter(v => always.has(v.name) || v.level).map(v => { const q = el('button', { className: `state l${v.level}`, title: v.note, onclick: choose(v.name) }, el('span', { textContent: v.name }), el('b', { textContent: v.words[v.at] })); q.setAttribute('aria-pressed', !!now && now.key === v.name); return q; });
+    const spot = el('div', { className: `spot l${now ? now.level : 0}` }, el('p', {}, el('b', { textContent: now ? now.name : 'All in working order' }), el('span', { textContent: now ? now.text : 'Nothing hurts, and nothing is urgent.' })),
+      ...(now && now.key === 'Warmth' ? [el('div', { className: 'tags' }, ...heatWords(b, g.env, g.met || 0).map(([t, k]) => el('span', { className: k > 0 ? 'up' : k < 0 ? 'down' : '', textContent: t })))] : []));
+    const self = selfMenu(g), dress = k => self.entries.find(e => e.label.endsWith(CLOTHES[k].name.toLowerCase())), care = self.entries.filter(e => e.care || /Wring|Empty my boots/.test(e.label));
+    const row = (name, off, word, e) => { const r = el('div', { className: 'row wear' }, el('span', { className: off ? 'off' : '', textContent: name }), el('span', { textContent: word })); if (e) r.append(button(off ? 'Put on' : 'Take off', () => g.order(e))); return r; };
+    const torn = k => ((b.torn || {})[k] || 0), good = HANDY.map(([v, word], i) => [word, Object.keys(SKILLS).filter(k => { const n = b.skills[k] ?? 1; return n >= v && (!i || n < HANDY[i - 1][0]); }).map(k => SKILLS[k])]).filter(q => q[1].length);
+    return el('section', { className: 'me' },
+      el('div', { className: 'glance' }, fig, el('div', {}, el('h2', { textContent: g.who.name }), el('div', { className: 'states' }, ...states))),
+      spot,
+      el('div', {}, ...(care.length ? [el('div', { className: 'acts' }, ...care.map(e => button(e.label, () => g.order(e))))] : [])),
+      el('div', {}, el('h3', { textContent: 'Wearing' }),
+        ...['jacket', 'sweater', 'shirt'].map(k => row(CLOTHES[k].name, b.off[k], b.off[k] ? 'taken off' : [torn(k) > 0.6 ? 'in rags' : torn(k) > 0.25 ? 'torn' : '', wetWord(b.worn[k] / CLOTHES[k].hold)].filter(Boolean).join(', '), dress(k))),
+        row('Boots', b.off.boots, b.off.boots ? 'taken off' : b.feet > 0.45 ? 'soaked' : b.feet > 0.15 ? 'damp' : 'dry'),
+        ...Object.keys(WEAR).filter(k => (b.wear && b.wear[k]) || g.has(k)).map(k => { const on = b.wear && b.wear[k]; return row(ITEMS[k].name, !on, on ? (on.stiff > 0.3 ? 'stiff, ' : '') + wetWord(on.wet || 0) : 'not on', wearEntries(g, k)[0]); }),
+        ...(b.stuff ? [row('In the jacket', false, b.stuff.wet > 0.4 ? 'wet stuffing' : b.stuff.k > 0.5 ? 'stuffed thick' : 'stuffing gone flat')] : [])),
+      el('div', {}, el('h3', { textContent: 'On my mind' }), ...(g.log.length ? g.log.slice(-2).reverse().map(l => el('p', { className: 'thought ' + (l.tone || ''), textContent: l.text })) : [el('p', { textContent: 'Nothing much.' })])),
+      el('div', {}, el('h3', { textContent: 'Shelter' }), el('p', { textContent: roof ? `${roof.word}. ${roof.note}` : 'In the open.' })),
+      el('div', {}, el('h3', { textContent: 'What I know' }), ...good.map(([word, a]) => el('p', { textContent: `${word}${word === 'Second nature' ? ': ' : ' '}${andList(a)}.` }))));
   }
 
   // ---------- crafting ----------
@@ -250,7 +220,7 @@ export class Panels {
 // The character, drawn front on: clothes as worn, and each part tinted by how it is doing.
 function figure(g, parts, pick) {
   const b = g.body, top = !b.off.jacket ? ['#9d3b2c', '#7f2d22'] : !b.off.sweater ? ['#8b8063', '#716850'] : ['#6d7c86', '#57656e'], skin = '#c99775', pants = '#5b5340', boot = '#4a3324';
-  const packed = !g.bag, onStraps = g.pack.filter(s => s.in === 'straps'), roll = onStraps.find(s => s.id === 'bag' || s.id === 'blanket' || s.id === 'tarp');
+  const packed = !g.bag, roll = g.pack.filter(lashed).find(s => s.id === 'bag' || s.id === 'blanket' || s.id === 'tarp');
   const part = (id, d, fill) => `<g data-part="${id}" class="l${parts[id].level}${pick === id ? ' on' : ''}"><path d="${d}" fill="${fill}"/><path class="tint" d="${d}"/></g>`;
   const axe = g.pack.some(s => s.in === 'belt' && (s.id === 'axe' || s.id === 'hatchet')), knife = g.pack.some(s => s.in === 'belt' && /knife$/.test(s.id));
   const load = [...new Set(g.pack.filter(s => s.in === 'arms').map(s => s.id))].slice(0, 3);

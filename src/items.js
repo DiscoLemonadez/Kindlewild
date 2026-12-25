@@ -167,6 +167,14 @@ export function wetWord(w) {
   return w < 0.06 ? 'bone dry' : w < 0.18 ? 'dry' : w < 0.38 ? 'damp' : w < 0.68 ? 'wet' : 'soaked';
 }
 
+// How much water is in it, the way it looks held up to the light.
+export function waterWord(s) {
+  const k = s.water / ITEMS[s.id].holds, what = s.brew ? s.brew.name : s.clean ? 'boiled water' : 'raw water';
+  return !(s.water > 0.02) ? 'empty' : k > 0.93 ? `full of ${what}` : k > 0.65 ? `nearly full of ${what}` : k > 0.35 ? `half full of ${what}` : k > 0.12 ? `a little ${what} left` : `a last swallow of ${what}`;
+}
+// How much there is to a bite of it. Nobody out here can count calories.
+const biteWord = n => (n >= 600 ? 'About the richest thing there is out here.' : n >= 300 ? 'Rich. It fills more than it looks.' : n >= 150 ? 'Real food, but a day’s work takes a lot of it.' : 'Hardly anything in one of these.');
+
 export function describe(stack, skill) {
   const it = ITEMS[stack.id], w = stack.wet || 0, word = wetWord(w);
   const parts = [it.info];
@@ -176,7 +184,7 @@ export function describe(stack, skill) {
     if (it.fuel === 'tinder' && w > 0.3) t += stack.id === 'bark' ? ' It might still catch.' : ' I wouldn’t count on it.';
     parts.push(t);
   }
-  if (it.holds) parts.push(stack.water > 0.02 ? `It holds ${stack.water.toFixed(1)} litres of ${stack.brew ? stack.brew.name : stack.clean ? 'boiled water' : 'raw water'}.` : stack.snow > 0.02 ? 'Packed with snow.' : 'It’s empty.');
+  if (it.holds) parts.push(stack.water > 0.02 ? `${waterWord(stack)[0].toUpperCase()}${waterWord(stack).slice(1)}.` : stack.snow > 0.02 ? 'Packed with snow.' : 'It’s empty.');
   if (SHARPENS.has(stack.id)) parts.push((stack.dull || 0) > 0.5 ? 'The edge is getting dull.' : 'The edge is good.');
   if (foodWord(stack)) parts.push(FOODSAY[foodWord(stack)]);
   if (stack.used && stack.id !== 'lamp' && leftWord(stack.used)) parts.push(stack.id === 'hooks' && stack.used > 0.95 ? 'All the hooks are out.' : leftWord(stack.used));
@@ -185,6 +193,6 @@ export function describe(stack, skill) {
   if (stack.smoke > 0.5) parts.push('Smoked, so it dries soft.');
   if (stack.stiff > 0.3) parts.push('It got soaked, and it’s gone stiff as bark. It wants working soft again.');
   if (stack.id === 'fatlamp' && stack.oil) parts.push('There’s fat in it.');
-  if (it.kcal) parts.push(`About ${it.kcal} kcal each.`);
+  if (it.kcal) parts.push(biteWord(it.kcal));
   return parts.join(' ');
 }
