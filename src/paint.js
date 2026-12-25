@@ -1,4 +1,7 @@
 import * as THREE from 'three';
+import { STYLE } from './style.js';
+// A step between two tones: hard as cut paper in the drawn look, or a slow roll of light.
+const step = (a, b, wide) => { const m = (a + b) / 2, h = (b - a) / 2 + STYLE.smooth * wide; return `${(m - h).toFixed(3)}, ${(m + h).toFixed(3)}`; };
 
 // Wood and stone painted like the trees: three flat tones that follow the grain, lit from above in clear steps instead of a smooth, plastic shine.
 // lo and hi are how dark and light the grain picture is; deep, mid and top are the paints.
@@ -25,6 +28,7 @@ export const PAINTS = {
   litter: { lo: 0.10, hi: 0.27, deep: [0.032, 0.021, 0.013], mid: [0.070, 0.047, 0.028], top: [0.120, 0.083, 0.050] },
 };
 // The season, shared by everything that is drawn: snow depth in metres, frost, leaves and flowers left (1 to 0), how fresh and green the leaves are in spring and early summer, ice in metres, up to four fires that keep the ground bare (x, z, how far), and up to three floors under a roof (x, z, half their width and depth, or for a round one its radius and -1).
+if (STYLE.calm) Object.assign(PAINTS, { birch: { lo: 0.20, hi: 0.70, deep: [0.060, 0.054, 0.046], mid: [0.205, 0.192, 0.166], top: [0.315, 0.300, 0.262] }, cut: { lo: 0.16, hi: 0.46, deep: [0.120, 0.080, 0.044], mid: [0.215, 0.152, 0.088], top: [0.310, 0.232, 0.145] } });
 export const season = { uSnow: { value: 0 }, uFrost: { value: 0 }, uLeaves: { value: 1 }, uBloom: { value: 1 }, uGreen: { value: 0 }, uIce: { value: 0 }, uHearth: { value: [0, 0, 0, 0].map(() => new THREE.Vector4()) }, uFloor: { value: [0, 0, 0].map(() => new THREE.Vector4()) } };
 export const LAND = `uniform float uSnow, uFrost; uniform vec4 uHearth[4]; uniform vec4 uFloor[3]; varying vec4 vLand;
   float lump(vec3 p){ vec3 q = vec3(p.x * 0.8 + p.z * 0.6, p.y, p.z * 0.8 - p.x * 0.6); return 0.5 + 0.20 * sin(p.x * 5.1 + 2.3 * sin(p.z * 3.3 + p.y * 2.1)) + 0.17 * sin(q.z * 8.9 + p.y * 4.3 + 2.6 * sin(q.x * 6.1)) + 0.13 * sin(q.x * 17.0 + 3.0 * sin(q.z * 13.0 + p.y * 9.0)); }
@@ -59,11 +63,11 @@ export function paintShader(s, name) {
   const p = PAINTS[name];
   s.fragmentShader = s.fragmentShader
     .replace('#include <map_fragment>', `#include <map_fragment>
-      { float l = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1)), t = clamp((l - ${p.lo.toFixed(3)}) / ${(p.hi - p.lo).toFixed(3)}, 0.0, 1.0);
+      { float l = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1)), l0 = l, t = clamp((l - ${p.lo.toFixed(3)}) / ${(p.hi - p.lo).toFixed(3)}, 0.0, 1.0);
         // The side turned up catches the light, the side turned down falls into shade.
         float up = dot(normalize(vNormal), normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
-        t = t * 0.62 + 0.19 + 0.30 * smoothstep(0.42, 0.56, up) - 0.34 * (1.0 - smoothstep(-0.16, 0.02, up));
-        vec3 c = mix(${v(p.deep)}, ${v(p.mid)}, smoothstep(0.24, 0.36, t)); c = mix(c, ${v(p.top)}, smoothstep(0.60, 0.74, t)); diffuseColor.rgb = c; }`)
+        t = t * ${(0.62 + 0.10 * STYLE.smooth).toFixed(3)} + ${(0.19 - 0.05 * STYLE.smooth).toFixed(3)} + ${(0.30 - 0.10 * STYLE.smooth).toFixed(3)} * smoothstep(${step(0.42, 0.56, 0.40)}, up) - 0.34 * (1.0 - smoothstep(${step(-0.16, 0.02, 0.35)}, up));
+        vec3 c = mix(${v(p.deep)}, ${v(p.mid)}, smoothstep(${step(0.24, 0.36, 0.18)}, t)); c = mix(c, ${v(p.top)}, smoothstep(${step(0.60, 0.74, 0.18)}, t)); diffuseColor.rgb = c${STYLE.real ? ' * (0.50 + 0.50 * smoothstep(0.0, 1.0, l0 / ' + p.hi.toFixed(3) + '))' : ''}; }`)
     // The evening sky must not turn wood and stone purple, nor the fire turn them pink.
     .replace('#include <opaque_fragment>', `{ float l = dot(outgoingLight, vec3(0.3, 0.6, 0.1)); outgoingLight.b = min(outgoingLight.b, l * 0.92); outgoingLight.r = min(outgoingLight.r, l * 1.55); ${GREEN('outgoingLight')} }
 #include <opaque_fragment>`);
@@ -79,7 +83,9 @@ export function brushed(m, fine = 1, snow = false) {
           up = abs(up);
         #endif
         up += 0.15 * sin(q.x * 23.0 + 2.2 * sin(q.z * 17.0 + q.y * 9.0)) + 0.09 * sin(q.z * 61.0 + q.y * 47.0 + 2.0 * sin(q.x * 31.0));
-        diffuseColor.rgb *= mix(mix(0.42, 0.86, smoothstep(-0.10, 0.02, up)), 1.28, smoothstep(0.66, 0.76, up)); }`)
+        ${STYLE.smooth ? `up = up - ${(0.6 * STYLE.smooth).toFixed(2)} * (0.15 * sin(q.x * 23.0 + 2.2 * sin(q.z * 17.0 + q.y * 9.0)) + 0.09 * sin(q.z * 61.0 + q.y * 47.0 + 2.0 * sin(q.x * 31.0)));
+        float weave = fract(sin(dot(floor(vBrush * 190.0), vec3(12.99, 78.23, 37.72))) * 43758.5) - 0.5, fold = sin(q.x * 9.0 + 2.0 * sin(q.y * 3.1 + q.z * 5.0)) * sin(q.y * 7.0 + 1.7 * sin(q.x * 4.3)); diffuseColor.rgb *= 1.0 + ${(0.22 * STYLE.detail).toFixed(2)} * weave + ${(0.12 * STYLE.detail).toFixed(2)} * fold;` : ''}
+        diffuseColor.rgb *= mix(mix(0.42, 0.86, smoothstep(${step(-0.10, 0.02, 0.45)}, up)), ${(1.28 - 0.12 * STYLE.smooth).toFixed(2)}, smoothstep(${step(0.66, 0.76, 0.45)}, up)); }`)
       // Sky and fire may tint it only a little.
       .replace('#include <opaque_fragment>', `{ vec3 k = outgoingLight / max(diffuseColor.rgb, vec3(0.002)); float l = dot(k, vec3(0.3, 0.6, 0.1)); k.b = min(k.b, l * 0.92); k.r = min(k.r, l * 1.55); ${GREEN('k')} outgoingLight = k * diffuseColor.rgb; }
 #include <opaque_fragment>`);

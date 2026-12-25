@@ -2,6 +2,7 @@
 // The whole figure takes one light at a time, from one side, so he stays simple but still darkens at dusk and warms by a fire.
 import { holds } from './rooms.js';
 import * as THREE from 'three';
+import { STYLE } from './style.js';
 
 const INK = new THREE.Color(0x3a2a1c), width = { value: 0.016 };
 // The light one figure stands in. The character has one, and a pack set down has its own.
@@ -49,7 +50,7 @@ export function flatPaint(rgb, { tone, from, soft }, wear = WEAR.plain) {
       float box(vec2 p, vec2 c, vec2 h){ vec2 d = abs(p - c) - h; return max(d.x, d.y); }`).replace('#include <opaque_fragment>', `{
         vec3 n = normalize(vN); float up = dot(n, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz)), lit = dot(n, (viewMatrix * vec4(uFrom, 0.0)).xyz);
         float t = lit * 0.7 + up * 0.35 + 0.05 * sin(vB.y * 31.0 + vB.x * 17.0) + 0.04 * sin(vB.x * 43.0 - vB.z * 29.0);       // a hand-drawn waver along the edge of each tone
-        float k = mix(mix(0.60, 1.0, smoothstep(-0.10, 0.02, t)), 1.32, smoothstep(0.72, 0.84, t)); k = mix(k, 0.96, uSoft);
+        float k = mix(mix(0.60, 1.0, smoothstep(-0.10, 0.02, t)), 1.32, smoothstep(0.72, 0.84, t)); ${STYLE.smooth ? `k = mix(k, 0.50 + 0.82 * smoothstep(-0.55, 1.05, t), ${STYLE.smooth.toFixed(2)}); { float weave = fract(sin(dot(floor(vB * 210.0), vec3(12.99, 78.23, 37.72))) * 43758.5) - 0.5, fold = sin(vB.y * 19.0 + 2.2 * sin(vB.x * 15.0 + vB.z * 11.0)) * sin(vB.x * 26.0 + 1.7 * sin(vB.y * 12.0)); float cloth = 1.0 - step(5.5, uWear) * step(uWear, 7.5); k *= 1.0 + cloth * (${(0.16 * STYLE.detail).toFixed(2)} * weave + ${(0.10 * STYLE.detail).toFixed(2)} * fold); }` : ''} k = mix(k, 0.96, uSoft);
         outgoingLight *= mix(vec3(0.92, 1.0, 1.06) * k, vec3(k), smoothstep(0.7, 1.0, k)); }
       { ${DETAIL} }
       outgoingLight *= uTone;
@@ -69,6 +70,7 @@ function lineFor(light) {
   return line;
 }
 export function outline(mesh, parent, light) {
+  if (!STYLE.body) { const none = new THREE.Object3D(); none.material = lineFor(light); return none; }
   const line = lineFor(light);
   const o = mesh.isSkinnedMesh ? new THREE.SkinnedMesh(mesh.geometry, line) : new THREE.Mesh(mesh.geometry, line);
   o.renderOrder = mesh.renderOrder; if (mesh.isSkinnedMesh) { o.frustumCulled = false; parent.add(o); o.bind(mesh.skeleton, mesh.bindMatrix); } else mesh.add(o);
@@ -91,14 +93,14 @@ export function lightFigure(light, { sky, sun, lamps }, at, shade, metresPerPixe
   // The lit side faces the sun or the moon, and turns to the fire as the fire outshines them. In deep shade the tones draw together.
   side.copy(sun.position).sub(sun.target.position).normalize().multiplyScalar(0.05 + 0.3 * (want.r + want.g + want.b) * (1 - 0.6 * shade));
   glow.setRGB(0, 0, 0);
-  for (const l of lamps) if (l.intensity > 0 && !shutOut(l, at)) { const d = Math.max(0.9, l.position.distanceTo(at)), r = Math.min(1, d / l.distance); add.copy(l.color).lerp(white, 0.4).multiplyScalar(1.2 * l.intensity * Math.pow(d, -Math.min(1.6, l.decay)) * (1 - r ** 4) ** 2); glow.add(add); side.addScaledVector(toFire.copy(l.position).sub(at).normalize(), Math.min(1, 0.6 * (add.r + add.g + add.b))); }
-  cap(glow.multiplyScalar(1.5), 1.1); const near = Math.min(1, 0.3 * glow.r + 0.59 * glow.g + 0.11 * glow.b);
+  for (const l of lamps) if (l.intensity > 0 && !shutOut(l, at)) { const d = Math.max(0.9, l.position.distanceTo(at)), r = Math.min(1, d / l.distance); add.copy(l.color).lerp(white, STYLE.calm ? 0.2 : 0.4).multiplyScalar(1.2 * l.intensity * Math.pow(d, -Math.min(1.6, l.decay)) * (1 - r ** 4) ** 2); glow.add(add); side.addScaledVector(toFire.copy(l.position).sub(at).normalize(), Math.min(1, 0.6 * (add.r + add.g + add.b))); }
+  cap(glow.multiplyScalar(1.5), STYLE.calm ? 0.55 : 1.1); const near = Math.min(1, 0.3 * glow.r + 0.59 * glow.g + 0.11 * glow.b);
   // By a fire the blue of the night gives way, or the two would mix to pink on him.
   const blue = Math.max(0, want.b - want.g) * Math.min(1, near * 3); want.b -= blue; want.g += blue * 0.12;
-  want.add(glow); cap(want, 1.25);
+  want.add(glow); cap(want, STYLE.calm ? 1.0 : 1.25);
   const { tone, ink, from, soft } = light, k = light.fresh ? 1 : Math.min(1, dt * 6); tone.value.lerp(want, k); from.value.lerp(side.normalize(), k).normalize(); soft.value += (0.45 * shade * (1 - Math.min(1, glow.r)) - soft.value) * k; light.fresh = false;                                       // light changes glide as he moves, never jump
   ink.value.copy(INK).multiplyScalar(Math.min(1, 0.25 + 0.75 * Math.max(tone.value.r, tone.value.g, tone.value.b)));
-  width.value = Math.min(0.022, Math.max(0.007, metresPerPixel * 1.25));
+  width.value = Math.min(0.022, Math.max(0.007 * STYLE.body, metresPerPixel * 1.25 * STYLE.body)); if (STYLE.calm) { const q = tone.value, l = 0.3 * q.r + 0.59 * q.g + 0.11 * q.b; q.lerp(add.setRGB(l, l, l), 0.12); }
 }
 
 // The pack, worn or standing on the ground. show says which extra parts are on it.
@@ -145,6 +147,7 @@ function rimOf(map) {
   return rims.get(map);
 }
 export function outlineThing(group) {
+  if (!STYLE.line) { group.userData.lines = []; return; }
   const leafy = [], list = [], lines = group.userData.lines = []; group.traverse(o => { if (o.isMesh && o.castShadow && !o.userData.noLine && !o.material.isMeshBasicMaterial && !o.material.transparent && !o.material.alphaTest && o.material.side !== THREE.DoubleSide) list.push(o); });
   for (const o of list) { outward(o.geometry); const l = new THREE.Mesh(o.geometry, thing); l.raycast = () => {}; o.add(l); lines.push(l); }
   group.traverse(o => { if (o.userData.rim) leafy.push(o); });

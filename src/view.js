@@ -4,6 +4,7 @@ import { drawBlaze } from './blazeart.js';
 import { logUnder, logTop } from './ford.js';
 import { fromThing } from './layout.js';
 import * as THREE from 'three';
+import { STYLE } from './style.js';
 import { noBerries } from './food.js';
 import { CHUNK, KINDS, World, tall, wide } from './world.js';
 import { rakedSpots, pulledSpots } from './clearing.js';
@@ -86,7 +87,7 @@ export class View {
     this.sun.shadow.bias = -0.0006; this.sun.shadow.normalBias = 0.05; this.sun.shadow.radius = 3.4;
     this.sky = new THREE.HemisphereLight(0xffffff, 0x444422, 1);
     this.lamp = new THREE.PointLight(0xfff2d8, 0, 13, 1.6);
-    this.fires = [0, 1].map(() => new THREE.PointLight(0xff8434, 0, 20, 1.0));
+    this.fires = [0, 1].map(() => new THREE.PointLight(STYLE.calm ? 0xff9c52 : 0xff8434, 0, 20, 1.0));
     this.scene.add(this.sun, this.sun.target, this.sky, this.lamp, ...this.fires);
 
     const M = this.M = makeModels(art);
@@ -460,14 +461,14 @@ export class View {
           float mossAt = mid.r * 0.68 + big.r * 0.24 + vMix.y * 0.22 + edge * 0.7 - 0.50, moss = smoothstep(-crisp, crisp, mossAt);
           float way = (big.a - 0.5) * 3.0;
           // Needles: thin, dry strokes lying every way. Moss: small soft pads, lit above and dark below.
-          { vec2 a = stroke(vW.xz, 0.4, 3.7, vec2(0.050, 0.40), 6.0, 0.0), b = stroke(vW.xz + 3.7, 1.9, 4.6, vec2(0.050, 0.38), 6.0, 0.0); needles = mix(needles, mix(vec3(0.040, 0.031, 0.018), vec3(0.150, 0.108, 0.056), step(0.45, a.y)), a.x * 0.62); needles = mix(needles, mix(vec3(0.112, 0.080, 0.042), vec3(0.046, 0.036, 0.021), step(0.5, b.y)), b.x * 0.60); }
-          { vec2 a = stroke(vW.xz, 0.9, 3.6, vec2(0.30, 0.34), 6.0, way), b = stroke(vW.xz + vec2(0.05, 0.07), 0.9, 3.6, vec2(0.30, 0.34), 6.0, way); mossy = mix(mossy, vec3(0.040, 0.058, 0.022), b.x * 0.36 * step(0.35, b.y)); mossy = mix(mossy, vec3(0.084, 0.110, 0.038), a.x * 0.42 * step(0.35, a.y)); }
+          { vec2 a = stroke(vW.xz, 0.4, 3.7, vec2(0.050, 0.40), 6.0, 0.0), b = stroke(vW.xz + 3.7, 1.9, 4.6, vec2(0.050, 0.38), 6.0, 0.0); needles = mix(needles, mix(vec3(0.040, 0.031, 0.018), vec3(0.150, 0.108, 0.056), step(0.45, a.y)), a.x * ${(0.62 * (1 - 0.55 * STYLE.smooth)).toFixed(2)}); needles = mix(needles, mix(vec3(0.112, 0.080, 0.042), vec3(0.046, 0.036, 0.021), step(0.5, b.y)), b.x * ${(0.60 * (1 - 0.55 * STYLE.smooth)).toFixed(2)}); }
+          { vec2 a = stroke(vW.xz, 0.9, 3.6, vec2(0.30, 0.34), 6.0, way), b = stroke(vW.xz + vec2(0.05, 0.07), 0.9, 3.6, vec2(0.30, 0.34), 6.0, way); mossy = mix(mossy, vec3(0.040, 0.058, 0.022), b.x * ${(0.36 * (1 - 0.7 * STYLE.smooth)).toFixed(2)} * step(0.35, b.y)); mossy = mix(mossy, vec3(0.084, 0.110, 0.038), a.x * ${(0.42 * (1 - 0.7 * STYLE.smooth)).toFixed(2)} * step(0.35, a.y)); }
           // Turf: short blades leaning one way, some in shade and some in light. They also break up the edge of each patch.
           vec2 bladeA = stroke(vW.xz, 0.9, 2.7, vec2(0.075, 0.44), 1.3, way), bladeB = stroke(vW.xz + 1.3, 1.3, 3.3, vec2(0.075, 0.44), 1.3, way);
-          turf = mix(turf, turf * 0.70, bladeB.x * 0.7 * step(0.2, bladeB.y)); turf = mix(turf, turf * vec3(1.38, 1.32, 1.22), bladeA.x * 0.65 * step(0.35, bladeA.y));
-          mossAt += (max(bladeA.x, bladeB.x) - 0.4) * 0.022; moss = smoothstep(-crisp, crisp, mossAt);
+          turf = mix(turf, turf * 0.70, bladeB.x * ${(0.7 * (1 - 0.8 * STYLE.smooth)).toFixed(2)} * step(0.2, bladeB.y)); turf = mix(turf, turf * vec3(1.38, 1.32, 1.22), bladeA.x * ${(0.65 * (1 - 0.8 * STYLE.smooth)).toFixed(2)} * step(0.35, bladeA.y));
+          mossAt += (max(bladeA.x, bladeB.x) - 0.4) * ${(0.022 * (1 - 0.7 * STYLE.smooth)).toFixed(4)}; moss = smoothstep(-crisp, crisp, mossAt);
           vec3 c = mix(needles, mossy, moss); c *= 1.0 - 0.24 * (1.0 - moss) * smoothstep(-0.045, 0.0, mossAt); c *= 1.0 + 0.16 * moss * (1.0 - smoothstep(0.0, 0.022, mossAt));
-          float turfAt = (big.g * 0.45 + mid.b * 0.55 + edge * 0.7 - 0.495) - 0.12 * (1.0 - smoothstep(0.1, 0.5, open)) + (max(bladeA.x, bladeB.x) - 0.4) * 0.030, grassy = smoothstep(-crisp, crisp, turfAt);
+          float turfAt = (big.g * 0.45 + mid.b * 0.55 + edge * 0.7 - 0.495) - 0.12 * (1.0 - smoothstep(0.1, 0.5, open)) + (max(bladeA.x, bladeB.x) - 0.4) * ${(0.030 * (1 - 0.7 * STYLE.smooth)).toFixed(4)}, grassy = smoothstep(-crisp, crisp, turfAt);
           c *= 1.0 - 0.20 * (1.0 - grassy) * smoothstep(-0.05, 0.0, turfAt); c = mix(c, turf, grassy); c *= 1.0 + 0.14 * grassy * (1.0 - smoothstep(0.0, 0.022, turfAt));
           float crag = 0.0;
           if (vLie.x > 0.001) {                                                                     // an old burn: black duff and pale ash, with green coming back in pads
@@ -517,6 +518,10 @@ export class View {
           float ashy = smoothstep(0.12, 0.7, left.b + edge); c = mix(c, mix(vec3(0.052, 0.045, 0.038), vec3(0.165, 0.152, 0.134), smoothstep(0.40, 0.56, dab.r * 0.5 + fine.b * 0.5)), ashy * 0.8);
           float shore = 1.0 - smoothstep(0.05, 0.30, bank);
           c *= 1.0 - shore * 0.4;
+          ${STYLE.calm ? `{ float l = dot(c, vec3(0.3, 0.6, 0.1)); c = mix(vec3(l) * vec3(1.05, 1.0, 0.86), c, 0.80);
+            vec3 mA = texture2D(uMoss, vW.xz * 0.31).rgb / vec3(0.075, 0.105, 0.024), dA = texture2D(uDuff, mat2(0.8, -0.6, 0.6, 0.8) * vW.xz * 0.37).rgb / vec3(0.130, 0.080, 0.046), fineA = texture2D(uDuff, vW.zx * 1.13 + 0.4).rgb / vec3(0.130, 0.080, 0.046);
+            float green = clamp(max(moss, grassy) * (1.0 - worn) * (1.0 - raked), 0.0, 1.0), rough = mix(dot(dA, vec3(0.33)), dot(mA, vec3(0.33)), green); rough = mix(rough, dot(fineA, vec3(0.33)), 0.40);
+            c *= mix(1.0, clamp(rough, 0.35, 1.9), ${(0.55 * STYLE.detail).toFixed(2)} * (1.0 - crag)); }` : ''}
           float soak = max(uWet * (0.55 + 0.45 * mid.g), shore);
           c *= 1.0 - uWet * 0.38;
           gRough = mix(0.97, 0.5, soak * 0.75);
@@ -531,7 +536,7 @@ export class View {
           diffuseColor.rgb = c;`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gRough;')
         // Low firelight showed every fold of the land as a hard line and turned bare earth bright red. The land is lit as if smoother, and its red is held in.
-        .replace('#include <opaque_fragment>', 'outgoingLight.g = max(outgoingLight.g, min(outgoingLight.r, outgoingLight.b) * 1.05);\noutgoingLight.g = max(outgoingLight.g, outgoingLight.r * 0.44); outgoingLight.b = max(outgoingLight.b, outgoingLight.r * 0.11);\n' + `
+        .replace('#include <opaque_fragment>', (STYLE.calm ? 'outgoingLight.g = max(outgoingLight.g, outgoingLight.r * 0.47 + outgoingLight.b * 0.34); outgoingLight.b = min(outgoingLight.b, outgoingLight.g * 0.92);\n' : '') + 'outgoingLight.g = max(outgoingLight.g, min(outgoingLight.r, outgoingLight.b) * 1.05);\noutgoingLight.g = max(outgoingLight.g, outgoingLight.r * 0.44); outgoingLight.b = max(outgoingLight.b, outgoingLight.r * 0.11);\n' + `
           if (uFrost + uSnow > 0.0005) {
             float dry = smoothstep(-0.07, -0.01, vW.y), clear = 1.0 - thaw(vW.xz, (mid.g - 0.5) * 1.3 + (fine.r - 0.5) * 1.1 + (dab.g - 0.5) * 0.5), rough = smoothstep(0.30, 0.70, big.b * 0.25 + mid.a * 0.40 + fine.b * 0.35);
             // Frost: thick on the open ground, thin under trees, gone where the sun has reached or a fire warms it.
@@ -863,7 +868,7 @@ export class View {
     }
     this.falling = this.falling.filter(f => !f.done);
     this.rainU.uC.value.set(this.focus.x, this.focus.y - 4, this.focus.z); this.rainU.uS.value = this.zoom * 1.5 + 8; this.flakeU.uC.value.copy(this.rainU.uC.value); this.flakeU.uS.value = 72;
-    this.lightPeople(dt); thingLine(this.person.light, innerWidth, innerHeight, 1.3);
+    this.lightPeople(dt); thingLine(this.person.light, innerWidth, innerHeight, 1.3 * (STYLE.line || 1));
     if (this.grading) { this.air(dt); this.see(dt); this.select.step(dt || 0.016); this.grading.u.uLine.value = 1.5 * this.r.getPixelRatio(); this.grading.render(this.scene, this.cam); } else this.r.render(this.scene, this.cam);
   }
 

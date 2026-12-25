@@ -1,6 +1,7 @@
 // Turns the loaded art into what the forest draws.
 // Each model is a list of parts: { geo, mat, shadow, trunk }. Names end in a variant number, and in F for the version used when zoomed out.
 import * as THREE from 'three';
+import { STYLE } from './style.js';
 import { combine } from './art.js';
 import { rng } from './rng.js';
 import { addPlaces, placeSurfaces } from './placeart.js';
@@ -168,6 +169,36 @@ function lowBush(seed) {
   }
   return b.build();
 }
+// A bush as a mass of small twigs: little sprays of leaves all over a low dome, each lit by the way it faces, with a few fans of stems below.
+// cell: where on the leaf picture the spray is, [u, v, size], in quarters of the sheet.
+function shrub(seed, { n = 15, wide = 0.40, high = 0.40, spray = 0.17, cell = [0.588, 3.002, 0.41], shoots = 6 } = {}) {
+  const b = new Builder(), r = rng(seed), card = (c, t, u, out, s, spin, dark, lift) => {
+    const at = (i, j) => { const x = (i * Math.cos(spin) - j * Math.sin(spin)) * s, z = (i * Math.sin(spin) + j * Math.cos(spin)) * s; return b.vert(c.clone().addScaledVector(t, x).addScaledVector(u, z), out, [(cell[0] + (i * 0.5 + 0.5) * cell[2]) / 4, (cell[1] + (j * 0.5 + 0.5) * cell[2]) / 4], dark + lift * (i + j) * 0.25); };
+    const q = at(-1, -1); at(1, -1); at(1, 1); at(-1, 1); b.quad(q, q + 1, q + 2, q + 3); b.quad(q, q + 3, q + 2, q + 1); };
+  // A few leaning shoots, each a fan of stems and leaves from the side. They make the ragged top and rim.
+  for (let k = 0; k < shoots; k++) {
+    const a = k / shoots * 6.283 + r() * 0.8, out = V(Math.cos(a), 0, Math.sin(a)), side = V(-out.z, 0, out.x), lean = 0.25 + r() * 0.55, h = high * (0.85 + r() * 0.55), w = wide * (0.42 + r() * 0.22), root = out.clone().multiplyScalar(wide * (0.1 + r() * 0.32)), tip = root.clone().addScaledVector(out, Math.sin(lean) * h).add(V(0, Math.cos(lean) * h, 0)), up = out.clone().multiplyScalar(0.5).add(V(0, 0.85, 0)).normalize();
+    const put = (p, sx, u, v, c) => b.vert(p.clone().addScaledVector(side, sx * w), up, [(0.02 + u * 0.55) / 4, v / 4], c), q = put(root, -1, 0, 3.995, 0.34); put(root, 1, 1, 3.995, 0.34); put(tip, 1, 1, 3.44, 1.0); put(tip, -1, 0, 3.44, 1.0); b.quad(q, q + 1, q + 2, q + 3); b.quad(q, q + 3, q + 2, q + 1);
+  }
+  // Sprays lie in three or four loose heaps of unequal height, so the bush has hollows and never one round outline.
+  const heaps = Array.from({ length: 4 }, (_, i) => { const a = i * 1.9 + r() * 1.2, d = i ? wide * (0.42 + r() * 0.34) : 0; return [Math.cos(a) * d, Math.sin(a) * d, high * (i ? 0.52 + r() * 0.42 : 0.95), wide * (0.42 + r() * 0.18)]; });
+  for (let k = 0; k < n; k++) {
+    const [hx, hz, hy, hr] = heaps[k % 4], a = r() * 6.283, d = Math.sqrt(r()), y = Math.max(0.06, hy * (1 - 0.62 * d * d) - r() * 0.05), c = V(hx + Math.cos(a) * d * hr, y, hz + Math.sin(a) * d * hr);
+    const out = V(Math.cos(a) * d * 0.8 + hx, 0.75, Math.sin(a) * d * 0.8 + hz).normalize(), face = V(Math.cos(a) * d * 0.7 + (r() - 0.5) * 0.7, 0.8, Math.sin(a) * d * 0.7 + (r() - 0.5) * 0.7).normalize(), t = V(face.y, -face.x, 0).normalize(), u = face.clone().cross(t);
+    card(c, t, u, out, spray * (0.65 + r() * 0.7), r() * 6.28, 0.42 + 0.60 * Math.min(1, y / high) + (r() - 0.5) * 0.18, 0.12);
+  }
+  return b.build();
+}
+// Fronds of a fern: narrow, rising and then arching over, no two the same length.
+function fernGeo(seed) {
+  const b = new Builder(), r = rng(seed), n = 10;
+  for (let k = 0; k < n; k++) {
+    const a = k * 2.39996 + r() * 0.5, out = V(Math.cos(a), 0, Math.sin(a)), side = V(-out.z, 0, out.x), L = 0.42 + r() * 0.30, w = L * 0.15, rise = 0.45 + r() * 0.55, bow = (r() - 0.5) * 0.5; let last = null;
+    for (let i = 0; i <= 4; i++) { const t = i / 4, p = out.clone().multiplyScalar(L * t * (0.75 + 0.2 * t)).add(V(0, 0.03 + L * (rise * t - 0.85 * t * t), 0)).addScaledVector(side, bow * L * t * t), nn = V(0, 0.9, 0).addScaledVector(out, 0.5 * t).normalize(), row = [-1, 0, 1].map(s => b.vert(p.clone().addScaledVector(side, s * w).add(V(0, s ? -w * 0.28 : 0, 0)), nn, [(0.02 + t * 0.93) / 4, (2.5 + s * 0.24) / 4], 0.42 + 0.55 * t + (k % 3) * 0.06));
+      if (last) for (const j of [0, 1]) { b.quad(last[j], row[j], row[j + 1], last[j + 1]); b.quad(last[j], last[j + 1], row[j + 1], row[j]); } last = row; }
+  }
+  return b.build();
+}
 // One dead branch lying on the ground: crooked, thinner toward its tip, most with a side twig or two. Runs along x from its middle, at (x, z), turned by a.
 function branch(b, r, x, z, a, L, R, twigs = 2) {
   const limb = (from, turn, len, thick, rise) => {
@@ -206,14 +237,14 @@ export function makeModels(art) {
   const map = art.tex, leaf = (sway, how) => { const m = plantMaterial({ map: map.foliage }, { sway, leaf: true, ...how }); if (how && how.fall !== undefined) m.userData.depth = fallShadow(map.foliage, how.fall); return m; }, kept = new Map(), feet = {};
   const leaves = { tree: leaf(0.0014, { tree: true, strip: true }), birch: leaf(0.0014, { tree: true, fall: 0 }), bush: leaf(0.03, { fall: 0, sink: 0.6 }), low: leaf(0.05, { sink: 0.8 }), heath: leaf(0.05, { fall: 0.72, sink: 0.7 }), dwarf: leaf(0.05, { fall: 0.34, sink: 0.7 }), grass: leaf(0.1, { sink: 0.8 }), flat: leaf(0, { sink: -0.035 }) };
   const solid = {
-    bark_spruce: { map: map.bark_spruce, paint: 'green' }, bark_birch: { map: map.bark_birch }, wood_dead: { map: map.wood_dead, paint: 'dead' }, wood_cut: { map: map.wood_cut, paint: 'cut' }, rock: { map: map.rock, paint: 'stone' },
+    bark_spruce: { map: map.bark_spruce, paint: 'green' }, bark_birch: { map: map.bark_birch, ...(STYLE.calm ? { paint: 'birch' } : {}) }, wood_dead: { map: map.wood_dead, paint: 'dead' }, wood_cut: { map: map.wood_cut, paint: 'cut' }, rock: { map: map.rock, paint: 'stone' },
     litter: { map: map.wood_dead, paint: 'litter' },                // sticks on the ground, darker than standing dead wood
     ...placeSurfaces(map),
   };
   // One material per kind of surface. Trees sway as a whole, so bark moves with the leaves.
   const surface = (name, tone, sway, tree, sink = 0) => {
     const key = name + sway + tree + sink;
-    if (!kept.has(key)) kept.set(key, plantMaterial(solid[name] || { color: new THREE.Color().setRGB(tone[0], tone[1], tone[2]) }, { sway, tree, sink }));
+    if (!kept.has(key)) kept.set(key, plantMaterial(solid[name] || { color: STYLE.calm && name === 'cap_mushroom_brown' ? new THREE.Color(0.17, 0.10, 0.055) : new THREE.Color().setRGB(tone[0], tone[1], tone[2]) }, { sway, tree, sink }));
     return kept.get(key);
   };
   leaves.tree.userData.depth = boughShadow(map.foliage);
@@ -244,6 +275,12 @@ export function makeModels(art) {
   const cover = { cGrass: ['grass_b', 'grass'], cSedge: ['grass_a', 'grass'], cFern: ['fern_a', 'low'], cBush: ['blueberry_b', 'bush'], cMoss: ['moss_patch', 'flat'], cLeaf: ['leaf_litter', 'flat'], cWeed: ['fireweed_a', 'grass'], cShroom: ['mushroom_brown', 'flat'] };
   for (const k in cover) add(k, [[cover[k][0]]], cover[k][1], k === 'cBush' || k === 'cWeed');
   M.cLow = [{ geo: cards(lowBush(41)), mat: leaves.heath, shadow: true }]; M.cRed = [{ geo: cards(lowBush(42)), mat: leaves.dwarf, shadow: true }];
+  if (STYLE.calm) {
+    const ALDER = [2.09, 1.09, 0.82], GREEN = [1.09, 1.09, 0.82], put = (name, mat, seed, how) => { const geo = cards(shrub(seed, how)); M[name] = [...(M[name] || []).filter(p => p.mat !== mat && p.berries), { geo, mat, shadow: true }]; };
+    put('cLow', leaves.heath, 41, {}); put('cRed', leaves.dwarf, 42, { wide: 0.36, high: 0.32 }); put('cBush', leaves.bush, 43, { n: 13, wide: 0.34, high: 0.36, spray: 0.17, cell: ALDER, shoots: 4 });
+    for (let i = 0; i < 3; i++) { put('blueberry' + i, leaves.bush, 50 + i, { n: 26, wide: 0.62, high: 0.42, spray: 0.20, cell: ALDER, shoots: 7 }); put('dwarf' + i, leaves.bush, 60 + i, { n: 28, wide: 0.70, high: 0.60, spray: 0.23, cell: GREEN, shoots: 8 }); }
+    M.cFern = [{ geo: fernGeo(71), mat: leaves.low, shadow: true }];
+  }
   M.cTwig = [{ geo: fallenSticks(533, 4).scale(0.5, 0.5, 0.5), mat: surface('litter', null, 0, false, -0.035), shadow: false, trunk: true }];          // a few thin twigs, only scenery
   M.cPebble = [{ geo: pebbles(163), mat: surface('rock', null, 0, false, -0.035), trunk: true }];
   addPlaces(M, surface);
