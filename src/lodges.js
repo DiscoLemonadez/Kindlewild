@@ -15,6 +15,9 @@ export const LODGES = {
   pithouse: { name: 'Pit house', size: [8, 8], half: 1.7, high: 2, room: 3, cover: 3, fire: true, wind: 0.97, warm: 14, least: 22, hold: 0.88, doors: 0.45,
     stages: [{ n: 10, time: 100, dig: true, what: 'Dig it out', say: 'waist' }, { ids: ['round'], n: 4, time: 25, what: 'Set the four posts' }, { ids: ['pole'], n: 10, time: 14, what: 'Lay beams and rafters' }, { ids: EARTH, n: 14, time: 10, what: 'Cover it with moss and earth', sound: 'rustle' }],
     needs: {}, later: { round: 4, pole: 10, debris: 14 }, icon: 'shovel', text: 'Dug waist deep, with four posts, a roof of poles, and moss and earth over all of it. A long day of digging. The ground itself keeps it warm, all winter long.', note: 'Dug into the ground, roofed with moss and earth. The warmest in deep winter' },
+  hollow: { name: 'Hollow', size: [6, 6], round: 1.15, high: 1.45, room: 1, cover: 2, open: true, wind: 0.88, warm: 6, hold: 0.2, doors: 0.8,
+    stages: [{ n: 5, time: 34, dig: true, what: 'Dig it out', say: 'dugIn' }, { ids: ['pole'], n: 5, time: 7, what: 'Lean poles over it' }, { ids: ['boughs', 'debris', 'bark', 'hide'], n: 8, time: 7, what: 'Cover it', sound: 'rustle' }],
+    needs: {}, later: { pole: 5, boughs: 8 }, icon: 'shovel', text: '', note: '' },
   snowhut: { name: 'Snow hut', size: [6, 6], round: 1.38, high: 1.5, room: 2, cover: 1, wind: 0.97, warm: 6, least: 27, hold: 0.4, doors: 0.4,
     stages: [{ n: 8, time: 11, snow: true, what: 'Heap up snow', say: 'heaped' }, { n: 5, time: 10, snow: true, hollow: true, what: 'Hollow it out' }],
     needs: {}, later: {}, icon: 'shovel', text: 'A heap of snow as tall as I am, left to set for two hours, then hollowed out. Never much below freezing inside, however cold it gets. No fire in there.', note: 'Only in deep snow and hard cold. Heap it, let it set, hollow it out' },
@@ -45,6 +48,7 @@ export function lodgeQuality(g, r) {
 export function lodgeCircles(t, out, x, z, r) {
   const K = lodgeKind(t); if (!K || Math.hypot(t.x - x, t.z - z) > r + 3) return;
   const s = Math.sin(t.rot), c = Math.cos(t.rot), put = (u, v, rad) => out.push({ x: t.x + c * u + s * v, z: t.z - s * u + c * v, r: rad });
+  if (t.kind === 'hollow') { if (stageOf(t).i < 1) return; const s = t.side, low = stageShare(t, 1) >= 1 ? 0.72 : 1.0; for (let v = -1.25; v <= 1.21; v += 0.26) for (let u = low; u < 1.3; u += 0.27) put(-s * u, v, 0.27); if (stageShare(t, 2) > 0.6) for (let u = -0.7; u <= 0.7; u += 0.27) put(u, -1.3, 0.27); return; }
   if (K.store) { for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) put(u * 0.66, v * 0.66, 0.3); return; }
   const st = stageOf(t); if (!t.done) return;
   if (t.kind === 'snowhut' && st.i < 1) { put(0, 0, 0.6 + st.n * 0.1); return; }
@@ -59,7 +63,7 @@ export function lodgeCircles(t, out, x, z, r) {
 }
 
 // ---------- building ----------
-const say = { bent: () => THINK.bent, propped: () => THINK.propped, waist: () => THINK.waist, heaped: () => THINK.heaped, legs: () => THINK.legs };
+const say = { dugIn: () => THINK.dugIn, bent: () => THINK.bent, propped: () => THINK.propped, waist: () => THINK.waist, heaped: () => THINK.heaped, legs: () => THINK.legs };
 /** kit: what rooms.js knows about material lying round a building: onSite, fetch, words. */
 export function lodgeJob(g, t, kit) {
   const { of: S } = stageOf(t); if (!S) return null;
@@ -93,8 +97,9 @@ export function lodgeMenu(g, t, at, e, job, kit, more) {
 }
 function words(g, t) {
   const s = stageOf(t);
-  if (s.i >= LODGES[t.kind].stages.length) return { wigwam: 'Tight all round, with a hole for the smoke. People have wintered in these forever.', aframe: 'Sheds rain on both sides. The open end wants a fire in front of it.', pithouse: 'From outside it’s hardly a bump in the ground. Inside it’s another season.', snowhut: 'Blue light through the walls. Quietest place in the world.', cache: 'High, dry, and nothing climbs it without a ladder.' }[t.kind];
+  if (s.i >= LODGES[t.kind].stages.length) return { hollow: t.stone ? 'Rock on one side, roof on the other. A fire at the open end will warm the rock, and the rock will warm me.' : 'Roots for a wall and a roof over the hole. Damp, but out of the wind. No fire close to those roots.', wigwam: 'Tight all round, with a hole for the smoke. People have wintered in these forever.', aframe: 'Sheds rain on both sides. The open end wants a fire in front of it.', pithouse: 'From outside it’s hardly a bump in the ground. Inside it’s another season.', snowhut: 'Blue light through the walls. Quietest place in the world.', cache: 'High, dry, and nothing climbs it without a ladder.' }[t.kind];
   if (t.kind === 'snowhut' && s.i === 1) return g.t < (t.set || 0) ? 'Setting. Leave it be a while longer.' : 'Hard as chalk. I can start hollowing it out.';
+  if (t.kind === 'hollow') return s.i === 0 ? 'A scrape so far. It wants to be deep enough to sit in.' : 'Low, and out of the wind already. It needs a roof.';
   return s.i === 0 ? 'Barely begun.' : 'It has its shape. There’s still a fair way to go.';
 }
 // Snow huts slump in a thaw.

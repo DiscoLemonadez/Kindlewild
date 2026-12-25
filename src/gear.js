@@ -1,4 +1,5 @@
 // What the smaller pieces of gear are good for: netting, rope, candle, whetstone, needle and thread.
+import { mend } from './canvas.js';
 import { ITEMS, SHARPENS } from './items.js';
 import { THINK } from './voice.js';
 import { clamp } from './rng.js';
@@ -61,6 +62,7 @@ export function gearUses(g, id, e, group, menuFor) {
   if (id === 'candle') g.candleOn ? my('Blow the candle out', 0, 0, null, () => { g.candleOn = false; g.emit('pose'); }, { instant: true }) : add(lightCandle(g));
   if (id === 'rope') { const o = nearest(g, 30, o => (o.kind === 'spruce' || o.kind === 'birch') && !o.gone && o.scale > 0.7), l = []; if (o) hoistEntries(g, l, o); add(l[0]); if (g.has('tarp')) my('String the tarp between trees farther apart', 0, 0, null, () => g.emit('tie', { type: 'tarp' }), { instant: true, note: 'The rope makes a longer ridge line' }); }
   if (NETS.has(id)) { const s = g.stack(id); if (s && s.wear > 0.1) my('Mend the holes in it', 8, 1.8, g.has('sewing') || g.has('cord') ? null : 'Needs cord, or a needle and thread', () => { if (g.has('sewing')) useUp(g, 'sewing', 0.05); else g.take('cord'); s.wear = Math.max(0, s.wear - 0.55); g.say(THINK.mended); }); }
+  if (id === 'tarp') { const s = g.stack(id); if (s && s.tear > 0.01) my('Stitch up the tear', 8, 1.8, g.has('sewing') || g.has('cord') ? null : 'Needs a sewing kit, or cord to lace it with', () => { mend(g, s); g.say(THINK.tarpSewn); }); }
   if (id === 'sewing') { for (const s of g.goods()) if (NETS.has(s.id) && s.wear > 0.1) my(`Mend the ${ITEMS[s.id].name.toLowerCase()}`, 8, 1.8, null, () => { useUp(g, 'sewing', 0.05); s.wear = Math.max(0, s.wear - 0.55); g.say(THINK.mended); });
     // Tears in clothing, if the body keeps count of them: one number for each piece, 0 whole to 1 in rags.
     const torn = Object.keys(g.body.torn || {}).filter(k => g.body.torn[k] > 0.05); for (const k of torn) my(`Mend the ${({ shirt: 'shirt and trousers' }[k] || k)}`, 12, 1.5, null, () => { useUp(g, 'sewing', 0.06); g.body.torn[k] = 0; g.say(THINK.mended); });

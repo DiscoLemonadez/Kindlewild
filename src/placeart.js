@@ -2,7 +2,7 @@
 // Every one is wood, earth, stone or iron in the three-tone paint of src/paint.js. Metres, with y up; each stands on y = 0.
 import * as THREE from 'three';
 import { Builder, tube, V, logGeo, endGeo, rockGeo } from './models.js';
-import { rng, smooth } from './rng.js';
+import { rng, smooth, lerp } from './rng.js';
 
 /** The surfaces these add to those in models.js: which picture the paint follows, and which paint. */
 export const placeSurfaces = map => ({
@@ -149,6 +149,25 @@ export function addPlaces(M, surface) {
     }
     for (let j = 0; j < 7; j++) { const a = r() * 6.28; slab(k.rock, r, Math.cos(a) * (W + 0.1), -0.06, Math.sin(a) * (D + 0.12), 0.2 + r() * 0.35, 0.12 + r() * 0.16, 0.2 + r() * 0.25, { turn: r() * 6 }); }
     make('boulder' + i, k);
+  }
+
+  // ---------- upturned stumps ----------
+  // A spruce thrown over by the wind long ago. The roots and the soil in them stand on edge, the hole they left is in front (toward +z), and what is left of the trunk lies behind.
+  for (let i = 0; i < 3; i++) {
+    const r = rng(910 + i), k = kit(), H = 0.86;
+    slab(k.dust, r, 0, -0.05, 1.0, 2.1, 0.07, 1.5, { n: 13, inset: 0.86, rough: 0.2, shade: 0.55 });
+    for (let j = 0; j < 5; j++) { const y = -0.12 + j * 0.34, w = [1.7, 2.15, 2.1, 1.65, 0.95][j] * (0.92 + r() * 0.14); slab(k.dust, r, (r() - 0.5) * 0.14, y, 0.02, w, 0.4, 0.42 + r() * 0.12, { n: 11, inset: 0.96, rough: 0.12, turn: (r() - 0.5) * 0.12, shade: 0.62 + r() * 0.25 }); }
+    slab(k.sod, r, 0.05, 1.5, -0.06, 0.95, 0.12, 0.5, { n: 9, rough: 0.35, inset: 0.75 }); slab(k.sod, r, -0.72, 1.2, -0.08, 0.6, 0.1, 0.42, { n: 8, rough: 0.35, inset: 0.75 });
+    // The roots start all over the face of it, hug the soil, and curl where they were torn off.
+    for (let j = 0; j < 30; j++) {
+      const a = j / 30 * 6.28 + (r() - 0.5) * 0.35, up = Math.sin(a), from = 0.1 + r() * 0.4, L = 0.75 + r() * 0.42, bend = (r() - 0.5) * 0.7, thick = 0.03 + r() * r() * 0.075, at = (q, z, b) => { const e = a + bend * b; return V(Math.cos(e) * q * 1.12, Math.max(-0.02, H + Math.sin(e) * q * 0.95), z); };
+      if (H + up * L < -0.25) continue; const pts = [at(from, 0.2, 0), at(lerp(from, L, 0.45), 0.29 + r() * 0.05, 0.4), at(L, 0.2 + r() * 0.12, 1), at(L + 0.12 + r() * 0.2, 0.1 + r() * 0.35, 1.7)]; tube(k.bark_spruce, pts, [thick * 1.4, thick, thick * 0.65, thick * 0.2], 5, [0.8, 1, 0.95, 0.8], 0.7);
+      if (r() < 0.7) stick(k.bark_spruce, pts[1], at(L * (0.7 + r() * 0.4), 0.34 + r() * 0.1, 1.6 + r()), thick * 0.4, 4, 0.03);
+    }
+    for (let j = 0; j < 5; j++) { const a = r() * 6.28, q = r() * 0.7; slab(k.rock, r, Math.cos(a) * q, H + Math.sin(a) * q * 0.8, 0.22, 0.16 + r() * 0.12, 0.12, 0.12, { n: 6 }); }          // stones it carried up with it
+    tube(k.bark_spruce, [V(0, H, -0.1), V(0.02, 0.62, -1.3), V(-0.02, 0.34, -2.7)], [0.27, 0.23, 0.2], 9, [0.7, 0.85, 0.8], 0.7); for (let j = 0; j < 5; j++) { const z = -0.7 - j * 0.42, s = j % 2 ? 1 : -1; stick(k.old, V(s * 0.16, 0.72 - j * 0.07, z), V(s * (0.4 + r() * 0.35), 0.95 + r() * 0.3 - j * 0.08, z - 0.15), 0.035, 4); }
+    slab(k.sod, r, 0.02, 0.78, -0.95, 0.3, 0.1, 0.9, { n: 8, rough: 0.35, inset: 0.7 }); for (let j = 0; j < 6; j++) { const a = r() * 3.14; slab(k.dust, r, Math.cos(a) * 1.15, -0.04, 0.5 + Math.sin(a) * 1.25, 0.35 + r() * 0.3, 0.12 + r() * 0.1, 0.3 + r() * 0.2, { n: 7, shade: 0.8, turn: r() * 6 }); }
+    make('roots' + i, k);
   }
 
   // ---------- cliff ----------

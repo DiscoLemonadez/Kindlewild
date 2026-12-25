@@ -4,6 +4,8 @@
 import * as THREE from 'three';
 import { CHUNK, KINDS, wide } from './world.js';
 import { isRoof } from './shelter.js';
+import { heightOf } from './rooms.js';
+import { HALF } from './windows.js';
 import { clamp, lerp, smooth } from './rng.js';
 
 const N = 128, CELL = 0.8;                       // the map repeats every 102 metres, always centred on him
@@ -47,6 +49,7 @@ export class Sight {
       if (a) veil(d + 0.4, way, Math.asin(Math.min(0.9, trunk / d)), a * near);
       if (b && d > crown) veil(d + crown * 0.5, way, Math.asin(Math.min(0.95, crown / d)), b * near);
     }
+    for (const t of g.things) if (t.type === 'wall' && t.done && Math.hypot(t.x - x0, t.z - z0) < RINGS) this.wall(t, x0, z0);
     const y0 = ground(x0, z0) + EYE; let open = 0, seen = 0;
     for (let i = 0; i < WAYS; i++) {
       const s = Math.sin(i / WAYS * TURN), c = Math.cos(i / WAYS * TURN); let sum = 0, crest = -9, hid = 0;
@@ -57,6 +60,19 @@ export class Sight {
       for (let r = 14; r < 46; r += 4) { open += T[i * RINGS + r]; seen++; }
     }
     this.wideOpen = open / seen;
+  }
+  // A wall as high as his eyes hides what lies behind it. A window is a gap in it, wider the closer he stands, and a door stands a little open.
+  wall(t, x0, z0) {
+    if (heightOf(t) < EYE - 0.15) return; const T = this.through, c = Math.cos(t.rot), s = -Math.sin(t.rot), px = t.x - x0, pz = t.z - z0, off = Math.abs(px * s - pz * c), thick = t.door ? 1.6 : t.style === 'brush' ? 2.2 : 4;
+    const gap = (t.gap && !t.shut) || t.door ? (t.door ? 0.2 : HALF) + 0.22 * smooth(1.8, 0.5, off) : 0, step = TURN / WAYS;
+    const a = Math.atan2(px - c * 0.52, pz - s * 0.52), b = part(Math.atan2(px + c * 0.52, pz + s * 0.52) - a), from = Math.floor(Math.min(a, a + b) / step), to = Math.ceil(Math.max(a, a + b) / step);
+    for (let i = from; i <= to; i++) {
+      let k = 0, far = 0; for (const q of [-0.33, 0, 0.33]) {
+        const dx = Math.sin((i + q) * step), dz = Math.cos((i + q) * step), cross = dx * s - dz * c; if (Math.abs(cross) < 1e-3) continue;
+        const d = (px * s - pz * c) / cross, on = (px * dz - pz * dx) / cross; if (d > 0 && Math.abs(on) < 0.52 && !(Math.abs(on) < gap)) { k += 1 / 3; far = Math.max(far, d); }
+      }
+      if (k) T[((i % WAYS) + WAYS) % WAYS * RINGS + Math.min(RINGS - 1, Math.max(1, Math.ceil(far)))] += thick * k;
+    }
   }
   left(way, d) {
     const a = (way / TURN * WAYS + WAYS) % WAYS, r = Math.min(RINGS - 1.001, d), i = Math.floor(a), j = Math.floor(r), u = a - i, v = r - j, T = this.through, A = (i % WAYS) * RINGS + j, B = ((i + 1) % WAYS) * RINGS + j;

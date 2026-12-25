@@ -23,12 +23,15 @@ import { hurt, stepHurts, soothe, takeIn, onFoot, nearFire } from './hurts.js';
 import { INJURY } from './injuries.js';
 import { newNav, stepNav, veer, treeGone } from './nav.js';
 import { isRoof, under, quality, settle, footprint, headroom, bedSpot, across, local } from './shelter.js';
+import { settleRoof, slabQuality } from './roofing.js';
 import { roomQuality, roomHeat, sameAir, wallCircles, leaveHole } from './rooms.js';
 import { windAt, closedIn, heatShare, stepRocks, rockWatts } from './lee.js';
 import { lodgeCircles, stepLodges } from './lodges.js';
+import { stepRoots } from './hollow.js';
 import { wadeOn, logUnder, stepPlight } from './ford.js';
 import { onSlope } from './steep.js';
 import { stepBlaze, homecoming } from './blaze.js';
+import { stepCanvas, weaken, dropWeights, wornOf } from './canvas.js';
 import { remember, built, fromOld, slim, stepJournal } from './journal.js';
 
 export const MINUTES_PER_SECOND = 16 / 60;      // one real minute is sixteen in the game
@@ -286,8 +289,8 @@ export class Game {
     this.emit('thing', t);
     return t;
   }
-  touch(t) { t.v++; this.built = (this.built || 0) + 1; if (t.type === 'wall' || t.type === 'roof' || t.type === 'lodge') this._rooms = null; this.emit('thing', t); }
-  removeThing(t) { this.things = this.things.filter(o => o !== t); t.gone = true; this._rooms = null; this.built = (this.built || 0) + 1; this.emit('unthing', t); }
+  touch(t) { t.v++; this.built = (this.built || 0) + 1; if (t.type === 'wall' || t.type === 'roof' || t.type === 'slab' || t.type === 'lodge') this._rooms = null; this.emit('thing', t); }
+  removeThing(t) { dropWeights(this, t); this.things = this.things.filter(o => o !== t); t.gone = true; this._rooms = null; this.built = (this.built || 0) + 1; this.emit('unthing', t); if (t.type === 'wall' || t.type === 'post' || t.type === 'slab') settleRoof(this); }
   thingsNear(x, z, r, type) { return this.things.filter(t => (!type || t.type === type) && Math.hypot(t.x - x, t.z - z) <= r); }
   nearestFire(x, z, r) {
     return this.thingsNear(x, z, r, 'fire').sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0];
@@ -296,13 +299,15 @@ export class Game {
   // ---- surroundings ----
   // The best roof over a spot, and what it stops. Its name is empty in the open.
   roofAt(x, z) {
-    const inn = roomQuality(this, x, z); if (inn && inn.rain > 0.3) return inn;
+    const inn = roomQuality(this, x, z); if (inn && inn.thing && inn.thing.skin === 'tarp' && inn.head < 9) { weaken(inn, inn.thing); inn.head -= 0.25 * (inn.thing.sag || 0); }          // cloth over walls
+    if (inn && inn.rain > 0.3) return inn;
     let best = shelterAt(this, x, z) || inn || { rain: 0, wind: 0, warm: 0, back: 0, head: 9, name: '', thing: null };
+    if (!inn) { const q = slabQuality(this, x, z); if (q && q.rain > best.rain) best = q; }
     const from = this.weather.at(this.t).from;
     for (const t of this.things) if (isRoof(t) && (t.type === 'tarp' || t.ribs) && Math.hypot(t.x - x, t.z - z) < 4 && under(t, x, z)) {
       const q = quality(t, this.body.skills.shelter, Math.sin(from), Math.cos(from));
       if (t.holes) { q.rain *= 1 - 0.5 * t.holes; q.wind *= 1 - 0.2 * t.holes; }                // burnt by sparks
-      if (t.sag) { q.rain *= 1 - 0.35 * t.sag; q.wind *= 1 - 0.4 * t.sag; }                       // bellied down under snow
+      if (t.type === 'tarp') weaken(q, t);                                                        // sagging, slack or torn
       if (t.type === 'leanto' && this.season.snow > 0.02) { const k = roofSnow(this, t); q.wind += (0.92 - q.wind) * k * 0.5; q.warm += 3 * k * (t.thatch || 0) / 8; }
       if (!(best.thing && best.head < 9) || q.rain > best.rain) best = { ...q, head: headroom(t, x, z) * (1 - 0.35 * (t.sag || 0)), name: t.type === 'tarp' ? 'Under the tarp' : 'Under the bough lean-to', thing: t };
     }
@@ -313,7 +318,7 @@ export class Game {
     for (const t of [...this.things]) if (isRoof(t) && (t.a.id === id || t.b.id === id)) {
       this.strike(t);
       if (t.type === 'leanto') { this.drop('pole', 1, 0.2, undefined, t.x, t.z); if (t.thatch) this.drop('boughs', t.thatch, t.thatchWet, undefined, t.x, t.z); }
-      else this.drop('tarp', 1, 0, undefined, t.x, t.z);
+      else this.drop('tarp', 1, 0, wornOf(t), t.x, t.z);
       this.say('What I had tied to it comes down too.', 'bad');
     }
     comeDown(this, id); treeGone(this, id);
@@ -334,7 +339,7 @@ export class Game {
     this.lull = windAt(this, p.x, p.z, { thing: roof.thing || inn, room: roof.room }, this.lying ? 0.5 : this.sitting ? 0.9 : 1.5, 'him');          // what stands between him and the wind
     let wind = w.wind * (1 - c.wind) * (1 - roof.wind) * this.lull, rain = w.rain * (1 - c.rain) * (1 - roof.rain), snow = (w.snow || 0) * (1 - c.rain) * (1 - roof.rain);
     let temp = w.temp - (c.bank < 12 && !sun.up ? 2 : 0) + c.wind * (sun.up ? 0 : 1.5) + roof.warm * (sun.up ? 0.35 : 1) + roomHeat(this, roof);
-    const nook = roof.thing && isRoof(roof.thing) ? closedIn(this, p.x, p.z) : 0; if (nook) temp += 6 * nook * nook * roof.rain * (sun.up ? 0.35 : 1);          // walls round a tarp hold some warmth in
+    const nook = roof.thing && (isRoof(roof.thing) || roof.thing.type === 'slab') ? closedIn(this, p.x, p.z) : 0; if (nook) temp += 6 * nook * nook * roof.rain * (sun.up ? 0.35 : 1);          // walls round a tarp hold some warmth in
     if (roof.least !== undefined) temp = Math.max(temp, roof.least);          // earth and snow never let it get colder than this
     if (!(inn && inn.type === 'hut')) temp += lampWarm(this);
     let bed = 0, cover = 0, fire = 0, fireThing = null;
@@ -534,7 +539,7 @@ export class Game {
   // Everything solid nearby, as circles.
   obstacles(x, z, r) {
     const out = [];
-    for (const o of this.world.near(x, z, r)) if (KINDS[o.kind].solid) out.push({ x: o.x, z: o.z, r: KINDS[o.kind].solid * o.scale + 0.24 }); else if (KINDS[o.kind].blocks) out.push(...blocksOf(o));
+    for (const o of this.world.near(x, z, r)) { if (KINDS[o.kind].solid) out.push({ x: o.x, z: o.z, r: KINDS[o.kind].solid * o.scale + 0.24 }); if (KINDS[o.kind].blocks) out.push(...blocksOf(o)); }
     for (const t of this.things) {
       if (t.type === 'wall') { wallCircles(t, out, x, z, r); continue; }
       if (t.type === 'lodge' || t.kind === 'cache') { lodgeCircles(t, out, x, z, r); continue; }
@@ -637,7 +642,7 @@ export class Game {
 
   simulate(dt, met) {
     const b = this.body, env = this.updateEnv(dt);
-    this.weatherWood(dt); stepRocks(this, dt, env.weather.rain); stepSeason(this, dt); stepFood(this, dt); stepLodges(this, dt); stepTraps(this, dt); stepBeasts(this, dt); stepVisits(this, dt); stepBlaze(this, dt); homecoming(this);
+    this.weatherWood(dt); stepRocks(this, dt, env.weather.rain); stepRoots(this, dt); stepSeason(this, dt); stepFood(this, dt); stepLodges(this, dt); stepTraps(this, dt); stepBeasts(this, dt); stepVisits(this, dt); stepBlaze(this, dt); stepCanvas(this, dt); homecoming(this);
     for (const t of this.things) if (t.type === 'fire') {
       if (t.fire.heat > 1) this.marks.ash(t.x, t.z, dt / 150);
       if (t.canopy === undefined) { t.canopy = this.world.canopy(t.x, t.z); t.still = this.world.windShelter(t.x, t.z); }
@@ -726,7 +731,7 @@ export class Game {
       for (const k in seen) if (NOTICE[k] && !off[k] && !(this.said || {})['see ' + k]) { this.mull('see ' + k, 1, NOTICE[k]); this.sinceMuse = Math.min(this.sinceMuse, 30); return; }
     }
     if (this.sinceMuse < (this.museGap || 28)) return;
-    this.museGap = this.t - this.began < 240 ? 45 + Math.random() * 25 : 60 + Math.random() * 50; this.sinceMuse = 0;      // more on his mind in the first hours
+    this.museGap = this.t - this.began < 240 ? 45 + Math.random() * 25 : 75 + Math.random() * 55; this.sinceMuse = 0;      // more on his mind in the first hours
     const m = this.mind(env, b), said = this.said || {}, heard = this.heard || {}, ways = [];
     for (const [k, v] of Object.entries(MUSE)) {
       const since = this.t - (said['muse ' + k] ?? -1e9), done = (heard['muse ' + k] || []).length >= v.lines.length;

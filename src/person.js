@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { hunched } from './alive.js';
 import { overhead, clearance, bendUnder, roomBeside, higher } from './stoop.js';
 import { CLOTHES } from './body.js';
+import { lengthOf } from './fallen.js';
 import { wornClothes } from './worn.js';
 import { WEAR, drawPack, flatPaint, newLight, outline } from './figure.js';
 
@@ -14,6 +15,7 @@ const LAYERS = { jacket: [0.118, 0.05, 0.03], sweater: [0.13, 0.12, 0.075], shir
 const LIE = { lL: 0.7, lR: 0.5, kL: 1.0, kR: 0.85, aL: 0.12, aR: 0.2, eL: 0.3, eR: 0.45, sL: 0.16, sR: -0.16, lean: 0.2, head: 0 };
 const near = a => Math.atan2(Math.sin(a), Math.cos(a));          // the same angle, the short way round
 const AT = new THREE.Vector3();
+const FOLD = { d: new THREE.Vector3(), e: new THREE.Vector3(), x: new THREE.Vector3(), y: new THREE.Vector3(), z: new THREE.Vector3(), q: new THREE.Quaternion(), m: new THREE.Matrix4() };
 const SQUAT = [[2.05, 1.95], [1.92, 1.8]];          // thighs and shins when he sits low
 const smooth = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
 
@@ -79,7 +81,7 @@ export class Person {
     for (const n in this.below) this.below[n].m.color.copy(this.below[n].dry).multiplyScalar(1 - 0.36 * legs);
     const s = Math.sin(this.phase), c = Math.cos(this.phase), t = this.phase;
     // Joint angles for this moment. Positive swings the limb forward.
-    let q = { y: 0, lean: 0.03, roll: 0, twist: 0, head: 0, aL: 0.1, aR: 0.02, eL: 0.3, eR: 0.22, lL: 0, lR: 0, kL: 0.02, kR: 0.02, sL: -0.1, sR: 0.1 };
+    let q = { y: 0, lean: 0.03, roll: 0, twist: 0, head: 0, aL: 0.1, aR: 0.02, eL: 0.3, eR: 0.22, lL: 0, lR: 0, kL: 0.02, kR: 0.02, sL: -0.1, sR: 0.1, cross: 0 };
     // Lying down goes by way of sitting, and so does getting up again.
     this.down = Math.min(1, Math.max(0, (this.down ?? (g.lying ? 1 : 0)) + (g.lying ? dt / 1.6 : -dt / (g.moving ? 0.4 : 0.8))));
     const back = smooth((this.down - 0.35) / 0.65);
@@ -122,6 +124,8 @@ export class Person {
       const u = g.plight || g.moving ? Math.sin(t * 5) : 0.25; q = { ...q, y: -0.55, lean: 1.25, head: -0.7, lL: 1.35 + u * 0.35, lR: 1.35 - u * 0.35, kL: 1.5, kR: 1.5, aL: 1.7 - u * 0.4, aR: 1.7 + u * 0.4, eL: 0.4, eR: 0.4 };
     } else if (what === 'sit' || what === 'lie') {
       q = { ...q, y: -0.7, lean: 0.22 + Math.sin(t * 0.9) * 0.012, lL: 2.05, lR: 1.92, kL: 1.95, kR: 1.8, aL: 0.95, aR: 0.8, eL: 0.75, eR: 0.8, sL: -0.1, sR: 0.1, head: 0.12 };
+      // On a log he sits like on a stool. On the ground he crosses his legs.
+      if (what === 'sit') { const top = this.perch(g, px, pz); if (top) Object.assign(q, { y: top + 0.1 - this.legL[0].parent.position.y - this.legL[0].position.y, lL: 1.55, lR: 1.42, kL: 1.5, kR: 1.3 }); else q.cross = 1; }
       if (seat) {
         const u = Math.sin(t * 4.1), v = Math.sin(t * 2.3), play = a.pose === 'strum';
         Object.assign(q, play ? { lean: 0.1 + v * 0.02, head: 0.2 + v * 0.05, aL: 0.95 + v * 0.05, sL: 0.42, eL: 1.15 + Math.sin(t * 1.3) * 0.12, aR: 0.6 + u * 0.05, eR: 1.3 + u * 0.14, sR: 0.05 } : { lean: 0.26, head: 0.3, aL: 0.8 + v * 0.05, eL: 1.1 + u * 0.08, sL: -0.16, aR: 0.8 - u * 0.1, eR: 1.1 + v * 0.12, sR: 0.16 });
@@ -157,9 +161,9 @@ export class Person {
     const neck = what === 'stand' || what === 'sit' ? this.neck || 0 : 0; this.turned = ease(this.turned || 0, neck, Math.min(1, dt * 9)); this.head.rotation.y = Math.max(-1.1, Math.min(1.1, this.turned * 0.65)); this.torso.rotation.y += this.turned * 0.3;
     this.armL[0].rotation.set(-P.aL, 0, P.sL); this.armR[0].rotation.set(-P.aR, 0, P.sR);
     this.armL[1].rotation.x = -P.eL; this.armR[1].rotation.x = -P.eR;
-    this.legL[0].rotation.x = -P.lL; this.legR[0].rotation.x = -P.lR; this.legL[1].rotation.x = P.kL; this.legR[1].rotation.x = P.kR;
+    this.legL[0].rotation.set(-P.lL, 0, 0); this.legR[0].rotation.set(-P.lR, 0, 0); this.legL[1].rotation.x = P.kL; this.legR[1].rotation.x = P.kR;
     this.duck(g, over, low ? 'low' : what === 'crawl' ? 'crawl' : what === 'kneel' ? 'kneel' : 'up', back, dt);
-    this.plant(g, y); if (back) this.recline(back);
+    this.plant(g, y); if (P.cross > 0.01) this.fold(g, y, P.cross); if (back) this.recline(back);
     this.axe.visible = what === 'chop' && (g.has('axe') || g.has('hatchet'));
     const worn = !g.bag, rest = g.lying || g.sitting || seat || back > 0.02;
     this.pack.visible = worn && !rest; { const s = this.worn.parts.straps_worn, k = on.vest ? 1.17 : 1; if (s) { s.scale.set(k, 1 + (k - 1) * 0.3, k); s.position.set(0, (1 - k) * 0.04, 0.14 * (1 - k)); } }          // straps lie over the vest
@@ -186,6 +190,28 @@ export class Person {
     const points = k => { set(k); sink(k); this.group.updateWorldMatrix(true, false); B.updateWorldMatrix(true, false); this.head.updateWorldMatrix(true, false); const out = this.crown.map(q => q.clone().applyMatrix4(this.head.matrixWorld)); if (this.pack.visible && how !== 'low') { this.pack.updateWorldMatrix(true, false); out.push(...this.lid.map(q => q.clone().applyMatrix4(this.pack.matrixWorld))); } return out; };
     const want = back > 0.5 ? 0 : bendUnder(g, over, points, how === 'up' ? 2.1 : 1.1);
     this.bent = ease(this.bent || 0, want, 1 - Math.exp(-dt * (want > (this.bent || 0) ? 16 : 7))); { const k = Math.abs(this.bent - want) < 0.01 ? want : this.bent; set(k); sink(k); }
+  }
+
+  // How high the log or stump is that he sits on, or 0 on bare ground.
+  perch(g, x, z) {
+    for (const t of g.things) {
+      if (t.type !== 'stump' && t.type !== 'trunk') continue; const dx = x - t.x, dz = z - t.z, d = Math.hypot(dx, dz); if (d < 0.4) return 0.31;
+      if (t.type === 'trunk' && t.rounds > 0) { const k = dx * Math.sin(t.rot) + dz * Math.cos(t.rot); if (k > 0.5 && k < lengthOf(t) + 0.5 && Math.abs(dx * Math.cos(t.rot) - dz * Math.sin(t.rot)) < 0.35) return 0.27 * t.scale; }
+    }
+    return 0;
+  }
+
+  // Cross his legs: knees out and low, shins folded in, one ankle in front of the other. how: 0 as they were, 1 fully crossed.
+  fold(g, y, how) {
+    const w = g.world, p = g.p, sin = Math.sin(p.dir), cos = Math.cos(p.dir), hips = this.legL[0].parent.position, B = this.body.position, land = (x, z) => w.height(p.x + x * cos + z * sin, p.z - x * sin + z * cos) - y;
+    [this.legL, this.legR].forEach(([thigh, shin], i) => {
+      const side = Math.sign(thigh.position.x) || 1, A = shin.position.length(), hx = thigh.position.x, hy = B.y + hips.y + thigh.position.y, hz = hips.z + thigh.position.z;
+      const kx = hx + side * A * 0.7, kz = hz + A * 0.7, knee = Math.max(-0.3, Math.min(0.5, (land(kx, kz) + 0.11 - hy) / A));
+      const D = FOLD.d.set(side * 0.7, knee, 0.7).normalize(), ax = hx + D.x * A, ay = hy + D.y * A, az = hz + D.z * A, tz = hz + 0.36 + i * 0.13, tx = -side * 0.04;
+      const E = FOLD.e.set(tx - ax, land(tx, tz) + 0.09 - ay, tz - az).normalize(), k = Math.acos(Math.max(-1, Math.min(1, E.dot(D))));
+      const Z = FOLD.z.copy(D).multiplyScalar(E.dot(D)).sub(E).normalize(), Y = FOLD.y.copy(D).negate(), X = FOLD.x.crossVectors(Y, Z);
+      thigh.quaternion.slerp(FOLD.q.setFromRotationMatrix(FOLD.m.makeBasis(X, Y, Z)), how); shin.rotation.x = ease(shin.rotation.x, k, how); this.feet[i].rotation.x = ease(this.feet[i].rotation.x, 0.45, how);
+    });
   }
 
   // Lean back from sitting. He turns about his seat, which stays near the ground, and his legs stretch out as he goes.

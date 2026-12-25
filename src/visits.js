@@ -164,7 +164,7 @@ export function stepVisits(g, dt) {
 export function fall(g, o, dir) {
   const L = 6 * o.scale, dx = g.p.x - o.x, dz = g.p.z - o.z, s = dx * Math.sin(dir) + dz * Math.cos(dir), off = Math.abs(dx * Math.cos(dir) - dz * Math.sin(dir)), hit = s > 0.2 && s < L && off < 0.7;
   g.world.change(o, { gone: true }); if (g._cover) g._cover.x = 1e9;          // looked at afresh on the next step
-  const t = g.addThing({ type: 'trunk', kind: 'char', x: o.x, z: o.z, rot: dir, scale: o.scale, variant: o.variant, tint: o.tint, rounds: 3, limbs: 1, poles: 0, boughs: 0, wet: clamp(g.looseWet('round', -0.04), 0.05, 0.4), felled: g.t }, true);
+  const t = g.addThing({ type: 'trunk', kind: 'char', x: o.x, z: o.z, rot: dir, scale: o.scale, variant: o.variant, tint: o.tint, turn: o.rot, rounds: 3, limbs: 1, poles: 0, boughs: 0, wet: clamp(g.looseWet('round', -0.04), 0.05, 0.4), felled: g.t }, true);
   g.emit('fell', { o, t }); g.untie(o.id); g.emit('noise');
   if (hit) {                                                   // it always leaves him alive
     const b = g.body; if (g.asleep) g.wake(''); else g.stop(true);

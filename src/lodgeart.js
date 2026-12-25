@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { LODGES, stageOf, stageShare } from './lodges.js';
 import { clamp, lerp } from './rng.js';
 
-const hex = c => new THREE.Color(c).toArray(), TONE = { bark: hex(0x7c6650), hide: hex(0x6d5740), debris: hex(0x5b5a2c), boughs: hex(0x4a3d22) }, EARTH = hex(0x43331f);
+const hex = c => new THREE.Color(c).toArray(), TONE = { bark: hex(0x7c6650), hide: hex(0x6d5740), debris: hex(0x5b5a2c), boughs: hex(0x4a3d22) }, EARTH = hex(0x43331f), LITTER = [0.62, 0.47, 0.25], SOIL = hex(0x33291c);
 
 export function lodgeShapes({ mesh, rod, gather, stick, bark, green, rope, skins, mossy, layered, snow, darkPit, bare, dry, roofMats, sprays, lit, view }) {
   // Pieces of skin that follow a curved face. f(u, v) gives a point, u along it and v from the ground up, 0 to 1. Each piece: [u0, u1, v0, v1, tone, lift].
@@ -28,12 +28,12 @@ export function lodgeShapes({ mesh, rod, gather, stick, bark, green, rope, skins
     const cells = [], high = (gap.top || 1) / rows; for (let j = 0; j < rows; j++) { const low = j < (gap.up || 0), a = low ? gap.half : 0, b = low ? 1 - gap.half : 1, wide = (b - a) / across; for (let i = 0; i < across; i++) { const u = a + (i + (j % 2 && !low && !gap.flat ? 0.5 : 0)) * wide; cells.push([u, j * high, wide, low || gap.flat ? a : -9, low || gap.flat ? b : 9]); } }
     const S = LODGES[t.kind].stages[LODGES[t.kind].cover].n, shown = Math.round(cells.length * loads / S), flat = [], low = [], moss = [], cards = [];
     cells.slice(0, shown).forEach(([u, v, wide, a, b], k) => {
-      const kind = (t.skin && t.skin.length ? t.skin[Math.min(t.skin.length - 1, Math.floor(k / cells.length * S))] : t.kind === 'pithouse' ? 'debris' : t.kind === 'aframe' ? 'boughs' : 'bark'), one = [Math.max(a, u - 0.04 * wide), Math.min(b, u + (1.1 + r() * 0.12) * wide), v, Math.min(gap.top || 1, v + 1.25 * high), TONE[kind], 0.035 + r() * 0.03];
-      if (kind === 'debris') moss.push([...one.slice(0, 4), [1.9, 1.85, 1.5], 0.03]); else (v === 0 && keep ? low : flat).push(one);
+      const kind = (t.skin && t.skin.length ? t.skin[Math.min(t.skin.length - 1, Math.floor(k / cells.length * S))] : t.kind === 'pithouse' ? 'debris' : t.kind === 'aframe' || t.kind === 'hollow' ? 'boughs' : 'bark'), one = [Math.max(a, u - 0.04 * wide), Math.min(b, u + (1.1 + r() * 0.12) * wide), v, Math.min(gap.top || 1, v + 1.25 * high), TONE[kind], 0.035 + r() * 0.03];
+      if (kind === 'boughs' && t.kind === 'hollow') one[4] = LITTER; if (kind === 'debris') moss.push([...one.slice(0, 4), [1.9, 1.85, 1.5], 0.03]); else (v === 0 && keep ? low : flat).push(one);
       if (kind === 'boughs') cards.push([u, v, wide]);
     });
     const out = []; if (flat.length) out.push(mesh(sheet(f, flat, r), skinM)); if (low.length) out.push(mesh(sheet(f, low, r), skins)); if (moss.length) out.push(mesh(sheet(f, moss, r), mossM));
-    if (cards.length) { const all = []; for (const [u, v, wide] of cards) { const n = new THREE.Vector3(); for (let q = 0; q < 5; q++) { const p = f(u + r() * wide, Math.min(1, v + (0.35 + r() * 0.9) * high)); n.set(p[3], p[4], p[5]); all.push(...sprays(1, r, () => [p[0] + p[3] * 0.1, p[1] + p[4] * 0.1, p[2] + p[5] * 0.1], n.clone(), 0.62)); } } const o = mesh(lit(gather(all)), leafM); o.userData.rim = true; out.push(o); }
+    if (cards.length) { const all = []; for (const [u, v, wide] of cards) { const n = new THREE.Vector3(); for (let q = 0; q < (t.kind === 'hollow' ? 13 : 5); q++) { const p = f(u + r() * wide, Math.min(1, v + (0.35 + r() * 0.9) * high)); n.set(p[3], p[4], p[5]); all.push(...sprays(1, r, () => [p[0] + p[3] * 0.1, p[1] + p[4] * 0.1, p[2] + p[5] * 0.1], n.clone(), 0.62)); } } const o = mesh(lit(gather(all)), leafM); o.userData.rim = true; out.push(o); }
     return out;
   };
   // A bent pole, as a few straight pieces.
@@ -88,6 +88,18 @@ export function lodgeShapes({ mesh, rod, gather, stick, bark, green, rope, skins
       for (const o of cover(t, f, 18, 6, loads, r, { half: 0.066, up: 4 }, mats, false)) i.add(o);
       if (loads >= 14) { const roofed = (u, v) => { const x = lerp(-0.66, 0.66, u), z = lerp(h + 0.3, 0.75, v); return [x, 1.56 + 0.05 * Math.sin(u * 3.14), z, 0, 1, 0]; }; i.add(mesh(sheet(roofed, [[0, 0.52, 0, 1, [1.9, 1.85, 1.5], 0.03], [0.48, 1, 0, 1, [1.9, 1.85, 1.5], 0.03]], r), mats[2])); }
     },
+    // Dug in against a rock: soil thrown up along the low side, poles from there up onto the rock, and one end open.
+    hollow(t, i, r, land, mats) {
+      const st = stageOf(t), s = t.side || 1, dug = st.i > 0 ? 1 : st.n / 5, wood = [], bank = [], floor = bare(1.12, t); floor.rotation.y = -(t.rot || 0); i.add(floor); if (!dug) return;
+      const hole = mesh(new THREE.CircleGeometry(1, 22), darkPit, false); hole.geometry.userData.own = true; hole.rotation.x = -Math.PI / 2; hole.scale.set(0.78 * dug, 1.08 * dug, 1); hole.position.set(s * 0.08, land(0, 0) + 0.045, 0.02); i.add(hole);
+      const ring = (u, v) => { const a = lerp(0.62, 3.5, u), R = 1.42 - v * 0.42, x = -s * Math.sin(a) * R * 0.92, z = Math.cos(a) * R * 1.02; const under = st.i > 1 ? Math.max(0.02, 0.24 + (1.12 + s * x) * 0.6) : 1; return [x, land(x, z) - 0.05 + Math.min(under, Math.sin(Math.min(1, v * 1.25) * 1.9) * 0.36 * dug * (0.8 + 0.2 * Math.sin(u * 19))), z, -s * Math.sin(a) * 0.5, 0.8, Math.cos(a) * 0.5]; };
+      for (let k = 0; k < 18; k++) bank.push([k / 18, (k + 1.12) / 18, 0, 0.5, SOIL.map(c => c * (0.95 + r() * 0.35)), 0], [k / 18, (k + 1.12) / 18, 0.5, 1, SOIL.map(c => c * (0.7 + r() * 0.2)), 0]); i.add(mesh(sheet(ring, bank, r), skins));
+      const poles = Math.round(stageShare(t, 1) * 10); for (let k = 0; k < poles; k++) { const z = lerp(-1.12, 1.12, ((k * 3) % 10) / 9) + (r() - 0.5) * 0.06; wood.push(rod([-s * (1.18 + r() * 0.08), land(-s * 1.2, z) + 0.3, z], [s * (0.86 + r() * 0.1), 1.74 + r() * 0.08, z * 0.9], stick, 1.9, 0.8 + r() * 0.35)); }
+      if (wood.length) i.add(mesh(gather(wood), mats[5])); const loads = st.i > 2 ? 8 : st.i === 2 ? st.n : 0; if (!loads) return;
+      const f = (u, v) => { const z = lerp(-1.28, 1.24, u), low = 1.3 + 0.13 * Math.sin(u * 7 + (t.id ? String(t.id).length : 0)) - 0.42 * Math.abs(2 * u - 1) ** 5, x = -s * lerp(low, -0.8 + 0.12 * Math.sin(u * 11), v); return [x, lerp(land(x, z) - 0.05 + 0.42 * Math.min(1, v * 7), 1.78 - 0.16 * (2 * u - 1) ** 2, v) + 0.05 * Math.sin(v * 3.14), z * (1.04 - 0.24 * v), -s * 0.62, 0.78, 0]; }; for (const o of cover(t, f, 6, 5, loads, r, { flat: true }, mats, false)) i.add(o);
+      if (loads >= 8) { const over = []; for (const u of [0.1, 0.36, 0.63, 0.9]) { const a = f(u, 0.02), c = f(u + (r() - 0.5) * 0.08, 0.95); over.push(rod([a[0] - s * 0.05, a[1] + 0.16, a[2]], [c[0] - s * 0.08, c[1] + 0.16, c[2]], stick, 1.1, 0.85 + r() * 0.3)); } i.add(mesh(gather(over), mats[3])); }
+      if (loads >= 6) { const end = (u, v) => { const x = -s * lerp(1.15, -0.8, u); return [x, lerp(land(x, -1.2) - 0.05, 0.3 + 1.42 * u, v), -1.24, 0, 0.12, -0.99]; }; for (const o of cover(t, end, 5, 4, 8, r, { flat: true }, mats, false)) i.add(o); }
+    },
     snowhut(t, i, r, land, mats) {
       const st = stageOf(t), K = LODGES.snowhut, k = st.i > 0 ? 1 : 0.35 + 0.65 * st.n / 8, sag = 1 - 0.4 * (t.melt || 0), open = st.i > 1 ? 1 : st.i === 1 ? st.n / 5 : 0, f0 = dome((K.round + 0.26) * k, K.high * k * sag * 1.12, land);
       const f = (u, v) => { const p = f0(u, v), n = 0.05 * Math.sin(u * 31 + v * 4) * Math.sin(v * 9 + u * 12.6) * (1 - v); return [p[0] * (1 + n), p[1], p[2] * (1 + n), p[3], p[4], p[5]]; };
@@ -100,7 +112,7 @@ export function lodgeShapes({ mesh, rod, gather, stick, bark, green, rope, skins
   const smooth = (f, list, N, M) => { const P = [], C = [], U = [], I = []; for (let j = 0; j <= M; j++) for (let a = 0; a <= N; a++) { const p = f(a / N, j / M); P.push(p[0], p[1], p[2]); C.push(1, 1, 1); U.push(a / N, j / M); } for (const [u, , v] of list) { const a = Math.round(u * N), j = Math.round(v * M), b = j * (N + 1) + a; I.push(b, b + 1, b + N + 1, b + 1, b + N + 2, b + N + 1); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I); g.computeVertexNormals(); const q = g.attributes.normal; for (let j = 0; j <= M; j++) { const a = j * (N + 1), b = a + N, x = q.getX(a) + q.getX(b), y = q.getY(a) + q.getY(b), z = q.getZ(a) + q.getZ(b), l = Math.hypot(x, y, z) || 1; for (const k of [a, b]) q.setXYZ(k, x / l, y / l, z / l); } g.userData.own = true; return g; };
 
   function lodge(t, g, r) {
-    const [i, land] = start(t, g), K = LODGES[t.kind]; if (!t.done) { stakes(i, land, (K.round || K.half || 1.35) * (K.round ? 0.8 : 1)); if (t.kind !== 'pithouse') return; }
+    const [i, land] = start(t, g), K = LODGES[t.kind]; if (!t.done) { stakes(i, land, (K.round || K.half || 1.35) * (K.round ? 0.8 : 1)); if (t.kind !== 'pithouse' && t.kind !== 'hollow') return; }
     const mats = roofMats(t, skins, layered, mossy, bark, snow, green, bark); dry(mats[1]); mats[5].userData.least = mats[6].userData.least = 0.3;          // the bones of it stay in sight from inside
     B[t.kind](t, i, r, land, mats);
   }

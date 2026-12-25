@@ -11,6 +11,7 @@ export const FIRST = { at_pond: 'Found a beaver pond', at_bog: 'Found a cranberr
 export const BUILT = {
   fire: ['Cleared a place for a fire', 'Cleared # places for a fire'], hut: ['Started a debris hut', 'Started # debris huts'], tarp: ['Strung up the tarp', 'Strung up the tarp # times'], leanto: ['Lashed up a ridgepole for a lean-to', 'Lashed up # ridgepoles'],
   wigwam: ['Started a wigwam', 'Started # wigwams'], aframe: ['Started an A-frame', 'Started # A-frames'], pithouse: ['Started digging a pit house', 'Started # pit houses'], snowhut: ['Heaped up a snow hut', 'Heaped up # snow huts'], raised: ['Started a raised cache', 'Started # raised caches'],
+  hollow: ['Dug in against something big', 'Dug in # times'],
   roof: ['Laid out a building', 'Laid out # buildings'],
   bed: ['Laid down a bed', 'Laid down # beds'], post: ['Set a post', 'Set # posts'], carving: ['Stood a log up to carve', 'Stood # logs up to carve'], cairn: ['Stacked a cairn', 'Stacked # cairns'], blaze: ['Blazed a tree', 'Blazed # trees'], pit: ['Dug a hole', 'Dug # holes'],
   rack: ['Put up a drying rack', 'Put up # drying racks'], hoist: ['Hung food high in a tree', 'Hung food up # times'], cache: ['Made a cold cache', 'Made # cold caches'], snowwall: ['Built a snow wall', 'Built # snow walls'], icehole: ['Chopped a hole in the ice', 'Chopped # holes in the ice'],

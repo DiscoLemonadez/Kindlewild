@@ -1,4 +1,5 @@
 // Draws the world live. The camera always looks down at the same tilt; the player can zoom, and turn it in eighths of a circle.
+import { covering, roofedBy } from './roofing.js';
 import { drawBlaze } from './blazeart.js';
 import { logUnder, logTop } from './ford.js';
 import { fromThing } from './layout.js';
@@ -6,7 +7,8 @@ import * as THREE from 'three';
 import { noBerries } from './food.js';
 import { CHUNK, KINDS, World, tall, wide } from './world.js';
 import { rakedSpots, pulledSpots } from './clearing.js';
-import { makeModels, shared, strippedGeo } from './models.js';
+import { makeModels, shared } from './models.js';
+import { axisOf, layTree, lies } from './fallen.js';
 import { makeProps } from './props.js';
 import { Person } from './person.js';
 import { Select } from './select.js';
@@ -18,12 +20,13 @@ import { Sight } from './sight.js';
 import { Alive } from './alive.js';
 import { Beasts } from './beasts.js';
 import { MarkMap } from './marks.js';
-import { newSeason, autumnBy, greenBy } from './season.js';
+import { newSeason, treeTone, autumnBy, greenBy } from './season.js';
 import * as T from './textures.js';
-import { isRoof, under, bedSpot, lie } from './shelter.js';
+import { isRoof, under, bedSpot } from './shelter.js';
 import './shadows.js';
 import { shutIn } from './indoors.js';
 import { roomAt, rooms, roofShare } from './rooms.js';
+import { isOpen } from './windows.js';
 import { lodgeKind } from './lodges.js';
 import { rng, hash2, noise, clamp, lerp, smooth } from './rng.js';
 
@@ -58,6 +61,8 @@ function placeCover(w, { burn, bog, rock, floor }, x, z, b, roll, size, N) {
 }
 
 const BRUSH = { cBush: 1, cLow: 1, cRed: 1 };          // ground cover that counts as bushes
+// Which way out of a room a wall faces.
+const outward = (t, room) => { const nx = Math.sin(t.rot), nz = Math.cos(t.rot), k = (t.x - room.x) * nx + (t.z - room.z) * nz < 0 ? -1 : 1; return [nx * k, nz * k]; };
 export class View {
   constructor(canvas, art) {
     this.art = art;
@@ -307,7 +312,7 @@ export class View {
     const year = this.year || (this.seasons(0), this.year), under = smooth(0.03, 0.14, year.snow), bare = 1 - year.leaves, dead = 1 - year.bloom; this.filledAt = { ...year };
     // A low sun throws long shadows, so trees outside the picture still count if their shadow falls into it.
     const q = this.sunDir, flat = Math.hypot(q.x, q.z) || 1, reach = Math.min(6, flat / q.y), sx = -q.x / flat * reach, sz = -q.z / flat * reach;
-    const cleared = this.g.things.filter(t => t.type !== 'stump').map(t => { const at = bedSpot(t); return [at.x, at.z, t.stack ? 1.05 : { fire: 0.95, hut: 1.45, tarp: 1.3, leanto: 1.3, bed: 1.1, pit: 0.8, blaze: 0.01, trap: 0.3, pile: 0.6, pack: 0.45, trunk: 0.4, post: 0.35, carcass: 1.3 }[t.type] || (lodgeKind(t) ? lodgeKind(t).size[0] / 4 + 0.15 : 0.5)]; }).filter(k => k).concat(rakedSpots(this.g), this.g.things.filter(t => t.type === 'roof').flatMap(t => Array.from({ length: t.w * t.d }, (_, i) => [t.x - t.w / 2 + 0.5 + i % t.w, t.z - t.d / 2 + 0.5 + Math.floor(i / t.w), 0.85]))), pulled = pulledSpots(this.g);
+    const cleared = this.g.things.filter(t => t.type !== 'stump').map(t => { const at = bedSpot(t); return [at.x, at.z, t.stack ? 1.05 : { fire: 0.95, hut: 1.45, tarp: 1.3, leanto: 1.3, bed: 1.1, pit: 0.8, blaze: 0.01, trap: 0.3, pile: 0.6, pack: 0.45, trunk: 0.4, post: 0.35, carcass: 1.3, slab: 0.8 }[t.type] || (lodgeKind(t) ? lodgeKind(t).size[0] / 4 + 0.15 : 0.5)]; }).filter(k => k).concat(rakedSpots(this.g), this.g.things.filter(t => t.type === 'roof').flatMap(t => Array.from({ length: t.w * t.d }, (_, i) => [t.x - t.w / 2 + 0.5 + i % t.w, t.z - t.d / 2 + 0.5 + Math.floor(i / t.w), 0.85]))), pulled = pulledSpots(this.g);
     const slack = hw * 0.06;                                // enough for the camera to turn a little before the next fill
     const see = (x, y, z, tall, wide, margin) => {
       const dx = x - f.x, dy = y - f.y, dz = z - f.z;
@@ -338,8 +343,7 @@ export class View {
         p.matrix.array.set(View.place(o, o.y, squash), i * 16);
         const k = 0.8 + o.tint * 0.4;
         let r = k, g = k, b = k;
-        if (o.kind === 'birch') { const y = clamp((o.tint * 1.2 - 0.35) * old + autumn, 0, 1); r = k * lerp(0.95, 2.3, y * y); g = k * lerp(1, 1.25, y); b = k * lerp(0.9, 0.5, y); }
-        else if (o.kind === 'spruce' || o.kind === 'sapling') { r = k * (0.9 + 0.2 * o.tint); b = k * 0.95; }
+        if (o.kind === 'birch' || o.kind === 'spruce' || o.kind === 'sapling') [r, g, b] = treeTone(o, this.g.t, 1 - bare);
         else if (o.kind === 'cLow') { r = k * lerp(0.72, 0.95, o.tint); g = k * 1.04; b = k * 0.8; }
         else if (o.kind === 'cRed') { const y = clamp(o.tint * 0.8 * old + autumn, 0, 1); r = k * lerp(0.92, 1.3, y); g = k * lerp(0.86, 0.60, y); b = k * 0.66; }
         else if (o.kind === 'dwarf') { const y = o.tint; const deep = old; r = lerp(1, lerp(1.05, 2.4, y * y), deep); g = lerp(1, lerp(1.05, 0.62, y), deep); b = lerp(1, 0.6, deep); }
@@ -347,7 +351,7 @@ export class View {
         else if (o.kind === 'cGrass' || o.kind === 'cSedge') { r = k * lerp(0.85, 1.12, o.tint); g = k; b = k * 0.75; }
         let here = this.shownAs(name);
         // The year turns: birches go gold before they drop, bushes yellow, grass to straw, and flowers and ferns brown and are gone.
-        if (turned > 0) { if (o.kind === 'birch' || o.kind === 'willow' || o.kind === 'blueberry' || o.kind === 'cBush') { const y = Math.min(1, turned * 2.2) * (0.6 + 0.4 * o.tint); r = lerp(r, k * 2.2, y); g = lerp(g, k * 1.2, y); b = lerp(b, k * 0.5, y); } else if (o.kind === 'cLow' || o.kind === 'cRed' || o.kind === 'dwarf') { r = lerp(r, k * 1.05, turned); g = lerp(g, k * 0.72, turned); b = lerp(b, k * 0.62, turned); } }
+        if (turned > 0) { if (o.kind === 'willow' || o.kind === 'blueberry' || o.kind === 'cBush') { const y = Math.min(1, turned * 2.2) * (0.6 + 0.4 * o.tint); r = lerp(r, k * 2.2, y); g = lerp(g, k * 1.2, y); b = lerp(b, k * 0.5, y); } else if (o.kind === 'cLow' || o.kind === 'cRed' || o.kind === 'dwarf') { r = lerp(r, k * 1.05, turned); g = lerp(g, k * 0.72, turned); b = lerp(b, k * 0.62, turned); } }
         if (dead > 0) { if (o.kind === 'cGrass' || o.kind === 'cSedge') { r = lerp(r, k * 1.75, dead); g = lerp(g, k * 1.08, dead); b = lerp(b, k * 0.95, dead); } else if (WILTS[o.kind]) { const y = Math.min(1, dead * 1.8); r = lerp(r, k * 1.7, y); g = lerp(g, k * 0.85, y); b = lerp(b, k * 0.6, y); here *= clamp((1 - dead) * 1.6 - o.tint * 0.6, 0, 1); } }
         if (under > 0 && FLAT[o.kind]) here *= 1 - under;                    // flat things go under the snow
         if (c1(o)) here *= clamp((bare - o.fallen) / 0.08, 0, 1);
@@ -413,24 +417,20 @@ export class View {
   }
   // Snow may lie on what stands in the open, not on what is under a roof or in his hands.
   snowy(group, t) {
-    const shut = t.type !== 'roof' && t.type !== 'wall' && t.type !== 'lodge' && roomAt(this.g, t.x, t.z);
-    if (t.type === 'pack' || (shut && roofShare(shut.roof) >= 1) || (!isRoof(t) && t.type !== 'hut' && this.g.things.some(q => q !== t && isRoof(q) && under(q, t.x, t.z)))) return;
+    const shut = t.type !== 'roof' && t.type !== 'wall' && t.type !== 'slab' && t.type !== 'lodge' && roomAt(this.g, t.x, t.z);
+    if (t.bare || t.type === 'pack' || (shut && roofShare(shut.roof) >= 1) || (t.type !== 'slab' && t.type !== 'wall' && t.type !== 'roof' && roofedBy(this.g, t.x, t.z)) || (!isRoof(t) && t.type !== 'hut' && this.g.things.some(q => q !== t && isRoof(q) && under(q, t.x, t.z)))) return;
     // On a wall it lies only along the top.
     let top = -1e9; if (t.type === 'wall') group.traverse(o => { if (o.isMesh) { o.geometry.computeBoundingBox(); top = Math.max(top, o.geometry.boundingBox.max.y); } });
-    const lies = g => { const n = g.attributes.position, a = new Uint8Array(n.count).fill(t.type === 'roof' || lodgeKind(t) ? 2 : 1); if (t.type === 'wall') for (let i = 0; i < n.count; i++) a[i] = n.getY(i) > top - 0.13 ? 2 : 0; return a; };
+    const lies = g => { const n = g.attributes.position, a = new Uint8Array(n.count).fill(t.type === 'roof' || t.type === 'slab' || lodgeKind(t) ? 2 : 1); if (t.type === 'wall') for (let i = 0; i < n.count; i++) a[i] = n.getY(i) > top - 0.13 ? 2 : 0; return a; };
     group.traverse(o => { const g = o.geometry; if (o.isMesh && g && !g.attributes.aSnow && (g.userData.own || g.drawRange.count !== Infinity)) g.setAttribute('aSnow', new THREE.BufferAttribute(lies(g), 1)); });
   }
   startFall({ o, t }) {
-    const parts = this.M[o.kind + o.variant], pivot = new THREE.Group(), tree = new THREE.Group();
-    for (const p of parts) {
-      const mat = p.mat.clone(); mat.onBeforeCompile = () => {}; mat.customProgramCacheKey = () => 'plain'; if (p.mat.userData.paint) painted(mat, p.mat.userData.paint);
-      const m = new THREE.Mesh(strippedGeo(p.geo, World.stripped(o)), mat); m.castShadow = true; tree.add(m);
-    }
-    tree.rotation.y = o.rot; tree.scale.setScalar(o.scale);
+    const tree = layTree(this.M[o.kind + o.variant], t, true); if (!tree) return;
+    const pivot = new THREE.Group(), end = lies(this.g.world, t);
     pivot.add(tree); pivot.position.set(o.x, o.y, o.z);
     this.scene.add(pivot);
     const hide = this.thingMeshes.get(t.id); if (hide) hide.group.visible = false;
-    this.falling.push({ id: t.id, group: pivot, axis: new THREE.Vector3(Math.cos(t.rot), 0, -Math.sin(t.rot)), a: 0.02, v: 0.05, stop: Math.min(1.75, 1.5 - lie(this.g.world, t, 6 * o.scale).tilt) });
+    this.falling.push({ id: t.id, group: pivot, axis: axisOf(t), a: 0.02, v: 0.05, stop: Math.min(1.75, end.over), at: [o.x, o.y, o.z], out: [Math.sin(t.rot) * end.out, end.up, Math.cos(t.rot) * end.out], parts: tree.children });
   }
 
   // ---------- materials ----------
@@ -693,6 +693,7 @@ export class View {
         if (hit) things.push([0.8, t]); continue;
       }
       if (t.type === 'roof') { const k = 2 / this.back.y, x = at.x + this.back.x * k - t.x, z = at.z + this.back.z * k - t.z; if (t.rafters && Math.abs(x) < t.w / 2 + 0.2 && Math.abs(z) < t.d / 2 + 0.2 && !(Math.abs(g.p.x - t.x) < t.w / 2 && Math.abs(g.p.z - t.z) < t.d / 2)) things.push([0.9, t]); continue; }
+      if (t.type === 'slab') { const k = (t.up - g.world.height(t.x, t.z)) / this.back.y; if (covering(t, at.x + this.back.x * k, at.z + this.back.z * k) && !covering(t, g.p.x, g.p.z)) things.push([0.75, t]); continue; }
       const lodge = lodgeKind(t);
       if (lodge) {          // its whole outline counts, but from inside only the wall does
         const h = lodge.size[0] / 4, inn = Math.hypot(g.p.x - t.x, g.p.z - t.z) < h * 0.9 && !lodge.store; let hit = false;
@@ -850,8 +851,11 @@ export class View {
     this.marks.update(g.marks, p.x, p.z);
     for (const f of this.falling) {
       f.v += Math.sin(f.a) * 3.4 * dt; f.a += f.v * dt;
-      if (f.a > f.stop) { f.done = true; this.scene.remove(f.group); const m = this.thingMeshes.get(f.id); if (m) m.group.visible = true; this.onThud && this.onThud(); }
+      if (f.a > f.stop) { f.done = true; this.scene.remove(f.group); for (const m of f.parts) m.geometry.dispose(); const m = this.thingMeshes.get(f.id); if (m) m.group.visible = true; this.onThud && this.onThud(); }
       f.group.quaternion.setFromAxisAngle(f.axis, Math.min(f.stop, f.a));
+      // It slides off the stump as it goes over, and the crown gives way when it meets the ground.
+      const k = Math.min(1, f.a / f.stop), off = k * k, flat = smooth(0.8, 1, k); f.group.position.set(f.at[0] + f.out[0] * off, f.at[1] + f.out[1] * off, f.at[2] + f.out[2] * off);
+      for (const m of f.parts) m.morphTargetInfluences[0] = flat;
     }
     this.falling = this.falling.filter(f => !f.done);
     this.rainU.uC.value.set(this.focus.x, this.focus.y - 4, this.focus.z); this.rainU.uS.value = this.zoom * 1.5 + 8; this.flakeU.uC.value.copy(this.rainU.uC.value); this.flakeU.uS.value = 72;
@@ -923,6 +927,12 @@ export class View {
     return this.reach;
   }
 
+  // Firelight falling out of an open window on to the ground outside: the light that is not in use stands in for it.
+  windowGlow(fire, L) {
+    if (!(fire.intensity > 0.01) || this.g.env.light > 0.7) return 0; const room = fire.userData.room; if (!room || !room.walls) return 0; let best = null, near = 1e9;
+    for (const t of room.walls) if (isOpen(t)) { const [nx, nz] = outward(t, room), d = Math.hypot(t.x - fire.position.x, t.z - fire.position.z) - (nx * this.back.x + nz * this.back.z > 0 ? 3 : 0); if (d < near) { near = d; best = [t, nx, nz]; } } if (!best) return 0;          // the one turned towards us, for preference
+    const [t, nx, nz] = best; shutIn(L, null); L.position.set(t.x + nx * 0.7, t.base + 1.35, t.z + nz * 0.7); L.distance = 7; L.intensity = fire.intensity * 0.55; return 1;
+  }
   updateFires(dt) {
     let k = 0; const warm = [];
     const t = shared.uTime.value, wind = this.g.env.weather;
@@ -945,10 +955,12 @@ export class View {
       if (f.smoke > 0.15 && Math.random() < dt * (2 + f.smoke * 3)) {
         const s = this.smoke.find(q => q.life <= 0);
         if (s) { s.life = s.max = 3.2 + Math.random() * 1.6; s.s.visible = true; s.s.position.set(th.x + (Math.random() - 0.5) * 0.2, th.y + 0.6 + size * 0.7, th.z); s.thick = clamp(0.24 + f.smoke * 0.11, 0, 0.55); s.v = [shared.uGust.value.x * wind.wind * 0.13, shared.uGust.value.y * wind.wind * 0.13]; s.calm = this.g.calm.get(th.id) ?? 1; s.ph = Math.random() * 6;
-          const over = roomAt(this.g, th.x, th.z), shut = over && over.roof && over.roof.vent && roofShare(over.roof) >= 1; if (shut) { s.s.position.set(over.x, over.roof.base + 2.5 + Math.min(over.w, over.d) * 0.21, over.z); s.calm = 1; } /* out through the smoke hole */ }
+          const over = roomAt(this.g, th.x, th.z), shut = over && over.roof && over.roof.vent && roofShare(over.roof) >= 1; if (shut) { s.s.position.set(over.x, over.roof.base + 2.5 + Math.min(over.w, over.d) * 0.21, over.z); s.calm = 1; } /* out through the smoke hole */
+          const gaps = over && over.walls && roofShare(over.roof) >= 1 ? over.walls.filter(isOpen) : []; if (gaps.length && Math.random() < 0.2 + 0.1 * gaps.length) { const q = gaps[Math.floor(Math.random() * gaps.length)], [nx, nz] = outward(q, over); s.s.position.set(q.x + nx * 0.25, q.base + 1.45, q.z + nz * 0.25); s.thick *= 0.6; } /* and some of it by a window */ }
       }
     }
     k = drawBlaze(this, dt, k);
+    if (k === 1) k += this.windowGlow(this.fires[0], this.fires[1]);
     for (; k < 2; k++) this.fires[k].intensity = 0;
     const dry = rooms(this.g).filter(r => r.square && roofShare(r.roof) >= 1).sort((a, b) => Math.hypot(a.x - this.focus.x, a.z - this.focus.z) - Math.hypot(b.x - this.focus.x, b.z - this.focus.z)); season.uFloor.value.forEach((v, i) => (dry[i] ? v.set(dry[i].x, dry[i].z, dry[i].w / 2 - (dry[i].round ? 0.12 : 0), dry[i].round ? -1 : dry[i].d / 2) : v.set(0, 0, 0, 0)));
     season.uHearth.value.forEach((h, i) => (warm[i] ? h.set(...warm[i]) : h.set(0, 0, 0, 0)));

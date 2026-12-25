@@ -130,7 +130,7 @@ export const ITEMS = {
 
 // What a stack of food remembers: how far gone it is, how much salt it took, and how dry it is. Stacks put together share it out,
 // but fresh food does not go in with food that is turning.
-const MIX = ['age', 'salt', 'dry', 'smoke', 'stiff'];      // smoke and stiff belong to hides, see furs.js
+const MIX = ['age', 'salt', 'dry', 'smoke', 'stiff', 'holes', 'tear', 'seam'];      // smoke and stiff belong to hides, see furs.js. holes, tear and seam belong to the tarp, see canvas.js
 export const aging = s => { let o; for (const k of MIX) if (s[k]) (o ||= {})[k] = s[k]; return o; };
 export const alike = (a, b) => MIX.every(k => Math.abs((a[k] || 0) - ((b && b[k]) || 0)) < 0.3);
 export function mixIn(s, n, b) { for (const k of MIX) { const v = ((s[k] || 0) * s.n + ((b && b[k]) || 0) * n) / (s.n + n || 1); if (v) s[k] = v; else delete s[k]; } }
@@ -138,6 +138,7 @@ const DRIED = new Set(['drymeat', 'dryfish', 'pemmican', 'trailmix', 'tallow']);
 // How food looks and smells, in words. Empty while there is nothing to say.
 export function foodWord(s) {
   const a = s.age || 0;
+  if (s.id === 'tarp') return s.tear > 0.01 ? 'torn' : s.holes > 0 ? 'burnt through in places' : '';
   if (s.frozen) return 'frozen hard';
   if (s.id === 'hide') return a > 0.75 ? 'hair slipping' : a > 0.5 ? 'starting to smell' : '';
   if (DRIED.has(s.id)) return a > 0.75 ? 'moldy' : a > 0.4 ? 'a spot of mold' : (s.wet || 0) > 0.25 ? 'getting damp' : '';

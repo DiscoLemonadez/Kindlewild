@@ -1,4 +1,4 @@
-// Racks, hung food, caches, nets, lines and weirs, close up: node tools/shots-food.mjs <out folder> [set ...]. Sets: land gear water lines
+// Racks, hung food, caches, nets, lines and weirs, close up: node tools/shots-food.mjs <out folder> [set ...]. Sets: land gear water lines weir
 import {page,base,done} from './shot.mjs'; import fs from 'fs';
 const out=process.argv[2]||'/tmp/food',want=process.argv.slice(3);fs.mkdirSync(out,{recursive:true});
 await page.goto(base+'/test.html?seed=7');await page.waitForFunction('window.ready',null,{timeout:60000});
@@ -14,9 +14,9 @@ await page.evaluate(async()=>{
     let spot,most=-1;for(let z=S.z-90;z<S.z+90;z+=1.5)for(const k of [-1,0,1]){const x=w.riverCentre(Math.round(S.x/420)+k,z);if(Math.abs(x-S.x)>200)continue;let b=0,X=x;for(let d=-4;d<=4;d+=.4)if(w.bank(x+d,z)<b){b=w.bank(x+d,z);X=x+d}if(b>-.5)continue;const q=T.water(g,X,z),s=set==='water'?q.pool:3-q.width;if(s>most){most=s;spot={x:X,z,q}}}
     const mk=(trap,dz,more={})=>{const z=spot.z+dz;let X=spot.x,b=9;for(let d=-4;d<=4;d+=.3){const q=w.bank(spot.x+d,z);if(q<b){b=q;X=spot.x+d}}const e=[];T.trapEntries({...g,has:()=>1,count:()=>99,p:g.p,world:w,season:g.season,body:g.body,env:g.env,stats:{},thingsNear:()=>[],stack:()=>({id:'hooks'}),goods:()=>[],edge:()=>2,take(){},say(){},mull(){},gain(){},emit(){},addThing:t=>e.push(t),give(){}},(...a)=>{const m=a.at(-1);if(m.key===trap)a[5]()},{x:X,z},true);const t={...e[0],n:0,...more};return add(t)};
     g.p.x=spot.x+4.5;g.p.z=spot.z+1.5;
-    if(set==='water'){mk('gillnet',0,{n:1});mk('net',-4,{weed:.7,wear:.5});mk('line',2.4)}else{mk('weir',0,{work:4,n:2});mk('basket',3.2);const t=mk('line',-3);t.type='store';t.kind='stream';t.items=[raw('fillet',3,0)];g.touch(t)}return 11;};
+    if(set==='water'){mk('gillnet',0,{n:1});mk('net',-4,{weed:.7,wear:.5});mk('line',2.4)}else{mk('weir',0,{work:4,n:2});mk('basket',3.2);const wr=put.at(-2);if(set==='weir'){for(const o of [...w.near(wr.x,wr.z,9)])if(/spruce|sapling|birch|snag|willow/.test(o.kind))w.change(o,{gone:true});g.p.x=wr.x-Math.sin(wr.rot)*.95-v.back.x*1.9;g.p.z=wr.z-Math.cos(wr.rot)*.95-v.back.z*1.9;return 4.2}const t=mk('line',-3);t.type='store';t.kind='stream';t.items=[raw('fillet',3,0)];g.touch(t)}return 11;};
 });
-for(const n of ['land','gear','hoist','water','lines']){if(want.length&&!want.includes(n))continue;
+for(const n of ['land','gear','hoist','water','lines','weir']){if(want.length&&!want.includes(n))continue;
   await page.evaluate(n=>{const z=show(n);g._cover=null;g.updateEnv(0);v.focus.y=-99;v.tiles.forEach(t=>v.dropTile(t));v.tiles.clear();v.zoom=v.zoomTo=z;v.look=null;v.lookAt=-1e9;step(7,.12)},n);
   await page.screenshot({path:`${out}/${n}.jpg`,type:'jpeg',quality:92,timeout:120000});}
 await done();

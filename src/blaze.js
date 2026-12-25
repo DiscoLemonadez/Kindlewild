@@ -1,12 +1,14 @@
 // Sparks: a fire too big, too close or upwind of a dry roof can set it smoldering, and then burning.
 import { THINK } from './voice.js';
 import { ITEMS } from './items.js';
+import { isCloth } from './canvas.js';
 import { flames } from './fire.js';
 import { isRoof, footprint, local } from './shelter.js';
 import { snowOn, snowAt } from './season.js';
 import { hurt } from './hurts.js';
 import { ifHurts } from './injuries.js';
 import { remember } from './journal.js';
+import { into } from './roofing.js';
 import { covers, ofBuilding } from './rooms.js';
 import { LODGES } from './lodges.js';
 import { clamp, smooth } from './rng.js';
@@ -18,7 +20,9 @@ export const BURNS = {
   hut: { layers: 'debris', wet: 'debrisWet', ready: t => t.debris > 0, near: (t, x, z) => { const dx = x - t.x, dz = z - t.z, v = Math.abs(dx * Math.cos(t.rot) - dz * Math.sin(t.rot)), u = Math.abs(dx * Math.sin(t.rot) + dz * Math.cos(t.rot)); return Math.hypot(Math.max(0, v - 0.85), Math.max(0, u - 1.2)); } },
   leanto: { layers: 'thatch', wet: 'thatchWet', ready: t => t.ribs > 0 && t.thatch > 0, near: roofGap },
   // The roof of a building. A fire indoors sits a man's height below it, and brush walls catch as easily as the roof does.
-  roof: { layers: 'cover', wet: 'coverWet', ready: t => t.cover > 0, unit: t => Math.max(1, Math.ceil(covers(t) / 8)), holds: (t, x, z) => beside(t, x, z) <= 0, near: (t, x, z) => { const d = beside(t, x, z); return t.style === 'brush' ? Math.min(Math.abs(d), Math.hypot(Math.max(0, d), 1.4)) : Math.hypot(Math.max(0, d), 1.5); } },
+  roof: { layers: 'cover', wet: 'coverWet', ready: t => t.cover > 0 && !t.skin, unit: t => Math.max(1, Math.ceil(covers(t) / 8)), holds: (t, x, z) => beside(t, x, z) <= 0, near: (t, x, z) => { const d = beside(t, x, z); return t.style === 'brush' ? Math.min(Math.abs(d), Math.hypot(Math.max(0, d), 1.4)) : Math.hypot(Math.max(0, d), 1.5); } },
+  // One square of a roof. A roof is many of these, so each carries only a part of the risk.
+  slab: { layers: 'cover', wet: 'coverWet', part: 0.25, ready: t => t.cover > 0, near: (t, x, z) => { const [u, v] = into(t, x, z); return Math.hypot(Math.max(0, Math.abs(u) - 0.5), Math.max(0, Math.abs(v) - 0.5), 1.5); } },
   // Wigwams, A-frames and pit houses burn by their skin, which is the last thing laid on them. Snow does not burn, and earth keeps most sparks off.
   lodge: { layers: 'done', wet: 'skinWet', ready: t => skinOn(t) > 0, left: skinOn, unit: t => Math.max(1, Math.ceil(LODGES[t.kind].stages[LODGES[t.kind].cover].n / 8)), holds: (t, x, z) => shellGap(t, x, z) <= 0, near: (t, x, z) => { const d = shellGap(t, x, z), K = LODGES[t.kind], mouth = K.open && (x - t.x) * Math.sin(t.rot) + (z - t.z) * Math.cos(t.rot) > K.size[1] / 4 - 0.1; return Math.hypot(d, d < 0 ? 0.8 : 0) + (K.half ? 1.2 : mouth ? 0.9 : 0); } },
 };
@@ -26,28 +30,28 @@ function skinOn(t) { const K = LODGES[t.kind]; if (t.kind === 'snowhut' || K.cov
 // How far outside the shell a spot is. Below zero is indoors.
 function shellGap(t, x, z) { const K = LODGES[t.kind], dx = x - t.x, dz = z - t.z; if (K.round) return Math.hypot(dx, dz) - K.round; const c = Math.cos(t.rot), s = Math.sin(t.rot), h = K.half || 1.35, u = Math.abs(dx * c - dz * s) - h, v = Math.abs(dx * s + dz * c) - h; return u > 0 && v > 0 ? Math.hypot(u, v) : Math.max(u, v); }
 const left = (t, B) => (B.left ? B.left(t) : t[B.layers]);
-function strip(g, t, B, n) { n = Math.min(n, left(t, B)); t[B.layers] -= n; if (t.skin) t.skin.splice(t.skin.length - n, n); g.touch(t); }
+function strip(g, t, B, n) { n = Math.min(n, left(t, B)); t[B.layers] -= n; if (t.laid) t.laid.splice(t.laid.length - n, n); else if (t.skin) t.skin.splice(t.skin.length - n, n); g.touch(t); }
 // How far outside the walls a spot is. Below zero is indoors.
 function beside(t, x, z) { const u = Math.abs(x - t.x) - t.w / 2, v = Math.abs(z - t.z) - t.d / 2; return u > 0 && v > 0 ? Math.hypot(u, v) : Math.max(u, v); }
-const unit = (t, B) => (B.unit ? B.unit(t) : 1), white = (g, t) => (t.type === 'roof' || t.type === 'lodge' ? g.season.snow || 0 : snowOn(g, t));
+const unit = (t, B) => (B.unit ? B.unit(t) : 1), white = (g, t) => (t.type === 'roof' || t.type === 'slab' || t.type === 'lodge' ? g.season.snow || 0 : snowOn(g, t));
 // To the wall and roof, not to the open side: that is where a fire belongs.
 function roofGap(t, x, z) { const f = footprint(t), p = local(t, x, z); return Math.hypot(Math.max(0, Math.abs(p.u) - f.half), p.v < 0 ? -p.v : Math.max(0, p.v - f.to)); }
 export const alight = t => !!(t.smolder > 0);
 const dryness = (g, t, B) => clamp((1 - (t[B.wet] || 0) * 1.5) * (1 - 0.7 * smooth(0.3, 0.9, g.fuel.fine)), 0, 1) * (1 - smooth(0.02, 0.12, white(g, t))) * (1 - smooth(0.05, 0.5, g.env.weather.rain + g.env.weather.snow * 0.5));
 // The chance per hour that a spark from this fire takes hold. A tarp gets its holes easily. A shelter is hours of work, so it hardly ever catches: about one night in thirty beside a careless fire, and never worse than one in twenty-five.
 const RARE = 0.04, MOST = 0.005;
-export function sparkRisk(g, f, t, B = BURNS[t.type]) {
+export function sparkRisk(g, f, t, B = isCloth(t) ? undefined : BURNS[t.type]) {
   if (!flames(f.fire)) return 0;
-  const gap = B ? B.near(t, f.x, f.z) : roofGap(t, f.x, f.z); if (gap > 4.5) return 0;
+  const gap = B ? B.near(t, f.x, f.z) : t.type === 'roof' ? BURNS.roof.near(t, f.x, f.z) : roofGap(t, f.x, f.z); if (gap > 4.5) return 0;
   const w = g.env.weather, dx = t.x - f.x, dz = t.z - f.z, d = Math.hypot(dx, dz) || 1, still = 1 - (f.still ?? 0.5), blow = (dx * Math.sin(w.from) + dz * Math.cos(w.from)) / d * w.wind * still;
   const guard = (f.fire.ring ? 0.35 : 1) * (1 - 0.18 * Math.min(3, f.fire.wind)) * (f.pit ? 0.5 : 1), heat = f.fire.heat;
   const sparks = 0.6 * smooth(11, 19, heat) * Math.exp(-gap / (0.8 + Math.max(0, blow) * 0.12)) * clamp(1 + blow * 0.18, 0.3, 3), touch = gap < 0.45 ? 0.9 * smooth(3, 8, heat) * (1 - gap / 0.45) : 0;
-  return B ? Math.min(MOST, (sparks + touch) * guard * dryness(g, t, B) * RARE) : (sparks + touch) * guard * (g.env.weather.rain > 0.1 ? 0 : 0.8);
+  return B ? (B.part || 1) * Math.min(MOST, (sparks + touch) * guard * dryness(g, t, B) * RARE) : (sparks + touch) * guard * (g.env.weather.rain > 0.1 ? 0 : 0.8);
 }
 export function stepBlaze(g, dt) {
   const fires = g.things.filter(t => t.type === 'fire' && t.fire.heat > 3);
   for (const t of [...g.things]) {
-    const B = BURNS[t.type], cloth = t.type === 'tarp'; if (!B && !cloth) continue;
+    const cloth = isCloth(t), B = cloth ? undefined : BURNS[t.type]; if (!B && !cloth) continue; if (cloth) t.smolder = 0;          // cloth gets holes, it does not burn down
     for (const k of ['coverWet', 'skinWet']) if (t[k] > 0) t[k] = Math.max(0, t[k] - dt * 0.0006);
     if (t.smolder > 0) { burn(g, t, B, dt); continue; }
     if (cloth || B.ready(t)) for (const f of fires) {
@@ -93,6 +97,7 @@ function ruin(g, t, B) {
   if (g.inside === t) g.getUp();
   // Brush walls go with their roof. Poles are half eaten, and logs only char.
   if (t.type === 'roof') for (const q of g.things.filter(q => q.type === 'wall' && q.b === ofBuilding(t))) { if (q.style === 'brush') g.removeThing(q); else if (q.style === 'pole') { q.done = Math.max(0, q.done - 1 - Math.round(rnd())); g.touch(q); } else if (q.chink) { q.chink = 0; g.touch(q); } }
+  if (t.type === 'slab') { t.poles = 0; for (const q of g.things) if (q.type === 'slab' && q !== t && q.cover && !(q.smolder > 0) && Math.hypot(q.x - t.x, q.z - t.z) < 1.2 && dryness(g, q, B) > 0.2 && rnd() < 0.5) { q.smolder = 0.3; q.from = { x: t.x, z: t.z }; g.touch(q); } }          // it creeps from square to square
   if (t.kind === 'pithouse') { t.done = LODGES.pithouse.stages[0].n; t.smolder = 0; t.blaze = t.told = t.burned = false; g.touch(t); }      // the hole is still there
   else g.removeThing(t);
   for (let i = 0; i < 5; i++) g.marks.ash(t.x + (rnd() - 0.5) * 1.6, t.z + (rnd() - 0.5) * 1.6, 0.5);
@@ -107,7 +112,7 @@ export function homecoming(g) { for (const q of g.lostCamp || []) if (Math.hypot
 export function douseEntries(g, t, at) {
   if (t.type === 'wall') t = g.things.find(q => q.type === 'roof' && ofBuilding(q) === t.b && q.smolder > 0) || t;
   const B = BURNS[t.type]; if (!B || !(t.smolder > 0)) return [];
-  const big = t.type === 'roof' || t.type === 'lodge', across = t.type === 'lodge' ? LODGES[t.kind].size[0] / 2 : Math.max(t.w, t.d); if (big) at = { x: t.x, z: t.z };
+  const big = t.type === 'roof' || t.type === 'slab' || t.type === 'lodge', across = t.type === 'lodge' ? LODGES[t.kind].size[0] / 2 : Math.max(t.w, t.d); if (big) at = { x: t.x, z: t.z };
   const e = [], dull = (k, wet) => () => {
     const was = t.blaze; if (was) { t.fought = (t.fought || 0) + k; if (t.fought >= 1) { t.blaze = false; t.fought = 0; t.smolder = 0.4; g.touch(t); } } else t.smolder -= k;
     if (wet) t[B.wet] = Math.min(1, (t[B.wet] || 0) + wet);
