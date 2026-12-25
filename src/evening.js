@@ -1,4 +1,5 @@
 // What fills the long evenings: baskets, a guitar, big carvings, and the small things he whittles. Each is made in real steps, and what is finished stays.
+import { calendar } from './starts.js';
 import { PLANTS } from './forage.js';
 import { ITEMS, single, aging, foodWord } from './items.js';
 import { bare, sizeOf } from './carry.js';
@@ -94,7 +95,7 @@ export function eveningMakes(g, make, e) {
   if (has('withes')) e.push({ ...soak(g, false), bare: true });
 }
 // The bark of a willow slips off whole only while the sap runs, from early May to early July.
-export const springSap = g => { const late = Math.floor(g.t / 1440) % 365; return late > 262 && late < 330; };
+export const springSap = g => { const late = calendar(g.t); return late > 262 && late < 330; };
 
 // ---------- the basket: what it holds ----------
 const HOLDS = 24, room = s => Math.round(HOLDS * (0.55 + 0.55 * (s.q ?? 0.5))), full = list => (list || []).reduce((n, s) => n + s.n, 0);

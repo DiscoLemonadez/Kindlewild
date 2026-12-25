@@ -260,7 +260,7 @@ function shore(g, x, z, lo, hi) { let best = null; for (let i = 0; i < 60; i++) 
 function mooseDay(g, dt) {
   const b = g.beasts, M = b.moose;
   if (!M) {
-    if (g.t < 3.2 * DAY || g.t < (b.noMoose || 0) || Math.random() > dt / DAY * 0.09) return;
+    if (g.t < (g.came + 3.2) * DAY || g.t < (b.noMoose || 0) || Math.random() > dt / DAY * 0.09) return;
     const at = shore(g, g.p.x, g.p.z, 60, 130); if (!at || g.world.bank(at.x, at.z) > 60) return;
     b.moose = { id: b.next++, x: at.x, z: at.z, since: g.t, ends: g.t + R(3, 5) * DAY, wound: 0, blood: 1, next: g.t + R(30, 300) }; return;
   }
@@ -346,7 +346,7 @@ export function stepBeasts(g, dt) {
   for (const t of g.things) if (t.type === 'trap') { if (t.n > 0 && !t.counted && PREY[t.caught]) caught(g, t); else if (!t.n) t.counted = false; }
   mooseDay(g, dt); huntStep(g);
   b.due = (b.due || 0) + dt; if (b.due >= 5) { b.due -= 5; prowl(g); }
-  if (b.swept !== g.day) { b.swept = g.day; for (const o of ['gone', 'shy']) for (const id in b[o] || {}) if (b[o][id] < g.t) delete b[o][id]; for (const id in b.laid || {}) if (b.laid[id] < g.day - 3) delete b.laid[id]; b.tracks = b.tracks.filter(q => clear(g, q) > 0.03); }
+  if (b.swept !== g.day) { b.swept = g.day; for (const o of ['gone', 'shy']) for (const id in b[o] || {}) if (b[o][id] < g.t) delete b[o][id]; for (const id in b.laid || {}) if (b.laid[id] < g.day + g.came - 3) delete b.laid[id]; b.tracks = b.tracks.filter(q => clear(g, q) > 0.03); }
 }
 
 // ---------- what a kill gives ----------

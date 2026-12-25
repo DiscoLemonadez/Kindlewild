@@ -18,7 +18,7 @@ import { Sight } from './sight.js';
 import { Alive } from './alive.js';
 import { Beasts } from './beasts.js';
 import { MarkMap } from './marks.js';
-import { newSeason } from './season.js';
+import { newSeason, autumnBy, greenBy } from './season.js';
 import * as T from './textures.js';
 import { isRoof, under, bedSpot, lie } from './shelter.js';
 import './shadows.js';
@@ -327,7 +327,7 @@ export class View {
       const thin = this.quality > 0.55 ? 1 : 3;               // slower computers get a third of the ground plants
       for (let i = 0; i < t.cover.length; i += thin) { const c = t.cover[i]; if (see(c.x, c.y, c.z, 1, 0.5, 1.2) && !cleared.some(k => Math.abs(c.x - k[0]) < k[2] && Math.hypot(c.x - k[0], c.z - k[1]) < k[2])) { if (c.kind !== 'cPebble' && c.kind !== 'cTwig' && this.g.marks.wear(c.x, c.z) > 0.34 + 0.4 * c.tint) continue; if (pulled.length && BRUSH[c.kind] && pulled.some(k => Math.hypot(c.x - k[0], c.z - k[1]) < k[2])) continue; if (c.fallen && c.fallen > 1 - year.leaves) continue; if (under > 0.97 && FLAT[c.kind]) continue; if (WILTS[c.kind] && (1 - dead) * 1.6 <= c.tint * 0.6) continue; (lists[c.kind] = lists[c.kind] || []).push(c); } }
     }
-    const autumn = clamp((this.g.t / 1440 - 5) / 25, 0, 1);
+    const autumn = autumnBy(this.g.t), green = greenBy(this.g.t), old = 1 - green, turned = bare * old;              // leaves go gold on their way down, and come out green
     for (const name in this.pools) {
       const list = lists[name] || [];
       let p = this.pools[name];
@@ -338,16 +338,16 @@ export class View {
         p.matrix.array.set(View.place(o, o.y, squash), i * 16);
         const k = 0.8 + o.tint * 0.4;
         let r = k, g = k, b = k;
-        if (o.kind === 'birch') { const y = clamp(o.tint * 1.2 - 0.35 + autumn, 0, 1); r = k * lerp(0.95, 2.3, y * y); g = k * lerp(1, 1.25, y); b = k * lerp(0.9, 0.5, y); }
+        if (o.kind === 'birch') { const y = clamp((o.tint * 1.2 - 0.35) * old + autumn, 0, 1); r = k * lerp(0.95, 2.3, y * y); g = k * lerp(1, 1.25, y); b = k * lerp(0.9, 0.5, y); }
         else if (o.kind === 'spruce' || o.kind === 'sapling') { r = k * (0.9 + 0.2 * o.tint); b = k * 0.95; }
         else if (o.kind === 'cLow') { r = k * lerp(0.72, 0.95, o.tint); g = k * 1.04; b = k * 0.8; }
-        else if (o.kind === 'cRed') { const y = clamp(o.tint * 0.8 + autumn, 0, 1); r = k * lerp(0.92, 1.3, y); g = k * lerp(0.86, 0.60, y); b = k * 0.66; }
-        else if (o.kind === 'dwarf') { const y = o.tint; const deep = 1; r = lerp(1, lerp(1.05, 2.4, y * y), deep); g = lerp(1, lerp(1.05, 0.62, y), deep); b = lerp(1, 0.6, deep); }
+        else if (o.kind === 'cRed') { const y = clamp(o.tint * 0.8 * old + autumn, 0, 1); r = k * lerp(0.92, 1.3, y); g = k * lerp(0.86, 0.60, y); b = k * 0.66; }
+        else if (o.kind === 'dwarf') { const y = o.tint; const deep = old; r = lerp(1, lerp(1.05, 2.4, y * y), deep); g = lerp(1, lerp(1.05, 0.62, y), deep); b = lerp(1, 0.6, deep); }
         else if (o.kind === 'blueberry') { r = k * (0.85 + autumn); }
         else if (o.kind === 'cGrass' || o.kind === 'cSedge') { r = k * lerp(0.85, 1.12, o.tint); g = k; b = k * 0.75; }
         let here = this.shownAs(name);
         // The year turns: birches go gold before they drop, bushes yellow, grass to straw, and flowers and ferns brown and are gone.
-        if (bare > 0) { if (o.kind === 'birch' || o.kind === 'willow' || o.kind === 'blueberry' || o.kind === 'cBush') { const y = Math.min(1, bare * 2.2) * (0.6 + 0.4 * o.tint); r = lerp(r, k * 2.2, y); g = lerp(g, k * 1.2, y); b = lerp(b, k * 0.5, y); } else if (o.kind === 'cLow' || o.kind === 'cRed' || o.kind === 'dwarf') { r = lerp(r, k * 1.05, bare); g = lerp(g, k * 0.72, bare); b = lerp(b, k * 0.62, bare); } }
+        if (turned > 0) { if (o.kind === 'birch' || o.kind === 'willow' || o.kind === 'blueberry' || o.kind === 'cBush') { const y = Math.min(1, turned * 2.2) * (0.6 + 0.4 * o.tint); r = lerp(r, k * 2.2, y); g = lerp(g, k * 1.2, y); b = lerp(b, k * 0.5, y); } else if (o.kind === 'cLow' || o.kind === 'cRed' || o.kind === 'dwarf') { r = lerp(r, k * 1.05, turned); g = lerp(g, k * 0.72, turned); b = lerp(b, k * 0.62, turned); } }
         if (dead > 0) { if (o.kind === 'cGrass' || o.kind === 'cSedge') { r = lerp(r, k * 1.75, dead); g = lerp(g, k * 1.08, dead); b = lerp(b, k * 0.95, dead); } else if (WILTS[o.kind]) { const y = Math.min(1, dead * 1.8); r = lerp(r, k * 1.7, y); g = lerp(g, k * 0.85, y); b = lerp(b, k * 0.6, y); here *= clamp((1 - dead) * 1.6 - o.tint * 0.6, 0, 1); } }
         if (under > 0 && FLAT[o.kind]) here *= 1 - under;                    // flat things go under the snow
         if (c1(o)) here *= clamp((bare - o.fallen) / 0.08, 0, 1);
@@ -779,7 +779,7 @@ export class View {
   // The season as it is shown follows the season as it is, gently, so nothing jumps when time runs fast.
   seasons(dt) {
     const s = { ...newSeason(), ...(this.g.season || {}) }, y = this.year, k = y ? 1 - Math.exp(-dt * 1.6) : 1; if (!y) this.year = { ...s }; else for (const n in s) if (Number.isFinite(s[n])) y[n] = Math.abs(s[n] - y[n]) < 1e-5 ? s[n] : lerp(y[n] ?? s[n], s[n], k);
-    const now = this.year, was = this.filledAt; season.uSnow.value = now.snow; season.uFrost.value = now.frost; season.uLeaves.value = now.leaves; season.uBloom.value = now.bloom; season.uIce.value = now.ice;
+    const now = this.year, was = this.filledAt; season.uSnow.value = now.snow; season.uFrost.value = now.frost; season.uLeaves.value = now.leaves; season.uBloom.value = now.bloom; season.uGreen.value = greenBy(this.g.t); season.uIce.value = now.ice;
     if (was && (Math.abs(was.leaves - now.leaves) > 0.02 || Math.abs(was.bloom - now.bloom) > 0.02 || Math.abs(was.berries - now.berries) > 0.05 || (was.snow !== now.snow && Math.abs(Math.min(0.15, was.snow) - Math.min(0.15, now.snow)) > 0.004))) this.lastFill = null;
   }
   snowing(dt, w, day) {

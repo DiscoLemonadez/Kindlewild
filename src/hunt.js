@@ -28,7 +28,7 @@ function whose(g, at) {
   const b = g.beasts, all = [], M = b.moose;
   for (const h of homes(g, at.x, at.z, 50)) if (lives(g, h) && !((b.shy || {})[h.id] > g.t)) all.push([{ kind: h.kind, home: h.id, home0: { x: h.x, z: h.z } }, { hare: 1, grouse: 0.6, squirrel: 0.35 }[h.kind] * (1.3 - Math.hypot(h.x - at.x, h.z - at.z) / 60)]);
   if (M && Math.hypot(M.x - at.x, M.z - at.z) < 240) all.push([{ kind: 'moose', id: M.id }, 0.5]);
-  else if (g.t > 1440) all.push([{ kind: 'moose', ghost: true }, 0.05]);
+  else if (g.t - g.came * 1440 > 1440) all.push([{ kind: 'moose', ghost: true }, 0.05]);
   let sum = 0; for (const q of all) sum += q[1]; if (!sum) return null;
   let r = R(sum); for (const q of all) if ((r -= q[1]) <= 0) return q[0]; return all[0][0];
 }

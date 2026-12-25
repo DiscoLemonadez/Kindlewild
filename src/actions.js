@@ -11,7 +11,7 @@ import { THINK, pick } from './voice.js';
 import { windWords } from './lee.js';
 import { RECIPES, missing } from './recipes.js';
 import { trapEntries, trapMenu } from './traps.js';
-import { seasonEntries, meltEntries, lid, chopJob, holeAt, buried, frozenGround, snowAt, snowOn, clearSnow } from './season.js';
+import { seasonEntries, meltEntries, lid, chopJob, holeAt, buried, frozenGround, snowAt, snowOn, clearSnow, greenBy } from './season.js';
 import { loftEntry, foodEntries, foodMenu, hoistEntries, foodPit, cookEntries, bite, sip, pourBrew, berriesOn, sore } from './food.js';
 import { gearMakes, gearUses, waxed, candleStrike } from './gear.js';
 import { carcassMenu, cleaned, huntCrafts } from './animals.js';
@@ -165,11 +165,11 @@ function objectMenu(g, o) {
     inspect(() => g.fuel.small > 0.35 ? 'Soaked. These would only hiss.' : 'Dead sticks, a little damp from lying on the moss.');
     job('Gather sticks', 1.6, 2.9, () => { const n = used('sticks'); take('sticks'); g.give('sticks', 2, g.looseWet('sticks', 0.12)); if (!n) g.give('twigs', 1, g.looseWet('twigs', 0.12)); else { g.world.change(o, { gone: true }); g.emit('fell', { o }); } }, { rep: 'sticks', pose: 'kneel', sound: 'rustle' });
   } else if (o.kind === 'blueberry') {
-    const crop = berriesOn(g, o), good = g.season.berries, spoiled = good < 0.12, none = g.season.leaves > 0.5 && g.season.ripe < 1;
-    inspect(() => spoiled ? (none ? 'Only leaves yet. The berries come late in summer.' : 'What’s left is brown and shrivelled. The frost got to them.') : crop < 1 ? 'Bog blueberries, but only leaves and stems left. The birds were here first.' : used('berries') >= crop ? 'Picked clean.' : good < 0.7 ? 'Bog blueberries, gone soft from the frost. Some are still good.' : 'Bog blueberries. Leaves a little blue, fruit dusty and dark. Good to eat.');
+    const crop = berriesOn(g, o), good = g.season.berries, spoiled = good < 0.12, none = g.season.ripe < 1;
+    inspect(() => spoiled ? (none ? `Only ${g.season.leaves > 0.3 ? 'leaves' : 'buds'} yet. The berries come late in summer.` : 'What’s left is brown and shrivelled. The frost got to them.') : crop < 1 ? 'Bog blueberries, but only leaves and stems left. The birds were here first.' : used('berries') >= crop ? 'Picked clean.' : good < 0.7 ? 'Bog blueberries, gone soft from the frost. Some are still good.' : 'Bog blueberries. Leaves a little blue, fruit dusty and dark. Good to eat.');
     job('Pick berries', 7, 2.2, () => { take('berries'); g.give('berries', 1 + (rnd() < g.body.skills.plants / 20 ? 1 : 0)); if (used('berries') >= crop) left.berries = 9; g.gain('plants', 0.08); g.first('food', ''); g.mull('berries', 4, THINK.berries); if (used('berries') >= 2) g.emit('fell', { o, picked: true }); }, { rep: 'berries', why: spoiled ? (none ? 'None yet' : 'The frost has spoiled them') : crop < 1 ? 'The birds have had these' : used('berries') < crop ? null : 'Picked clean', pose: 'kneel', sound: 'rustle' });
   } else if (o.kind === 'dwarf' || o.kind === 'willow') {
-    inspect(() => o.kind === 'dwarf' ? (g.season.leaves < 0.15 ? 'Dwarf birch, bare for the winter. Thin stems, but they burn.' : 'Dwarf birch, already turning red. Summer is nearly done here.') : o.browsed ? 'Willow, and something tall has been at it. The shoots are torn off above my head.' : 'Willow. Where it grows, water is close.');
+    inspect(() => o.kind === 'dwarf' ? (g.season.leaves < 0.15 ? 'Dwarf birch, bare for the winter. Thin stems, but they burn.' : greenBy(g.t) > 0.3 ? 'Dwarf birch, green and tough, about knee high. Thin stems, but they burn.' : 'Dwarf birch, already turning red. Summer is nearly done here.') : o.browsed ? 'Willow, and something tall has been at it. The shoots are torn off above my head.' : 'Willow. Where it grows, water is close.');
     if (o.kind === 'willow') job('Strip the bark', edge ? 2 : 3.5, 2.4, () => { take('strips'); g.give('strips', 2, 0.4); g.gain('plants', 0.05); }, { rep: 'strips', why: used('strips') < 3 ? null : 'Only thin shoots are left', pose: 'kneel', sound: 'peel', note: 'Long strips of inner bark. Two make a length of cord' });
     if (o.kind === 'willow') willowJob(g, o, job, take, used);
     job('Break off dry sticks', 3, 2.8, () => { take('sticks'); g.give('twigs', 1, g.looseWet('twigs', 0.05)); }, { why: used('sticks') < 1 ? null : 'The rest is green', pose: 'kneel', sound: 'snap' });
