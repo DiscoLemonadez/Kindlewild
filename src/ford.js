@@ -3,6 +3,7 @@
 import { THINK } from './voice.js';
 import { ITEMS } from './items.js';
 import { CLOTHES } from './body.js';
+import { bootsAway } from './drying.js';
 import { bootLeak, drench } from './furs.js';
 import { stowed, lashed, deep } from './carry.js';
 import { iceAt } from './season.js';
@@ -205,7 +206,8 @@ const deepWord = d => (d < 0.3 ? 'Shin deep' : d < 0.52 ? 'Knee deep' : d < 0.8 
 export const fordWords = (g, r) => `${deepWord(r.deep)}, ${r.fast < 0.8 ? 'and slow' : r.fast < 1.35 ? 'and quick' : 'and pulling hard'}. ${r.risk < 0.02 ? 'I can stand up in that' : r.risk < 0.15 ? 'I’d have to watch every step' : r.risk < 0.45 ? 'It could take my feet' : 'It would take me with it'}`;
 const bootsOff = g => ({ label: 'Take my boots off', time: 1, met: 1.6, at: null, pose: 'kneel', done: () => { g.body.off.boots = true; g.emit('pose'); } });
 const bootsOn = g => ({ label: 'Put my boots back on', time: 1.5, met: 1.6, at: null, pose: 'kneel', done: () => { delete g.body.off.boots; g.emit('pose'); g.say(THINK.bootsOn); } });
-export const bootEntry = g => { const w = g.world.bank(g.p.x, g.p.z) < -0.1; return g.body.off.boots ? { ...bootsOn(g), why: w ? 'Not while I’m standing in water' : null, note: 'Dry, and tied to my pack' } : { ...bootsOff(g), note: 'To keep them dry when I wade' }; };
+export const bootEntry = g => { const away = bootsAway(g); if (away) return { ...bootsOn(g), note: away.note, why: away.why, at: away.at, reach: 1.6, can: away.can, done: away.done };
+  const w = g.world.bank(g.p.x, g.p.z) < -0.1; return g.body.off.boots ? { ...bootsOn(g), why: w ? 'Not while I’m standing in water' : null, note: 'Dry, and tied to my pack' } : { ...bootsOff(g), note: 'To keep them dry when I wade' }; };
 export function fordEntries(g, at) {
   const way = g.fordWay, in_ = g.world.bank(g.p.x, g.p.z) < -0.2;
   if (in_ && way && Math.hypot(way.from.x - g.p.x, way.from.z - g.p.z) < 14) {      // stopped halfway

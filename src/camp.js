@@ -1,5 +1,6 @@
 // Shapes of what keeps and catches food: drying rack, hung bundle, cold cache, nets, lines and weirs. Drawn with the same paint and pieces as everything in props.js.
 import * as THREE from 'three';
+import { isCloth } from './drying.js';
 
 export function campShapes({ mesh, pole, rod, gather, stick, thin, unit, pebble, bark, rope, plain, stone, cloth, darkPit, bare, view, clump }) {
   const ball = new THREE.SphereGeometry(1, 9, 6), box = new THREE.BoxGeometry(1, 1, 1);
@@ -24,7 +25,7 @@ export function campShapes({ mesh, pole, rod, gather, stick, thin, unit, pebble,
       if (t.loft) {          // poles across, up under the roof, with the strips folded over them
         const i = turned(t, g), wood = [], strips = [], bars = 4, L = (t.wide || 1.8) / 2, H = t.high || 1.62, gap = (t.deep || 1.4) / bars; let n = 0;
         for (let k = 0; k < bars; k++) wood.push(rod([-L, H, (k - 1.5) * gap], [L, H + 0.02, (k - 1.5) * gap], stick, 1, 0.9));
-        for (const s of t.items) for (let k = 0; k < s.n && n < 36; k++, n++) { const z = (n % bars - 1.5) * gap, x = -L + 0.15 + Math.floor(n / bars) * ((L * 2 - 0.3) / 8), long = 0.2 + r() * 0.08, raw = RAW[s.id], tone = raw ? mix(raw, DRY[s.id === 'meat' ? 'drymeat' : 'dryfish'], (s.dry || 0) * 0.85) : DRY[s.id] || SACK, w = raw ? 0.05 - 0.014 * (s.dry || 0) : 0.034; for (const q of [-1, 1]) strips.push(at(ball, tone.map(c => c * (0.9 + r() * 0.25)), [x, H - long * 0.45, z + q * 0.027], [w, long * 0.56, 0.011], [q * 0.06, (r() - 0.5) * 0.5, 0])); }
+        for (const s of t.items) if (!isCloth(s.id)) for (let k = 0; k < s.n && n < 36; k++, n++) { const z = (n % bars - 1.5) * gap, x = -L + 0.15 + Math.floor(n / bars) * ((L * 2 - 0.3) / 8), long = 0.2 + r() * 0.08, raw = RAW[s.id], tone = raw ? mix(raw, DRY[s.id === 'meat' ? 'drymeat' : 'dryfish'], (s.dry || 0) * 0.85) : DRY[s.id] || SACK, w = raw ? 0.05 - 0.014 * (s.dry || 0) : 0.034; for (const q of [-1, 1]) strips.push(at(ball, tone.map(c => c * (0.9 + r() * 0.25)), [x, H - long * 0.45, z + q * 0.027], [w, long * 0.56, 0.011], [q * 0.06, (r() - 0.5) * 0.5, 0])); }
         i.add(mesh(gather(wood), bark)); if (strips.length) i.add(mesh(gather(strips), plain)); return;
       }
       g.add(bare(0.6, t)); const i = turned(t, g), wood = [], ties = [], strips = [], L = 0.78, H = 1.12;
@@ -33,7 +34,7 @@ export function campShapes({ mesh, pole, rod, gather, stick, thin, unit, pebble,
       for (const [y, z] of bars) wood.push(rod([-L - 0.16, y + r() * 0.02, z], [L + 0.16, y + r() * 0.02, z], stick, 0.8, 0.95));
       for (const s of [-1, 1]) for (const [y, z] of bars) for (let k = 0; k < 3; k++) ties.push(at(box, 0.8 + k * 0.1, [s * (L - 0.015) + (k - 1) * 0.016, y, z], [0.013, 0.062, 0.062], [0.3 * k, 0, 0]));
       let n = 0;
-      for (const s of t.items) for (let k = 0; k < s.n && n < 18; k++, n++) {
+      for (const s of t.items) if (!isCloth(s.id)) for (let k = 0; k < s.n && n < 18; k++, n++) {
         const [y, z] = bars[n % 3], x = -L + 0.13 + Math.floor(n / 3) * ((L * 2 - 0.26) / 5) + (n % 3) * 0.045, long = 0.2 + r() * 0.08, raw = RAW[s.id], tone = raw ? mix(raw, DRY[s.id === 'meat' ? 'drymeat' : 'dryfish'], (s.dry || 0) * 0.85) : DRY[s.id] || SACK, w = raw ? 0.05 - 0.014 * (s.dry || 0) : 0.034;
         for (const q of [-1, 1]) strips.push(at(ball, tone.map(c => c * (0.9 + r() * 0.25)), [x + (r() - 0.5) * 0.02, y - long * 0.45, z + q * 0.027], [w, long * 0.56, 0.011], [q * 0.06, (r() - 0.5) * 0.5, (r() - 0.5) * 0.1]));
         strips.push(at(ball, tone, [x, y + 0.018, z], [w, 0.014, 0.036]));

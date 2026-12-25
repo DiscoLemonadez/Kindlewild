@@ -34,6 +34,12 @@ export const ITEMS = {
   candle:  { name: 'Candle', lb: 0.3, gear: 1, info: 'A steady little flame. Good for coaxing damp wood, and for company.' },
   trailmix:{ name: 'Trail mix', lb: 0.15, gear: 2, pack: 16, kcal: 210, info: 'Nuts and raisins. Easy to finish without noticing.' },
 
+  // what he walked in wearing, once it is off him. See drying.js
+  jacket:  { name: 'Canvas jacket', lb: 3, tool: true, info: 'Keeps the wind out, and most of a shower.' },
+  sweater: { name: 'Wool sweater', lb: 1.8, tool: true, info: 'Thick wool. Still a little warm when it’s wet.' },
+  shirt:   { name: 'Wool shirt and trousers', lb: 3.4, tool: true, info: 'Without these I’m standing out here in long underwear.' },
+  boots:   { name: 'Leather boots', lb: 4, tool: true, info: 'With the socks stuffed inside. I don’t get far without them.' },
+
   // tinder
   bark:    { name: 'Birch bark', lb: 0.1, fuel: 'tinder', info: 'Tinder. Oily and papery. It’ll even take a flame a little damp.', oily: true },
   grass:   { name: 'Dry grass', lb: 0.1, fuel: 'tinder', info: 'Tinder. Flares up fast and is gone.' },
@@ -191,6 +197,10 @@ export function describe(stack, skill) {
   if (stack.used && stack.id !== 'lamp' && leftWord(stack.used)) parts.push(stack.id === 'hooks' && stack.used > 0.95 ? 'All the hooks are out.' : leftWord(stack.used));
   if (stack.wear > 0.2) parts.push(stack.wear > 0.6 ? 'Badly torn. It needs mending.' : 'A few holes in it.');
   if (['gillnet', 'dipnet', 'seine'].includes(stack.id) && w > 0.4) parts.push('It’s wet. It should be spread out to dry, or it’ll rot.');
+  if (['jacket', 'sweater', 'shirt', 'boots'].includes(stack.id)) {
+    if (stack.torn > 0.25) parts.push(stack.torn > 0.6 ? 'It’s in rags.' : 'It’s torn, and wants a needle.');
+    parts.push(w < 0.18 ? 'Dry.' : `Still ${word}. It won’t dry in the bag. It should hang somewhere.`);
+  }
   if (stack.smoke > 0.5) parts.push('Smoked, so it dries soft.');
   if (stack.stiff > 0.3) parts.push('It got soaked, and it’s gone stiff as bark. It wants working soft again.');
   if (stack.id === 'fatlamp' && stack.oil) parts.push('There’s fat in it.');

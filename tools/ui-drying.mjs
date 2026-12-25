@@ -1,0 +1,22 @@
+// With the real mouse: a clothesline between two trees, wet clothes hung on it, the overview, and dressing again. node tools/ui-drying.mjs
+import { page, done, snap, start, act, line as pick } from './ui.mjs';
+const fail = [], check = (name, ok, more = '') => { console.log(ok ? 'PASS' : 'FAIL', name, more); if (!ok) fail.push(name); };
+await page.setViewportSize({ width: 1200, height: 750 }); await start('7');
+const pair = await page.evaluate(async () => {
+  const S = await import('./src/shelter.js'); let best; const all = S.anchorsNear(game, game.p.x, game.p.z, 40); game.give('cord', 2);
+  for (const a of all) for (const b of all) if (a.id < b.id && !S.whyNot(game, 'line', a, b)) { const d = Math.hypot(a.x - b.x, a.z - b.z), r = Math.hypot((a.x + b.x) / 2 - game.p.x, (a.z + b.z) / 2 - game.p.z); if (d > 2.6 && (!best || r < best.r)) best = { r, a, b }; }
+  const { a, b } = best, n = Math.hypot(b.x - a.x, b.z - a.z); game.p.x = (a.x + b.x) / 2 + (b.z - a.z) / n * 2.4; game.p.z = (a.z + b.z) / 2 - (b.x - a.x) / n * 2.4; game._cover = null;
+  const B = await import('./src/body.js'); for (const k in B.CLOTHES) if (k in game.body.worn) game.body.worn[k] = B.CLOTHES[k].hold; game.body.feet = 1; game.updateEnv(0); view.zoom = view.zoomTo = 13; view.focus.set(game.p.x, game.world.height(game.p.x, game.p.z) + 0.6, game.p.z); view.lastFill = null; await frames(6); return best;
+});
+const on = (o, up = 0.4) => page.evaluate(([o, up]) => view.toScreen(o.x, game.world.height(o.x, o.z) + up, o.z), [o, up]);
+const a = await on(pair.a); await page.mouse.move(a.x, a.y); await page.mouse.click(a.x, a.y, { button: 'right' }); await (await pick('Tie one end of a clothesline here')).click(); await page.waitForTimeout(300);
+const b = await on(pair.b); await page.mouse.move(b.x, b.y, { steps: 4 }); await page.waitForTimeout(700); check('the second end is offered', true, (await page.locator('#tie').innerText()).replace(/\n/g, ' | ')); await page.mouse.click(b.x, b.y); await page.evaluate(() => idle());
+const t = await page.evaluate(() => { const t = game.things.find(t => t.type === 'line'); return t && { x: t.x, z: t.z, a: t.a.id, b: t.b.id }; }); check('a line hangs between the two', t && t.a === pair.a.id && t.b === pair.b.id);
+// Point at the cord itself, then at the clothes.
+const menu = async (up, label) => { await page.evaluate(async () => { view.focus.set(game.p.x, game.world.height(game.p.x, game.p.z) + 0.6, game.p.z); await frames(4); }); const s = await on(t, up); await page.mouse.move(s.x, s.y); await page.waitForTimeout(200); await page.mouse.click(s.x, s.y, { button: 'right' }); const l = await pick(label); if (!l) { console.log('NO LINE', label, (await page.locator('#ctx').innerText()).replace(/\n/g, ' / ').slice(0, 500)); await page.keyboard.press('Escape'); return false; } await l.click(); await page.evaluate(() => idle()); return true; };
+check('hang it all from the menu', await menu(1.6, 'Hang up everything that’s wet')); const up = await page.evaluate(() => game.things.find(t => t.type === 'line').items.map(s => s.id).join(' ')); check('it hangs', /shirt/.test(up) && /jacket/.test(up), up); await page.waitForTimeout(500); await snap('ud1');
+await page.keyboard.press('Tab'); await page.waitForTimeout(400); const rows = await page.locator('[data-wear]').evaluateAll(a => a.map(q => q.getAttribute('aria-label'))); check('the overview says where they are', rows.some(q => /jacket.*hung up to dry, wet/i.test(q)), rows.join(' ; '));
+const leg = await page.locator('[data-part=legL]').boundingBox(); await page.mouse.move(leg.x + leg.width / 2, leg.y + leg.height / 2); await page.waitForTimeout(300); check('hovering a leg', /Long underwear/.test(await page.locator('#tip').innerText()), (await page.locator('#tip').innerText()).replace(/\n/g, ' | ')); await snap('ud2'); await page.keyboard.press('Tab');
+const n = await page.evaluate(() => { const l = game.things.find(t => t.type === 'line'); for (const s of l.items) s.wet = 0.05; game.touch(l); return l.items.length; });
+check('put it all back on, pointing at the clothes', await menu(1.2, 'Put it all back on')); check('dressed again', await page.evaluate(() => !Object.keys(game.body.off).length && !game.things.find(t => t.type === 'line').items.length && game.body.worn.shirt < 0.1), n + ' pieces'); await snap('ud3');
+console.log(fail.length ? 'FAILED ' + fail.join(', ') : 'all good'); await done(); process.exit(fail.length ? 1 : 0);

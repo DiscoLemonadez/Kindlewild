@@ -76,7 +76,8 @@ export function stepHurts(g, dt) {
 }
 export function tear(g, k) {
   const b = g.body, piece = !b.off.jacket ? 'jacket' : !b.off.sweater ? 'sweater' : 'shirt', t = b.torn || (b.torn = { shirt: 0, sweater: 0, jacket: 0 }), was = t[piece];
-  t[piece] = Math.min(1, was + k); t.shirt = Math.min(1, t.shirt + k * 0.35);                   // knees and cuffs go with the rest
+  if (b.off[piece]) return;                                                                    // only long underwear on
+  t[piece] = Math.min(1, was + k); if (!b.off.shirt) t.shirt = Math.min(1, t.shirt + k * 0.35);                   // knees and cuffs go with the rest
   if (was < 0.3 && t[piece] >= 0.3 || was < 0.65 && t[piece] >= 0.65) g.say(THINK.torn, 'bad');
 }
 export function limb(g) {

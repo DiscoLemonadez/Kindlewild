@@ -100,6 +100,7 @@ export const springSap = g => { const late = calendar(g.t); return late > 262 &&
 // ---------- the basket: what it holds ----------
 const HOLDS = 24, room = s => Math.round(HOLDS * (0.55 + 0.55 * (s.q ?? 0.5))), full = list => (list || []).reduce((n, s) => n + s.n, 0);
 export const fitsBasket = id => id !== 'basket' && !ITEMS[id].holds && ITEMS[id].lb <= 1.6 && sizeOf(id).w * sizeOf(id).h <= 2;
+export const basketRoom = room;
 const LOOSE = id => /berr|grubs|mushroom|hips$/.test(id);
 // What is picked goes straight into a basket at hand.
 export function intoBasket(g, id, wet, extra) {
@@ -120,7 +121,7 @@ const smallStuff = g => [...new Set(g.goods().filter(s => fitsBasket(s.id)).map(
 export function eveningItem(g, s, e) {
   if (s.id !== 'basket') return;
   const list = s.stuff ||= [], here = () => (g.goods().includes(s) ? null : 'It isn’t at hand.'), use = (label, time, done, more = {}) => e.push({ label, time, met: 1.6, at: null, pose: 'kneel', sound: 'rustle', can: here, done, ...more });
-  e.push({ label: 'Look inside', time: 0, instant: true, done: () => g.say(insideWords(list, s)) });
+  e.push({ label: 'Look inside', time: 0, instant: true, done: () => g.emit('open', s) });
   for (const q of list) {
     if (ITEMS[q.id].kcal && !ITEMS[q.id].raw) use(`Eat from it: ${ITEMS[q.id].name.toLowerCase()}`, 1, () => { const b = g.body; q.n--; const good = bite(g, q.id, aging(q) || {}); b.gut += good; b.eaten += good; b.thirst = Math.max(0, b.thirst - (ITEMS[q.id].water || 0)); g.cheer('food', 1.5); if (q.n < 1) list.splice(list.indexOf(q), 1); g.emit('pack'); }, { sound: 'eat', why: g.body.gut > 1600 ? 'Too full to eat more' : PLANTS[q.id] ? sore(g) : null });
     use(`Take out the ${called(q)}`, 0.4 + q.n * 0.05, () => emptyOut(g, list, q));
@@ -144,7 +145,7 @@ const GREASE = g => ['tallow', 'fat'].find(id => g.has(id));
 export function eveningMenu(g, t, at, e, job) {
   if (t.type === 'wicker') {
     const by = { pose: 'kneel', sound: 'rustle' };
-    e.push({ label: 'Look inside', time: 0, at, reach: 3, done: () => g.say(insideWords(t.items, t)) });
+    e.push({ label: 'Look inside', time: 0, at, reach: 2, done: () => g.emit('open', t) });
     for (const s of t.items) job(`Take out the ${called(s)}`, 0.4 + s.n * 0.05, 1.8, () => { emptyOut(g, t.items, s); g.touch(t); }, by);
     for (const id of smallStuff(g)) job(ITEMS[id].name, 0.5, 1.8, () => { fillFrom(g, t.items, room(t), id); g.touch(t); }, { ...by, in: 'Put in it' });
     job('Pick up the basket', 0.5, 2.6, () => { if (g.load() + g.weigh(t.items) + ITEMS.basket.lb > g.who.maxLb) return g.say(THINK.heavy); if (!g.put('basket', 0.1, { q: t.q, stuff: t.items })) return g.say(THINK.full); g.removeThing(t); g.emit('pack'); }, { ...by, note: 'With everything in it' });

@@ -11,6 +11,7 @@ import { mats } from './visits.js';
 import { stepGear, useUp } from './gear.js';
 import { PLANTS, LEAN, stepLean, useful, fishRun } from './forage.js';
 import { wholeFire } from './whole.js';
+import { isCloth, clothSpace, clothLines, hangEntries, clothWords } from './drying.js';
 
 // How fast each kind goes off, as a share of its life lost in a day at 70 F. Dried food hardly moves while it is dry.
 const SPOIL = { meat: 1, marrow: 0.5, hide: 0.3, cooked: 0.6, hare: 0.7, squirrel: 0.8, grouse: 0.7, fillet: 1.3, cookfish: 0.8, fish: 1.1, grayling: 1.1, bigfish: 1.1, guts: 2, berries: 0.5, cranberries: 0.05, hips: 0.06, innerbark: 0.1, grubs: 0.4, fat: 0.25, tallow: 0.006, drymeat: 0.006, dryfish: 0.006, pemmican: 0.004, trailmix: 0.005 };
@@ -125,8 +126,8 @@ export function cookEntries(g, t, f, job) {
 }
 
 // ---------- drying rack ----------
-const RACK = 18, holdsOf = t => (t.loft ? 36 : RACK);
-export const rackCount = t => t.items.reduce((n, s) => n + s.n, 0);
+const RACK = 18, holdsOf = t => (t.loft ? 36 : RACK) - clothSpace(t);
+export const rackCount = t => t.items.reduce((n, s) => n + (isCloth(s.id) ? 0 : s.n), 0);
 // Smoke does two things: it dries, and it keeps the flies off. A big fire cooks the meat instead.
 const smokeOn = (g, t) => { const room = t.loft && roomAt(g, t.x, t.z); if (room) return g.things.some(q => q.type === 'fire' && isLit(q.fire) && (q.fire.heat > 0.7 || q.fire.coals > 0.8) && roomAt(g, q.x, q.z) === room) ? 1 : 0; const f = g.nearestFire(t.x, t.z, 2.7); return !f ? 0 : f.fire.heat > 7.5 ? 2 : isLit(f.fire) && (f.fire.heat > 0.7 || f.fire.coals > 0.8) ? 1 : 0; };
 function stepRack(g, t, min, days) {
@@ -137,6 +138,7 @@ function stepRack(g, t, min, days) {
   const fast = rain > 0.05 ? -0.07 * rain : air + (smoke ? (t.loft ? 0.09 * (1 - Math.min(0.5, openings(roomAt(g, t.x, t.z)) * 0.22)) : 0.055) : 0), flies = w.temp > 48 && rain < 0.05 && g.env.light > 0.2 && !smoke && g.season.frost < 0.3 ? 1.2 : 0;
   t.hot = smoke === 2 ? (t.hot || 0) + min : 0; let changed = false;
   for (const s of t.items) {
+    if (isCloth(s.id)) continue;                              // see drying.js
     g.wetItem(s, rain, smoke ? 30 : 0, min);
     if (!HANGS[s.id]) { ageStack(s, w.temp, days, smoke ? 0.5 : 1); continue; }
     ageStack(s, w.temp, days, (smoke ? 0.45 : 1) * (1 + flies * (1 - (s.salt || 0)) * (1 - (s.dry || 0))));
@@ -162,7 +164,8 @@ function rackMenu(g, t, at, e, job) {
   e.push({ label: 'Look at it', time: 0, at, reach: 3, done: () => g.say(rackWords(g, t)) });
   for (const id in HANGS) if (g.has(id)) job(`Cut the ${ITEMS[id].name.toLowerCase()} thin and hang it (${g.count(id)})`, 1.6, 1.9, () => { hang(g, t, id); g.mull('hung', 6, THINK.hung); }, { ...by, rep: 'hang ' + id, uses: [id], why: edge || (n >= holdsOf(t) ? t.loft ? 'The poles are full' : 'The rack is full' : null), note: 'Sun and wind take a few dry days. Over a small smoky fire it takes most of one' });
   if (!g.has('meat') && !g.has('fillet') && !n) e.push({ label: 'Hang meat or fish to dry', at, why: 'I have none that’s raw and cleaned' });
-  for (const s of t.items) job(`Take down the ${ITEMS[s.id].name.toLowerCase()}${s.n > 1 ? ` (all ${s.n})` : ''}${foodWord(s) ? ', ' + foodWord(s) : ''}`, 0.3 + s.n * 0.15, 1.9, takeOut(g, t, s), by);
+  clothLines(g, t, e, at, 1.6); hangEntries(g, t, e, at, 1.6);
+  for (const s of t.items) if (!isCloth(s.id)) job(`Take down the ${ITEMS[s.id].name.toLowerCase()}${s.n > 1 ? ` (all ${s.n})` : ''}${foodWord(s) ? ', ' + foodWord(s) : ''}`, 0.3 + s.n * 0.15, 1.9, takeOut(g, t, s), by);
   for (const [id, label, note] of [['netting', 'Cover it with netting', 'Keeps birds from helping themselves'], ['poncho', 'Spread the poncho over it', 'Keeps the rain off. I get wet instead']]) if (!t.cover && !t.loft && g.has(id)) job(label, 1.5, 2, () => { const s = g.stack(id); if (!s) return; t.keep = { ...bare(s) }; t.keepWet = s.wet; g.take(id, 1, s); t.cover = id; g.touch(t); }, { ...by, uses: [id], note });
   if (t.cover) job(`Take the ${t.cover} off it`, 1, 1.9, () => uncover(g, t), by);
   if (t.loft) { job('Take the poles down', 2, 2.6, () => { spill(g, t); g.removeThing(t); g.drop('pole', 2, 0.1, undefined, t.x, t.z); g.give('cord', 2, 0.1); }, by); return { title: 'Drying poles', entries: e, target: t }; }
@@ -173,6 +176,7 @@ const uncover = (g, t) => { if (!t.cover) return; g.drop(t.cover, 1, t.keepWet |
 const spill = (g, t) => { for (const s of t.items) g.drop(s.id, s.n, s.wet || 0, single(s.id) ? bare(s) : aging(s), t.x, t.z); t.items = []; };
 function rackWords(g, t) {
   if (!t.items.length) return 'Empty. Thin strips of meat or fish go over the poles.';
+  if (t.items.some(s => isCloth(s.id))) { const food = t.items.filter(s => !isCloth(s.id)), it = clothWords(g, t); return food.length ? `${it} ${rackWords(g, { ...t, items: food })}` : it; }
   const raw = t.items.filter(s => HANGS[s.id]), old = Math.max(0, ...t.items.map(s => (s.id in HANGS ? s.age || 0 : 0))), smoke = smokeOn(g, t);
   if (!raw.length) return 'Dry through. It can come down and go somewhere safe.';
   const d = raw.reduce((n, s) => n + (s.dry || 0) * s.n, 0) / raw.reduce((n, s) => n + s.n, 0);
@@ -196,7 +200,7 @@ function storeTemp(t, air) {
 function putIn(g, t, want) {
   let left = false, moved = 0;
   for (const s of [...g.goods()]) if (want(s)) while (s.n > 0) {
-    if (g.weigh(t.items) + g.weigh([{ ...s, n: 1 }]) > roomOf(t)) { left = true; break; }
+    if (!storeHolds(g, t, s)) { left = true; break; }
     merge(g, t.items, s.id, 1, s.wet || 0, single(s.id) ? bare(s) : aging(s)); s.n--; moved++;
   }
   g.tidy(); g.touch(t);
@@ -208,10 +212,16 @@ const takeOut = (g, t, s) => () => {
   t.items = t.items.filter(i => i.n > 0); g.touch(t); g.emit('pack');
 };
 const eatable = s => isFood(s.id) || (ITEMS[s.id].kill && true);
+/** What reaching into a store takes. The bag screen uses it too. */
+export function storeHand(t) {
+  const up = t.kind === 'hoist' || t.kind === 'cache';
+  return { time: up ? (t.rope ? 1 : 1.6) : t.kind === 'pit' ? 1.6 : t.kind === 'snow' ? 1.4 : 0.8, met: up ? 3.4 : 2.8, pose: up ? 'reach' : 'kneel', sound: up ? 'rustle' : t.kind === 'pit' ? 'stone' : t.kind === 'stream' ? 'water' : 'rustle', reach: t.kind === 'cache' ? 1.9 : 1.5 };
+}
+export const storeName = t => STORES[t.kind].title;
+export const storeHolds = (g, t, s) => g.weigh(t.items) + g.weigh([{ ...s, n: 1 }]) <= roomOf(t);
 function storeMenu(g, t, at, e, job) {
-  const S = STORES[t.kind], up = t.kind === 'hoist' || t.kind === 'cache', by = { pose: up ? 'reach' : 'kneel', sound: up ? 'rustle' : t.kind === 'pit' ? 'stone' : t.kind === 'stream' ? 'water' : 'rustle', reach: t.kind === 'cache' ? 1.9 : 1.5 };
-  const slow = up ? (t.rope ? 1 : 1.6) : t.kind === 'pit' ? 1.6 : t.kind === 'snow' ? 1.4 : 0.8, met = up ? 3.4 : 2.8, food = g.goods().filter(eatable);
-  e.push({ label: 'Look at it', time: 0, at, reach: 3.2, done: () => g.say(storeWords(g, t)) });
+  const S = STORES[t.kind], up = t.kind === 'hoist' || t.kind === 'cache', { time: slow, met, ...by } = storeHand(t), food = g.goods().filter(eatable);
+  e.push({ label: 'Look inside', time: 0, at, reach: 2, done: () => g.emit('open', t) }, { label: 'Look it over', time: 0, at, reach: 3.2, done: () => g.say(storeWords(g, t)) });
   if (food.length) job(`${S.put} all the food I have`, slow + 1, met, () => putIn(g, t, eatable), { ...by, uses: [...new Set(food.map(s => s.id))] });
   for (const id of new Set(g.goods().filter(s => !['pole', 'round'].includes(s.id)).map(s => s.id))) job(`${ITEMS[id].name}`, slow, met, () => putIn(g, t, s => s.id === id), { ...by, in: S.group });
   for (const s of t.items) job(`${S.out} the ${ITEMS[s.id].name.toLowerCase()}${s.n > 1 ? ` (all ${s.n})` : ''}${foodWord(s) ? ', ' + foodWord(s) : ''}`, slow, met, takeOut(g, t, s), by);

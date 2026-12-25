@@ -5,10 +5,11 @@ import { THINK } from './voice.js';
 import { KINDS } from './world.js';
 import { wornOf } from './canvas.js';
 import { clamp, lerp } from './rng.js';
+import { lineWhy, lineJob } from './drying.js';
 
-export const SPAN = { tarp: [2.2, 6.5], leanto: [1.9, 3.7] };        // how far apart the anchors can stand
+export const SPAN = { tarp: [2.2, 6.5], leanto: [1.9, 3.7], line: [1.6, 7] };        // how far apart the anchors can stand
 const TIES = { spruce: 1, birch: 1, snag: 1 };                       // young spruces bend, so they do not count
-const RIDGE = { tarp: 2.1, tarpDown: 1.95, leanto: 1.85 };
+const RIDGE = { tarp: 2.1, tarpDown: 1.95, leanto: 1.85, line: 1.72 };
 const COMPASS = ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest'];
 export const compass = (x, z) => COMPASS[(Math.round(Math.atan2(x, -z) / (Math.PI / 4)) + 8) % 8];     // north is -z, east is +x
 
@@ -87,6 +88,7 @@ export function blockedBy(g, t, lo, hi) {
 }
 // Why these two will not do, or null if they will.
 export function whyNot(g, type, a, b) {
+  if (type === 'line') return a.id === b.id ? 'Pick a second one' : g.world.bank((a.x + b.x) / 2, (a.z + b.z) / 2) < 0.5 ? 'That’s over the water' : lineWhy(g, a, b);
   const [lo, most] = SPAN[type], hi = most + (type === 'tarp' && g.has('rope') ? 2.5 : 0), d = Math.hypot(a.x - b.x, a.z - b.z);
   if (a.id === b.id) return 'Pick a second one';
   if (d < lo) return 'Too close together';
@@ -98,6 +100,7 @@ export function whyNot(g, type, a, b) {
 }
 // The job of hanging it, once both ends are chosen.
 export function hang(g, type, a, b) {
+  if (type === 'line') return lineJob(g, a, b);
   const t = between(type, a, b), sk = (1.2 - g.body.skills.shelter * 0.05) * (1.1 - g.body.skills.knots * 0.04), tarp = type === 'tarp';
   return {
     label: tarp ? 'String up the tarp' : 'Lash up a ridgepole', time: (tarp ? 3.5 : 5) * sk, met: tarp ? 2.8 : 3.8, at: { x: t.x, z: t.z }, reach: 1.4, pose: 'reach', sound: tarp ? 'rustle' : 'wood',

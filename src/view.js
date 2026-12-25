@@ -683,7 +683,7 @@ export class View {
   pick(px, py) {
     const at = this.ground(px, py), g = this.g, w = g.world, objects = [], things = [];
     const dist = o => Math.hypot(o.x - at.x, o.z - at.z);
-    const reach = { hut: 1.5, trunk: 1.4, post: 0.7, fire: 0.95, trap: 0.9, pit: 0.85, pile: 0.9, pack: 0.6, bed: 1.1, stump: 0.6, carcass: 1.7 };
+    const reach = { hut: 1.5, trunk: 1.4, post: 0.7, fire: 0.95, boots: 0.4, trap: 0.9, pit: 0.85, pile: 0.9, pack: 0.6, bed: 1.1, stump: 0.6, carcass: 1.7 };
     // A roof hangs above the ground, so pointing at the cloth counts as well as pointing at what is under it.
     const lift = 1.6 / this.back.y, roof = { x: at.x + this.back.x * lift, z: at.z + this.back.z * lift };
     for (const t of g.things) {
@@ -702,6 +702,10 @@ export class View {
       }
       if (t.loft) { const k = 1.55 / this.back.y; if (Math.hypot(at.x + this.back.x * k - t.x, at.z + this.back.z * k - t.z) < 0.75 && roomAt(g, g.p.x, g.p.z) === roomAt(g, t.x, t.z)) things.push([0.4, t]); continue; }
       let d = dist(t);
+      if (t.type === 'line' || t.type === 'limb') {          // pointing at anything that hangs there counts, from the cord down to the hems
+        const half = t.type === 'line' ? t.span / 2 : 0.5; let hit = 9; for (let y = 0.7; y <= 1.75; y += 0.21) { const x = at.x + this.back.x * y / this.back.y, z = at.z + this.back.z * y / this.back.y, k = clamp((x - t.x) * Math.sin(t.rot) + (z - t.z) * Math.cos(t.rot), -half, half); hit = Math.min(hit, Math.hypot(t.x + Math.sin(t.rot) * k - x, t.z + Math.cos(t.rot) * k - z)); }
+        if (hit < 0.2) things.push([0.3 + hit, t]); continue;
+      }
       if (isRoof(t)) { if (under(t, at.x, at.z, 0.15) || under(t, roof.x, roof.z, 0.1)) things.push([Math.min(1, d), t]); continue; }
       if (t.type === 'trunk') { const L = 6 * t.scale, k = clamp((at.x - t.x) * Math.sin(t.rot) + (at.z - t.z) * Math.cos(t.rot), 0, L); d = Math.hypot(t.x + Math.sin(t.rot) * k - at.x, t.z + Math.cos(t.rot) * k - at.z); }
       const off = fromThing(t, at.x, at.z); if (off !== null) { if (off < 0.35) things.push([off ? 1 + off : d * 0.5, t]); continue; }          // its own squares come before its neighbours'

@@ -5,7 +5,8 @@ import { THINK, NOTICE, MUSE, pick } from './voice.js';
 import { World, KINDS } from './world.js';
 import { Weather } from './weather.js';
 import { ITEMS, single, aging, alike, mixIn } from './items.js';
-import { BUILDER, CLOTHES, newBody, stepBody, hindrance, coreF, wetness, waterShare, lostShare, legSlow, sprained } from './body.js';
+import { stepDrying, oldClothes, lineDown, dampStep, ownCloth } from './drying.js';
+import { BUILDER, CLOTHES, newBody, stepBody, hindrance, coreF, wetness, waterShare, lostShare, legSlow, sprained, loadStep, RUNS } from './body.js';
 import { startOf, dayAt } from './starts.js';
 import { newFire, stepFire, fireWatts, isLit, flames, draft, starved, life } from './fire.js';
 import { clamp, lerp } from './rng.js';
@@ -93,6 +94,7 @@ export class Game {
     this.nav = { ...newNav(this.p), ...this.nav };
     if (!this.journal) { this.journal = {}; fromOld(this); }
     this.marks = new Marks(save && save.marks);
+    if (save) oldClothes(this);
     this.queue = [];
     this.current = null;
     this.asleep = false;
@@ -322,7 +324,7 @@ export class Game {
       else this.drop('tarp', 1, 0, wornOf(t), t.x, t.z);
       this.say('What I had tied to it comes down too.', 'bad');
     }
-    comeDown(this, id); treeGone(this, id);
+    lineDown(this, id); comeDown(this, id); treeGone(this, id);
   }
   // Take a roof away, leaving the bed that was under it.
   strike(t) {
@@ -424,9 +426,10 @@ export class Game {
       soak('bedWet', r * (1 - (t.type === 'hut' ? this.hutQuality(t) : this.roofAt(at.x, at.z)).rain) * 0.35, 0.03);
     }
     for (const s of this.pack) this.wetItem(s, this.env.rain * stowed(s).rain, this.env.fire * (inPack(s.in) ? 0.5 : 1), dt);
-    stepWhole(this, dt);
+    stepWhole(this, dt); stepDrying(this, dt);
   }
   wetItem(s, rain, heat, dt) {
+    if (ownCloth(s.id)) return dampStep(s, rain, heat, dt);
     const hours = { tinder: 1.5, twigs: 1.5, sticks: 8, split: 22, round: 200 }[ITEMS[s.id].fuel] || 8;
     s.wet = clamp((s.wet || 0) + (rain * 0.9 / hours * 1.6 - (rain < 0.03 ? Math.max(0, s.wet - 0.09) * 0.5 / hours : 0) - (s.wet > 0.03 ? heat / 100 * 0.9 / hours : 0)) * dt / 60, 0, 1);
   }
@@ -523,14 +526,14 @@ export class Game {
   speedNow() {
     const b = this.body, lb = this.load(), w = this.who;
     let pace = this.p.pace;
-    if (pace === 'run' && (b.breath < 4 || lb > 40 || this.winded)) pace = b.breath < 4 || this.winded ? 'walk' : 'hike';
+    if (pace === 'run' && (b.breath < 4 || lb > RUNS || this.winded)) pace = b.breath < 4 || this.winded ? 'walk' : 'hike';
     if (pace !== 'walk' && (lb > w.workLb || footing(this).slow)) pace = 'walk';
     if (sprained(b) || b.fever > 0.5) pace = 'walk'; else if (pace === 'run' && legSlow(b) > 0.12) pace = 'hike';
     this.winded = pace !== this.p.pace && b.breath < 30 ? true : b.breath < 4;
     const P = PACES[pace], bank = this._cover ? this._cover.bank : 9;
     let k = 1 / (1 + Math.max(0, hindrance(b) - 1) * 0.55);
     k *= 1 - legSlow(b);
-    if (lb > w.workLb) k *= lerp(1, 0.55, clamp((lb - w.workLb) / (w.maxLb - w.workLb), 0, 1));
+    k *= lerp(1, 0.55, clamp((lb - RUNS) / (w.maxLb - RUNS), 0, 1));
     const foot = footing(this), wading = bank < -0.2 && !foot.iced && !this.onLog;      // deep snow and slick ice
     k *= foot.speed * going(this); if (wading) k *= 0.5;
     if (this.current && this.current.creep && !this.input.x && !this.input.z) k *= 0.5 * PACES.walk.speed / P.speed;      // slow and quiet
@@ -704,6 +707,7 @@ export class Game {
     if (env.weather.rain + env.weather.snow <= 0.12 && env.weather.coming > 0.5) once('coming', 7, env.weather.temp < 31 ? THINK.skySnow : THINK.sky);
     if (this.hour > 12 && !env.dark && this.weather.sun(this.t + 70).light < 0.25) once('dusk', 12, THINK.dusk);
     seasonHints(this, env);
+    const load = loadStep(this.who, env.load || 0); if (this.moving && load > 1) load > 2 ? once('crushed', 0.7, THINK.crushed, 'bad') : once('laden', 3, THINK.laden);
     if (b.shiver > 45) once('shiver', 3, THINK.shiver, 'bad');
     if (wetness(b) > 0.35 && env.weather.rain < 0.05 && this.met > 4 && this.t - ((this.said || {}).soaked ?? -1e9) > 240) once('sweat', 4, THINK.sweat);
     if (waterShare(b) > 0.02) once('thirst', 6, THINK.thirst);
