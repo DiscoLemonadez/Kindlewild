@@ -222,7 +222,7 @@ export function makeProps(view) {
 
   const camp = campShapes({ mesh, pole, rod, gather, stick, thin, unit, pebble, bark, rope, plain, stone, cloth, darkPit, bare, view, clump });
   const nav = navShapes({ mesh, view, bark: green, inner: bark, cut: painted(mat({ map: map.wood_dead }), 'fresh') });
-  const mossy = snowed(new THREE.MeshLambertMaterial({ map: map.moss, vertexColors: true, side: THREE.DoubleSide, color: 0xb08f70 })), room = roomShapes({ mesh, rod, gather, stick, bark, green, wood, end, boughs, layered, mossy, dry, roofMats, view });
+  const mossy = snowed(new THREE.MeshLambertMaterial({ map: map.moss, vertexColors: true, side: THREE.DoubleSide, color: 0xb08f70 })), room = roomShapes({ cloth, mesh, rod, gather, stick, bark, green, wood, end, boughs, layered, mossy, dry, roofMats, view });
   const skins = brushed(mat({ side: THREE.DoubleSide }), 0.7, true), lodges = lodgeShapes({ mesh, rod, gather, stick, bark, green, rope, skins, mossy, layered, snow: snowed(new THREE.MeshLambertMaterial({ vertexColors: true, color: new THREE.Color().setRGB(0.60, 0.64, 0.70), side: THREE.DoubleSide }), { patch: 0, first: -1, hold: -1, most: 1 }), darkPit, bare, dry, roofMats, sprays: room.sprays, lit: room.lit, view });
   const B = {
     ...nav,

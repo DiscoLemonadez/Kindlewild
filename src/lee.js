@@ -2,7 +2,7 @@
 // a snow wall, the low side of a tarp, stacked wood. The same goes for heat: what stands in its way, and what throws it back.
 // Wind behind a wall is weakest close in, comes back over a dozen wall heights, and leaks in round the ends (University of Nebraska, "How windbreaks work").
 import { KINDS, tall } from './world.js';
-import { STYLES, TALL, stepsOf, roomAt } from './rooms.js';
+import { STYLES, heightOf, roomAt } from './rooms.js';
 import { isRoof, across, footprint, quality, compass } from './shelter.js';
 import { LODGES } from './lodges.js';
 import { clamp, smooth } from './rng.js';
@@ -12,7 +12,7 @@ const REACH = 18;
 /** One thing as something in the wind's way: { x, z, h, stop, solid } with either r (round) or c, s, half (a straight piece). solid: how well it stops and returns heat. null if it stops nothing. */
 export function barrier(t) {
   const straight = (half, h, stop, solid, s = -Math.sin(t.rot)) => ({ of: t, x: t.x, z: t.z, c: Math.cos(t.rot), s, half, h, stop, solid }), round = (r, h, stop, solid) => ({ of: t, x: t.x, z: t.z, r, h, stop, solid });
-  if (t.type === 'wall') return t.done ? straight(0.5, TALL * Math.min(1, t.done / stepsOf(t).length), Math.min(0.97, STYLES[t.style].wind + (t.chink ? 0.11 : 0)) * (t.door ? 0.6 : 1), t.style === 'brush' ? 0.4 : 1, Math.sin(t.rot)) : null;
+  if (t.type === 'wall') return t.done ? straight(0.5, heightOf(t), Math.min(0.97, STYLES[t.style].wind + (t.chink ? 0.11 : 0)) * (t.door ? 0.6 : 1), t.style === 'brush' ? 0.4 : 1) : null;
   if (t.type === 'snowwall') return straight(0.95, t.h, 0.86, 0.7);
   if (isRoof(t)) {
     if (!t.side) return null; const v = across(t), full = t.type === 'tarp' ? 0.85 : 0.85 * t.thatch / 8;          // the side that comes down to the ground
@@ -55,6 +55,11 @@ export const ownWalls = roof => of => of === roof.thing || !!(roof.room && roof.
 export function windAt(g, x, z, roof, high, who) {
   const kept = who && (g.leeKept ||= new Map()).get(who), from = g.weather.at(g.t).from; if (kept && kept.x === x && kept.z === z && kept.from === from && kept.high === high && kept.roof === roof.thing && kept.built === g.built && g.t - kept.t < 1 && g.t >= kept.t) return kept.k;
   const k = passes(g, x, z, from, { high, skip: ownWalls(roof) }); if (who) g.leeKept.set(who, { x, z, from, high, roof: roof.thing, built: g.built, t: g.t, k }); return k;
+}
+
+/** How much of the way round a spot is closed in by walls close by, 0 to 1. Walls set under a tarp keep in what warmth there is. */
+export function closedIn(g, x, z, list = barriers(g, x, z, 5)) {
+  if (!list.length) return 0; let n = 0; for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8 + 0.1; let k = 0; for (const b of list) { const d = hit(b, x, z, Math.sin(a), Math.cos(a)); if (d >= 0 && d < 3.4) k = Math.max(k, b.stop * smooth(0.35, 1.2, b.h)); } n += k / 16; } return n;
 }
 
 // ---------- heat ----------

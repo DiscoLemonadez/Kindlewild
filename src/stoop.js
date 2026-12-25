@@ -32,12 +32,14 @@ function underside(g, t, x, z) {
   if (t.type === 'lodge') { const K = LODGES[t.kind]; if (stageOf(t).i < K.room || !stageShare(t, K.cover)) return HIGH; return ground(g, t).mid + LODGE[t.kind](K, ...turned(t, x, z), t); }
   if (t.type === 'roof') {
     const over = t.style === 'brush' ? 0.55 : 0.32; if (!t.rafters || Math.abs(x - t.x) > t.w / 2 + over || Math.abs(z - t.z) > t.d / 2 + over) return HIGH;
-    const S = Math.min(t.w, t.d) / 2, v = Math.abs(t.d > t.w ? x - t.x : z - t.z); return t.base + TALL + (0.24 + S * 0.42) * (1 - v / S) - (t.style === 'brush' && v > S ? 0.14 : 0.07);
+    const S = Math.min(t.w, t.d) / 2, v = Math.abs(t.d > t.w ? x - t.x : z - t.z); return t.base + TALL + (0.24 + S * 0.42) * (1 - v / S) - (t.skin ? 0.14 : t.style === 'brush' && v > S ? 0.14 : 0.07);
   }
-  const [u, v] = turned(t, x, z); return Math.abs(u) < 0.6 && Math.abs(v) < 0.34 && t.done ? t.base + 1.49 : HIGH;          // the lintel of a door
+  const [u, v] = turned(t, x, z); return Math.abs(u) < 0.6 && Math.abs(v) < 0.34 && t.done ? t.base + Math.min(1.49, (t.tall || TALL) - 0.1) : HIGH;          // the lintel of a door
 }
 /** Every roof and doorway close enough to matter. */
 export const overhead = (g, x, z) => g.things.filter(t => (isRoof(t) || t.type === 'lodge' || t.type === 'roof' || (t.type === 'wall' && t.door && isUp(t))) && Math.hypot(t.x - x, t.z - z) < 5);
+/** The underside of the lowest shelter roof over a spot, for whatever is to stand under it. 99 in the open. */
+export const clearAt = (g, x, z) => g.things.reduce((n, t) => (isRoof(t) && Math.hypot(t.x - x, t.z - z) < 4 ? Math.min(n, underside(g, t, x, z)) : n), HIGH);
 /** The height that is free over a spot. He sees an edge coming, so it starts to count a little before he reaches it. */
 export function clearance(g, list, x, z) {
   let low = HIGH; for (const t of list) {

@@ -1,7 +1,7 @@
 // Does his head, hood or pack go through a roof? Rays go from his chest to points all over his upper body, in every pose, all over the floor of each shelter.
 // node tools/check-headroom.mjs [tarp|pegged|leanto|brush|pole|log|wigwam|aframe|pithouse|snowhut ...]
 import { page, base, done } from './shot.mjs';
-const want = process.argv.slice(2).length ? process.argv.slice(2) : ['tarp', 'pegged', 'leanto', 'brush', 'pole', 'log', 'wigwam', 'aframe', 'pithouse', 'snowhut'];
+const want = process.argv.slice(2).length ? process.argv.slice(2) : ['tarp', 'pegged', 'leanto', 'brush', 'pole', 'log', 'wigwam', 'aframe', 'pithouse', 'snowhut', 'canvas'];
 await page.setViewportSize({ width: 320, height: 180 }); await page.goto(base + '/test.html?seed=7'); await page.waitForFunction('window.ready', null, { timeout: 60000 });
 await page.evaluate(async () => {
   window.T = await import('three'); window.S = await import('./src/shelter.js'); window.Rm = await import('./src/rooms.js'); window.Lo = await import('./src/lodges.js');
@@ -13,7 +13,8 @@ await page.evaluate(async () => {
       const type = kind === 'leanto' ? 'leanto' : 'tarp', [a, b] = [-1.7, 1.7].map(k => S.anchorOf(g.addThing({ type: 'post', x: x + k, z, firm: true })));
       return [g.addThing({ ...S.between(type, a, b), side: kind === 'tarp' ? 0 : 1, bed: 0, bedWet: 0, ribs: 2, thatch: 8, thatchWet: 0 })];
     }
-    if (Rm.STYLES[kind]) { const [w, d] = Rm.STYLES[kind].size, b = Rm.layOut(g, { style: kind, x0: x - 1, z0: z - 1, w, d, side: 0 }), q = Rm.parts(g, b); for (const t of q.walls) { t.done = 9; t.done = Rm.stepsOf(t).length; g.touch(t); } for (const t of q.roofs) { t.rafters = Rm.rafters(t); t.cover = Rm.covers(t); g.touch(t); } return [...q.roofs, ...q.walls.filter(t => t.door)]; }
+    const canvas = kind === 'canvas'; if (canvas) kind = 'pole';
+    if (Rm.STYLES[kind]) { const [w, d] = Rm.STYLES[kind].size, b = Rm.layOut(g, { style: kind, x0: x - 1, z0: z - 1, w, d, side: 0 }), q = Rm.parts(g, b); for (const t of q.walls) { t.done = 9; t.done = Rm.stepsOf(t).length; g.touch(t); } for (const t of q.roofs) { if (canvas) t.skin = 'tarp'; t.rafters = Rm.rafters(t); t.cover = Rm.covers(t); g.touch(t); } return [...q.roofs, ...q.walls.filter(t => t.door)]; }
     return [g.addThing({ type: 'lodge', kind, x, z, rot: 0, items: [], done: Lo.lodgeSteps({ kind }), skin: Array(12).fill('bark') })];
   };
   const v3 = new T.Vector3(), from = new T.Vector3(), ray = new T.Raycaster();

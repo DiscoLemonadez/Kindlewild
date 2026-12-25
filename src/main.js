@@ -16,6 +16,7 @@ import { Placing } from './placing.js';
 import { Laying } from './laying.js';
 import { LODGES } from './lodges.js';
 import { STYLES } from './rooms.js';
+import { Walling } from './walling.js';
 import { RECIPES } from './recipes.js';
 import { statueName } from './evening.js';
 import { chooser } from './kits.js';
@@ -56,6 +57,7 @@ function begin(opts) {
     if (type === 'tie') { untie(); closePanel(); tying = new Tying(view, game, d, $('tie')); if (lastPick) tying.pointer = { x: lastPick.x, y: lastPick.y }; }
     if (type === 'sleep' && d && tying) tying.close();
     if (type === 'plan') { closePanel(); untie(); tying = new Laying(view, game, d, $('tie'), d.at); if (lastPick && !d.at) tying.pointer = { x: lastPick.x, y: lastPick.y }; tying.look(); }
+    if (type === 'piece') { closePanel(); untie(); tying = new Walling(view, game, d, $('tie'), d.at); if (lastPick && !d.at) tying.pointer = { x: lastPick.x, y: lastPick.y }; tying.look(); }
     if (type === 'noise') sound.snap();
     if (type === 'beast') sound.beast(d, view.right);
     if (type === 'shot') { sound.shot(d); view.beasts.shot(d); }
@@ -243,6 +245,7 @@ const panels = new Panels({
   build(r) {
     closePanel(); untie();
     if (r.tie) return game.emit('tie', { type: r.tie, first: null });
+    if (r.piece) return game.emit('piece', { style: r.piece });
     if (r.plan) return game.emit('plan', { style: r.plan });
     placeIt(r);
   },
@@ -452,7 +455,7 @@ try {
   setQuality();
   backdrop();
   title();
-  if (window.__test) window.view = view;
+  if (window.__test) Object.assign(window, { view, tyingNow: () => tying });
   requestAnimationFrame(tick);
 } catch (err) {
   console.error(err);

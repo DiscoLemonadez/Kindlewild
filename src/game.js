@@ -23,7 +23,7 @@ import { INJURY } from './injuries.js';
 import { newNav, stepNav, veer, treeGone } from './nav.js';
 import { isRoof, under, quality, settle, footprint, headroom, bedSpot, across, local } from './shelter.js';
 import { roomQuality, roomHeat, sameAir, wallCircles, leaveHole } from './rooms.js';
-import { windAt, heatShare, stepRocks, rockWatts } from './lee.js';
+import { windAt, closedIn, heatShare, stepRocks, rockWatts } from './lee.js';
 import { lodgeCircles, stepLodges } from './lodges.js';
 import { wadeOn, logUnder, stepPlight } from './ford.js';
 import { onSlope } from './steep.js';
@@ -330,6 +330,7 @@ export class Game {
     this.lull = windAt(this, p.x, p.z, { thing: roof.thing || inn, room: roof.room }, this.lying ? 0.5 : this.sitting ? 0.9 : 1.5, 'him');          // what stands between him and the wind
     let wind = w.wind * (1 - c.wind) * (1 - roof.wind) * this.lull, rain = w.rain * (1 - c.rain) * (1 - roof.rain), snow = (w.snow || 0) * (1 - c.rain) * (1 - roof.rain);
     let temp = w.temp - (c.bank < 12 && !sun.up ? 2 : 0) + c.wind * (sun.up ? 0 : 1.5) + roof.warm * (sun.up ? 0.35 : 1) + roomHeat(this, roof);
+    const nook = roof.thing && isRoof(roof.thing) ? closedIn(this, p.x, p.z) : 0; if (nook) temp += 6 * nook * nook * roof.rain * (sun.up ? 0.35 : 1);          // walls round a tarp hold some warmth in
     if (roof.least !== undefined) temp = Math.max(temp, roof.least);          // earth and snow never let it get colder than this
     if (!(inn && inn.type === 'hut')) temp += lampWarm(this);
     let bed = 0, cover = 0, fire = 0, fireThing = null;
