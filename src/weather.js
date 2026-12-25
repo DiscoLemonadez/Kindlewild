@@ -22,8 +22,9 @@ function seasonal(table, doy) {
 const noon = doy => { const b = (doy - 81) / 365 * Math.PI * 2; return 13.85 - (9.87 * Math.sin(2 * b) - 7.53 * Math.cos(b) - 1.5 * Math.sin(b)) / 60; };
 
 export class Weather {
-  constructor(seed, saved) {
-    this.seed = seed;
+  // first: the day he is set down, counted from August 15.
+  constructor(seed, saved, first = 0) {
+    this.seed = seed; this.first = first;
     this.days = saved || [];
   }
 
@@ -37,14 +38,14 @@ export class Weather {
     const doy = START_DAY_OF_YEAR + n, m = month(doy), prev = this.days[n - 1];
     const wet = r() < (prev && prev.wet ? WET_AFTER_WET[m] : WET_AFTER_DRY[m]);
     let drift = prev ? prev.drift * 0.82 + (r() + r() + r() - 1.5) * 1.6 * DAY_SWING[m] : (r() - 0.5) * 4;
-    if (n < 2) drift = clamp(drift, -5, 2) - 2;          // the first nights sit on the cool side of normal
+    if (n === this.first || n === this.first + 1) drift = clamp(drift, -5, 2) - 2;          // the first nights sit on the cool side of normal
     const cloudy = wet ? 0.75 + r() * 0.25 : Math.pow(r(), 1.5) * 0.7;
     const spells = [];
     if (wet) {
       const count = 1 + Math.floor(r() * 3);
       for (let i = 0; i < count; i++) {
         // The run starts in the early afternoon, so day one keeps its rain for later.
-        const from = n === 0 ? 17 + r() * 6 : r() * 23;
+        const from = n === this.first ? 17 + r() * 6 : r() * 23;
         spells.push({ from, hours: 0.8 + r() * r() * 7, rate: 0.35 + r() * r() * 1.9 });
       }
     }

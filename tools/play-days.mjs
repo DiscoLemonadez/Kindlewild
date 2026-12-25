@@ -1,5 +1,5 @@
 // A sensible person plays the whole game for many days, only through the menus a player has. It looks for bugs and shows the balance.
-// node tools/play-days.mjs [seed] [fisher|wood|trapper|allround|all] [days] [first day, 0 is August 15] [real seconds a step]
+// node tools/play-days.mjs [seed] [fisher|wood|trapper|allround|all] [days] [first day, 0 is August 15, or a start: spring, summer, winter] [real seconds a step]
 // SHOW=1 prints every thought and order, LUCK=2 plays the same land with other dice, LEAVE=1 leaves food lying about, RAW=1 never boils water. WARM=1 keeps cold, tears and illness off him, to see how food alone goes. A start after day 50 begins with a hut and a woodpile.
 import { Game } from '../src/game.js'; import { menuFor, itemMenu, selfMenu, makeEntries } from '../src/actions.js'; import { ITEMS } from '../src/items.js';
 import { newFire, isLit, flames, lasts } from '../src/fire.js'; import { coreF, waterShare, wetness, weightKg } from '../src/body.js'; import { stepSeason, clearPatch } from '../src/season.js';
@@ -7,12 +7,12 @@ import { water, stock } from '../src/traps.js'; import { hang, anchorsNear, whyN
 { let a = (+process.env.LUCK || 1) * 7919 + (+process.argv[2] || 7); Math.random = () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }      // the same luck every time, so that a bad run can be looked at again. LUCK=2 for another
 const KITS = { fisher: ['gillnet', 'knife', 'ferro'], wood: ['axe', 'ferro', 'tarp'], trapper: ['wire', 'knife', 'ferro', 'steel'], allround: ['gillnet', 'wire', 'knife', 'ferro', 'slingshot'] };
 if (process.env.KIT) for (const k in KITS) KITS[k] = process.env.KIT.split(',');
-const seed = +process.argv[2] || 7, which = process.argv[3] || 'all', DAYS = +process.argv[4] || 20, FROM = +process.argv[5] || 0, DT = +process.argv[6] || 0.1;
+const seed = +process.argv[2] || 7, which = process.argv[3] || 'all', DAYS = +process.argv[4] || 20, START = /^[a-z]/.test(process.argv[5] || '') ? process.argv[5] : undefined, FROM = +process.argv[5] || 0, DT = +process.argv[6] || 0.1;
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), WOOD = ['sticks', 'split', 'round'];
 
 function play(name) {
   const ate = {}, lost = [], got = {};
-  const g = new Game({ seed, kit: KITS[name] }), b = g.body, winter = FROM > 50; if (FROM) { g.t = FROM * 1440 + 12 * 60; g._cover = null; g.updateEnv(0); stepSeason(g, 0); }
+  const g = new Game({ seed, kit: KITS[name], start: START }), b = g.body, winter = FROM > 50; if (FROM) { g.t = FROM * 1440 + 12 * 60; g._cover = null; g.updateEnv(0); stepSeason(g, 0); }
   const t0 = g.t, day0 = g.day, kg0 = weightKg(b), out = { wood: 0, outs: [], ill: [], hurts: [], thefts: 0, seen: {}, bad: [], stuck: {}, woke: {}, shiver: {}, low: 200, fell: 0, days: [], says: {} }, SHOW = process.env.SHOW, note = {};
   const clock = () => `D${g.day - day0 + 1} ${String(g.hour | 0).padStart(2, 0)}:${String(g.t % 60 | 0).padStart(2, 0)}`;
   let shook = 0, feet = 0, f = null, hut = null, day = g.day, mark = { eaten: 0, burned: 0, wood: 0, kg: kg0 }, moods = [], fed = 0, lit = false, cooked = 0, n = 0, ill = null; const known = new WeakSet();
@@ -29,7 +29,8 @@ function play(name) {
   const shy = () => { const a = g.beasts.list.find(a => a.kind === 'moose' && a.spotted && dist(a, g.p) < 20 && a.state !== 'flee'); if (!a || g.asleep || g.lying || note.shy > g.t) return false; note.shy = g.t + 6; const k = Math.atan2(g.p.x - a.x, g.p.z - a.z); g.stop(true); g.order({ label: 'Back away', time: 0, at: { x: g.p.x + Math.sin(k) * 25, z: g.p.z + Math.cos(k) * 25 }, reach: 2, done() {} }); return true; };
   const run = (mins = 240) => { const e = g.t + mins, was = g.current && g.current.label; let i = 0; while ((g.current || g.queue.length) && !g.over && g.t < e && i++ < 60000) { step(); if (i % 5 === 0) shy(); } if (i >= 60000) out.stuck[was] = (out.stuck[was] || 0) + 1; if (g.current) g.stop(true); };
   const wait = m => { const e = g.t + m; let i = 0; while (g.t < e && !g.over) { step(Math.max(DT, g.asleep ? 0.1 : 0.2)); if (i++ % 4 === 0 && shy()) run(20); } };
-  const lines = (at, o, t) => menuFor(g, at, o ? [o] : [], t ? [t] : []).flatMap(m => m.entries);
+  let asked = 0, askedAt = 0;                                // too long over one moment: he has nothing left that he can do
+  const lines = (at, o, t) => { if (askedAt !== g.t) { askedAt = g.t; asked = 0; } else if (++asked > 4000 && !g.over) { asked = 0; step(); } return menuFor(g, at, o ? [o] : [], t ? [t] : []).flatMap(m => m.entries); };
   const give = (e, mins) => { if (!e || e.why || g.over) return false; if (SHOW) console.log('       >', clock(), e.label); if (g.asleep) { while (g.asleep && !g.over) step(0.1); if (g.lying) g.getUp(); out.fell++; return false; } if (e.instant) { e.done(); return true; } g.order(e); run(mins); return !g.over; };
   const go = (re, at, o, t, mins) => give(lines(at, o, t).find(e => re.test(e.label) && !e.why && e.done), mins);
   const on = (t, re, mins) => !!t && !t.gone && go(re, t, null, t, mins);
@@ -181,7 +182,7 @@ function play(name) {
   // ---- what became of him ----
   const d = (g.t - t0) / 1440, lb = (kg0 - weightKg(b)) * 2.2046, s = g.serialize(), text = JSON.stringify(s); let trip = 'same'; try { const h = new Game({ save: JSON.parse(text) }), again = JSON.stringify(h.serialize()); if (again !== text) { const a = s.state, c = h.serialize().state; trip = 'DIFFERS in ' + (Object.keys(a).filter(k => JSON.stringify(a[k]) !== JSON.stringify(c[k])).join(', ') || 'land, marks or weather'); } } catch (x) { trip = 'FAILED ' + x.message; }
   const D = out.days, raids = Object.values(g.beasts.raids || []).map(r => `${r.by}:${r.what}`);
-  console.log(`== seed ${seed} ${name}${winter ? ' winter' : ''}: ${g.over ? `ENDED by ${g.over.cause} on day ${d.toFixed(1)}` : `alive after ${d.toFixed(0)} days`} | lost ${lb.toFixed(1)} lb (${(lb / d).toFixed(2)}/day) | ate ${(b.eaten / d) | 0}, burned ${(b.burned / d) | 0} kcal/day | wood ${(out.wood / d).toFixed(1)}/day | mood now ${b.mood | 0} | lowest ${out.low.toFixed(1)}F | torn ${JSON.stringify(Object.fromEntries(Object.entries(b.torn || {}).map(([k, v]) => [k, +v.toFixed(2)])))} | save ${(text.length / 1024) | 0} KB, ${trip} | ${((Date.now() - wall) / 1000) | 0}s`);
+  console.log(`== seed ${seed} ${name}${START ? ' ' + START : winter ? ' winter' : ''}: ${g.over ? `ENDED by ${g.over.cause} on day ${d.toFixed(1)}` : `alive after ${d.toFixed(0)} days`} | lost ${lb.toFixed(1)} lb (${(lb / d).toFixed(2)}/day) | ate ${(b.eaten / d) | 0}, burned ${(b.burned / d) | 0} kcal/day | wood ${(out.wood / d).toFixed(1)}/day | mood now ${b.mood | 0} | lowest ${out.low.toFixed(1)}F | torn ${JSON.stringify(Object.fromEntries(Object.entries(b.torn || {}).map(([k, v]) => [k, +v.toFixed(2)])))} | save ${(text.length / 1024) | 0} KB, ${trip} | ${((Date.now() - wall) / 1000) | 0}s`);
   console.log(`   mood ${D.map(q => q.mood).join(' ')}\n   tired ${D.map(q => q.tired).join(' ')} (collapsed ${out.fell})\n   ate ${D.map(q => q.ate).join(' ')}\n   burned ${D.map(q => q.burned).join(' ')}\n   shivered off ${D.map(q => q.shook).join(' ')}: ${Object.entries(out.shiver).map(([k, v]) => `${k} ${v | 0}`).join(', ')}\n   hours on foot ${D.map(q => q.feet.toFixed(1)).join(' ')}\n   wood ${D.map(q => q.wood).join(' ')}\n   lb ${D.map(q => q.lb.toFixed(1)).join(' ')}`);
   console.log(`   ill: ${out.ill.join(', ') || 'never'} | hurts ${out.hurts.length}: ${out.hurts.join(', ')} | raids: ${raids.join(' ') || 'none'} (${spent.sleep ? Object.values(out.woke).join('/') : ''} wakings) | seen ${Object.entries(out.seen).map(([k, v]) => `${k} ${v.size}`).join(', ')}`);
   console.log(`   fire out ${out.outs.length}: ${out.outs.slice(-12).join('; ')} | hut ${hut ? hut.debris : 'none'}, mended ${note.mend || 0}`);

@@ -12,6 +12,7 @@ import { isRoof } from './shelter.js';
 import { hangOn } from './icefall.js';
 import { climb } from './steep.js';
 import { depthAt } from './ford.js';
+import { calendar } from './starts.js';
 
 export const newSeason = () => ({ frost: 0, snow: 0, ice: 0, leaves: 1, bloom: 1, berries: 1 });
 
@@ -22,6 +23,10 @@ const LAND = { frost: 0, snow: 0, ice: 0, leaves: 1, bloom: 1, berries: 1, turn:
 const KEYS = Object.keys(LAND);
 export const STEFAN = 0.0135;                      // metres of ice for each root of a freezing degree day, in water that moves. A still lake would be about 0.02
 const FRESH = 0.0085, WATER = 0.1;                  // loose snow from one hour of snowfall at rate 1, and the share of it that is water
+
+// How far the leaves have turned by the date alone, 0 to 1, and how much of what stands there is this year's fresh green. On August 15 the first red is already showing.
+export const autumnBy = t => { const d = (t / 1440) % 365; return clamp((d - 5) / 25, 0, 1) * (1 - smooth(240, 255, d)); };
+export const greenBy = t => { const d = (t / 1440) % 365; return smooth(255, 262, d) * (1 - smooth(325, 363, d)); };
 
 // One hour of weather on the land.
 function hour(s, w, light, doy) {
@@ -287,7 +292,7 @@ export function meltEntries(g, t, job) {
 
 // ---------- moments ----------
 // Each comes once in a year: [name, is it happening now, is it long past, thought].
-const dayOf = g => (g.day - 1) % 365 + 1;
+export const dayOf = g => calendar(g.t - 345) + 1;                             // counted from August 15, whenever he came
 const lateness = g => (START + Math.floor(g.t / 1440)) % 365 - START;           // days since August 15, below zero in the new year
 const geese = g => 27 + Math.floor(hash2(3, 91, g.seed) * 15);
 const SIGNS = [
@@ -303,9 +308,12 @@ const SIGNS = [
   ['turned', (s, g) => dayOf(g) > 131 && g.env.weather.cloud < 0.6 && !g.env.dark, (s, g) => dayOf(g) > 150, 'sunBack'],
   ['melt', (s, g) => dayOf(g) > 200 && s.snow < 0.03 && s.fallen > 0.3 && g.env.light > 0.4, () => false, 'meltDone'],
 ];
+// Someone set down in the middle of the year has not seen the rest of it. The first snow, the geese or the thaw are no news of his. By the day each is over.
+const OVER = { frost: 36, geese: 45, short: 45, flakes: 60, white: 80, shelf: 60, closed: 67, zero: 180, low: 128, turned: 150, melt: 258 };
+export function newcomer(g) { g.season.told = {}; for (const k in OVER) if (g.came > OVER[k]) g.season.told[k] = 1; }
 export function seasonHints(g, env) {
   const s = g.season, w = env.weather, told = s.told || (s.told = {});
-  const year = Math.floor(g.t / 1440 / 365); if ((told.year || 0) !== year) s.told = { year };
+  const year = Math.floor((g.t - 345) / 1440 / 365); if ((told.year || 0) !== year) s.told = { year };
   if (g.asleep) return;
   for (const [k, now, , line] of SIGNS) if (!told[k] && now(s, g)) { told[k] = 1; if ((g.quiet || 0) < 6) { delete told[k]; return; } g.say(THINK[line], k === 'belowZero' ? 'bad' : ''); return; }
   if (w.snow > 0.15 && told.flakes) g.mull('snowing', 9, THINK.snowing);

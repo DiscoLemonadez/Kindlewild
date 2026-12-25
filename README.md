@@ -1,6 +1,6 @@
 # Kindlewild
 
-A realistic primitive survival game set in a boreal forest, played in the browser. First playable test: one character (the Builder), one autumn start, and as long as you can last. (The save keys in `src/main.js` still begin with `boreal-`, from an earlier working title. Changing them would lose saved runs.)
+A realistic primitive survival game set in a boreal forest, played in the browser. First playable test: one character (the Builder), a start in any of the four seasons, and as long as you can last. (The save keys still begin with `boreal-`, from an earlier working title. Changing them would lose saved runs.)
 
 ## Play it on your computer
 
@@ -13,6 +13,7 @@ Then open the address it prints.
 ## Where things are
 
 - `src/carry.js` says where things are carried: the pockets of the pack, their grids, and how big everything is. `src/panels.js` draws the pack and body screens, and `src/icons.js` the pictures in them. `src/gear.js` is the screen where the gear is chosen: its groups and the ready kits.
+- `src/home.js` is every screen before a run: the main menu, the five saves, and choosing who, when and what to carry. `src/saves.js` keeps the five slots and moves in a run from before there were slots. The picture behind the menu is `assets/menu.jpg`, made by `node tools/scene-menu.mjs <out.png> [width] [hero]`, and the season pictures come from `node tools/shots-starts.mjs`. `node tools/ui-home.mjs` checks it all with the mouse.
 - `src/journal.js` keeps the short journal of each day and says, truthfully, what each night was like. The morning card, the day log and the last card all read from it.
 - `src/world.js` grows the land from the run's seed. Only what the player changes is saved.
 - `src/body.js`, `fire.js`, `weather.js`, `items.js` and `actions.js` hold the rules. They know nothing about drawing.
@@ -26,6 +27,7 @@ Then open the address it prints.
 - `src/hurts.js` holds cuts, burns, blisters, sprains, frostnip and illness, how they are looked after, and what can be worn or stuffed in the jacket. `src/mind.js` holds spirits, tiredness and giving up. `node tools/check-body.mjs` proves what each one costs.
 - `src/ford.js` holds wading, currents, being swept off and logs across a stream, `src/icefall.js` thin ice and hauling out, `src/steep.js` climbing, slips and falls, `src/blaze.js` sparks and burning shelters (`src/blazeart.js` draws them). `node tools/check-dangers.mjs` checks all four, `node tools/shots-dangers.mjs <folder> river|ice|slope|fire|cabin|wigwam` plays and photographs them.
 - `src/season.js` works out frost, snow, ice and leaves from the weather, and what they do to camp. `node tools/check-season.mjs` checks the year, `node tools/winter-camp.mjs` plays four days in camp at five dates.
+- `src/starts.js` holds the four times of year a run can begin, his own day count and the date on the calendar. The clock of the land always counts from August 15. `node tools/check-starts.mjs` checks each start, and `node tools/play-days.mjs 7 wood 5 winter` plays one.
 - `src/evening.js` holds the crafts for long evenings: willow baskets, the guitar, big carvings and small things. `src/eveningart.js` draws them, `src/eveningvoice.js` has his thoughts about them, and `src/strings.js` plays the guitar and whistle live. `node tools/check-evening.mjs` makes every one of them, `node tools/ui-evening.mjs` does it with the mouse, `node tools/shots-evening.mjs` draws them all.
 - `src/game.js` ties the rules together: moving, queued jobs, sleep, saving.
 - `src/food.js` holds what happens to food: spoiling, drying, smoking, cooking in a pot, and the places to store it. `traps.js` holds snares, nets, lines, weirs and where the fish are, `gear.js` what the smaller gear can do, and `camp.js` draws the racks, stores and nets. `node tools/check-food.mjs 10` also plays ten days of fishing and prints what was eaten.

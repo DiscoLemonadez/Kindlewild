@@ -75,7 +75,7 @@ export function plantMaterial({ paint, ...opts }, { sway = 0, leaf = false, fall
 ${bend(sway.toFixed(4), sink ? `(${sink > 0 ? `min(uSnow * 1.7, 0.5) * ${sink.toFixed(3)}` : `min(uSnow, ${(-sink).toFixed(3)})`})` : '0.0', 'instanceMatrix')} }
         #endif`);
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vFade; uniform float uWet; ' + (fall !== null ? 'varying float vCard; uniform float uLeaves;' : '') + (strip ? 'varying float vOff;' : ''))
+      .replace('#include <common>', '#include <common>\nvarying vec3 vFade; uniform float uWet; ' + (fall !== null ? 'varying float vCard; uniform float uLeaves, uGreen;' : '') + (strip ? 'varying float vOff;' : ''))
       // How much of each pixel to cover. The screen's own edge smoothing blends it, and a fine grain fills the steps between.
       .replace('#include <alphatest_fragment>', `
         #ifdef USE_ALPHATEST
@@ -86,7 +86,8 @@ ${bend(sway.toFixed(4), sink ? `(${sink > 0 ? `min(uSnow * 1.7, 0.5) * ${sink.to
         float cover = mix(1.0, 1.0 - smoothstep(0.02, ${leaf ? '0.80' : '0.42'}, vFade.z), vFade.x) * vFade.y;
         if (cover < 0.995) { float n = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))); cover = clamp(cover + (n - 0.5) * 0.26, 0.0, 1.0); if (cover < 0.13) discard; }
         diffuseColor.a = cover;`)
-      .replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb *= 1.0 - uWet * 0.22;');
+      // The one spray of gold among the painted leaves is for late summer. Before that it is as green as the rest.
+      .replace('#include <color_fragment>', (leaf && fall !== null ? '{ float gold = uGreen * smoothstep(1.15, 1.45, diffuseColor.r / max(diffuseColor.g, 0.001)); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.r * vec3(0.32, 0.45, 0.09), gold); }\n' : '') + '#include <color_fragment>\n diffuseColor.rgb *= 1.0 - uWet * 0.22;');
     // Red leaves by a fire stay amber, never scarlet. Pink flowers keep their pink.
     if (leaf) s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'if (diffuseColor.b < diffuseColor.r * 0.5) { outgoingLight.g = max(outgoingLight.g, outgoingLight.r * 0.52); outgoingLight.b = max(outgoingLight.b, outgoingLight.r * 0.10); }\n#include <opaque_fragment>');
     if (leaf) s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;');

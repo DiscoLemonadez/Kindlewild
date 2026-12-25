@@ -6,13 +6,14 @@ import { World, KINDS } from './world.js';
 import { Weather } from './weather.js';
 import { ITEMS, single, aging, alike, mixIn } from './items.js';
 import { BUILDER, CLOTHES, newBody, stepBody, hindrance, coreF, wetness, waterShare, lostShare, legSlow, sprained } from './body.js';
+import { startOf, dayAt } from './starts.js';
 import { newFire, stepFire, fireWatts, isLit, flames, draft, starved, life } from './fire.js';
 import { clamp, lerp } from './rng.js';
 import { findPath } from './path.js';
 import { POCKETS, PACK_LB, inPack, sizeOf, findRoom, fits, allowed, tryOrder, spanOf, bare, shuffle } from './carry.js';
 import { TRAPS, stepTraps } from './traps.js';
 import { faceStep, going, shelterAt, stepVisits, treadPlace } from './visits.js';
-import { newSeason, stepSeason, seasonHints, footing, stepOn, roofSnow, snowOn, clearSnow } from './season.js';
+import { newSeason, stepSeason, seasonHints, newcomer, dayOf, greenBy, footing, stepOn, roofSnow, snowOn, clearSnow } from './season.js';
 import { stepFood, comeDown } from './food.js';
 import { stepWhole, lampBy, lampWarm } from './whole.js'; import { handsCovered, hideCover, bootLeak } from './furs.js';
 import { newBeasts, stepBeasts, moveBeasts } from './animals.js';
@@ -31,7 +32,7 @@ import { stepBlaze, homecoming } from './blaze.js';
 import { remember, built, fromOld, slim, stepJournal } from './journal.js';
 
 export const MINUTES_PER_SECOND = 16 / 60;      // one real minute is sixteen in the game
-export const START_TIME = 13 * 60;              // early afternoon, August 15
+export const START_TIME = 13 * 60;              // early afternoon
 export const PACES = {
   walk: { name: 'Walk', speed: 1.55, met: 3.7 },
   hike: { name: 'Hike', speed: 2.4, met: 6 },
@@ -49,14 +50,14 @@ const digOf = s => (s.in ? POCKETS[s.in].dig : 0);          // things on the gro
 
 export const isWood = id => ['round', 'split', 'sticks', 'pole', 'twigs'].includes(id);
 export class Game {
-  constructor({ seed, kit, save }) {
+  constructor({ seed, kit, save, start }) {
     this.listeners = [];
     this.who = BUILDER;
     this.rocks = {}; this.calm = new Map();          // how warm each boulder is, and how much wind gets to each fire
     if (save) {
-      Object.assign(this, save.state);
+      Object.assign(this, save.state); this.came ||= 0;       // runs from before there was a choice all began on August 15
       this.world = new World(save.state.seed, save.changes, save.land || 1);
-      this.weather = new Weather(save.state.seed, save.weather);
+      this.weather = new Weather(save.state.seed, save.weather, this.came);
       // The first version's tarps stood on their own two sticks.
       for (const t of this.things) if (t.type === 'roof' && t.vent === undefined) leaveHole(this, t);          // from before smoke holes
       for (const t of this.things) if (t.type === 'tarp' && !t.a) {
@@ -68,10 +69,11 @@ export class Game {
     } else {
       this.seed = seed;
       this.world = new World(seed);
-      this.weather = new Weather(seed);
+      this.came = startOf(start).first;                      // days after August 15
+      this.weather = new Weather(seed, undefined, this.came);
       const s = this.world.findStart();
       this.world.chunks.clear();
-      this.t = START_TIME;
+      this.t = this.began;
       this.p = { x: s.x, z: s.z, dir: 2.4, pace: 'walk' };
       this.body = newBody(this.who);
       this.pack = kit.map(KIT_STACK); if (kit.includes('bow')) this.pack.push({ id: 'arrow', n: 9, wet: 0 });
@@ -95,6 +97,7 @@ export class Game {
     this.moving = 0;
     if (!INJURY.on) soothe(this.body);
     this.updateEnv(0); stepSeason(this, 0);
+    if (!save && this.came) { this.pastWeather(); newcomer(this); this.updateEnv(0); }
   }
 
   on(fn) { this.listeners.push(fn); }
@@ -120,7 +123,8 @@ export class Game {
     if (text) this.say(text, 'good');
   }
 
-  get day() { return Math.floor((this.t - 345) / 1440) + 1; }     // the count turns over at sunrise
+  get day() { return dayAt(this.t, this.came); }     // his own days, from 1. The count turns over at sunrise
+  get began() { return this.came * 1440 + START_TIME; }
   get hour() { return (this.t % 1440) / 60; }
 
   // ---- carrying ----
@@ -384,13 +388,19 @@ export class Game {
     const key = { tinder: 'fine', twigs: 'fine', sticks: 'small', split: 'branch', round: 'log' }[cls] || 'small';
     return clamp(this.fuel[key] + extra, 0.02, 1);
   }
-  weatherWood(dt) {
-    const w = this.env.weather, humid = w.temp < 28 ? 0.13 : 0.1 + (this.env.dark ? 0.09 : 0) + (1 - this.env.light) * 0.04 + (this.season.snow > 0.03 && w.temp > 32 ? 0.2 : 0);      // frozen air is dry, thawing snow is not
+  // What the last month of weather has done to the wood lying about, for a start in another season.
+  pastWeather() { for (let t = this.t - 30 * 1440; t < this.t; t += 60) { const sun = this.weather.sun(t); this.dryLoose(60, this.weather.at(t), sun.light); } }
+  dryLoose(dt, w, light) {
+    const humid = w.temp < 28 ? 0.13 : 0.1 + (light < 0.25 ? 0.09 : 0) + (1 - light) * 0.04 + (this.season.snow > 0.03 && w.temp > 32 ? 0.2 : 0);      // frozen air is dry, thawing snow is not
     const drift = (key, hours, soak) => {
       const goal = w.rain > 0.05 ? 0.95 : humid, tau = w.rain > 0.05 ? soak * 60 / Math.max(0.4, w.rain) : hours * 60;
       this.fuel[key] += (goal - this.fuel[key]) * (1 - Math.exp(-dt / tau));
     };
     drift('fine', 2.5, 1); drift('small', 10, 5); drift('branch', 100, 30); drift('log', 1000, 160);
+    return humid;
+  }
+  weatherWood(dt) {
+    const w = this.env.weather, humid = this.dryLoose(dt, w, this.env.light);
     for (const t of this.things) if (t.type === 'pile' || t.type === 'pack') {
       const roof = this.roofAt(t.x, t.z), f = this.nearestFire(t.x, t.z, 3);
       const heat = f ? fireWatts(f.fire, Math.max(0.9, Math.hypot(f.x - t.x, f.z - t.z))) : 0;
@@ -712,11 +722,11 @@ export class Game {
       const seen = {};
       for (const o of this.world.near(this.p.x, this.p.z, 4.5)) seen[o.kind] = 1;
       if (c.open > 0.85) seen.open = 1; else if (c.wind > 0.8) seen.still = 1;
-      const y = this.season, off = { blueberry: y.berries < 0.5 || y.snow > 0.1, dwarf: y.leaves < 0.2, litter: y.snow > 0.04, stones: y.snow > 0.04, log: y.snow > 0.15 };      // not in this season
+      const y = this.season, off = { blueberry: y.berries < 0.5 || y.snow > 0.1, dwarf: y.leaves < 0.2 || greenBy(this.t) > 0.3, litter: y.snow > 0.04, stones: y.snow > 0.04, log: y.snow > 0.15 };      // not in this season
       for (const k in seen) if (NOTICE[k] && !off[k] && !(this.said || {})['see ' + k]) { this.mull('see ' + k, 1, NOTICE[k]); this.sinceMuse = Math.min(this.sinceMuse, 30); return; }
     }
     if (this.sinceMuse < (this.museGap || 28)) return;
-    this.museGap = this.t - START_TIME < 240 ? 45 + Math.random() * 25 : 60 + Math.random() * 50; this.sinceMuse = 0;      // more on his mind in the first hours
+    this.museGap = this.t - this.began < 240 ? 45 + Math.random() * 25 : 60 + Math.random() * 50; this.sinceMuse = 0;      // more on his mind in the first hours
     const m = this.mind(env, b), said = this.said || {}, heard = this.heard || {}, ways = [];
     for (const [k, v] of Object.entries(MUSE)) {
       const since = this.t - (said['muse ' + k] ?? -1e9), done = (heard['muse ' + k] || []).length >= v.lines.length;
@@ -733,9 +743,9 @@ export class Game {
     const w = env.weather;
     return {
       snow: this.season.snow, falling: w.snow || 0, ice: this.season.ice, frost: this.season.frost, leaves: this.season.leaves, turn: this.season.turn || 0, air: w.temp, light: env.light,
-      since: this.t - START_TIME, seenStream: !!(this.said || {}).stream, tinder: own.some(s => ITEMS[s.id].fuel === 'tinder'), kindling: own.some(s => s.id === 'twigs'), hasRoof: own.some(s => s.id === 'tarp'),
+      since: this.t - this.began, seenStream: !!(this.said || {}).stream, tinder: own.some(s => ITEMS[s.id].fuel === 'tinder'), kindling: own.some(s => s.id === 'twigs'), hasRoof: own.some(s => s.id === 'tarp'),
       sure: this.nav.sure, fog: w.fog || 0, marks: this.things.some(t => t.type === 'blaze' || t.type === 'cairn'), away: roofs.length > 0 && !roofs.some(t => close(t, 140)),
-      hour: this.hour, day: this.day, dark: env.dark, rain: w.rain, cloud: w.cloud, wind: env.wind, temp: env.temp, sun: env.sun, moon: this.weather.moon(this.t).light,
+      hour: this.hour, day: this.day, late: dayOf(this), dark: env.dark, rain: w.rain, cloud: w.cloud, wind: env.wind, temp: env.temp, sun: env.sun, moon: this.weather.moon(this.t).light,
       roof: env.roof.rain || 0, fire: env.fire, bank: this._cover.bank, everFire: this.things.some(t => t.type === 'fire' && t.fire.everLit), camp: roofs.length > 0, nearCamp: roofs.some(t => close(t, 8)),
       bed: near.some(t => t.bed > 0) || own.some(s => s.id === 'bag'), wood: own.reduce((n, s) => n + (s.id === 'round' || s.id === 'split' ? s.n : s.id === 'sticks' ? s.n * 0.5 : 0), 0),
       dry: waterShare(b), vessel: vessels.length > 0, rawWater: vessels.some(s => s.water > 0.05 && !s.clean), traps: traps.length > 0, edge: own.some(s => ITEMS[s.id].edge),
@@ -757,8 +767,8 @@ export class Game {
   end(cause) { this.over = { cause, day: this.day, t: this.t }; this.asleep = false; this.current = null; this.queue = []; this.emit('over', this.over); }
 
   serialize() {
-    const { seed, t, p, body, pack, things, nextId, fuel, stats, log, over, said, heard, lampOn, candleOn, lastDay, season, beasts, journal, clearings, pulled, heap, nav, lostCamp, rocks } = this;
+    const { seed, came, t, p, body, pack, things, nextId, fuel, stats, log, over, said, heard, lampOn, candleOn, lastDay, season, beasts, journal, clearings, pulled, heap, nav, lostCamp, rocks } = this;
     const here = this.back ? { ...p, x: this.back.x, z: this.back.z } : p;
-    return JSON.parse(JSON.stringify({ v: 1, land: this.world.land, state: { seed, t, p: here, body, pack, things, nextId, fuel, stats, log, over, said, heard, lampOn, candleOn, lastDay, season, beasts, journal: slim(journal), clearings, pulled, heap, lostCamp, rocks, nav: { ...nav, sure: Math.round(nav.sure * 1000) / 1000, err: nav.err.map(Math.round) } }, changes: this.world.changes, marks: this.marks.save(), weather: this.weather.days }));
+    return JSON.parse(JSON.stringify({ v: 1, land: this.world.land, state: { seed, came, t, p: here, body, pack, things, nextId, fuel, stats, log, over, said, heard, lampOn, candleOn, lastDay, season, beasts, journal: slim(journal), clearings, pulled, heap, lostCamp, rocks, nav: { ...nav, sure: Math.round(nav.sure * 1000) / 1000, err: nav.err.map(Math.round) } }, changes: this.world.changes, marks: this.marks.save(), weather: this.weather.days }));
   }
 }

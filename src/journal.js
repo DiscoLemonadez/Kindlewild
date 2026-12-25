@@ -5,7 +5,7 @@ import { flames } from './fire.js';
 import { ifHurts } from './injuries.js';
 import { warmth, coreF, waterShare } from './body.js';
 
-const SUNRISE = 345;
+const SUNRISE = 345, opens = (g, day) => SUNRISE + (day - 1 + (g.came || 0)) * 1440;      // when a day of his begins, on the clock of the land
 // To have something new remembered, add a line here. first: g.first(key). built: a thing added to the world, by type, or by trap kind.
 export const FIRST = { at_pond: 'Found a beaver pond', at_bog: 'Found a cranberry bog', at_burn: 'Found an old burn', at_ruin: 'Found a trapper’s cabin, fallen in', at_cliff: 'Found a cliff with good stone', fire: 'Got a fire going', food: 'Ate what the land gave me', water: 'Boiled water to drink', tree: 'Felled a tree', hut: 'Finished the debris hut', roof: 'Thatched the lean-to right to the top', craft: 'Carved a small figure', basket: 'Wove a basket', guitar: 'Made a guitar', played: 'Played the first tune', statue: 'Finished a big carving' };
 export const BUILT = {
@@ -25,7 +25,7 @@ const today = g => ((g.journal ||= {})[g.day] ||= { e: [], r: 0, s: 0, c: 0, m: 
 export function remember(g, kind, key, n = 1) {
   if (kind === 'first' && !FIRST[key]) return;
   const e = today(g).e, was = e.find(q => q[1] === kind && q[2] === key);
-  if (was) was[3] += n; else if (e.length < 40) e.push([Math.round((g.t - SUNRISE - (g.day - 1) * 1440) / 6) / 10, kind, key, n]);
+  if (was) was[3] += n; else if (e.length < 40) e.push([Math.round((g.t - opens(g, g.day)) / 6) / 10, kind, key, n]);
 }
 export const built = (g, t) => { const k = t.trap || (t.type === 'store' ? (t.kind === 'pit' ? 'cache' : t.kind === 'cache' ? 'raised' : t.kind)  : t.type === 'lodge' ? t.kind : t.type); if (BUILT[k]) remember(g, 'built', k); };
 // Runs from before there was a journal at least keep the first time of each thing.
@@ -90,7 +90,7 @@ const heads = (d, list) => list.filter(q => !(q[1] === 'built' && q[2] === 'fire
 export function dayPage(g, day) {
   const d = g.journal[day], parts = [];
   for (const q of heads(d, d.e)) {
-    const p = part(g, SUNRISE + (day - 1) * 1440 + q[0] * 60), text = phrase(q); if (!text) continue;
+    const p = part(g, opens(g, day) + q[0] * 60), text = phrase(q); if (!text) continue;
     const last = parts.at(-1); if (last && last[0] === p) last[1].push(text); else parts.push([p, [text]]);
   }
   return { day: +day, sky: sky(d), parts: parts.map(([p, l]) => [p, l.map((t, i) => (i ? t[0].toLowerCase() + t.slice(1) : t)).join(', ') + '.']), night: nightWords(d).join(' ') };
