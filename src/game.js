@@ -12,7 +12,7 @@ import { findPath } from './path.js';
 import { POCKETS, PACK_LB, inPack, sizeOf, findRoom, fits, allowed, tryOrder, spanOf, bare, shuffle } from './carry.js';
 import { TRAPS, stepTraps } from './traps.js';
 import { faceStep, going, shelterAt, stepVisits, treadPlace } from './visits.js';
-import { newSeason, stepSeason, seasonHints, footing, stepOn, windBreak, roofSnow, snowOn, clearSnow } from './season.js';
+import { newSeason, stepSeason, seasonHints, footing, stepOn, roofSnow, snowOn, clearSnow } from './season.js';
 import { stepFood, comeDown } from './food.js';
 import { stepWhole, lampBy, lampWarm } from './whole.js'; import { handsCovered, hideCover, bootLeak } from './furs.js';
 import { newBeasts, stepBeasts, moveBeasts } from './animals.js';
@@ -22,7 +22,8 @@ import { hurt, stepHurts, soothe, takeIn, onFoot, nearFire } from './hurts.js';
 import { INJURY } from './injuries.js';
 import { newNav, stepNav, veer, treeGone } from './nav.js';
 import { isRoof, under, quality, settle, footprint, headroom, bedSpot, across, local } from './shelter.js';
-import { roomQuality, roomHeat, sameAir, wallCircles } from './rooms.js';
+import { roomQuality, roomHeat, sameAir, wallCircles, leaveHole } from './rooms.js';
+import { windAt, heatShare, stepRocks, rockWatts } from './lee.js';
 import { lodgeCircles, stepLodges } from './lodges.js';
 import { wadeOn, logUnder, stepPlight } from './ford.js';
 import { onSlope } from './steep.js';
@@ -51,11 +52,13 @@ export class Game {
   constructor({ seed, kit, save }) {
     this.listeners = [];
     this.who = BUILDER;
+    this.rocks = {}; this.calm = new Map();          // how warm each boulder is, and how much wind gets to each fire
     if (save) {
       Object.assign(this, save.state);
       this.world = new World(save.state.seed, save.changes, save.land || 1);
       this.weather = new Weather(save.state.seed, save.weather);
       // The first version's tarps stood on their own two sticks.
+      for (const t of this.things) if (t.type === 'roof' && t.vent === undefined) leaveHole(this, t);          // from before smoke holes
       for (const t of this.things) if (t.type === 'tarp' && !t.a) {
         const x = Math.sin(t.rot) * 1.6, z = Math.cos(t.rot) * 1.6;
         Object.assign(t, { span: 3.2, side: 0, a: { kind: 'stick', x: t.x - x, z: t.z - z }, b: { kind: 'stick', x: t.x + x, z: t.z + z } });
@@ -275,12 +278,12 @@ export class Game {
   addThing(t, quiet) {
     if (!quiet) built(this, t);
     t.id = 't' + this.nextId++; t.v = 1; t.y = this.world.height(t.x, t.z);
-    this.things.push(t); this._rooms = null;
+    this.things.push(t); this._rooms = null; this.built = (this.built || 0) + 1;
     this.emit('thing', t);
     return t;
   }
-  touch(t) { t.v++; if (t.type === 'wall' || t.type === 'roof' || t.type === 'lodge') this._rooms = null; this.emit('thing', t); }
-  removeThing(t) { this.things = this.things.filter(o => o !== t); t.gone = true; this._rooms = null; this.emit('unthing', t); }
+  touch(t) { t.v++; this.built = (this.built || 0) + 1; if (t.type === 'wall' || t.type === 'roof' || t.type === 'lodge') this._rooms = null; this.emit('thing', t); }
+  removeThing(t) { this.things = this.things.filter(o => o !== t); t.gone = true; this._rooms = null; this.built = (this.built || 0) + 1; this.emit('unthing', t); }
   thingsNear(x, z, r, type) { return this.things.filter(t => (!type || t.type === type) && Math.hypot(t.x - x, t.z - z) <= r); }
   nearestFire(x, z, r) {
     return this.thingsNear(x, z, r, 'fire').sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0];
@@ -324,16 +327,17 @@ export class Game {
       this._cover = { x: p.x, z: p.z, wind: this.world.windShelter(p.x, p.z), rain: this.world.canopy(p.x, p.z), open: this.world.open(p.x, p.z), bank: this.world.bank(p.x, p.z) };
     }
     const c = this._cover, roof = this.roofAt(p.x, p.z), inn = this.inside;
-    let wind = w.wind * (1 - c.wind) * (1 - roof.wind) * windBreak(this, p.x, p.z, w.from), rain = w.rain * (1 - c.rain) * (1 - roof.rain), snow = (w.snow || 0) * (1 - c.rain) * (1 - roof.rain);
+    this.lull = windAt(this, p.x, p.z, { thing: roof.thing || inn, room: roof.room }, this.lying ? 0.5 : this.sitting ? 0.9 : 1.5, 'him');          // what stands between him and the wind
+    let wind = w.wind * (1 - c.wind) * (1 - roof.wind) * this.lull, rain = w.rain * (1 - c.rain) * (1 - roof.rain), snow = (w.snow || 0) * (1 - c.rain) * (1 - roof.rain);
     let temp = w.temp - (c.bank < 12 && !sun.up ? 2 : 0) + c.wind * (sun.up ? 0 : 1.5) + roof.warm * (sun.up ? 0.35 : 1) + roomHeat(this, roof);
     if (roof.least !== undefined) temp = Math.max(temp, roof.least);          // earth and snow never let it get colder than this
     if (!(inn && inn.type === 'hut')) temp += lampWarm(this);
     let bed = 0, cover = 0, fire = 0, fireThing = null;
     for (const t of this.things) if (t.type === 'fire') {
-      const d = Math.hypot(t.x - p.x, t.z - p.z), f = fireWatts(t.fire, Math.max(0.9, d)) * (sameAir(this, t, p) ? 1 : 0.12);
+      const d = Math.hypot(t.x - p.x, t.z - p.z), f = fireWatts(t.fire, Math.max(0.9, d)) * (sameAir(this, t, p) ? d < 14 ? heatShare(this, t, p, { thing: roof.thing || inn, room: roof.room }) : 1 : 0.12);
       if (f > fire) { fire = f; fireThing = t; }
     }
-    const lying = !!this.lying, wear = b.wear || {};
+    const lying = !!this.lying, wear = b.wear || {}, rock = rockWatts(this, p.x, p.z);
     if (wear.poncho) { rain *= 0.2; wind *= 0.92; }
     const mitts = handsCovered(this); this.glow = lampBy(this);
     if (inn && lying && inn.hot > 0) cover += 1.4 * inn.hot;                 // stones from the fire, tucked in
@@ -354,7 +358,7 @@ export class Game {
     const dark = sun.light < 0.25;
     const lit = !dark || (fireThing && flames(fireThing.fire) && fire > 9) || this.lampOn || this.candleOn || !!this.glow || moonlit > 0.55;
     this.env = {
-      temp, wind, rain, snow, fire, bed, cover, lying, mitts, load: this.load(), dark, lit,
+      temp, wind, rain, snow, fire: fire + rock.watts, rock, bed, cover, lying, mitts, load: this.load(), dark, lit,
       sun: sun.light > 0.6 && roof.rain < 0.5 ? (1 - w.cloud) * (sun.light) * clamp(Math.sin(Math.max(0, sun.alt)) * 1.8, 0, 1) * (0.35 + 0.65 * c.open) : 0,
       sheltered: roof.rain > 0.55, roof, weather: w, light: sun.light, shelter: c, fireThing,
     };
@@ -622,12 +626,12 @@ export class Game {
 
   simulate(dt, met) {
     const b = this.body, env = this.updateEnv(dt);
-    this.weatherWood(dt); stepSeason(this, dt); stepFood(this, dt); stepLodges(this, dt); stepTraps(this, dt); stepBeasts(this, dt); stepVisits(this, dt); stepBlaze(this, dt); homecoming(this);
+    this.weatherWood(dt); stepRocks(this, dt, env.weather.rain); stepSeason(this, dt); stepFood(this, dt); stepLodges(this, dt); stepTraps(this, dt); stepBeasts(this, dt); stepVisits(this, dt); stepBlaze(this, dt); homecoming(this);
     for (const t of this.things) if (t.type === 'fire') {
       if (t.fire.heat > 1) this.marks.ash(t.x, t.z, dt / 150);
       if (t.canopy === undefined) { t.canopy = this.world.canopy(t.x, t.z); t.still = this.world.windShelter(t.x, t.z); }
-      const roof = this.roofAt(t.x, t.z), w = env.weather;
-      const ev = stepFire(t.fire, dt, { rain: (w.rain + (w.snow || 0) * 0.25) * (1 - t.canopy) * (1 - roof.rain), wind: w.wind * (1 - t.still) * draft(t.fire) * (1 - roof.wind) * windBreak(this, t.x, t.z, w.from) });
+      const roof = this.roofAt(t.x, t.z), w = env.weather, calm = windAt(this, t.x, t.z, roof, 0.45, t.id); this.calm.set(t.id, calm * (1 - roof.wind));
+      const ev = stepFire(t.fire, dt, { rain: (w.rain + (w.snow || 0) * 0.25) * (1 - t.canopy) * (1 - roof.rain), wind: w.wind * (1 - t.still) * draft(t.fire) * (1 - roof.wind) * calm });
       const hot = t.fire.stones >= 4 && t.fire.stoneHeat > 0.75; if (!hot && t.fire.stoneHeat < 0.5) t.fire.ticking = false;
       const far = Math.hypot(t.x - this.p.x, t.z - this.p.z), near = far < 12, seen = far < 30;     // the glow and the crackle carry
       for (const e of ev) {
@@ -636,6 +640,7 @@ export class Game {
         if (e === 'gust' && near && !this.asleep) this.say(THINK.gust, 'bad');
         if (e === 'caught') this.touch(t);
       }
+      if (near && !this.asleep && flames(t.fire) && t.fire.lived > 6 && w.rain * (1 - t.canopy) * (1 - roof.rain) > 0.25) this.mull('rainfire', 10, THINK.rainFire);
       if (hot && near && !this.asleep && !t.fire.ticking) { t.fire.ticking = true; this.say(THINK.stonesHot, 'good'); }
       if (near && !this.asleep && t.fire.heat > 1.2 && starved(t.fire)) { if (!t.fire.starved) { t.fire.starved = true; this.say(THINK.starved, 'bad'); } } else if (t.fire.heat > 3.5) t.fire.starved = false;
       if (!this.asleep && seen && t.fire.everLit && !t.fire.banked) { const l = life(t.fire); if (l >= 1 && t.fire.heat > 3.2) t.fire.low = false; else if (flames(t.fire) && l < 0.9 && t.fire.low === false) { t.fire.low = true; this.mull('firelow', 0.4, THINK.low, 'bad'); } }
@@ -691,6 +696,8 @@ export class Game {
     const blade = this.current && this.current.pose === 'chop' && this.current.phase !== 'walk' && (this.stack('axe') || this.stack('hatchet'));
     if (blade && (blade.dull || 0) > 0.55) once('dull', 4, THINK.dull);
     if (coreF(b) < 91) once('danger', 1.5, THINK.worn, 'bad');
+    if (this.lull < 0.45 && env.weather.wind * (1 - this._cover.wind) > 3.5 && !env.roof.name) once('lee', 60, THINK.behindWall);
+    if (env.rock.watts > 10 && env.fire - env.rock.watts < 8) once('rockwarm', 30, THINK.rockNight, 'good'); else if (env.rock.rock && this.rocks[env.rock.rock.id].w > 0.12 && env.fire > 20) once('rockfire', 90, THINK.rockFire);
     if (this._cover.bank < 7 && !(this.season.ice > 0.03)) once('stream', 72, THINK.stream);
     this.muse(env, b);
   }
@@ -749,8 +756,8 @@ export class Game {
   end(cause) { this.over = { cause, day: this.day, t: this.t }; this.asleep = false; this.current = null; this.queue = []; this.emit('over', this.over); }
 
   serialize() {
-    const { seed, t, p, body, pack, things, nextId, fuel, stats, log, over, said, heard, lampOn, candleOn, lastDay, season, beasts, journal, clearings, pulled, heap, nav, lostCamp } = this;
+    const { seed, t, p, body, pack, things, nextId, fuel, stats, log, over, said, heard, lampOn, candleOn, lastDay, season, beasts, journal, clearings, pulled, heap, nav, lostCamp, rocks } = this;
     const here = this.back ? { ...p, x: this.back.x, z: this.back.z } : p;
-    return JSON.parse(JSON.stringify({ v: 1, land: this.world.land, state: { seed, t, p: here, body, pack, things, nextId, fuel, stats, log, over, said, heard, lampOn, candleOn, lastDay, season, beasts, journal: slim(journal), clearings, pulled, heap, lostCamp, nav: { ...nav, sure: Math.round(nav.sure * 1000) / 1000, err: nav.err.map(Math.round) } }, changes: this.world.changes, marks: this.marks.save(), weather: this.weather.days }));
+    return JSON.parse(JSON.stringify({ v: 1, land: this.world.land, state: { seed, t, p: here, body, pack, things, nextId, fuel, stats, log, over, said, heard, lampOn, candleOn, lastDay, season, beasts, journal: slim(journal), clearings, pulled, heap, lostCamp, rocks, nav: { ...nav, sure: Math.round(nav.sure * 1000) / 1000, err: nav.err.map(Math.round) } }, changes: this.world.changes, marks: this.marks.save(), weather: this.weather.days }));
   }
 }

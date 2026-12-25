@@ -41,6 +41,7 @@ export class Laying extends Placing {
     g.order(this.job); this.close();
   }
   click() {}
+  breaks() { return pieces(this.aim).map(q => ({ type: 'wall', style: this.aim.style, done: 9, ...q })); }
   // Every piece of wall, built, in the one pale color.
   build() {
     this.empty(); const p = this.aim, base = baseOf(this.game, p), w = this.game.world, list = pieces(p);
@@ -49,6 +50,6 @@ export class Laying extends Placing {
   glide(dt) {
     const p = this.aim, key = [p.x0, p.z0, p.w, p.d, p.side].join(); if (key !== this.drawn) { this.drawn = key; this.build(); }
     const u = this.floor.material.uniforms, k = 1 - Math.exp(-dt * 26), n = this.now, x = p.x0 + p.w / 2, z = p.z0 + p.d / 2, far = Math.hypot(n.x - x, n.z - z) > 6;
-    n.x += (x - n.x) * (far ? 1 : k); n.z += (z - n.z) * (far ? 1 : k); u.uBox.value.set(n.x, n.z, p.w / 2 + 0.12, p.d / 2 + 0.12); u.uTurn.value.set(1, 0); this.lay(x, z);
+    n.x += (x - n.x) * (far ? 1 : k); n.z += (z - n.z) * (far ? 1 : k); u.uBox.value.set(n.x, n.z, p.w / 2 + 0.12, p.d / 2 + 0.12); u.uTurn.value.set(1, 0); this.lay(x, z); this.calm(key);
   }
 }

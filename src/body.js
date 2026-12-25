@@ -274,7 +274,8 @@ export function heatWords(b, env, moving) {
   if (b.wear && b.wear.mitts) out.push(['Hat and mitts', 1]);
   out.push(...furWords(b));
   if (b.fever > 0.35) out.push(['Fever', 0]);
-  if (env.fire > 12) out.push([env.fire > 60 ? 'Heat of the fire' : 'Some heat from the fire', 1]);
+  const rock = env.rock ? env.rock.watts : 0; if (env.fire - rock > 12) out.push([env.fire > 60 ? 'Heat of the fire' : 'Some heat from the fire', 1]);
+  if (rock > 8) out.push(['Heat from the rock', 1]);
   if (env.sun > 0.15) out.push(['Sun on my back', 1]);
   if (moving > 4) out.push(['Hard work', 1]); else if (moving > 2) out.push(['Moving about', 1]);
   if (env.lying) out.push(env.bed > 0.8 ? ['A thick bed under me', 1] : ['Cold ground under me', -1]);

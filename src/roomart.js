@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { stepsOf, rafters, covers, TALL } from './rooms.js';
 import { clamp, lerp } from './rng.js';
 
+const HOLE = new THREE.MeshBasicMaterial({ color: 0x0b0906 }), VENT = 0.36;          // half the width of a smoke hole
 export function roomShapes({ mesh, rod, gather, stick, bark, green, wood, end, boughs, layered, mound, mossy, dry, roofMats, view }) {
   const COURSE = 0.218, R = 0.119;
   // One length of log along x, from a to b, the same thickness all the way so the pieces of a long wall read as whole logs.
@@ -55,7 +56,7 @@ export function roomShapes({ mesh, rod, gather, stick, bark, green, wood, end, b
   function roof(t, g, r) {
     if (!t.rafters) return;
     const inner = new THREE.Group(), turn = t.d > t.w; inner.rotation.y = turn ? Math.PI / 2 : 0; g.add(inner); const L = Math.max(t.w, t.d) / 2, S = Math.min(t.w, t.d) / 2, eave = t.base + TALL - view.g.world.height(t.x, t.z) + (t.style === 'log' ? 0.02 : -0.02), rise = 0.24 + S * 0.42, over = 0.26;
-    const [logM, endM, leafM, mossM] = roofMats(t, bark, t.style === 'log' ? green : bark, layered, mossy), need = rafters(t), list = [], y = v => eave + rise * (1 - Math.abs(v) / S); dry(leafM);
+    const [logM, endM, leafM, mossM, holeM] = roofMats(t, bark, t.style === 'log' ? green : bark, layered, mossy, HOLE), need = rafters(t), list = [], y = v => eave + rise * (1 - Math.abs(v) / S); dry(leafM);
     list.push(rod([-L - over, y(0), 0], [L + over, y(0) + 0.02, 0], stick, 2.6)); const pairs = Math.round(L * 2 / 0.42) + 1, shown = Math.ceil(t.rafters / need * pairs);
     for (let i = 0; i < shown; i++) { const x = lerp(-L - 0.12, L + 0.12, i / (pairs - 1)); for (const q of [-1, 1]) list.push(rod([x, y(S + over) + 0.03, q * (S + over)], [x + (r() - 0.5) * 0.04, y(0) + 0.07, -q * 0.05], stick, 1.7 + r() * 0.3, 0.8 + r() * 0.35)); }
     inner.add(mesh(gather(list), logM));
@@ -66,10 +67,14 @@ export function roomShapes({ mesh, rod, gather, stick, bark, green, wood, end, b
     for (const q of [-1, 1]) {
       const out = new THREE.Vector3(0, S, q * rise).normalize(), nx = Math.round(L * 5), nz = Math.max(3, Math.round(len * 5 * share)), geo = new THREE.PlaneGeometry(1, 1, nx, nz), p = geo.attributes.position, uv = geo.attributes.uv, col = [];
       for (let i = 0; i < p.count; i++) { const a = p.getX(i) * 2 * (L + over - 0.03), k = (0.5 - p.getY(i)) * share, v = (S + over) * (1 - k), lump = 0.045 + 0.03 * Math.sin(a * 4.1 + q) * Math.sin(v * 5.3) + r() * 0.035; p.setXYZ(i, a, y(v) + 0.09 + lump, q * v); uv.setXY(i, a * 0.55, v * 0.55); const m = 0.85 + r() * 0.3; col.push(m, m, m); }
+      if (t.vent) { const keep = [], I = geo.index.array, open = i => Math.abs(p.getX(i)) < VENT + 0.02 && Math.abs(p.getZ(i)) < VENT; for (let i = 0; i < I.length; i += 3) if (![0, 1, 2].every(k => open(I[i + k]))) keep.push(I[i], I[i + 1], I[i + 2]); geo.setIndex(keep); }
       if (q > 0) geo.index.array.reverse(); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); geo.computeVertexNormals(); geo.userData.own = true; sheets.push(mesh(geo, mossM));
-      if (t.style === 'brush') cards.push(...sprays(Math.round(t.w * t.d * 34 * share), r, () => { const v = (S + over) * (1 - r() * share * 0.98); return [(r() * 2 - 1) * (L + over), y(v) + 0.15 + r() * 0.06, q * v]; }, out, 0.66));
-      else for (const k of [0.1, 0.5, 0.88]) if (k < share + 0.02) { const v = (S + over) * (1 - k); weights.push(rod([-L - over - 0.06, y(v) + 0.17, q * v], [L + over + 0.06, y(v) + 0.17 + (r() - 0.5) * 0.04, q * v + (r() - 0.5) * 0.08], stick, 1.7, 0.85 + r() * 0.3)); }          // poles that hold the moss down
+      if (t.style === 'brush') cards.push(...sprays(Math.round(t.w * t.d * 34 * share), r, () => { let v = (S + over) * (1 - r() * share * 0.98); const x = (r() * 2 - 1) * (L + over); if (t.vent && Math.abs(x) < VENT + 0.25) v = Math.max(v, VENT + 0.3); return [x, y(v) + 0.15 + r() * 0.06, q * v]; }, out, 0.66));
+      else for (const k of [0.1, 0.5, t.vent ? 1 - (VENT + 0.12) / (S + over) : 0.88]) if (k < share + 0.02) { const v = (S + over) * (1 - k); weights.push(rod([-L - over - 0.06, y(v) + 0.17, q * v], [L + over + 0.06, y(v) + 0.17 + (r() - 0.5) * 0.04, q * v + (r() - 0.5) * 0.08], stick, 1.7, 0.85 + r() * 0.3)); }          // poles that hold the moss down
     }
+    // The smoke hole: a square left open at the ridge, with short poles laid round its edge.
+    if (t.vent && share > 0.9) { const q = mesh(new THREE.PlaneGeometry(VENT * 2.1, VENT * 2.1).rotateX(-Math.PI / 2), holeM); q.geometry.userData.own = true; q.position.y = y(VENT) + 0.06; q.castShadow = q.receiveShadow = false; inner.add(q); }
+    if (t.vent && share > 0.9) for (const s of [-1, 1]) { weights.push(rod([-VENT - 0.16, y(VENT) + 0.2, s * (VENT + 0.04)], [VENT + 0.16, y(VENT) + 0.21, s * (VENT + 0.04)], stick, 2, 0.95)); for (const q of [-1, 1]) weights.push(rod([s * (VENT + 0.04), y(0) + 0.2, 0], [s * (VENT + 0.04), y(VENT) + 0.17, q * (VENT + 0.12)], stick, 1.9, 1)); }
     for (const o of sheets) inner.add(o); if (weights.length) inner.add(mesh(gather(weights), logM)); if (!cards.length) return; const o = mesh(lit(gather(cards)), leafM); o.userData.rim = true; inner.add(o);
   }
   return { wall, roof, sprays, lit };

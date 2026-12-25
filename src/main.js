@@ -9,7 +9,7 @@ import { BUILDER, coreF, feelings, weightKg } from './body.js';
 import { KINDS, wide, LAND } from './world.js';
 import { seedFromText } from './rng.js';
 import { BEASTS } from './animals.js';
-import { sheltered, isRoof } from './shelter.js';
+import { sheltered, isRoof, compass } from './shelter.js';
 import { Panels } from './panels.js';
 import { Tying } from './tying.js';
 import { Placing } from './placing.js';
@@ -382,9 +382,18 @@ function backdrop() {
   const g = new Game({ seed: 7, kit: DEFAULT_KIT }); g.t = 19.6 * 60; g.weather.day(0).spells = []; g.weather.day(0).cloudy = 0.1; g.updateEnv(0);
   view.setGame(g); view.zoomTo = view.zoom = 30; view.backdrop = g;
 }
+// Which way the wind goes across the screen, and how hard. Longer and fuller as it gets up.
+function showWind(g) {
+  const w = g.weather.at(g.t), box = $('wind'), svg = box.firstElementChild, k = Math.min(1, w.wind / 12), a = view.toScreen(g.p.x, 0, g.p.z), b = view.toScreen(g.p.x + Math.sin(w.from), 0, g.p.z + Math.cos(w.from)), turn = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI;
+  const was = box.turn ?? turn; box.turn = was + ((turn - was + 540) % 360 - 180) * 0.35;          // it swings round, the short way
+  svg.style.transform = `rotate(${box.turn.toFixed(1)}deg) scale(${(0.62 + 0.45 * k).toFixed(2)}, ${(0.75 + 0.25 * k).toFixed(2)})`; box.style.opacity = w.wind < 1.2 ? 0 : 0.5 + 0.4 * k;
+  svg.querySelector('.s2').style.opacity = w.wind > 3.5 ? 1 : 0; svg.querySelector('.s3').style.opacity = w.wind > 7 ? 1 : 0;
+  const text = `${w.wind < 4 ? 'Light air' : w.wind < 9 ? 'A steady wind' : 'A hard wind'} from the ${compass(-Math.sin(w.from), -Math.cos(w.from))}${g.lull * (1 - g.env.roof.wind) < 0.4 ? '. Little of it reaches me here' : ''}`; if (box.lastElementChild.textContent !== text) box.lastElementChild.textContent = text;
+}
 function hud(now) {
   const g = game;
   $('day').textContent = `Day ${g.day}`;
+  showWind(g);
   const f = feelings(g.body).sort((a, b) => b.level - a.level).slice(0, 7), roof = sheltered(g.env); if (roof) f.unshift(roof); const way = word(g); if (way) f.unshift(way);
   const sig = f.map(x => x.word + x.level + (x === roof ? x.note : '')).join();
   if ($('feel').dataset.sig !== sig) { $('feel').dataset.sig = sig; $('feel').replaceChildren(...f.map(x => el('li', { className: x.level < 0 ? 'calm' : 'l' + x.level }, x.word, el('small', { textContent: x.note })))); }

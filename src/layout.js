@@ -1,6 +1,7 @@
 // The building grid: half-metre squares over the whole land. Everything set out around camp takes whole squares and turns by quarters, so it lines up.
 import { KINDS } from './world.js';
 import { isRoof, under } from './shelter.js';
+import { airless, roomAt } from './rooms.js';
 import { LODGES, lodgeKind } from './lodges.js';
 
 export const CELL = 0.5, QUARTER = Math.PI / 2;
@@ -55,6 +56,7 @@ export function layWhy(g, key, p) {
   const w = g.world, b = boxAt(key, p);
   if (w.bank(p.x, p.z) < 0.5) return 'Not in the water';
   if (w.slope(p.x, p.z) > 0.4) return 'Too steep';
+  if (HOT.has(key) && airless(roomAt(g, p.x, p.z))) return 'The smoke would have nowhere to go. Open a smoke hole in the roof first';
   const big = LODGES[key]; if (big) { let lo = 1e9, hi = -1e9; for (const i of [-1, 0, 1]) for (const k of [-1, 0, 1]) { const x = p.x + i * b.w, z = p.z + k * b.d, h = w.height(x, z); if (w.bank(x, z) < 0.6) return 'Too close to the water'; lo = Math.min(lo, h); hi = Math.max(hi, h); } if (hi - lo > (big.store ? 0.6 : 0.8)) return 'The ground is too uneven'; }
   for (const o of w.near(p.x, p.z, Math.hypot(b.w, b.d) + 1)) if (KINDS[o.kind].solid && !o.gone && fromBox(b, o.x, o.z) < KINDS[o.kind].solid * o.scale + (LOW.has(key) ? 0.05 : 0.2)) return `A ${KINDS[o.kind].name.toLowerCase()} is in the way`;
   for (const t of g.things) {

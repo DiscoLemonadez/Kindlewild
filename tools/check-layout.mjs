@@ -13,7 +13,7 @@ const build = (key, dx, dz, turn = 0) => {
 };
 const whole = v => Math.abs(v / CELL * 2 - Math.round(v / CELL * 2)) < 1e-6, on = t => typeof t === 'object' && whole(t.x) && whole(t.z);
 const fire = build('fire', 0, 0); ok(on(fire), 'fire on the grid');
-const stack = build('stack', 1.6, 0); ok(on(stack) && stack.items.length, 'log stack beside it, with the wood I carried on it: ' + (stack.items ? stack.items.map(s => s.n + ' ' + s.id) : stack));
+const stack = build('stack', 1.75, 0); ok(on(stack) && stack.items.length, 'log stack beside it, with the wood I carried on it: ' + (stack.items ? stack.items.map(s => s.n + ' ' + s.id) : stack));
 const bed = build('bed', -1.6, 0, 0), bed2 = build('raised', -2.95, 0, 0); ok(on(bed) && on(bed2), 'two beds side by side ' + [bed, bed2].filter(t => typeof t === 'string'));
 ok(on(build('rack', 0, 2, 0)), 'rack behind the fire'); ok(on(build('seat', 0, -1.6)), 'seat'); const post = build('post', 3, 3), hut = build('hut', 0, -4, 1); ok(on(post), 'post ' + (post.type || post)); ok(on(hut), 'hut, turned ' + (hut.type || hut));
 ok(/fire is in the way/.test(build('pit', 0.2, 0.2)), 'nothing goes on top of the fire'); ok(typeof build('bed', -1.2, 0.4) === 'string', 'nor over a bed');

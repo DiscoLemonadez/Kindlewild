@@ -5,7 +5,7 @@ import { isRoof, under } from './shelter.js';
 import { ITEMS } from './items.js';
 import { clamp } from './rng.js';
 import { THINK } from './voice.js';
-import { fireWatts } from './fire.js';
+import { fireWatts, isLit } from './fire.js';
 import { loftEntry } from './food.js';
 import { lodgeRoom, lodgeQuality, LODGES } from './lodges.js';
 
@@ -49,13 +49,15 @@ export const holds = (r, x, z) => (r.tiles ? r.tiles.has(Math.floor(x) + ',' + M
 export const roomAt = (g, x, z) => rooms(g).find(r => holds(r, x, z)) || null;
 // Does the heat of a fire at one spot reach the other? Not through a wall. An open front lets it by.
 export const sameAir = (g, a, b) => { const p = roomAt(g, a.x, a.z), q = roomAt(g, b.x, b.z); return p === q || (!p || p.open) && (!q || q.open); };
+// A fire needs somewhere for its smoke to go: a hole in the roof, an open front, or no roof yet.
+export const airless = r => !!(r && r.roof && r.tiles && !r.roof.vent && roofShare(r.roof) >= 1);
 export const roofShare = r => (r && r.share !== undefined ? r.share : r && r.rafters >= rafters(r) ? r.cover / covers(r) : 0);
 
 // What the room at a spot keeps out, in the same words as any other roof. null outside.
 export function roomQuality(g, x, z) {
   const r = roomAt(g, x, z); if (!r) return null; if (r.lodge) return lodgeQuality(g, r);
   const roof = roofShare(r.roof), S = STYLES[r.style], wall = r.walls.reduce((n, t) => n + Math.min(0.97, STYLES[t.style].wind + (t.chink ? 0.11 : 0)) * (t.door ? 0.9 : 1), 0) / r.walls.length;
-  return { rain: clamp(roof ** 0.8 * 0.98, 0, 0.98), wind: wall * (0.7 + 0.3 * roof), warm: (S.warm + (r.walls.some(t => t.chink) ? 2 : 0)) * roof, back: 0, head: roof ? 1.9 : 9, name: roof > 0.05 ? `Inside the ${S.name.toLowerCase()}` : 'Inside the walls', thing: r.roof, room: r };
+  return { rain: clamp(roof ** 0.8 * (r.roof && r.roof.vent ? 0.93 : 0.98), 0, 0.98), wind: wall * (0.7 + 0.3 * roof), warm: (S.warm + (r.walls.some(t => t.chink) ? 2 : 0)) * roof, back: 0, head: roof ? 1.9 : 9, name: roof > 0.05 ? `Inside the ${S.name.toLowerCase()}` : 'Inside the walls', thing: r.roof, room: r };
 }
 // A fire indoors warms the air, more the smaller and tighter the room is. Degrees F.
 export function roomHeat(g, q) {
@@ -140,12 +142,15 @@ export function buildJob(g, b) {
       const k = ids.find(k => onSite(g, at, k) > 0); if (!k || !fetch(g, at, k)) return; g.gain('shelter', 0.03);
       if (what) t[what]++; else t.done++; g.touch(t);
       const { walls, roofs } = parts(g, b);
-      if (!what && walls.every(isUp)) g.say(THINK.wallsUp, 'good'); else if (what === 'cover' && roofs.every(r => r.cover >= covers(r))) { g.say(THINK.roofed, 'good'); g.cheer('a roof', 14); g.first('roof', ''); }
+      if (!what && walls.every(isUp)) g.say(THINK.wallsUp, 'good'); else if (what === 'cover' && roofs.every(r => r.cover >= covers(r))) { const hearth = roofs.some(q => leaveHole(g, q)); g.say(hearth ? THINK.smokeGap : THINK.roofed, 'good'); g.cheer('a roof', 14); g.first('roof', ''); }
       else if (what === 'rafters' && t.rafters === rafters(t)) g.say(THINK.raftersUp);
     },
     again: () => { const j = buildJob(g, b); if (!j) return null; if (j.why) { g.say(`${j.why.replace('Needs', 'I need')}.`); return null; } return j; },
   };
 }
+
+// A roof closed over a fire that is already there gets its hole as it is built. true if it did.
+export function leaveHole(g, roof) { const r = rooms(g).find(r => r.roof === roof); if (!airless(r) || !g.things.some(t => t.type === 'fire' && holds(r, t.x, t.z))) return false; roof.vent = 1; g.touch(roof); return true; }
 
 // ---------- the menu ----------
 export function buildingMenu(g, t, at, e, job, extend) {
@@ -153,6 +158,10 @@ export function buildingMenu(g, t, at, e, job, extend) {
   if (next) e.push({ ...next, label: begun ? 'Go on building' : 'Start building the walls' });
   const here = rooms(g).filter(r => r.walls.includes(t));
   for (const r of here) if (!r.roof && r.square && Math.min(r.w, r.d) <= MOST) job('Put a roof over this room', 1, 3, () => { g.addThing({ type: 'roof', b, style: t.style, x: r.x, z: r.z, w: r.w, d: r.d, base: t.base, rafters: 0, cover: 0, rot: 0 }); }, { reach: 1.4, note: `Takes ${many('pole', Math.ceil(r.w * r.d / 2))} and ${many('boughs', r.w * r.d)}, or moss` });
+  for (const r of here) if (r.roof && roofShare(r.roof) >= 1) {
+    if (!r.roof.vent) job('Open a smoke hole in the roof', 12, 3.8, () => { r.roof.vent = 1; g.touch(r.roof); g.gain('shelter', 0.05); g.say(THINK.smokeHole, 'good'); }, { reach: 1.4, sound: 'rustle', note: 'So a fire can burn in here. A little rain finds it too' });
+    else job('Cover the smoke hole', 5, 3.4, () => { r.roof.vent = 0; g.touch(r.roof); }, { reach: 1.4, sound: 'rustle', why: g.things.some(q => q.type === 'fire' && isLit(q.fire) && holds(r, q.x, q.z)) ? 'Not with a fire going under it' : onSite(g, r, 'boughs') || onSite(g, r, 'debris') ? null : 'Needs boughs or moss beside it', note: 'Drier and warmer, but no fire in here', can: () => (onSite(g, r, 'boughs') || onSite(g, r, 'debris') ? null : 'I need boughs or moss for that.') });
+  }
   for (const r of here) loftEntry(g, r, job);
   if (t.type === 'wall') {
     if (t.done >= 1 && !t.door) job('Cut a doorway here', 5, 4.6, () => { const back = stepsOf(t).slice(0, t.done); t.door = true; t.done = Math.min(1, t.done); t.chink = 0; for (const id of back.slice(1)) g.drop(id, 1, 0.2, undefined, g.p.x, g.p.z); g.touch(t); }, { reach: 1.2, sound: 'chop', why: g.edge() ? null : 'Needs something with an edge' });

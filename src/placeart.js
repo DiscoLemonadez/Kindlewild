@@ -2,7 +2,7 @@
 // Every one is wood, earth, stone or iron in the three-tone paint of src/paint.js. Metres, with y up; each stands on y = 0.
 import * as THREE from 'three';
 import { Builder, tube, V, logGeo, endGeo, rockGeo } from './models.js';
-import { rng } from './rng.js';
+import { rng, smooth } from './rng.js';
 
 /** The surfaces these add to those in models.js: which picture the paint follows, and which paint. */
 export const placeSurfaces = map => ({
@@ -130,6 +130,26 @@ export function addPlaces(M, surface) {
   { const r = rng(830), k = kit(), tin = (b, x, y, z, R, h, a = 0, over = false) => { const d = over ? V(Math.cos(a), 0, Math.sin(a)) : V(0, 1, 0), s = V(x, y + (over ? R : 0), z); tube(b, [s, s.clone().addScaledVector(d, h)], [R, R], 9, [1, 1], 2); tube(over ? k.char : b, [s.clone().addScaledVector(d, h * 0.98), s.clone().addScaledVector(d, h)], [R * 0.9, 0.001], 9, [1, 1]); };
     slab(k.old, r, 0, 0.05, 0.05, 1.05, 0.035, 0.24, { n: 4, inset: 1, rough: 0.03, lean: 0.12, turn: 0.12 }); slab(k.old, r, -0.05, 0.02, -0.22, 0.95, 0.03, 0.22, { n: 4, inset: 1, rough: 0.03, turn: -0.2 }); stick(k.old, V(-0.48, 0.02, 0.05), V(-0.44, 0.46, 0.2), 0.03, 5);
     tin(k.tin, 0.12, 0.05, -0.2, 0.055, 0.12); tin(k.rust, -0.16, 0.05, -0.26, 0.05, 0.1); tin(k.rust, 0.36, 0.0, -0.3, 0.055, 0.13, 2.2, true); slab(k.old, r, -0.34, 0.05, -0.2, 0.2, 0.12, 0.14, { n: 4, inset: 1, rough: 0.02, turn: 0.5 }); for (let i = 0; i < 3; i++) make('shelf' + i, k); }
+
+  // ---------- large boulders ----------
+  // A lump of granite cut by a few flat breaks, so it has faces and worn edges, with moss on top where the needles gather.
+  for (let i = 0; i < 3; i++) {
+    const r = rng(880 + i), k = kit(), [W, H, D] = [[1.75, 2.35, 1.6], [1.9, 2.0, 1.65], [1.6, 2.6, 1.7]][i], cuts = [[V(0, 1, 0).applyEuler(new THREE.Euler((r() - 0.5) * 0.5, 0, (r() - 0.5) * 0.5)), 0.80, 1.05]];
+    for (let j = 0; j < 13; j++) { const a = j * 2.4 + r() * 0.7, y = j < 8 ? (r() - 0.35) * 0.45 : 0.35 + r() * 0.5, q = Math.sqrt(1 - y * y); cuts.push([V(Math.cos(a) * q, y, Math.sin(a) * q), 0.70 + r() * 0.2, 0.78 + r() * 0.3]); }
+    let tone = 1; const at = d => { let m = 1.02; tone = 0.95; for (const [n, far, k] of cuts) { const c = d.dot(n); if (c > 0.05 && far / c < m) { m = far / c; tone = k; } } m *= 1 + 0.012 * Math.sin(d.x * 9 + i) * Math.sin(d.z * 8 + d.y * 7); return V(d.x * m * W, d.y * m * H, d.z * m * D); };
+    const g = new THREE.IcosahedronGeometry(1, 11), p = g.attributes.position, d = V(0, 0, 0), e = 0.016;
+    const put = (b, d, lift, shade) => {          // the way it faces is taken a little to each side, so the edges are worn and not sharp
+      const c = at(d), face = tone, u = V(-d.z, 0, d.x); if (u.lengthSq() < 1e-4) u.set(1, 0, 0); u.normalize(); const v = u.clone().cross(d).normalize(), n = at(d.clone().addScaledVector(u, e).normalize()).sub(at(d.clone().addScaledVector(u, -e).normalize())).cross(at(d.clone().addScaledVector(v, e).normalize()).sub(at(d.clone().addScaledVector(v, -e).normalize()))).normalize(); if (n.dot(c) < 0) n.negate();
+      const ax = Math.abs(n.x), ay = Math.abs(n.y), az = Math.abs(n.z), uv = ay > ax && ay > az ? [c.x * 0.3, c.z * 0.3] : ax > az ? [c.z * 0.3, c.y * 0.3] : [c.x * 0.3, c.y * 0.3]; c.addScaledVector(n, lift); return [b.vert(c, n, uv, shade * face), n, c];
+    };
+    for (let t = 0; t < p.count; t += 3) {
+      const ds = [0, 1, 2].map(q => d.fromBufferAttribute(p, t + q).clone().normalize()); if (ds.every(q => q.y < -0.12)) continue;          // what is below the ground
+      k.rock.i.push(...ds.map(q => put(k.rock, q, 0, 0.86 + 0.14 * smooth(-0.1, 0.5, q.y))[0]));
+      const moss = ds.map(q => { const [, n, c] = put({ vert: () => 0 }, q, 0, 1); return n.y - 0.80 + 0.16 * Math.sin(c.x * 3.1 + i * 2) * Math.sin(c.z * 3.7 + 1); }); if (moss.every(q => q > 0)) k.sod.i.push(...ds.map((q, j) => put(k.sod, q, Math.min(0.05, moss[j] * 0.35), 0.9 + r() * 0.15)[0]));
+    }
+    for (let j = 0; j < 7; j++) { const a = r() * 6.28; slab(k.rock, r, Math.cos(a) * (W + 0.1), -0.06, Math.sin(a) * (D + 0.12), 0.2 + r() * 0.35, 0.12 + r() * 0.16, 0.2 + r() * 0.25, { turn: r() * 6 }); }
+    make('boulder' + i, k);
+  }
 
   // ---------- cliff ----------
   { const r = rng(840), k = kit();                       // open toward +z, down the hill. The back runs into the face behind it

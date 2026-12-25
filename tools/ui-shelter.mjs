@@ -20,9 +20,9 @@ for(let i=0;i<4&&(await T()).ribs<2;i++)await act([t0.x,t0.z],/Lean (ribs|more)/
 for(let i=0;i<4;i++){await page.evaluate(()=>{game.pack=game.pack.filter(s=>s.id!=='pole');game.give('boughs',1,.1)});await act([t0.x,t0.z],'Thatch it')}
 await page.evaluate(()=>{const t=game.things.find(t=>t.type==='leanto');t.thatch=8;t.bed=4;game.touch(t);game.t=22*60;game.body.tired=70;});
 const t=await T();check('thatched',t.thatch===8&&t.ribs===2);
-const env=await page.evaluate(async()=>{const t=game.things.find(t=>t.type==='leanto'),v=S.across(t),k=-t.side*1.3;const at=S.bedSpot(t);game.p.x=at.x;game.p.z=at.z;game.updateEnv(0);const none=game.env.fire;
+const env=await page.evaluate(async()=>{const F=await import('./src/fire.js');const t=game.things.find(t=>t.type==='leanto'),v=S.across(t),k=-t.side*1.3;const at=S.bedSpot(t);game.p.x=at.x;game.p.z=at.z;game.updateEnv(0);const none=game.env.fire;
   const f=game.addThing({type:'fire',x:t.x+v.x*k,z:t.z+v.z*k,fire:{pieces:[1,2,3].map(()=>({cls:'split',wet:.05,left:1,lit:true,warm:0})),coals:4,heat:11,smoke:0,wind:2,banked:false,stones:0,stoneHeat:0,everLit:true}});
-  game.updateEnv(0);const open=game.env.fire,back=game.env.roof.back;const F=await import('./src/fire.js');return {none,open,back,plain:F.fireWatts(f.fire,Math.max(.9,Math.hypot(f.x-game.p.x,f.z-game.p.z)))}});
+  game.updateEnv(0);const open=game.env.fire,back=game.env.roof.back;return {none,open,back,plain:F.fireWatts(f.fire,Math.max(.9,Math.hypot(f.x-game.p.x,f.z-game.p.z)))}});
 check('the wall throws heat back',env.open>env.plain*1.2,JSON.stringify(env));
 await page.evaluate(()=>frames(12));await snap('us2');
 console.log('feel',await page.evaluate(()=>document.querySelector('#feel li').textContent));

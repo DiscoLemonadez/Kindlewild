@@ -7,7 +7,8 @@ import { newFire, isLit, flames, addFuel, fireWords, draft, lasts, lastWords } f
 import { Game, isWood } from './game.js';
 import { POCKETS, bare, findRoom, sizeOf } from './carry.js';
 import { clamp } from './rng.js';
-import { THINK } from './voice.js';
+import { THINK, pick } from './voice.js';
+import { windWords } from './lee.js';
 import { RECIPES, missing } from './recipes.js';
 import { trapEntries, trapMenu } from './traps.js';
 import { seasonEntries, meltEntries, lid, chopJob, holeAt, buried, frozenGround, snowAt, snowOn, clearSnow } from './season.js';
@@ -180,6 +181,12 @@ function objectMenu(g, o) {
   } else if (o.kind === 'rock') {
     inspect(() => 'Granite, furred with lichen. It has not moved in ten thousand years.');
     e.push({ label: 'Sit with my back to it', time: 0, at, reach: 1.2, done: () => sit(g) });
+  }
+  if (o.kind === 'boulder') {
+    const r = g.rocks[o.id], warm = r ? r.w : 0;
+    inspect(() => warm > 0.35 ? 'The face of it is as warm as a stove. It’ll be hours letting that go.' : warm > 0.08 ? 'There’s still some warmth in it, on the side where the fire was.' : 'Granite, taller than I am, furred with lichen. The ice left it here. It’s a wall somebody already built.');
+    e.push({ label: 'Lay my hand on it', time: 0.1, met: 1.4, at, reach: KINDS.boulder.solid * o.scale + 0.6, pose: 'reach', done: () => g.say(pick(warm > 0.35 ? THINK.rockHot : warm > 0.08 ? THINK.rockWarm : THINK.rockCold)) });
+    e.push({ label: 'Sit with my back to it', time: 0, at, reach: KINDS.boulder.solid * o.scale + 0.45, done: () => sit(g) });
   }
   placeMenu(g, o, { job, inspect, take, used, chop, chopWhy, edgeWhy, toolStone, gone: () => { g.world.change(o, { gone: true }); g.emit('fell', { o }); } });
   if (['dwarf', 'willow', 'blueberry'].includes(o.kind)) e.push(bushJob(g, o));
@@ -650,6 +657,7 @@ function groundMenu(g, spot, near) {
   e.push({ in: 'Rest', label: 'Sit a while', time: 0, at, reach: 1, done: () => sit(g) });
   if (!close) sleepEntries(g, e, at, null, null, 1, 'Rest');
   e.push({ label: 'Look over this spot', time: 0.6, met: 1.5, at, reach: 1.2, pose: 'look', note: 'Wind, water and what might fall on me', done: () => g.say(spotWords(g, at)) });
+  e.push({ label: 'Feel the wind', time: 0.15, met: 1.3, at, reach: 0.6, pose: 'look', note: 'Where it comes from, and what stops it here', done: () => g.say(windWords(g)) });
   e.push({ label: 'Check the sky', time: 0.4, met: 1.3, at: null, pose: 'look', note: 'The time of day, the weather to come, and which way is north', done: () => { g.say(g.weather.clock(g.t, b.skills.weather)); g.say(g.weather.read(g.t, b.skills.weather)); skyHelp(g); if (g.t - (b.skyAt ?? -1e9) > 90) { b.skyAt = g.t; g.gain('weather', 0.12); } } });
   viewEntries(g, put, at);
   if (!g.bag) e.push({ label: 'Set my pack down here', time: 0.4, met: 2.4, at, reach: 0.9, pose: 'kneel', sound: 'rustle', note: 'Lighter without it, but what is inside stays here', done: () => g.setPackDown(at.x, at.z) });

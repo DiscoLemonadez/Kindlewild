@@ -23,7 +23,7 @@ export function stepFire(f, dt, air) {
     const size = p.left > 0.8 ? 1 : 0.35 + 0.65 * p.left / 0.8;
     total += FUEL[p.cls].power * size * (1 - 0.55 * p.wet);
   }
-  total = Math.max(0, total - air.rain * 1.6);
+  total = Math.max(0, total * (1 - Math.min(0.5, air.rain * 0.17)) - air.rain * 0.25);          // rain steals heat, it does not drown a fire that has wood on it
   if (f.boost > 0) { f.boost -= dt; total *= 1.35; }
   const unlitBig = f.pieces.filter(p => !p.lit && (p.cls === 'split' || p.cls === 'round')).length;
   if (total < 5) total *= 1 - Math.min(0.15, unlitBig * 0.04);                 // big wood on a small fire holds it back a little
@@ -57,7 +57,7 @@ export function stepFire(f, dt, air) {
   }
   f.pieces = f.pieces.filter(p => p.left > 0.02);
   const half = f.banked ? 520 : 75;
-  f.coals *= Math.pow(0.5, dt / half * (1 + air.rain * (f.banked ? 1 : 5)));
+  f.coals *= Math.pow(0.5, dt / half * (1 + air.rain * (f.banked ? 0.5 : 1.6)));          // coals under rain fade sooner, and that is what ends a fire nobody feeds
   if (f.coals < 0.05 && !flames(f)) f.coals = 0;                                 // while it burns, coals build from nothing a little at a time
   const was = f.heat;
   f.heat += (total - f.heat) * Math.min(1, dt / 1.2);

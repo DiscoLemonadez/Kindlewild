@@ -944,7 +944,8 @@ export class View {
       }
       if (f.smoke > 0.15 && Math.random() < dt * (2 + f.smoke * 3)) {
         const s = this.smoke.find(q => q.life <= 0);
-        if (s) { s.life = s.max = 3.2 + Math.random() * 1.6; s.s.visible = true; s.s.position.set(th.x + (Math.random() - 0.5) * 0.2, th.y + 0.6 + size * 0.7, th.z); s.thick = clamp(0.24 + f.smoke * 0.11, 0, 0.55); s.v = [shared.uGust.value.x * wind.wind * 0.13, shared.uGust.value.y * wind.wind * 0.13]; s.ph = Math.random() * 6; }
+        if (s) { s.life = s.max = 3.2 + Math.random() * 1.6; s.s.visible = true; s.s.position.set(th.x + (Math.random() - 0.5) * 0.2, th.y + 0.6 + size * 0.7, th.z); s.thick = clamp(0.24 + f.smoke * 0.11, 0, 0.55); s.v = [shared.uGust.value.x * wind.wind * 0.13, shared.uGust.value.y * wind.wind * 0.13]; s.calm = this.g.calm.get(th.id) ?? 1; s.ph = Math.random() * 6;
+          const over = roomAt(this.g, th.x, th.z), shut = over && over.roof && over.roof.vent && roofShare(over.roof) >= 1; if (shut) { s.s.position.set(over.x, over.roof.base + 2.5 + Math.min(over.w, over.d) * 0.21, over.z); s.calm = 1; } /* out through the smoke hole */ }
       }
     }
     k = drawBlaze(this, dt, k);
@@ -955,7 +956,7 @@ export class View {
     for (const s of this.smoke) if (s.life > 0) {
       s.life -= dt; const u = 1 - s.life / s.max;
       // It goes straight up on a still day, and leans over and tears away when the wind gets up.
-      const drag = (0.35 + 1.1 * u) * (0.7 + 0.7 * (this.gust || 0)), curl = Math.sin(t * 1.9 + s.ph) * 0.16; s.s.position.x += (s.v[0] * drag + curl) * dt; s.s.position.z += (s.v[1] * drag - curl * 0.6) * dt; s.s.position.y += dt * (1.15 - u * 0.5) * (1 - 0.45 * smooth(2, 10, wind.wind));
+      const drag = (0.35 + 1.1 * u) * (0.7 + 0.7 * (this.gust || 0)) * lerp(s.calm, 1, smooth(0.15, 0.6, u)), curl = Math.sin(t * 1.9 + s.ph) * 0.16; s.s.position.x += (s.v[0] * drag + curl) * dt; s.s.position.z += (s.v[1] * drag - curl * 0.6) * dt; s.s.position.y += dt * (1.15 - u * 0.5) * (1 - 0.45 * smooth(2, 10, wind.wind));
       s.s.scale.set(0.3 + u * 1.15, 0.5 + u * 1.9, 1); s.s.material.rotation = Math.sin(s.ph) * 0.5 + (s.ph - 3) * u * 0.25; s.s.material.opacity = s.thick * Math.sin(Math.PI * Math.min(1, u * 1.05 + 0.05)); s.s.material.color.setRGB(shade * 0.72, shade * 0.67, shade * 0.57);
       if (s.life <= 0) s.s.visible = false;
     }

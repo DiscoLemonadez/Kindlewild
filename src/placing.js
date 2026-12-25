@@ -3,7 +3,9 @@ import * as THREE from 'three';
 import { menuFor } from './actions.js';
 import { newFire } from './fire.js';
 import { CELL, QUARTER, boxAt, onGrid, fitted } from './layout.js';
+import { shared } from './models.js';
 import { LODGES, lodgeSteps } from './lodges.js';
+import { barrier, barriers, passes } from './lee.js';
 
 const CREAM = new THREE.Color(1, 0.93, 0.74), BAD = new THREE.Color(0.9, 0.32, 0.2), HALF = 5.5;
 // What it will look like, finished or nearly so.
@@ -87,7 +89,15 @@ export class Placing {
     const n = this.now, far = Math.hypot(at.x - n.x, at.z - n.z) > 6; n.x += (at.x - n.x) * (far ? 1 : k); n.z += (at.z - n.z) * (far ? 1 : k); n.rot += (at.rot - n.rot) * k;
     this.group.position.set(n.x, w.height(n.x, n.z) + 0.02, n.z); this.group.rotation.y = n.rot;
     const b = boxAt(this.recipe.key, { ...at, ...n }); u.uBox.value.set(b.x, b.z, b.w, b.d); u.uTurn.value.set(Math.cos(b.rot), Math.sin(b.rot));
-    this.lay(at.x, at.z);
+    this.lay(at.x, at.z); this.calm([at.x.toFixed(1), at.z.toFixed(1), (at.rot || 0).toFixed(1)].join());
+  }
+  // Where it would keep the wind off, as a soft pale patch on the ground behind it.
+  breaks() { const t = PICTURE[this.recipe.key](); return [{ rot: 0, ...t, x: this.aim.x, z: this.aim.z, ...(this.aim.rot !== undefined ? { rot: this.aim.rot } : {}) }]; }
+  calm(key) {
+    if (this.calmed === key) return; this.calmed = key; const g = this.game, w = g.weather.at(g.t), geo = this.floor.geometry, a = geo.attributes.aCalm, p = geo.attributes.position, { x, z } = this.floor.position;
+    const mine = w.wind < 1.2 ? [] : this.breaks().map(barrier).filter(b => b), all = mine.length ? [...barriers(g, x, z), ...mine] : [];
+    for (let i = 0; i < a.count; i++) a.setX(i, mine.length ? 1 - passes(g, x + p.getX(i), z + p.getZ(i), w.from, { high: 1.1, list: all }) : 0);
+    a.needsUpdate = true; this.floor.material.uniforms.uAir.value.set(Math.sin(w.from), Math.cos(w.from), mine.length ? 0.6 + w.wind * 0.3 : 0);
   }
   // The squares lie on the land around it.
   lay(x, z) {
@@ -97,17 +107,23 @@ export class Placing {
     p.needsUpdate = true;
   }
   makeFloor() {
-    const n = HALF * 2 / CELL, geo = new THREE.PlaneGeometry(HALF * 2, HALF * 2, n, n).rotateX(-Math.PI / 2);
+    const n = HALF * 2 / CELL, geo = new THREE.PlaneGeometry(HALF * 2, HALF * 2, n, n).rotateX(-Math.PI / 2); geo.setAttribute('aCalm', new THREE.Float32BufferAttribute(geo.attributes.position.count, 1));
     const m = new THREE.Mesh(geo, new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
-      uniforms: { uBox: { value: new THREE.Vector4() }, uTurn: { value: new THREE.Vector2(1, 0) }, uSeen: { value: 0 }, uLines: { value: 0 }, uTone: { value: CREAM.clone() }, uThrough: { value: 0 } },
-      vertexShader: 'varying vec2 vP; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vP = w.xz; gl_Position = projectionMatrix * viewMatrix * w; }',
-      fragmentShader: `varying vec2 vP; uniform vec4 uBox; uniform vec2 uTurn; uniform float uSeen, uLines, uThrough; uniform vec3 uTone;
+      uniforms: { uBox: { value: new THREE.Vector4() }, uTurn: { value: new THREE.Vector2(1, 0) }, uSeen: { value: 0 }, uLines: { value: 0 }, uTone: { value: CREAM.clone() }, uThrough: { value: 0 }, uTime: shared.uTime, uAir: { value: new THREE.Vector3(0, 1, 0) } },
+      vertexShader: 'attribute float aCalm; varying float vCalm; varying vec2 vP; void main(){ vCalm = aCalm; vec4 w = modelMatrix * vec4(position, 1.0); vP = w.xz; gl_Position = projectionMatrix * viewMatrix * w; }',
+      fragmentShader: `varying float vCalm; varying vec2 vP; uniform vec4 uBox; uniform vec2 uTurn; uniform float uSeen, uLines, uThrough, uTime; uniform vec3 uTone, uAir;
         float lines(float size){ vec2 q = vP / size, w = fwidth(q), d = abs(fract(q - 0.5) - 0.5) / max(w, vec2(1e-5)); return 1.0 - smoothstep(0.4, 1.5, min(d.x, d.y)); }
         void main(){
           vec2 d = vP - uBox.xy, l = vec2(d.x * uTurn.x - d.y * uTurn.y, d.x * uTurn.y + d.y * uTurn.x), e = abs(l) - uBox.zw; float out_ = max(e.x, e.y), px = length(fwidth(vP)) * 0.75;
           float fade = 1.0 - smoothstep(1.2, ${(HALF - 0.4).toFixed(1)}, length(d)), inside = 1.0 - smoothstep(-px, px, out_), rim = 1.0 - smoothstep(px * 0.7, px * 2.2, abs(out_));
           float a = uLines * fade * (lines(${CELL.toFixed(1)}) * 0.12 + lines(${(CELL * 2).toFixed(1)}) * 0.10); a = max(a, max(inside * 0.13, rim * 0.75)); if (uThrough > 0.5) a = max(inside * 0.05, rim * 0.3);
+          // The wind as thin strokes running over the ground. They thin out and stop where it would be calm.
+          if (uThrough < 0.5 && uAir.z > 0.0) {
+            float go = dot(vP, uAir.xy), over = dot(vP, vec2(-uAir.y, uAir.x)) + 0.05 * sin(go * 1.7), lane = floor(over / 0.42), h = fract(sin(lane * 12.9898) * 43758.5453), s = fract((go - uTime * uAir.z * (0.8 + 0.4 * h)) / 2.6 + h), w = max(fwidth(over), 0.012);
+            float stroke = smoothstep(0.0, 0.3, s) * (1.0 - smoothstep(0.42, 0.5, s)) * (1.0 - smoothstep(w * 0.7, w * 2.0, abs(fract(over / 0.42) - 0.5) * 0.42)), round_ = 1.0 - smoothstep(3.6, 5.3, length(d));
+            a = max(a, stroke * round_ * 0.62 * (1.0 - smoothstep(0.15, 0.62, vCalm))); a = max(a, smoothstep(0.25, 0.8, vCalm) * round_ * 0.10);
+          }
           gl_FragColor = vec4(uTone, a * uSeen); }`,
     }));
     m.frustumCulled = false; m.renderOrder = 4;

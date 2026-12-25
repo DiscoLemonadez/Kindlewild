@@ -237,15 +237,6 @@ function fireOnSnow(g, t, dt) {
     if (t.thaw >= 1) { t.thaw = 0; clearPatch(g, t.x, t.z, 2.3); }
   }
 }
-// What a snow wall leaves of the wind at a spot, when it blows towards (sin from, cos from).
-export function windBreak(g, x, z, from) {
-  let k = 1; const wx = Math.sin(from), wz = Math.cos(from);
-  for (const t of g.things) if (t.type === 'snowwall') {
-    const dx = x - t.x, dz = z - t.z, along = dx * wx + dz * wz, side = Math.abs(dx * wz - dz * wx), face = Math.abs(Math.cos(from - t.rot));
-    if (along > -0.4 && along < 4 && side < 1.6) k = Math.min(k, 1 - 0.65 * t.h * face * (1 - Math.max(0, along - 2.5) / 2));
-  }
-  return k;
-}
 // Snow on a roof of boughs or debris is one more layer against the cold.
 export const roofSnow = (g, t) => Math.min(0.5, snowOn(g, t)) / 0.5;
 
