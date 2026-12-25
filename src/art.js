@@ -56,14 +56,14 @@ function join(list) {
 
 export async function loadArt(base, progress = () => {}) {
   const models = {}, tex = {}, stages = {}, all = Object.keys(PICTURES).length + 4;      // stages: the hut's pieces, kept apart so it can be built up
-  let done = 0, builder, pack; const men = {};
+  let done = 0, builder, pack;
   const tick = n => progress((done += n) / all);
   const loadModels = async () => {
     const r = await fetch(base + 'models.json');
     if (!r.ok) throw new Error(`The models did not load (${r.status})`);
     for (const { name, glb } of await r.json()) {
       const g = readGlb(Uint8Array.from(atob(glb), c => c.charCodeAt(0)).buffer);
-      if (name === 'builder') builder = g; else if (name === 'builder_pack') pack = g; else if (name.startsWith('man_')) men[name.slice(4)] = g;
+      if (name === 'builder') builder = g; else if (name === 'builder_pack') pack = g;
       else if (name === 'debris_hut') for (const d of g.nodes) stages[d.name] = d.parts.map(p => ({ ...p, geo: p.geo.clone().applyMatrix4(d.matrix) }));
       else models[name] = flatten(g);
     }
@@ -76,5 +76,5 @@ export async function loadArt(base, progress = () => {}) {
     tex[k] = t; tick(1);
   };
   await Promise.all([loadModels(), ...Object.entries(PICTURES).map(picture)]);
-  return { models, tex, builder, men, pack, stages };
+  return { models, tex, builder, pack, stages };
 }

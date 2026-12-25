@@ -48,36 +48,36 @@ const hoop = (x, y, z, rx, rz, n, bulge) => ring(x, y, z, rx, rz, n, bulge).map(
 
 function mittens(S, wool) {
   for (const s of [1, -1]) {
-    const x = s * 0.269, hold = on(s > 0 ? 'hand_L' : 'hand_R'), main = wool ? WOOL : HIDE;
-    S.loft([[0.945, 0.062, 0.063, 0.006], [0.905, 0.061, 0.062, 0.006], [0.875, 0.047, 0.055, 0.008], [0.835, 0.049, 0.062, 0.011], [0.795, 0.045, 0.058, 0.012], [0.768, 0.031, 0.04, 0.012]].map(([y, a, b, z]) => ring(x, y, z, a, b, 14)), j => (wool && j < 2 ? WOOL2 : !wool && j === 2 ? SEAM : main), hold, { ends: [true, true] });
-    S.loft([[0.872, 0.05, 0.02], [0.85, 0.075, 0.024], [0.822, 0.087, 0.021], [0.806, 0.088, 0.011]].map(([y, z, r]) => ring(x - s * 0.012, y, z, r, r, 8)), main, hold, { ends: [true, true] });
-    if (!wool) S.trim(hoop(x, 0.93, 0.006, 0.064, 0.065, 18), 0.02, 0.017, hold);
+    const x = s * 0.250, hold = on(s > 0 ? 'hand_L' : 'hand_R'), main = wool ? WOOL : HIDE;
+    S.loft([[0.945, 0.059, 0.060, 0.004], [0.895, 0.058, 0.059, 0.006], [0.868, 0.043, 0.052, 0.012], [0.82, 0.042, 0.058, 0.014], [0.765, 0.040, 0.054, 0.014], [0.715, 0.035, 0.044, 0.014], [0.692, 0.022, 0.028, 0.014]].map(([y, a, b, z]) => ring(x, y, z, a, b, 14)), j => (wool && j < 2 ? WOOL2 : !wool && j === 2 ? SEAM : main), hold, { ends: [true, true] });
+    S.loft([[0.852, 0.05, 0.02], [0.826, 0.074, 0.024], [0.788, 0.082, 0.022], [0.766, 0.082, 0.012]].map(([y, z, r]) => ring(x - s * 0.012, y, z, r, r, 8)), main, hold, { ends: [true, true] });
+    if (!wool) S.trim(hoop(x, 0.925, 0.005, 0.061, 0.062, 18), 0.02, 0.017, hold);
   }
 }
 
 // The hood: fur side out, a pale ruff round the face, and a skirt that lies on the shoulders.
 function hood(S) {
-  const C = [0, 1.762, -0.012], R = [0.122, 0.138, 0.134], N = 18, hold = on('head'), rows = 7, last = 1.92;
+  const C = [0, 1.776, -0.012], R = [0.110, 0.138, 0.130], N = 18, hold = on('head'), rows = 7, last = 1.92;
   const spot = (t, a, k = 1) => [C[0] + R[0] * k * sin(t) * cos(a), C[1] + R[1] * k * sin(t) * sin(a), C[2] - R[2] * k * cos(t)];
   S.loft(Array.from({ length: rows }, (_, j) => Array.from({ length: N }, (_, k) => spot(mix(0.22, last, j / (rows - 1)), k / N * 2 * PI, 1 + 0.028 * ((j + k) % 2)))), (j, k) => ((j * 2 + k) % 5 ? HAIR : HAIR.map((c, i) => mix(c, PALE[i], 0.35))), hold, { ends: [true, false] });
   S.trim(Array.from({ length: 22 }, (_, k) => { const a = k / 22 * 2 * PI, out = [cos(a), sin(a), 0.1]; return { p: spot(last, a, 0.985), out, side: [0, 0, 1] }; }), 0.021, 0.03, hold, { tones: [PALE.map(c => c * 0.8), PALE] });
   const neck = (x, y) => blend('torso', 'head', step(1.52, 1.65, y));
-  S.loft([[1.665, 0.1, 0.092, -0.022], [1.61, 0.098, 0.1, -0.008], [1.56, 0.118, 0.112, -0.002], [1.515, 0.168, 0.138, 0.002], [1.488, 0.205, 0.152, 0.004]].map(([y, a, b, z]) => ring(0, y, z, a, b, N, 2.2)), HAIR, neck);
-  S.trim(hoop(0, 1.487, 0.004, 0.205, 0.152, 28, 2.2), 0.016, 0.012, on('torso'));
+  S.loft([[1.680, 0.092, 0.088, -0.018], [1.630, 0.100, 0.100, -0.012], [1.595, 0.114, 0.110, -0.012], [1.568, 0.150, 0.126, -0.012], [1.535, 0.196, 0.146, -0.010]].map(([y, a, b, z]) => ring(0, y, z, a, b, N, 2.2)), HAIR, neck);
+  S.trim(hoop(0, 1.533, -0.010, 0.196, 0.146, 28, 2.2), 0.016, 0.012, on('torso'));
 }
 
 // The vest: hide outside and fur inside, so the fur shows where it is cut: neck, arms, front and hem.
 function vest(S, cloth) {
-  const rows = [[0.872, 0.202, 0.162, 0.002], [0.93, 0.197, 0.162, 0.002], [1.05, 0.183, 0.158, 0.003], [1.18, 0.182, 0.163, 0.005], [1.3, 0.188, 0.168, 0.005], [1.39, 0.196, 0.16, 0.004], [1.455, 0.199, 0.132, 0.002], [1.505, 0.155, 0.102, 0], [1.535, 0.098, 0.082, 0]], N = 24, B = 2.6;
+  const rows = [[0.872, 0.224, 0.176, -0.006], [0.93, 0.220, 0.174, -0.006], [1.05, 0.203, 0.162, 0.002], [1.18, 0.193, 0.152, 0.008], [1.3, 0.206, 0.158, 0.006], [1.39, 0.206, 0.152, -0.002], [1.455, 0.202, 0.140, -0.010], [1.515, 0.178, 0.120, -0.014], [1.56, 0.126, 0.102, -0.014], [1.592, 0.088, 0.086, -0.012]], N = 24, B = 2.6;
   const at = y => { let i = 0; while (i < rows.length - 2 && rows[i + 1][0] < y) i++; const a = rows[i], b = rows[i + 1], k = (y - a[0]) / (b[0] - a[0]); return a.map((v, q) => mix(v, b[q], k)); };
   S.loft([...rows].reverse().map(([y, a, b, z]) => ring(0, y, z, a, b, N, B)), HIDE, cloth);
-  S.trim(hoop(0, 0.878, 0.002, 0.204, 0.164, 40, B), 0.02, 0.014, cloth); S.trim(hoop(0, 1.525, 0, 0.112, 0.093, 22, B), 0.022, 0.024, on('torso'));
-  const down = Array.from({ length: 27 }, (_, i) => { const y = mix(1.505, 0.885, i / 26), r = at(y); return { p: [0, y, r[3] + r[2]], out: [0, 0.05, 1], side: [1, 0, 0] }; }); S.trim(down, 0.02, 0.012, cloth, { closed: false });
+  S.trim(hoop(0, 0.878, -0.006, 0.225, 0.177, 40, B), 0.02, 0.014, cloth); S.trim(hoop(0, 1.585, -0.012, 0.096, 0.092, 22, B), 0.022, 0.024, on('torso'));
+  const down = Array.from({ length: 27 }, (_, i) => { const y = mix(1.555, 0.885, i / 26), r = at(y); return { p: [0, y, r[3] + r[2]], out: [0, 0.05, 1], side: [1, 0, 0] }; }); S.trim(down, 0.02, 0.012, cloth, { closed: false });
   for (const y of [1.34, 1.2, 1.06]) { const r = at(y), z = r[3] + r[2] + 0.014; S.loft([-0.036, -0.03, 0.03, 0.036].map((x, j) => { const q = j % 3 ? 0.0085 : 0.004; return Array.from({ length: 6 }, (_, k) => [x, y + q * cos(k / 6 * 2 * PI), z + q * sin(k / 6 * 2 * PI)]); }), BONE, cloth, { ends: [true, true] }); }
-  for (const s of [1, -1]) { const arm = s > 0 ? 'upper_arm_L' : 'upper_arm_R'; S.trim(Array.from({ length: 20 }, (_, k) => { const a = -s * k / 20 * 2 * PI, u = cos(a), v = sin(a); return { p: [s * (0.217 - 0.022 * u), 1.4 + 0.098 * u, 0.088 * v], out: [s * 0.1, u, v], side: [s, 0.12 * u, 0] }; }), 0.018, 0.014, () => blend('torso', arm, 0.45)); }
+  for (const s of [1, -1]) { const arm = s > 0 ? 'upper_arm_L' : 'upper_arm_R'; S.trim(Array.from({ length: 20 }, (_, k) => { const a = -s * k / 20 * 2 * PI, u = cos(a), v = sin(a); return { p: [s * (0.198 - 0.020 * u), 1.44 + 0.092 * u, -0.010 + 0.086 * v], out: [s * 0.1, u, v], side: [s, 0.12 * u, 0] }; }), 0.018, 0.014, () => blend('torso', arm, 0.45)); }
 }
 
-const liners = S => { for (const s of [1, -1]) S.trim(hoop(s * 0.104, 0.262, -0.008, 0.09, 0.092, 22), 0.026, 0.017, on(s > 0 ? 'shin_L' : 'shin_R')); };
+const liners = S => { for (const s of [1, -1]) S.trim(hoop(s * 0.104, 0.098, -0.010, 0.066, 0.070, 22), 0.026, 0.017, on(s > 0 ? 'shin_L' : 'shin_R')); };
 
 // The robe is eight furs sewn edge to edge. Each keeps its own shade.
 const patch = (j, k) => { const d = 0.75 + 0.5 * (((j >> 1) * 5 + (k >> 2) * 3) % 4) / 3; return HAIR.map((c, i) => mix(c, PALE[i], 0.22) * d); };

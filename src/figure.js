@@ -11,31 +11,8 @@ const stencil = { stencilWrite: true, stencilRef: 1, stencilZPass: THREE.Replace
 
 // What each part of the body wears, painted on by place: zip and pockets, worn knees, boot soles, eyes.
 export const WEAR = { plain: 0, jacket: 1, sweater: 2, shirt: 3, pants: 4, boots: 5, skin: 6, asleep: 7, hat: 8, fur: 9, robe: 10, under: 11, socks: 12 };
-// Measured on the body as it was built: x to his left, y up from the soles, z forward, in metres.
+// Measured on the body as tools/shape-man.py makes it: x to his left, y up from the soles, z forward, in metres. Only seams and edges: folds are in his shape.
 const DETAIL = `
-  float ax = abs(vB.x), front = step(0.02, vB.z), chest = step(ax, 0.185), d = 1.0;
-  if (uWear > 0.5 && uWear < 1.5) {                       // canvas jacket: yoke, zip, two pockets, hem and cuffs
-    if (vB.y > 1.36) d = 0.80;
-    if ((chest > 0.5 && vB.y < 0.862) || (ax > 0.21 && vB.y < 0.885)) d = 0.74;
-    if (front * chest > 0.5) { if (ax < 0.009) d = 0.50; float flap = box(vec2(ax, vB.y), vec2(0.105, 1.00), vec2(0.048, 0.016)), pocket = box(vec2(ax, vB.y), vec2(0.105, 0.955), vec2(0.048, 0.060)); if (pocket < 0.0) d = 0.88; if (abs(pocket) < 0.005 || flap < 0.0) d = 0.62; }
-  } else if (uWear > 1.5 && uWear < 2.5) {                // sweater: knitted bands at the hem, cuffs and chest
-    if ((chest > 0.5 && vB.y < 0.875) || (ax > 0.21 && vB.y < 0.90)) d = 0.78 + 0.10 * step(0.0, sin(vB.x * 260.0));
-    if (abs(vB.y - 1.285) < 0.018 || abs(vB.y - 1.225) < 0.007) d = 0.74;
-  } else if (uWear > 2.5 && uWear < 3.5) {                // shirt: a front edge with buttons, and a collar
-    if (front * chest > 0.5) { if (abs(vB.x - 0.016) < 0.004) d = 0.66; if (length(vec2(vB.x, mod(vB.y, 0.095) - 0.047)) < 0.0085) d = 1.7; }
-    if ((ax > 0.21 && vB.y < 0.885) || vB.y > 1.475) d = 0.80;
-  } else if (uWear > 3.5 && uWear < 4.5) { if (front > 0.5 && box(vec2(ax, vB.y), vec2(0.10, 0.50), vec2(0.055, 0.075)) < 0.0) d = 1.18; }
-  else if (uWear > 4.5 && uWear < 5.5) { if (vB.y < 0.035) d = 0.55; else if (vB.y > 0.215) d = 1.5; }
-  else if (uWear > 5.5 && uWear < 7.5) { if (vB.y > 1.6 && vB.z > 0.05) { vec2 e = vec2(ax - 0.040, vB.y - 1.752); if (uWear < 6.5 ? length(e * vec2(1.0, 0.8)) < 0.0125 : abs(e.y) < 0.004 && abs(e.x) < 0.016) d = 0.12; } }
-  else if (uWear > 8.5) {                                 // fur: short strokes lying downward, and on the robe the seams between skins
-    float w = atan(vB.x, vB.z) * 0.16, row = floor(vB.y / 0.034); vec2 q = vec2(w + row * 0.0067 + vB.y * 0.12, vB.y); float col = floor(q.x / 0.013), r = fract(sin(col * 12.99 + row * 78.23) * 43758.5);
-    vec2 in_ = vec2(fract(q.x / 0.013) - 0.5, fract(q.y / 0.034)); if (abs(in_.x) < 0.34 * in_.y) d = r < 0.34 ? 0.70 : r > 0.78 ? 1.26 : 1.0;
-    if (uWear > 9.5) { float seam = min(abs(mod(vB.y + 0.012 * sin(vB.x * 23.0), 0.36) - 0.18), abs(abs(vB.x + 0.012 * sin(vB.y * 21.0)) - 0.13)); if (seam < 0.006) d = 0.58; }
-  } else if (uWear > 7.5) { if (vB.y < 1.808) d = 0.74; }
-  outgoingLight *= d;`;
-// The same for the reshaped man, whose clothes are cut separately. Only seams, cuffs and edges: folds are in his shape.
-const HEAD = STYLE.man === 'real' ? [0.0325, 1.766, 1] : [0.0345, 1.777, 1.12];
-const FITTED = `
   float ax = abs(vB.x), front = step(0.02, vB.z), d = 1.0, cuff = step(0.205, ax) * (1.0 - step(0.918, vB.y)), px = length(fwidth(vB));
   #define INK(dist, wide, dark) d = mix(d, dark, 1.0 - smoothstep(wide - 0.5 * px, wide + 0.9 * px, abs(dist)))
   #define BELOW(edge, dark) d = mix(dark, d, smoothstep(edge - px, edge + px, vB.y))
@@ -49,14 +26,19 @@ const FITTED = `
     d = mix(d, 0.86, cuff); if (vB.y > 1.572 && ax < 0.10) d = 0.90;
   } else if (uWear > 3.5 && uWear < 4.5) { BELOW(0.085, 0.88); }
   else if (uWear > 4.5 && uWear < 5.5) { BELOW(0.026, 0.58); if (vB.z > 0.02 && vB.y > 0.075 && abs(ax - 0.109) < 0.016) d *= 1.0 + 0.5 * smoothstep(0.2, 0.8, sin(vB.y * 330.0)) * (1.0 - smoothstep(0.004, 0.012, px)); }
-  else if (uWear > 5.5 && uWear < 7.5) { if (vB.y > 1.6 && vB.z > 0.05) { vec2 e = vec2(ax - ${HEAD[0]}, vB.y - ${HEAD[1]}) / ${HEAD[2].toFixed(2)}; if (uWear < 6.5) { INK(length(e * vec2(0.8, 1.25)), 0.0085, 0.16); } else { INK(max(abs(e.y) * 4.0, abs(e.x)), 0.012, 0.2); } } }
+  else if (uWear > 5.5 && uWear < 7.5) { if (vB.y > 1.6 && vB.z > 0.05) { vec2 e = vec2(ax - 0.0325, vB.y - 1.766); if (uWear < 6.5) { INK(length(e * vec2(0.8, 1.25)), 0.0085, 0.16); } else { INK(max(abs(e.y) * 4.0, abs(e.x)), 0.012, 0.2); } } }
+  else if (uWear > 8.5 && uWear < 10.5) {                                 // fur: short strokes lying downward, and on the robe the seams between skins
+    float w = atan(vB.x, vB.z) * 0.16, row = floor(vB.y / 0.034); vec2 q = vec2(w + row * 0.0067 + vB.y * 0.12, vB.y); float col = floor(q.x / 0.013), r = fract(sin(col * 12.99 + row * 78.23) * 43758.5);
+    vec2 in_ = vec2(fract(q.x / 0.013) - 0.5, fract(q.y / 0.034)); if (abs(in_.x) < 0.34 * in_.y) d = r < 0.34 ? 0.70 : r > 0.78 ? 1.26 : 1.0;
+    if (uWear > 9.5) { float seam = min(abs(mod(vB.y + 0.012 * sin(vB.x * 23.0), 0.36) - 0.18), abs(abs(vB.x + 0.012 * sin(vB.y * 21.0)) - 0.13)); if (seam < 0.006) d = 0.58; }
+  }
   else if (uWear > 10.5 && uWear < 11.5) {                // long underwear, one piece, buttoned to the waist
     if (front > 0.5 && ax < 0.05 && vB.y > 1.0 && vB.y < 1.56) { INK(vB.x - 0.013, 0.0016, 0.80); INK(length(vec2(vB.x, mod(vB.y, 0.085) - 0.042)), 0.005, 0.62); }
     if (cuff > 0.5 || vB.y > 1.572 || vB.y < 0.125) d = 0.88;
   } else if (uWear > 11.5) { BELOW(0.03, 0.84); }
   outgoingLight *= d;`;
 // One colour in three flat tones, lit from where the light comes from, times the light he stands in.
-export function flatPaint(rgb, { tone, from, soft }, wear = WEAR.plain, fitted = false) {
+export function flatPaint(rgb, { tone, from, soft }, wear = WEAR.plain) {
   const m = new THREE.MeshBasicMaterial({ color: new THREE.Color().setRGB(rgb[0], rgb[1], rgb[2]), ...stencil }), wears = m.userData.wear = { value: wear };
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, { uTone: tone, uFrom: from, uSoft: soft, uWear: wears });
@@ -71,14 +53,14 @@ export function flatPaint(rgb, { tone, from, soft }, wear = WEAR.plain, fitted =
       uniform vec3 uTone, uFrom; uniform float uSoft, uWear; varying vec3 vN, vB;
       float box(vec2 p, vec2 c, vec2 h){ vec2 d = abs(p - c) - h; return max(d.x, d.y); }`).replace('#include <opaque_fragment>', `{
         vec3 n = normalize(vN); float up = dot(n, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz)), lit = dot(n, (viewMatrix * vec4(uFrom, 0.0)).xyz);
-        float t = lit * 0.7 + up * 0.35${fitted ? '' : ' + 0.05 * sin(vB.y * 31.0 + vB.x * 17.0) + 0.04 * sin(vB.x * 43.0 - vB.z * 29.0)'};       // a hand-drawn waver along the edge of each tone
-        float k = ${fitted ? 'mix(mix(0.62, 1.0, smoothstep(-0.22, 0.14, t)), 1.24, smoothstep(0.62, 0.94, t))' : 'mix(mix(0.60, 1.0, smoothstep(-0.10, 0.02, t)), 1.32, smoothstep(0.72, 0.84, t))'}; ${STYLE.smooth ? `k = mix(k, 0.50 + 0.82 * smoothstep(-0.55, 1.05, t), ${STYLE.smooth.toFixed(2)}); { float weave = fract(sin(dot(floor(vB * 210.0), vec3(12.99, 78.23, 37.72))) * 43758.5) - 0.5, fold = sin(vB.y * 19.0 + 2.2 * sin(vB.x * 15.0 + vB.z * 11.0)) * sin(vB.x * 26.0 + 1.7 * sin(vB.y * 12.0)); float cloth = ${fitted ? '0.0' : '1.0 - step(5.5, uWear) * step(uWear, 7.5)'}; k *= 1.0 + cloth * (${(0.16 * STYLE.detail).toFixed(2)} * weave + ${(0.10 * STYLE.detail).toFixed(2)} * fold); }` : ''} k = mix(k, 0.96, uSoft);
+        float t = lit * 0.7 + up * 0.35;
+        float k = mix(mix(0.62, 1.0, smoothstep(-0.22, 0.14, t)), 1.24, smoothstep(0.62, 0.94, t)); ${STYLE.smooth ? `k = mix(k, 0.50 + 0.82 * smoothstep(-0.55, 1.05, t), ${STYLE.smooth.toFixed(2)});` : ''} k = mix(k, 0.96, uSoft);
         outgoingLight *= mix(vec3(0.92, 1.0, 1.06) * k, vec3(k), smoothstep(0.7, 1.0, k)); }
-      { ${fitted ? FITTED : DETAIL} }
+      { ${DETAIL} }
       outgoingLight *= uTone;
 #include <opaque_fragment>`);
   };
-  m.vertexColors = fitted; m.customProgramCacheKey = () => (fitted ? 'fitted' : 'figure'); return m;
+  m.customProgramCacheKey = () => 'figure'; return m;
 }
 // The line is the same shape pushed out a little and drawn from behind.
 function lineFor(light) {
@@ -87,7 +69,7 @@ function lineFor(light) {
   line.onBeforeCompile = s => {
     s.uniforms.uWide = width; s.uniforms.uInk = light.ink;
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uWide;').replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += normalize(normal) * uWide;')
-      .replace('#include <project_vertex>', `#include <project_vertex>\n${STYLE.man ? 'gl_Position.z -= projectionMatrix[2][2] * 0.11;' : ''}`);          // a little behind him, so folds never draw a line of their own
+      .replace('#include <project_vertex>', `#include <project_vertex>\ngl_Position.z -= projectionMatrix[2][2] * 0.11;`);          // a little behind him, so folds never draw a line of their own
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uInk;').replace('#include <opaque_fragment>', 'outgoingLight = uInk;\n#include <opaque_fragment>');
   };
   return line;

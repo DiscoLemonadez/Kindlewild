@@ -1,10 +1,10 @@
-"""Shapes the man and each layer he wears: python tools/shape-man.py [simple|real ...]   writes art/man_<look>.glb
+"""Shapes the man and each layer he wears: python tools/shape-man.py   writes art/builder.glb
 Needs numpy, scipy, scikit-image and fast-simplification. Run tools/pack-models.mjs afterwards.
 
 Every garment is its own closed shape, written as a distance field (metres, z up, facing +y, his right hand at +x), so a coat hangs like a coat and
 long underwear fits like long underwear. Arms are modelled held out from the body and then lowered, so a sleeve never grows into the side of the coat.
 Joint names and the way they turn are what src/person.js poses, so keep them."""
-import sys, os, json, struct
+import os, json, struct
 import numpy as np
 from scipy.interpolate import PchipInterpolator
 from skimage.measure import marching_cubes
@@ -46,9 +46,7 @@ def barrel(p, rows, e=2.3, r=.012):
     q = np.stack([f + r, h + r], -1); return np.linalg.norm(np.maximum(q, 0), axis=-1) + np.minimum(q.max(-1), 0) - r
 
 class Man:
-    """real: 1 has folds, fingers and a face with features. 0 keeps the same build in plain shapes."""
-    def __init__(s, real):
-        s.real = real; s.big = 1.0 if real else 1.07                      # the plain one has a slightly larger head, so it reads from far off
+    def __init__(s):
         s.top = dict(
             jacket=dict(body=[(.825, .195, .143, -.004), (.92, .193, .143, -.004), (1.06, .176, .133, .008), (1.18, .178, .134, .010), (1.32, .194, .141, .006), (1.42, .186, .130, -.008), (1.49, .130, .100, -.018), (1.545, .080, .076, -.012)],
                         arm=[.066, .063, .057, .056, .047], shoulder=.060, cuff=.890, cloth=1.0, over=.024),
@@ -66,16 +64,16 @@ class Man:
     def sleeve(s, q, w):                                                   # q hangs down, right side
         a, b, c, d, e = w['arm']; S, E, W = SHOULDER, ELBOW, WRIST; end = W + V3(.001, .001, w['cuff'] - W[2])
         f = limb(q, [S, S + (E - S) * .5, E, E + (W - E) * .4, end], [a, b, c, d, e], .03); x, y, z = q[..., 0], q[..., 1], q[..., 2]
-        if s.real:                                                         # cloth gathers inside the elbow and above the cuff
-            k = w['cloth']; f = f - k * .0030 * np.sin((z - y * .9) * 74) * bump(z, 1.15, .07) * ss(-.02, .05, y) - k * .0024 * np.sin((z + y * .6) * 66 + 1) * bump(z, .985, .055) * ss(-.05, .03, y)
+        # cloth gathers inside the elbow and above the cuff
+        k = w['cloth']; f = f - k * .0030 * np.sin((z - y * .9) * 74) * bump(z, 1.15, .07) * ss(-.02, .05, y) - k * .0024 * np.sin((z + y * .6) * 66 + 1) * bump(z, .985, .055) * ss(-.05, .03, y)
         return np.maximum(f, w['cuff'] - z)
     def top_of(s, name):
         w = s.top[name]
         def f(p):
             q = mirror(p); x, y, z = p[..., 0], p[..., 1], p[..., 2]; t = s.trunk(p, w)
-            if s.real:                                                     # folds pulled from the armpits, and long soft ones down to the hem
-                k = w['cloth']; a = np.arctan2(p[..., 0], p[..., 1]); hem = w['body'][0][0]
-                t = t - k * .0065 * np.sin(a * 5 + 1.1 * np.sin(z * 7 + a)) * (1 - ss(hem + .05, hem + .30, z)) - k * .0045 * np.sin((z * .85 + q[..., 0]) * 52) * bump(z, 1.29, .08) * ss(.06, .14, q[..., 0]) - k * .0040 * np.sin(z * 50 + 2.0 * np.sin(x * 8 + 1)) * bump(z, 1.06, .07) * ss(.05, .15, q[..., 0])
+            # folds pulled from the armpits, and long soft ones down to the hem
+            k = w['cloth']; a = np.arctan2(p[..., 0], p[..., 1]); hem = w['body'][0][0]
+            t = t - k * .0065 * np.sin(a * 5 + 1.1 * np.sin(z * 7 + a)) * (1 - ss(hem + .05, hem + .30, z)) - k * .0045 * np.sin((z * .85 + q[..., 0]) * 52) * bump(z, 1.29, .08) * ss(.06, .14, q[..., 0]) - k * .0040 * np.sin(z * 50 + 2.0 * np.sin(x * 8 + 1)) * bump(z, 1.06, .07) * ss(.05, .15, q[..., 0])
             f = join(t, s.sleeve(lower(q), w), .035)
             if name == 'jacket':                                           # a collar that stands up a little and falls open
                 c = np.maximum(np.abs(cone(p, (0, -.014, 1.52), (0, .002, 1.66), .082, .083)) - .007, np.maximum(z - 1.628 - .012 * (y < 0) + .25 * np.maximum(0, y - .02), 1.53 - z)); c = np.maximum(c, .026 - q[..., 0] - 9 * (y < 0)); f = join(f, c, .012)
@@ -88,8 +86,7 @@ class Man:
         q = mirror(p); z = p[..., 2]; y = p[..., 1]; o = .011 * loose
         f = limb(q, [(.092, -.006, .90), (.099, .002, .70), (.102, .008, .50), (.104, -.010, .34), (.104, -.014, .085 if loose else .10)], [.083 + o, .071 + o, .056 + o * 1.35, .053 + o * 1.45, .037 + o * 2.6], .05)
         f = join(f, s.seat(p), .035)
-        if s.real:
-            k = .5 + .5 * loose; f = f - k * .0028 * np.sin((z + y * .8) * 58) * bump(z, .50, .07) * ss(.03, -.03, y) - k * .0026 * np.sin((z - y * .5) * 62 + 2) * bump(z, .17, .06) - k * .0040 * np.sin((z * .8 + q[..., 0]) * 52) * bump(z, .85, .06) * ss(.0, .06, y)
+        k = .5 + .5 * loose; f = f - k * .0028 * np.sin((z + y * .8) * 58) * bump(z, .50, .07) * ss(.03, -.03, y) - k * .0026 * np.sin((z - y * .5) * 62 + 2) * bump(z, .17, .06) - k * .0040 * np.sin((z * .8 + q[..., 0]) * 52) * bump(z, .85, .06) * ss(.0, .06, y)
         return np.maximum(f, (.062 + .10 * np.maximum(0, -y - .02) * -1 + .12 * np.maximum(0, y) if loose else .085) - z)      # trousers break over the boot and reach lower at the heel
     def pants(s, p): return np.maximum(s.legs(p, 1), p[..., 2] - 1.0)
     def foot(s, p, boot):
@@ -100,31 +97,27 @@ class Man:
         else: f = np.maximum(f, z - .20)
         return np.maximum(f, .001 - z)
     def hand(s, q):                                                       # q hangs down, right side. The palm faces his leg
-        W = WRIST; d = q - W; big = 1 if s.real else 1.03; d = d / big; x, y, z = d[..., 0], d[..., 1], d[..., 2]
+        d = q - WRIST
         f = join(cone(d, (0, 0, .05), (0, .001, -.02), .027, .026), box(d, (.002, .006, -.062), (.0165, .041, .046), .015), .025)
-        if s.real:
-            for i in range(4):
-                Y = .037 - .0215 * i; l = [.92, 1.02, .97, .78][i]; f = join(f, limb(d, [(.004, Y, -.098), (-.002, Y + .001, -.098 - .040 * l), (-.019, Y + .003, -.098 - .070 * l)], [.0112, .0102, .0088], .006), .006)
-        else: f = join(f, limb(d, [(.004, .004, -.090), (-.002, .006, -.130), (-.018, .008, -.158)], [.020, .019, .016], .01) , .02); f = join(f, box(d, (-.002, .005, -.118), (.0155, .038, .036), .014), .015)
-        return join(f, limb(d, [(.0, .034, -.034), (-.008, .058, -.072), (-.012, .060, -.104)], [.017, .0135, .0105], .01), .014) * big
+        for i in range(4):
+            Y = .037 - .0215 * i; l = [.92, 1.02, .97, .78][i]; f = join(f, limb(d, [(.004, Y, -.098), (-.002, Y + .001, -.098 - .040 * l), (-.019, Y + .003, -.098 - .070 * l)], [.0112, .0102, .0088], .006), .006)
+        return join(f, limb(d, [(.0, .034, -.034), (-.008, .058, -.072), (-.012, .060, -.104)], [.017, .0135, .0105], .01), .014)
     # ---- head
-    def scaled(s, f): c = V3(0, 0, 1.60); return lambda p: f((p - c) / s.big + c) * s.big
     def skull(s, p):
         f = ball(p, (0, -.010, 1.788), (.0765, .097, .098)); f = join(f, ball(p, (0, .026, 1.722), (.0600, .070, .080)), .035); f = join(f, ball(p, (0, .068, 1.668), (.030, .030, .026)), .03); return f
     def face(s, p):
         q = mirror(p); f = join(s.skull(p), cone(p, (0, -.014, 1.50), (0, -.006, 1.70), .053, .057), .025)
         f = join(f, limb(q, [(0, .096, 1.760), (0, .112, 1.727)], [.0095, .0145], .01), .012)
-        if s.real:
-            f = join(f, limb(q, [(.006, .092, 1.785), (.045, .072, 1.788)], [.011, .009]), .014); f = -join(-f, ball(q, (.032, .102, 1.766), (.017, .017, .012)), .010); f = join(f, ball(q, (.046, .066, 1.735), (.022, .022, .016)), .02); f = join(f, ball(q, (0, .090, 1.697), (.020, .014, .008)), .008)
+        f = join(f, limb(q, [(.006, .092, 1.785), (.045, .072, 1.788)], [.011, .009]), .014); f = -join(-f, ball(q, (.032, .102, 1.766), (.017, .017, .012)), .010); f = join(f, ball(q, (.046, .066, 1.735), (.022, .022, .016)), .02); f = join(f, ball(q, (0, .090, 1.697), (.020, .014, .008)), .008)
         return join(f, ball(q, (.078, -.006, 1.750), (.009, .021, .031)), .008)
     def beard(s, p):
         q = mirror(p); x, y, z = q[..., 0], p[..., 1], p[..., 2]; base = join(s.skull(p), cone(p, (0, -.014, 1.50), (0, -.006, 1.70), .053, .057), .02); f = base - .008 - (.008 * bump(z, 1.665, .03) * ss(.0, .05, y))
-        if s.real: f = f - .0014 * np.sin(p[..., 0] * 120 + 2 * np.sin(z * 40))
-        edge = 1.708 + .055 * ss(.030, .004, y); f = np.maximum(f, z - edge); f = np.maximum(f, 1.640 + .30 * np.maximum(0, .035 - y) - z); f = np.maximum(f, -.012 - y); mouth = ball(p, (0, .100, 1.694), (.021, .03, .0065)); f = np.maximum(f, -mouth) if s.real else f
+        f = f - .0014 * np.sin(p[..., 0] * 120 + 2 * np.sin(z * 40))
+        edge = 1.708 + .055 * ss(.030, .004, y); f = np.maximum(f, z - edge); f = np.maximum(f, 1.640 + .30 * np.maximum(0, .035 - y) - z); f = np.maximum(f, -.012 - y); mouth = ball(p, (0, .100, 1.694), (.021, .03, .0065)); f = np.maximum(f, -mouth)
         hair = np.maximum(np.maximum(ball(p, (0, -.012, 1.786), (.0835, .104, .104)), y - .004), 1.690 - z); return np.minimum(f, hair)
     def hat(s, p):
         x, y, z = p[..., 0], p[..., 1], p[..., 2]; tilt = z - .10 * y; d = join(ball(p, (0, -.010, 1.795), (.0875, .108, .104)), ball(p, (0, -.030, 1.850), (.066, .072, .046)), .05); a = np.arctan2(x, y + .01)
-        rib = 0; d = np.maximum(d - rib, 1.800 - tilt); fold = np.maximum(ball(p, (0, -.010, 1.795), (.0935, .114, .112)) - rib, np.abs(tilt - 1.812) - .019); return join(d, fold, .004)
+        d = np.maximum(d, 1.800 - tilt); fold = np.maximum(ball(p, (0, -.010, 1.795), (.0935, .114, .112)), np.abs(tilt - 1.812) - .019); return join(d, fold, .004)
 
     # ---- which joints carry each point. p is held out, as modelled
     def weights(s, p, name):
@@ -173,9 +166,9 @@ class GLB:
 TONES = dict(jacket=(.118, .050, .030), sweater=(.130, .120, .075), shirt=(.062, .075, .090), under=(.30, .255, .185), pants=(.098, .090, .068), boots=(.062, .040, .024), socks=(.20, .19, .16), skin=(.40, .245, .165), beard=(.070, .040, .022), hat=(.105, .092, .068), straps=(.055, .042, .028))
 PACK = V3(0, -.140, 1.02)                                                # where the pack hangs, as in src/person.js
 
-def shape(look):
-    m = Man(look == 'real'); k = 1.0 if m.real else .55
-    tops = {n: m.top_of(n) for n in m.top}; boots = lambda p: m.foot(p, True); socks = lambda p: m.foot(p, False); hands = lambda p: m.hand(lower(mirror(p))); face, beard, hat = (m.scaled(f) for f in (m.face, m.beard, m.hat))
+def shape():
+    m = Man()
+    tops = {n: m.top_of(n) for n in m.top}; boots = lambda p: m.foot(p, True); socks = lambda p: m.foot(p, False); hands = lambda p: m.hand(lower(mirror(p))); face, beard, hat = m.face, m.beard, m.hat
     def straps(p):                                                      # two bands that lie on the coat, over the shoulder and back under the arm
         c = m.trunk(p, m.top['jacket']); x = np.abs(p[..., 0]); return np.maximum(np.maximum(np.abs(c - .006) - .009, np.abs(x - .108 - .02 * ss(1.35, 1.2, p[..., 2])) - .021), np.maximum(1.17 - p[..., 2], -p[..., 1] - .125))
     wide = (.70, .20, 1.70); worn = [tops['jacket'], m.pants, boots, hands, face, beard, hat]
@@ -184,11 +177,11 @@ def shape(look):
             ('hands', hands, (-.80, -.09, .74), (.80, .13, 1.18), .0042, 2600), ('skin', face, (-.12, -.12, 1.47), (.12, .16, 1.93), .0048, 3000), ('beard', beard, (-.12, -.14, 1.60), (.12, .15, 1.90), .0048, 1800), ('hat', hat, (-.13, -.15, 1.74), (.13, .15, 1.95), .0050, 1800), ('straps', straps, (-.16, -.16, 1.14), (.16, .18, 1.64), .0055, 900)]
     parts = {}
     for name, f, lo, hi, h, tris in spec:
-        V, F = mesh(f, V3(*lo), V3(*hi), h, int(tris * (.85 if name in ('hat', 'skin', 'hands', 'beard', 'boots') else 1) * max(k, .8 if name in ('hat', 'skin', 'hands', 'beard', 'socks', 'boots') else 0))); N = slope(f, V, .005); over = dict(sweater=[tops['sweater'], m.pants, hands, face, beard], shirt=[tops['shirt'], m.pants, hands, face, beard], under=[tops['under'], socks, hands, face, beard], socks=[tops['under'], socks], pants=[m.pants], boots=[boots]).get(name, worn)
+        V, F = mesh(f, V3(*lo), V3(*hi), h, tris); N = slope(f, V, .005); over = dict(sweater=[tops['sweater'], m.pants, hands, face, beard], shirt=[tops['shirt'], m.pants, hands, face, beard], under=[tops['under'], socks, hands, face, beard], socks=[tops['under'], socks], pants=[m.pants], boots=[boots]).get(name, worn)
         c = shadow(over, V, N); W = m.weights(V, name)
         a = sum(W[:, IX[j + t]] for j in ('upper_arm', 'forearm', 'hand') for t in ('_R', '_L'))[:, None]; q = mirror(V); down = lower(q); down[:, 0] *= np.sign(V[:, 0]); V = V * (1 - a) + down * a
         n = np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]]); N = np.zeros_like(V); [np.add.at(N, F[:, i], n) for i in range(3)]; N /= np.linalg.norm(N, axis=1, keepdims=True) + 1e-12
-        o = np.argsort(-W, 1)[:, :4]; w = np.take_along_axis(W, o, 1); w /= w.sum(1, keepdims=True); parts.setdefault({'hands': 'skin'}.get(name, name), []).append((V, N, c, F, np.where(w > 0, o, 0).astype(np.uint8), w.astype(np.float32))); print(look, name, len(F), flush=True)
+        o = np.argsort(-W, 1)[:, :4]; w = np.take_along_axis(W, o, 1); w /= w.sum(1, keepdims=True); parts.setdefault({'hands': 'skin'}.get(name, name), []).append((V, N, c, F, np.where(w > 0, o, 0).astype(np.uint8), w.astype(np.float32))); print(name, len(F), flush=True)
     g = GLB(); N = {'builder': g.node('builder', (0, 0, 0))}
     for n in ORDER: p = PARENT[n]; N[n] = g.node(n, V3(*JOINTS[n]) - (V3(*JOINTS[p]) if p in JOINTS else 0), N[p])
     prims = []
@@ -199,7 +192,7 @@ def shape(look):
     g.j['meshes'].append(dict(name='man', primitives=prims)); M = np.tile(np.eye(4, dtype=np.float32), (len(ORDER), 1, 1)); M[:, 3, :3] = [-g.turn(V3(*JOINTS[n])) for n in ORDER]
     g.j['skins'] = [dict(joints=[N[n] for n in ORDER], inverseBindMatrices=g.put(M.reshape(-1, 16), 'MAT4'), skeleton=N['hips'])]; g.j['accessors'][-1]['count'] = len(ORDER)
     g.j['nodes'].append(dict(name='body', mesh=0, skin=0)); g.j['scenes'][0]['nodes'].append(len(g.j['nodes']) - 1); g.node('pack_mount', PACK - V3(*JOINTS['torso']), N['torso'])
-    out = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'art', f'man_{look}.glb'); g.save(out); print(look, sum(len(p[3]) for q in parts.values() for p in q), 'triangles,', os.path.getsize(out) // 1024, 'KB')
+    out = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'art', 'builder.glb'); g.save(out); print(sum(len(p[3]) for q in parts.values() for p in q), 'triangles,', os.path.getsize(out) // 1024, 'KB')
 
 if __name__ == '__main__':
-    for look in sys.argv[1:] or ('simple', 'real'): shape(look)
+    shape()

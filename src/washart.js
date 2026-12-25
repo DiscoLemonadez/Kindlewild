@@ -1,7 +1,6 @@
 // Clothes hung up to dry: how each piece hangs, and how the wind moves it. Every garment is one closed shape, so it takes the same drawn line as everything else in camp.
 import * as THREE from 'three';
 import { isCloth, wideOf } from './drying.js';
-import { STYLE } from './style.js';
 
 const hex = c => new THREE.Color(c).toArray(), { cos, sin, PI, abs, sign } = Math, mix = (a, b, k) => a + (b - a) * k;
 const pale = (c, k) => c.map(v => v * k);
@@ -35,8 +34,8 @@ class Cut {
     g.userData.own = true; return g;
   }
 }
-// How long and how wide each piece is, in metres. The reshaped man's clothes hang at the size he wears them.
-const SIZE = STYLE.man ? { jacket: { long: 0.76, wide: 0.238, arm: 0.62 }, sweater: { long: 0.68, wide: 0.222, arm: 0.62 }, shirt: { long: 0.75, wide: 0.214, arm: 0.62 }, at: [-0.255, 0.32], leg: 1.04 } : { jacket: { wide: 0.212 }, sweater: { long: 0.62 }, shirt: { long: 0.7, wide: 0.178 }, at: [-0.21, 0.29], leg: 0.9 };
+// How long and how wide each piece is, in metres. They hang at the size he wears them.
+const SIZE = { jacket: { long: 0.76, wide: 0.238, arm: 0.62 }, sweater: { long: 0.68, wide: 0.222, arm: 0.62 }, shirt: { long: 0.75, wide: 0.214, arm: 0.62 }, at: [-0.255, 0.32], leg: 1.04 };
 const banded = (tone, edge, last) => j => (j >= last || j === 0 ? edge : tone);
 // Limp cloth held up at two points: it sags between them and droops outside them, and the front of the neck falls open to show the dark inside.
 function pinned(c, from, x, pin, { neck = 0, droop = 0.4, drop = 0.09, low = 0.02 } = {}) {
