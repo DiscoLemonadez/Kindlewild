@@ -303,7 +303,11 @@ export function makeProps(view) {
         return [v * s, y, z];
       };
       for (let i = 0; i < p.count; i++) { const u = (i % (nu + 1)) / nu * 2 - 1, k = Math.floor(i / (nu + 1)) / nv; p.setXYZ(i, ...spot(u, k)); const hem = Math.abs(u) > 0.97 || k < 0.01 || k > 0.99; tints.push(...Array(3).fill(hem ? 0.72 : 0.94 + 0.06 * Math.sin(u * 5 + k * 7 + seed))); }
-      geo.setAttribute('color', new THREE.Float32BufferAttribute(tints, 3)); geo.computeVertexNormals(); inner.add(mesh(geo, skin));
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(tints, 3)); geo.computeVertexNormals();
+      // Light soaks through canvas, so the slope away from the sun is dimmer but never black: its normals lean toward the sky. The outside has to be the front face for that.
+      const N = geo.attributes.normal; if (N.getY(Math.floor(N.count / 2)) < 0) { const I = geo.index.array; for (let i = 0; i < I.length; i += 3) [I[i], I[i + 1]] = [I[i + 1], I[i]]; geo.computeVertexNormals(); }
+      for (let i = 0; i < N.count; i++) { const x = N.getX(i) * 0.55, y = Math.max(0.2, N.getY(i)) + 0.5, z = N.getZ(i) * 0.55, l = Math.hypot(x, y, z); N.setXYZ(i, x / l, y / l, z / l); }
+      inner.add(mesh(geo, skin));
       const cords = [...knot(A, 4), ...knot(Z, 4)], pegs = [], R = 0.0075;
       for (const e of [A, Z]) cords.push(rod([0, e.y, e.z - e.s * e.thick], [0, ridge(e.s * f.half), e.s * f.half], unit, R));
       cords.push(rod([0, ridge(-f.half) + 0.008, -f.half], [0, ridge(0) + 0.012, 0], unit, R), rod([0, ridge(0) + 0.012, 0], [0, ridge(f.half) + 0.008, f.half], unit, R));

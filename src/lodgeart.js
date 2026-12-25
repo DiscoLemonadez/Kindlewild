@@ -70,30 +70,30 @@ export function lodgeShapes({ mesh, rod, gather, stick, bark, green, rope, skins
       if (loads >= 9) { const f = (u, v) => { const x = lerp(-W, W, u) * (1 - v); return [x, lerp(land(x, -L) - 0.04, H, v), -L - 0.02, 0, 0.15, -0.99]; }; for (const o of cover(t, f, 6, 5, 10, r, { flat: true }, mats, false)) i.add(o); }
     },
     pithouse(t, i, r, land, mats) {
-      const st = stageOf(t), dug = st.i > 0 ? 1 : st.n / 10, h = 1.7, wood = [], top = 0.42, H = 1.72, floor = bare(1.25, t), lumps = [];
+      const st = stageOf(t), dug = st.i > 0 ? 1 : st.n / 10, h = 1.7, wood = [], top = 0.42, H = 1.98, floor = bare(1.25, t), lumps = [];
       floor.rotation.y = -(t.rot || 0); i.add(floor); if (!dug) return;
       // The soil that came out lies in a bank all round, open at the door.
       const ring = (u, v) => { const a = u * 6.2832, sq = 1 / Math.max(Math.abs(Math.sin(a)), Math.abs(Math.cos(a))), R = Math.min(sq, 1.22) * (h + 0.42 - v * 0.4), x = Math.sin(a) * R, z = Math.cos(a) * R; return [x, land(x, z) - 0.05 + v * (0.12 + 0.42 * dug), z, Math.sin(a) * 0.6, 0.8, Math.cos(a) * 0.6]; };
       for (let k = 0; k < 40; k++) if (angle((k + 0.5) / 40) > 0.36) lumps.push([k / 40, (k + 1.15) / 40, 0, 1, EARTH.map(c => c * (0.85 + r() * 0.3)), 0], [k / 40, (k + 1.1) / 40, 1, 0.999, EARTH, 0]);
       i.add(mesh(sheet(ring, lumps, r), skins));
       const back = (u, v) => { const p = ring(u, 1), k = 1 - v * 0.24; return [p[0] * k, p[1] - v * 0.35, p[2] * k, -p[3], 0.3, -p[5]]; }, inner = []; for (let k = 0; k < 40; k++) if (angle((k + 0.5) / 40) > 0.36) inner.push([k / 40, (k + 1.1) / 40, 0, 1, EARTH.map(c => c * 0.6), 0]); i.add(mesh(sheet(back, inner, r), skins));
-      const posts = st.i > 1 ? 4 : st.i === 1 ? st.n : 0, P = [[-1, -1], [1, 1], [1, -1], [-1, 1]]; for (let k = 0; k < posts; k++) wood.push(rod([P[k][0] * 0.74, -0.1, P[k][1] * 0.74], [P[k][0] * 0.72, 1.27, P[k][1] * 0.72], stick, 3.6));
-      const n = st.i > 2 ? 10 : st.i === 2 ? st.n : 0; for (let k = 0; k < Math.min(4, n); k++) { const a = [[-1, -1, 1, -1], [-1, 1, 1, 1], [-1, -1, -1, 1], [1, -1, 1, 1]][k]; wood.push(rod([a[0] * 0.82, 1.29 + (k > 1 ? 0.05 : 0), a[1] * 0.82], [a[2] * 0.82, 1.29 + (k > 1 ? 0.05 : 0), a[3] * 0.82], stick, 2.6)); }
+      const posts = st.i > 1 ? 4 : st.i === 1 ? st.n : 0, P = [[-1, -1], [1, 1], [1, -1], [-1, 1]]; for (let k = 0; k < posts; k++) wood.push(rod([P[k][0] * 0.74, -0.1, P[k][1] * 0.74], [P[k][0] * 0.72, 1.43, P[k][1] * 0.72], stick, 3.6));
+      const n = st.i > 2 ? 10 : st.i === 2 ? st.n : 0; for (let k = 0; k < Math.min(4, n); k++) { const a = [[-1, -1, 1, -1], [-1, 1, 1, 1], [-1, -1, -1, 1], [1, -1, 1, 1]][k]; wood.push(rod([a[0] * 0.82, 1.45 + (k > 1 ? 0.05 : 0), a[1] * 0.82], [a[2] * 0.82, 1.45 + (k > 1 ? 0.05 : 0), a[3] * 0.82], stick, 2.6)); }
       const rafters = Math.round(clamp((n - 4) / 6, 0, 1) * 36); for (let k = 0; k < rafters; k++) { const side = k % 4, u = lerp(-1, 1, (Math.floor(k / 4) + 0.5) / 9), c = Math.cos(side * Math.PI / 2), s = Math.sin(side * Math.PI / 2), at = (x, y, z) => [x * c + z * s, y, z * c - x * s]; if (side === 0 && Math.abs(u) < 0.4) continue; wood.push(rod(at(u * h * 0.84, 0.24, h + 0.1), at(u * top * 0.9, H - 0.03, top), stick, 1.7, 0.8 + r() * 0.35)); }
-      if (n > 9) for (const x of [-0.52, 0.52]) wood.push(rod([x, land(x, h) - 0.1, h + 0.14], [x, 1.3, h + 0.1], stick, 3), rod([-0.68, 1.3, h + 0.12 + x * 0.1], [0.68, 1.32, h + 0.12 + x * 0.1], stick, 2.6));
+      if (n > 9) for (const x of [-0.52, 0.52]) wood.push(rod([x, land(x, h) - 0.1, h + 0.14], [x, 1.5, h + 0.1], stick, 3), rod([-0.68, 1.5, h + 0.12 + x * 0.1], [0.68, 1.52, h + 0.12 + x * 0.1], stick, 2.6));
       if (wood.length) i.add(mesh(gather(wood), mats[3]));
       const loads = st.i > 3 ? 14 : st.i === 3 ? st.n : 0; if (!loads) return;
       // One low mound, square with round corners, from the bank up to the smoke hole.
       const f = (u, v) => { const a = u * 6.2832, sa = Math.sin(a), ca = Math.cos(a), sq = Math.pow(Math.abs(sa) ** 4 + Math.abs(ca) ** 4, -0.25), R = sq * lerp(h + 0.4, top, v), x = sa * R, z = ca * R, y = lerp(0.06, H + 0.04, Math.pow(v, 0.78)), n = [Math.sign(sa) * Math.abs(sa) ** 2 * 0.75, 0.8, Math.sign(ca) * Math.abs(ca) ** 2 * 0.75], l = Math.hypot(...n); return [x, y + land(x, z) * (1 - v) - (v === 0 ? 0.08 : 0) + 0.03 * Math.sin(u * 44) * Math.sin(v * 9), z, n[0] / l, n[1] / l, n[2] / l]; };
-      for (const o of cover(t, f, 18, 6, loads, r, { half: 0.052, up: 4 }, mats, false)) i.add(o);
-      if (loads >= 14) { const roofed = (u, v) => { const x = lerp(-0.66, 0.66, u), z = lerp(h + 0.3, 0.75, v); return [x, 1.36 + 0.05 * Math.sin(u * 3.14), z, 0, 1, 0]; }; i.add(mesh(sheet(roofed, [[0, 0.52, 0, 1, [1.9, 1.85, 1.5], 0.03], [0.48, 1, 0, 1, [1.9, 1.85, 1.5], 0.03]], r), mats[2])); }
+      for (const o of cover(t, f, 18, 6, loads, r, { half: 0.066, up: 4 }, mats, false)) i.add(o);
+      if (loads >= 14) { const roofed = (u, v) => { const x = lerp(-0.66, 0.66, u), z = lerp(h + 0.3, 0.75, v); return [x, 1.56 + 0.05 * Math.sin(u * 3.14), z, 0, 1, 0]; }; i.add(mesh(sheet(roofed, [[0, 0.52, 0, 1, [1.9, 1.85, 1.5], 0.03], [0.48, 1, 0, 1, [1.9, 1.85, 1.5], 0.03]], r), mats[2])); }
     },
     snowhut(t, i, r, land, mats) {
       const st = stageOf(t), K = LODGES.snowhut, k = st.i > 0 ? 1 : 0.35 + 0.65 * st.n / 8, sag = 1 - 0.4 * (t.melt || 0), open = st.i > 1 ? 1 : st.i === 1 ? st.n / 5 : 0, f0 = dome((K.round + 0.26) * k, K.high * k * sag * 1.12, land);
       const f = (u, v) => { const p = f0(u, v), n = 0.05 * Math.sin(u * 31 + v * 4) * Math.sin(v * 9 + u * 12.6) * (1 - v); return [p[0] * (1 + n), p[1], p[2] * (1 + n), p[3], p[4], p[5]]; };
-      const list = [], N = 56, M = 18, doors = 0.36 * open; for (let j = 0; j < M; j++) for (let a = 0; a < N; a++) { if (open && j / M < 0.5 && angle((a + 0.5) / N) < doors) continue; list.push([a / N, (a + 1) / N, j / M, (j + 1) / M, [1, 1, 1], 0]); }
+      const list = [], N = 56, M = 18, doors = 0.36 * open; for (let j = 0; j < M; j++) for (let a = 0; a < N; a++) { if (open && j / M < 0.76 && angle((a + 0.5) / N) < doors) continue; list.push([a / N, (a + 1) / N, j / M, (j + 1) / M, [1, 1, 1], 0]); }
       i.add(mesh(smooth(f, list, N, M), mats[4])); if (open) i.add(mesh(smooth((u, v) => { const p = f(u, v); return [p[0] * 0.995, p[1], p[2] * 0.995]; }, list.filter(q => q[2] < 0.2), N, M), snow));          // from inside, the foot of the wall stays
-      if (open) { const hole = mesh(new THREE.CircleGeometry(0.46 * open, 16), darkPit, false); hole.scale.set(1, 1.35, 1); hole.position.set(0, land(0, 1.5) + 0.3, (K.round + 0.02)); hole.rotation.x = -0.12; i.add(hole); const arch = new THREE.TorusGeometry(0.52, 0.17, 10, 20, Math.PI); arch.scale(open, 1.25 * open, 1.5); arch.userData.own = true; const o = mesh(arch, mats[4]); o.position.set(0, land(0, 1.6) - 0.02, K.round + 0.2); i.add(o); }
+      if (open) { const hole = mesh(new THREE.CircleGeometry(0.46 * open, 16), darkPit, false); hole.scale.set(1, 1.9, 1); hole.position.set(0, land(0, 1.5) + 0.32, (K.round + 0.02)); hole.rotation.x = -0.12; i.add(hole); const arch = new THREE.TorusGeometry(0.58, 0.15, 10, 20, Math.PI); arch.scale(open, 2.8 * open, 1.6); arch.userData.own = true; const o = mesh(arch, mats[4]); o.position.set(0, land(0, 1.6) - 0.02, K.round + 0.2); i.add(o); }
     },
   };
   // One closed skin with shared corners, for snow.

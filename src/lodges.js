@@ -12,7 +12,7 @@ export const LODGES = {
   aframe: { name: 'A-frame', size: [6, 6], high: 1.95, room: 1, cover: 1, open: true, wind: 0.62, warm: 4, hold: 0.1, doors: 0.8,
     stages: [{ ids: ['pole'], n: 5, time: 10, say: 'propped' }, { ids: ['sticks'], n: 4, time: 9, what: 'Lean ribs on it' }, { ids: SKIN, n: 10, time: 7, what: 'Thatch it', sound: 'rustle' }],
     needs: { pole: 1 }, later: { pole: 4, sticks: 4, boughs: 10 }, icon: 'boughs', text: 'A ridgepole on two pairs of crossed legs, thatched down both sides and closed at the back. No trees needed. A fire in front of the open end shines right in.', note: 'A lean-to with two sides. Stands anywhere, open at the front' },
-  pithouse: { name: 'Pit house', size: [8, 8], half: 1.7, high: 1.75, room: 3, cover: 3, fire: true, wind: 0.97, warm: 14, least: 22, hold: 0.88, doors: 0.45,
+  pithouse: { name: 'Pit house', size: [8, 8], half: 1.7, high: 2, room: 3, cover: 3, fire: true, wind: 0.97, warm: 14, least: 22, hold: 0.88, doors: 0.45,
     stages: [{ n: 10, time: 100, dig: true, what: 'Dig it out', say: 'waist' }, { ids: ['round'], n: 4, time: 25, what: 'Set the four posts' }, { ids: ['pole'], n: 10, time: 14, what: 'Lay beams and rafters' }, { ids: EARTH, n: 14, time: 10, what: 'Cover it with moss and earth', sound: 'rustle' }],
     needs: {}, later: { round: 4, pole: 10, debris: 14 }, icon: 'shovel', text: 'Dug waist deep, with four posts, a roof of poles, and moss and earth over all of it. A long day of digging. The ground itself keeps it warm, all winter long.', note: 'Dug into the ground, roofed with moss and earth. The warmest in deep winter' },
   snowhut: { name: 'Snow hut', size: [6, 6], round: 1.38, high: 1.5, room: 2, cover: 1, wind: 0.97, warm: 6, least: 27, hold: 0.4, doors: 0.4,
@@ -50,11 +50,12 @@ export function lodgeCircles(t, out, x, z, r) {
   if (t.kind === 'snowhut' && st.i < 1) { put(0, 0, 0.6 + st.n * 0.1); return; }
   if (t.kind === 'snowhut' && st.i < 2) { put(0, 0, 1.45); return; }
   if (t.kind === 'pithouse' && st.i < 1) return;
-  if (K.round) { for (let a = 0; a < 6.28; a += 0.24) if (Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) > K.doors) put(Math.sin(a) * K.round, Math.cos(a) * K.round, 0.27); return; }
+  if (K.round) { for (const q of [-1, 1]) put(Math.sin(K.doors + 0.03) * K.round * q, Math.cos(K.doors + 0.03) * K.round, 0.27);
+    for (let a = 0; a < 6.28; a += 0.24) { const off = Math.abs(Math.atan2(Math.sin(a), Math.cos(a))); if (off > K.doors) put(Math.sin(a) * K.round, Math.cos(a) * K.round, 0.27); if (st.i >= K.room && off > K.doors + 0.12) put(Math.sin(a) * (K.round - 0.28), Math.cos(a) * (K.round - 0.28), 0.27); } return; }          // the second ring: where the roof is too low to stand
   const h = K.half || 1.35;
   // Close to the wall the roof comes down too low to stand. Inside, that is where he stops.
-  const low = stageOf(t).i >= K.room ? K.open ? 1.0 : 1.5 : h;
-  for (let k = -h; k <= h + 0.01; k += 0.27) { put(-h, k, 0.27); put(h, k, 0.27); put(k, -h, 0.27); if (!K.open && Math.abs(k) > 0.62) put(k, h, 0.27); if (low < h && Math.abs(k) <= low + 0.2) { put(-low, k, 0.27); put(low, k, 0.27); if (!K.open) put(k, -low, 0.27); } }
+  const low = stageOf(t).i >= K.room ? K.open ? 0.78 : 1.25 : h;
+  for (let k = -h; k <= h + 0.01; k += 0.27) { put(-h, k, 0.27); put(h, k, 0.27); put(k, -h, 0.27); if (!K.open && Math.abs(k) > 0.62) put(k, h, 0.27); for (let q = low; q < h; q += 0.28) if (Math.abs(k) <= (K.open ? h : q)) { put(-q, k, 0.27); put(q, k, 0.27); if (!K.open) { put(k, -q, 0.27); if (Math.abs(k) > 0.6) put(k, q, 0.27); } } }
 }
 
 // ---------- building ----------
