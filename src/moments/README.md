@@ -6,6 +6,7 @@ A moment: something happens, time stops, he chooses. One entry in one of the lis
 
 - `id` unique, kebab-case. `w` weight, 1 is ordinary. Give 2 to 5 to what needs a rare place, hour or weather. `rest` days before it can return (25 if left out).
 - `when` must make the text TRUE: season, light, weather, place, what he has. Nothing in the text may contradict the picture.
+- `food: true` if it can bring a real meal (an animal, meat, a heap of berries). Those come far more rarely, and one a day at most.
 - `loud: true` only if it would really make him stop in the middle of work (a sound, a gust, something close).
 - `title` two or three plain words. `text` one string or several to pick from.
 - 2 to 4 choices, 5 at most. Falsy ones are dropped, so `c.has('bow') && {...}` works.

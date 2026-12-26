@@ -28,11 +28,13 @@ import NIGHT from './moments/night.js';
 import SIGNS from './moments/signs.js';
 
 export const ALL = [...WATER, ...SOUNDS, ...FINDS, ...SKY, ...CAMP, ...WINTER, ...WALKING, ...FOOD, ...NIGHT, ...SIGNS];
-export const MOST = 7;                             // in one day, by Zack's rule. There is no least: it is all chance
-const EVERY = 190, GAP = 25, REST = 25 * 1440;     // game minutes: how long between two on average when he is free, the least between two, and before the same one can come again
+export const MOST = 3;                             // in one day. About two is usual, and there is no least: it is all chance
+const EVERY = 330, RARE = 0.25, GAP = 25, REST = 25 * 1440;     // game minutes: how long between two on average when he is free, the least between two, and before the same one can come again. RARE: how much rarer the ones are that can feed him. Trapping, fishing, gathering and hunting are how he eats
 export const newTales = () => ({ day: 0, n: 0, last: -1e9, seen: {}, spots: [], flags: {} });
 const rnd = Math.random, one = l => l[Math.floor(rnd() * l.length)], call = (v, c) => (typeof v === 'function' ? v(c) : v);
 export const today = g => { const t = g.tales; if (t.day !== g.day) { t.day = g.day; t.n = 0; } return t.n; };
+// Something to eat is offered by chance once a day at most, animals he happens on included.
+export const fed = g => g.tales.fed === g.day;
 export const room = g => today(g) < MOST && g.t - g.tales.last > GAP;
 // In trouble he has no eyes for anything else.
 export const calm = g => !g.asleep && !g.lying && !g.plight && !g.over && !g.moment && !g.inWater && g.body.shiver < 45 && g.body.core > 35.6 && !g.beasts.list.some(a => a.state === 'charge');
@@ -93,8 +95,8 @@ export function show(g, scene) {
   if (m.a) m.a.held = Math.max(m.a.held || 0, g.t + 6);
   g.emit('moment', m);
 }
-export function open(g, scene, { a, free, id } = {}) {
-  const t = g.tales; today(g); if (!free) { t.n++; t.last = g.t; } if (id) t.seen[id] = Math.round(g.t);
+export function open(g, scene, { a, free, id, food } = {}) {
+  const t = g.tales; today(g); if (!free) { t.n++; t.last = g.t; if (food) t.fed = g.day; } if (id) t.seen[id] = Math.round(g.t);
   g.moment = { c: context(g, a), a, title: scene.title, lines: [], held: g.current || g.queue.length ? { job: g.current, queue: [...g.queue], x: g.p.x, z: g.p.z } : null, sat: g.sitting, x: g.p.x, z: g.p.z };
   show(g, scene);
 }
@@ -143,11 +145,11 @@ export function stepMoments(g) {
   if (!g.asks || !g.asks()) return; if (sighted(g) || heardMoose(g)) return;
   if (g._asked === undefined || g.t < g._asked) g._asked = g.t; const dt = g.t - g._asked; if (dt < 1) return; g._asked = g.t;
   if (g.t - g.began < 30 || !room(g) || !calm(g) || rnd() > Math.min(dt, 10) / EVERY) return;
-  const q = draw(g); if (q) open(g, q, { id: q.id });
+  const q = draw(g); if (q) open(g, q, { id: q.id, food: q.food });
 }
 // What could really happen here and now. At work he only stops for what is loud, close or sudden.
-export function able(g, c = context(g)) { const busy = g.current && g.current.phase === 'work' && g.current.time > 0; return ALL.filter(q => (!busy || q.loud) && g.t - (g.tales.seen[q.id] ?? -1e9) > (q.rest ? q.rest * 1440 : REST) && q.when(c)); }
+export function able(g, c = context(g)) { const busy = g.current && g.current.phase === 'work' && g.current.time > 0; const full = fed(g); return ALL.filter(q => (!busy || q.loud) && !(q.food && full) && g.t - (g.tales.seen[q.id] ?? -1e9) > (q.rest ? q.rest * 1440 : REST) && q.when(c)); }
 export function draw(g) {
-  const l = able(g).map(q => [q, (q.w || 1) * (g.tales.seen[q.id] === undefined ? 1 : 0.35)]); let r = rnd() * l.reduce((s, q) => s + q[1], 0);
+  const l = able(g).map(q => [q, (q.w || 1) * (q.food ? RARE : 1) * (g.tales.seen[q.id] === undefined ? 1 : 0.35)]); let r = rnd() * l.reduce((s, q) => s + q[1], 0);
   for (const [q, w] of l) if ((r -= w) <= 0) return q; return null;
 }

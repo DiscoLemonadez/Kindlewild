@@ -33,7 +33,7 @@ export default [
       { label: 'Hunch up and carry on', note: 'It’ll melt on its way down', then: { say: ['There it goes. All the way to the belt.', 'It’s finding places I’d forgotten about.'], do: c => { c.chill(0.08); c.damp(0.04); c.sink(1); } } },
     ] },
 
-  { id: 'snow-roost', w: 4, when: c => out(c) && c.snow > 0.22 && c.light > 0.3 && c.bank > 4 && c.temp < 25,
+  { id: 'snow-roost', food: true, w: 4, when: c => out(c) && c.snow > 0.22 && c.light > 0.3 && c.bank > 4 && c.temp < 25,
     title: 'A hole in the snow', text: 'A hole in the snow, about as wide as two hands, and no tracks going to it. Grouse dive in and sleep under there. It may still be home.',
     choices: c => [
       { label: 'Throw myself on it', min: 1, met: 6, pose: 'kneel', sound: 'rustle', p: () => 0.12 + c.skill('hunt') * 0.015, note: 'I’ll be wearing a lot of snow either way',
@@ -113,7 +113,7 @@ export default [
         then: { text: 'It tastes of spruce and a little of squirrel. Half goes in me, half goes down to my elbows.', do: c => { c.drink(0.3); c.chill(0.08); } } },
     ] },
 
-  { id: 'browsed-willow', w: 3, when: c => out(c) && c.near.willow > 0 && c.snow > 0.12 && c.light > 0.3,
+  { id: 'browsed-willow', food: true, w: 3, when: c => out(c) && c.near.willow > 0 && c.snow > 0.12 && c.light > 0.3,
     title: 'Pruned willow', text: 'Every shoot on this willow is bitten off on a slant, all at one height. A hare did it, standing on the snow. Each storm lifts it to a new shelf.',
     choices: c => [
       { label: 'Hide close by with a stick to throw', min: 45, met: 1.3, pose: 'kneel', p: () => 0.07 + c.skill('hunt') * 0.015, note: 'Long and cold, and hares hear everything',

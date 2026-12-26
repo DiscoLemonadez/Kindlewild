@@ -27,7 +27,7 @@ export default [
         no: { text: ['A long time crouching with my heart in my ears. All it left me is a big wet heap and a smell.'], do: c => { c.scare(10); c.tire(2); }, log: 'Waited out a bear and found only its droppings' } },
     ] },
 
-  { id: 'ravens-over-one-spot', w: 1.2, loud: true, when: c => out(c) && c.light > 0.4 && still(c) && c.fog < 0.4,
+  { id: 'ravens-over-one-spot', food: true, w: 1.2, loud: true, when: c => out(c) && c.light > 0.4 && still(c) && c.fog < 0.4,
     title: 'Ravens', text: ['Ravens, a whole crowd by the sound, croaking and quarrelling behind the trees. They keep to one spot.', 'There’s a row going on among the ravens over there. Same place for a while now. Something’s dead, or they think so.'],
     choices: c => [
       { label: 'Go and see what they’ve got', min: 22, met: 4.2, pose: 'look', p: 0.4, note: 'Whoever killed it may be near too',
@@ -42,7 +42,7 @@ export default [
       { label: 'Croak at them', note: 'They’ll hold it against me', then: { say: ['Silence. Then one of them does me, and does it better.', 'They stop, talk it over, and carry on without me.'], do: c => c.lift(2) } },
     ] },
 
-  { id: 'grouse-drumming', w: 4, loud: true, when: c => out(c) && c.near.spruce && date(c) > 100 && date(c) < 152 && still(c),
+  { id: 'grouse-drumming', food: true, w: 4, loud: true, when: c => out(c) && c.near.spruce && date(c) > 100 && date(c) < 152 && still(c),
     title: 'Drumming', text: ['A soft burst of wings in the spruces, like a blanket being shaken. A minute later, again. A cock grouse, showing off.', 'Wings, low and quick, more in my chest than in my ears. It stops, then does it over. Some grouse is in love.'],
     choices: c => [
       c.has('bow') && c.has('arrow') && { label: 'Creep in with the bow', min: 14, met: 2.5, pose: 'crawl', sound: 'rustle', p: () => 0.26 + c.skill('hunt') * 0.02, note: 'Move when he drums, freeze when he stops',
@@ -118,7 +118,7 @@ export default [
       { label: 'Not look up', note: 'He could be the last for a long while', then: { say: ['He has his day, I have mine.', 'I keep my eyes on my hands. They’re doing fine.'], do: c => c.sink(1) } },
     ] },
 
-  { id: 'birds-go-silent', w: 2, loud: true, when: c => out(c) && c.light > 0.6 && blow(c) < 4 && c.rain < 0.1 && c.falling < 0.1 && c.snow < 0.05 && c.season !== 'winter' && c.near.spruce,
+  { id: 'birds-go-silent', food: true, w: 2, loud: true, when: c => out(c) && c.light > 0.6 && blow(c) < 4 && c.rain < 0.1 && c.falling < 0.1 && c.snow < 0.05 && c.season !== 'winter' && c.near.spruce,
     title: 'Too quiet', text: ['The birds have stopped. Not one after the other. All of them, as if someone had raised a hand.', 'It takes me a moment to notice what changed. Nothing is singing. Nothing is even scolding.'],
     choices: c => [
       { label: 'Freeze, and be one of them', doing: 'Keeping still', min: 10, met: 1.2, pose: 'stand', note: 'I’ll stiffen up, and may learn something', then: [

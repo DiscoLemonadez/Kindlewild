@@ -2,7 +2,7 @@
 const gut = (c, p, k) => { if (c.roll(p)) c.ill(k); };          // old meat and raw bark: often fine, sometimes not
 const day = c => c.light > 0.35 && !c.sitting;
 export default [
-  { id: 'bear-scat', w: 3, when: c => day(c) && c.berries && c.bank > 2,
+  { id: 'bear-scat', food: true, w: 3, when: c => day(c) && c.berries && c.bank > 2,
     title: 'Bear scat', text: ['A heap of bear scat the size of my hat, blue with berries and still shiny.', 'Bear scat. Mostly blueberries, hardly chewed, and no flies on it yet. That’s fresher than I’d like.'],
     choices: c => [
       { label: 'Follow the pushed-down brush back to its berries', doing: 'Looking for the bear’s berries', min: 25, met: 3.5, p: 0.45, note: 'It knows a good patch. It may also be fond of it',
@@ -25,7 +25,7 @@ export default [
         then: { say: 'Over and under logs the whole way round. But I know where he keeps his post.', do: c => { c.note('bear', 'The tree the bear clawed'); c.ease(3); c.tire(4); } } },
     ] },
 
-  { id: 'wolf-kill', w: 2, rest: 45, when: c => day(c) && c.bank > 3,
+  { id: 'wolf-kill', food: true, w: 2, rest: 45, when: c => day(c) && c.bank > 3,
     title: 'What the wolves left', text: ['Wolves had a moose here. There’s a cage of ribs, some hoofs, and hair trampled over everything. Ravens have cleaned up since.', 'A moose, or the parts of one nobody could swallow. Wolf tracks all round it, over each other. It smells, but not as badly as it might.'],
     choices: c => [
       { label: 'Grab the one whole leg bone and go', min: 3, met: 3, pose: 'kneel', note: 'Quick, heavy, and I’d carry the smell',
@@ -57,7 +57,7 @@ export default [
         then: { say: 'First feathers here, then a drag, then the rest. It sat with its back to the wind to eat. I’d have done the same.', do: c => { c.learn('hunt', 0.08); c.chill(0.05); } } },
     ] },
 
-  { id: 'hidden-hare', w: 2, rest: 35, when: c => day(c) && c.near.log,
+  { id: 'hidden-hare', food: true, w: 2, rest: 35, when: c => day(c) && c.near.log,
     title: 'Under the log', text: ['The back half of a hare, pushed in under a log, with litter scraped over it. Somebody’s coming back for that.', 'A hind foot sticks out from under a log. There’s half a hare on the end of it. Somebody was saving this.'],
     choices: c => [
       { label: 'Take it', min: 3, met: 1.8, pose: 'kneel', note: 'Little meat, a long time dead, and hares carry things',

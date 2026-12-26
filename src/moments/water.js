@@ -6,7 +6,7 @@ const ashore = (c, id, n, wet) => { const p = c.g.p, r = c.river || p, L = Math.
 // Things of his that float.
 const FLOATS = { bark: 'birch bark', cord: 'cord', twigs: 'bundle of twigs', spoon: 'spoon', strips: 'willow bark', grass: 'dry grass' }, floater = c => c.any(...Object.keys(FLOATS));
 export default [
-  { id: 'fish-shallows', w: 5, when: c => c.pool && c.pool.left > 0.45 && c.light > 0.3 && c.rain < 0.3,
+  { id: 'fish-shallows', food: true, w: 5, when: c => c.pool && c.pool.left > 0.45 && c.light > 0.3 && c.rain < 0.3,
     title: 'A fish', text: ['A fish, holding still in the shallows. Long as my forearm. I could almost reach it.', 'Something silver turns in the slack water, right by the bank. It hasn’t seen me.'],
     choices: c => [
       { label: 'Jump in after it', doing: 'Going in after the fish', min: 1, met: 6, pose: 'kneel', sound: 'water', p: 0.17, note: 'I’ll be soaked either way',
@@ -18,7 +18,7 @@ export default [
       { label: 'Leave it, and remember this pool', note: 'A net or a line would do well here', then: { say: ['Where there’s one, there are more. I’ll be back with a net.', 'Stay fat. I know where you live.'], do: c => c.note('pool', 'The pool with the big fish', c.river), log: 'Found a pool worth coming back to with a net' } },
     ] },
 
-  { id: 'rings-at-dusk', w: 3, when: c => beside(c) && c.pool.left > 0.4 && c.low && late(c) && c.rain < 0.1 && c.falling < 0.1 && breeze(c) < 5 && c.temp > 38 && c.season !== 'winter',
+  { id: 'rings-at-dusk', food: true, w: 3, when: c => beside(c) && c.pool.left > 0.4 && c.low && late(c) && c.rain < 0.1 && c.falling < 0.1 && breeze(c) < 5 && c.temp > 38 && c.season !== 'winter',
     title: 'Rings', text: c => [c.season === 'fall' ? 'Rings on the water, one after the other. They’re feeding as if they know what’s coming.' : 'Rings on the water, one after the other. Everybody’s having a meal but me.', 'A small wet kiss of a sound, and a ring spreading. Then another, closer in.'],
     choices: c => [
       { label: 'Drop a stone on the next ring', doing: 'Waiting with a stone', min: 6, met: 2, pose: 'stand', sound: 'stone', p: 0.06, note: 'It ends the show for certain',
@@ -28,7 +28,7 @@ export default [
       { label: 'Mark the spot and use the light I have', note: 'They may not rise tomorrow', then: { say: ['Just there, off the edge of the bank. I’ll know it again.', 'Eat up. We’ll talk later.'], do: c => c.note('pool', 'The place where fish were rising', c.river) } },
     ] },
 
-  { id: 'drowned-spruce', w: 3, when: c => stream(c) && c.pool.pool > 0.25 && c.light > 0.4 && c.rain < 0.3,
+  { id: 'drowned-spruce', food: true, w: 3, when: c => stream(c) && c.pool.pool > 0.25 && c.light > 0.4 && c.rain < 0.3,
     title: 'A drowned tree', text: ['There’s a whole spruce down there under the water, branches and all. Something slides in and out of its shade.'],
     choices: [
       { label: 'Feel along under the trunk', min: 8, met: 2.5, pose: 'kneel', sound: 'water', p: 0.15, note: 'Bare arms in cold water, up to the shoulder',
@@ -96,7 +96,7 @@ export default [
       { label: 'Step over and carry on', note: 'Nothing gained, nothing wet', then: { say: ['Come back when you’ve grown.', 'It would take a hundred of them to make a supper.'] } },
     ] },
 
-  { id: 'duck-nest', w: 6, rest: 200, when: c => beside(c) && yearDay(c) > 138 && yearDay(c) < 172 && c.light > 0.4 && c.rain < 0.3 && c.snow < 0.02,
+  { id: 'duck-nest', food: true, w: 6, rest: 200, when: c => beside(c) && yearDay(c) > 138 && yearDay(c) < 172 && c.light > 0.4 && c.rain < 0.3 && c.snow < 0.02,
     title: 'A nest', text: ['A duck goes off behind me with a great fuss. Under the dead grass at my feet there’s a bowl of down, and eggs in it. Still warm.'],
     choices: [
       { label: 'Eat two and cover the rest', min: 3, met: 1.5, pose: 'kneel', sound: 'rustle', p: 0.6, note: 'No telling how far along they are',
@@ -134,7 +134,7 @@ export default [
       { label: 'Wave it off', note: 'I can make or find another', then: { text: ['It goes round the bend quite gracefully. I tie the pack shut, now that it’s too late.'], do: c => { c.take(floater(c)); c.sink(1); }, log: 'Let the stream have something of mine' } },
     ] },
 
-  { id: 'hatch', w: 4, when: c => beside(c) && !c.dark && c.light < 0.9 && late(c) && c.temp > 50 && breeze(c) < 4 && c.rain < 0.05 && yearDay(c) > 135 && yearDay(c) < 250,
+  { id: 'hatch', food: true, w: 4, when: c => beside(c) && !c.dark && c.light < 0.9 && late(c) && c.temp > 50 && breeze(c) < 4 && c.rain < 0.05 && yearDay(c) > 135 && yearDay(c) < 250,
     title: 'New wings', text: ['Mayflies are coming up off the water in their hundreds. They land on my sleeves, my collar, my lip. They have a day or so to live and they’re spending it on me.'],
     choices: c => [
       c.has('hooks') && { label: 'Put one on a hook and let it drift', min: 20, met: 1.6, pose: 'look', sound: 'water', p: () => (c.pool.left > 0.5 ? 0.38 : 0.2), note: 'The mosquitoes are out as well',

@@ -23,7 +23,7 @@ export default [
       { label: 'Leave it standing', note: 'Maybe good food, left behind', then: { say: ['If I was right, that was dinner.', 'Somebody will eat it. Slugs aren’t fussy.'] } },
     ] },
 
-  { id: 'berry-patch-raided', w: 2.5, when: c => c.berries && c.near.blueberry > 0 && LIGHT(c),
+  { id: 'berry-patch-raided', food: true, w: 2.5, when: c => c.berries && c.near.blueberry > 0 && LIGHT(c),
     title: 'Somebody was here', text: ['Half these blueberry bushes are stripped, leaves and all. There’s a big soft blue heap in the middle, and it isn’t old.', 'Something has been raking through the berries here. Flattened bushes, and a dropping the size of my hat.'],
     choices: c => [
       { label: 'Pick what’s left, fast', min: 8, met: 3, pose: 'kneel', sound: 'rustle', p: 0.7, note: 'It may not be done with them',
