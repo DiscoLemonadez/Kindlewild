@@ -97,6 +97,15 @@ export function campShapes({ mesh, pole, rod, gather, stick, thin, unit, pebble,
         return true;
       }
       if (t.trap === 'mesh') { const i = turned(t, g); for (const s of [-1, 1]) i.add(pole([s * 0.55, -0.08, 0], [s * 0.53, 0.62, 0], stick, bark, 0.8)); i.add(mesh(gather([rod([-0.54, 0.56, 0], [0.54, 0.56, 0], unit, 0.007), ...webbing(0.53, x => 0.56 - 0.05 * Math.cos(x * 2.4), () => 0.02, r, 0, 0.1)]), rope)); return true; }
+      if (t.trap === 'birdsnare') {                             // a low fence of brush, with the loop hung in its one gap
+        const i = turned(t, g), bits = []; for (const s of [-1, 1]) { bits.push(rod([s * 0.13, -0.05, 0], [s * 0.12, 0.42, 0], stick, 0.7)); for (let k = 0; k < 9; k++) { const x = s * (0.2 + k * 0.085); bits.push(rod([x, -0.04, (r() - 0.5) * 0.08], [x + (r() - 0.5) * 0.14, 0.24 + r() * 0.12, (r() - 0.5) * 0.12], stick, 0.4, 0.75 + r() * 0.5)); } bits.push(rod([s * 0.14, 0.17, 0.03], [s * 0.95, 0.13 + r() * 0.05, -0.03], stick, 0.5)); }
+        bits.push(rod([-0.17, 0.39, 0], [0.17, 0.4, 0], stick, 0.6)); i.add(mesh(gather(bits), bark), mesh(gather([at(new THREE.TorusGeometry(0.085, 0.008, 5, 16), 1, [0, t.n ? 0.1 : 0.19, 0], t.n ? [0.6, 0.7, 1] : [1, 1, 1]), rod([0, 0.27, 0], [0, 0.39, 0], unit, 0.007)]), rope)); return true;
+      }
+      if (t.trap === 'squirrelpole') {                          // it leans the way it is turned, on to the trunk
+        const i = turned(t, g), A = [0, -0.05, -0.55], B = [0, 2.15, 1.1], on = k => A.map((v, j) => v + (B[j] - v) * k), loops = []; i.add(mesh(gather([rod(A, B, stick, 2.1)]), bark));
+        for (let k = 0; k < 5; k++) { const [, y, z] = on(0.3 + k * 0.14), s = k % 2 ? 1 : -1; loops.push(at(new THREE.TorusGeometry(0.055, 0.0075, 5, 14), 1, [s * 0.02, y + 0.095, z], [1, 1, 1], [0.6, 0, 0]), rod([s * 0.05, y, z], [s * 0.04, y + 0.06, z], unit, 0.0075)); }
+        i.add(mesh(gather(loops), rope)); return true;
+      }
       if (t.trap === 'wiresnare') { const i = turned(t, g), brass = 0.95; i.add(pole([0.16, -0.05, 0], [0.13, 0.4, 0], stick, bark, 0.75), mesh(gather([at(new THREE.TorusGeometry(0.095, 0.0055, 5, 18), hex(0x9a7a3a).map(c => c * brass * 2.2), [0, 0.2, 0], [1, 1, 1]), rod([0.09, 0.23, 0], [0.14, 0.34, 0], unit, 0.0055, hex(0x9a7a3a).map(c => c * 2.2))]), plain)); return true; }
       return false;
     },

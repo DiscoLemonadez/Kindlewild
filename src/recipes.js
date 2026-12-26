@@ -51,6 +51,8 @@ export const RECIPES = [
   { group: 'Food', name: 'Hand line', icon: 'hooks', needs: { hooks: 1 }, key: 'hand', water: true, text: 'Fishing by hand, with bait. Slow, and best in a pool at dusk or dawn.' },
   { group: 'Food', name: 'Fish weir', icon: 'stone', needs: TRAPS.weir.needs, later: { stone: 18 }, key: 'weir', water: true, text: 'A wall of stones across a narrow stream, with one gap that leads into a pen. Hours of cold work, and the fish stay alive until I want them.' },
   { group: 'Food', name: 'Wire snare', icon: 'wire', needs: TRAPS.wiresnare.needs, key: 'wiresnare', text: 'Holds its loop, and no hare can chew through it.' },
+  { group: 'Food', name: 'Grouse snare', icon: 'cord', needs: TRAPS.birdsnare.needs, key: 'birdsnare', text: 'A knee-high brush fence with one gap and a loop in it. Grouse walk along the fence and through. Set it where one has been seen, and check it by evening.' },
+  { group: 'Food', name: 'Squirrel pole', icon: 'pole', needs: TRAPS.squirrelpole.needs, key: 'squirrelpole', text: 'A pole leaned on a spruce, with small loops along it. Squirrels run up it by day. Choose a spot beside the tree.' },
   { group: 'Food', name: 'Net snare', icon: 'netting', needs: TRAPS.mesh.needs, key: 'mesh', edge: true, text: 'A piece of netting hung loose across a hare run.' },
   { group: 'Food', name: 'Net bag', icon: 'netbag', needs: { netting: 1 }, edge: true, make: 'Net bag', text: 'Cut from the roll of netting. Holds food up in a tree, or down in cold water where it keeps for days longer.' },
   { group: 'Food', name: 'Dip net', icon: 'dipnet', needs: { netting: 1, sticks: 1, cord: 1 }, edge: true, make: 'Dip net', text: 'Netting on a hoop, for scooping fish out of a narrow run.' },

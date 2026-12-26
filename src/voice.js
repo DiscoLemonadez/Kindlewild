@@ -192,6 +192,7 @@ export const THINK = {
   scraped: ['Clean on both sides. Now it has to dry.', 'Slippery, stinking job. Let it dry by the fire.'],
   leatherDone: ['Soft as an old glove. My arms are done.', 'That took all I had, but feel that.'],
   hare: ['A hare. Thank you. I set the snare again.', 'Got one! I’m sorry, friend. And thank you.', 'Dinner. Real dinner.'],
+  grouseSnared: ['A grouse, right in the gap. Good fat bird.', 'It walked straight in. Supper with a drumstick.', 'Grouse. Thank you, silly bird.'],
   squirrelGot: ['A squirrel. Small, but it’s meat.', 'Hardly a mouthful, but I’m not proud.'],
   fishGot: ['A whitefish, cold and silver.', 'Fish. Fat on it, too. I need that.', 'It worked. It actually worked.'],
   cleaned: ['Clean work. Now it needs a fire.', 'Messy job. Done. Don’t leave the guts near camp.', 'Waste nothing.'],

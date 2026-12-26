@@ -51,7 +51,8 @@ export function home(g, kind, cx, cz) {
 export function* homes(g, x, z, r, kind) { for (let cx = Math.floor((x - r) / CHUNK); cx <= Math.floor((x + r) / CHUNK); cx++) for (let cz = Math.floor((z - r) / CHUNK); cz <= Math.floor((z + r) / CHUNK); cz++) for (const k of kind ? [kind] : Object.keys(PREY)) { const h = home(g, k, cx, cz); if (h && Math.hypot(h.x - x, h.z - z) < r) yield h; } }
 export const lives = (g, h) => !((g.beasts.gone || {})[h.id] > g.t);
 // How much hares use a place, 0 to 1. Hunted out, it falls to nothing and stays there for about two weeks.
-export function hareUse(g, x, z) { let u = 0; for (const h of homes(g, x, z, 20, 'hare')) if (lives(g, h)) u = Math.max(u, 1 - smooth(8, 20, Math.hypot(h.x - x, h.z - z))); return u; }
+export const hareUse = (g, x, z) => useOf(g, 'hare', x, z);
+export function useOf(g, kind, x, z) { let u = 0; for (const h of homes(g, x, z, 20, kind)) if (lives(g, h)) u = Math.max(u, 1 - smooth(8, 20, Math.hypot(h.x - x, h.z - z))); return u; }
 function thin(g, id) { (g.beasts.gone || (g.beasts.gone = {}))[id] = g.t + R(10, 17) * DAY; }
 // A snare can only catch what lives nearby, and catching it empties the place.
 function caught(g, t) {
@@ -112,7 +113,12 @@ export function noise(g) {
 // His scent goes with the wind.
 function scent(g, a, d) { const w = g.env.weather, k = ((a.x - g.p.x) * Math.sin(w.from || 0) + (a.z - g.p.z) * Math.cos(w.from || 0)) / (d || 1); return Math.max(0, k) * smooth(0.5, 4, w.wind); }
 const lines = { hare: 'sawHare', squirrel: 'sawSquirrel', grouse: 'sawGrouse', jay: 'sawJay', fox: 'sawFox', marten: 'sawMarten', wolverine: 'sawWolverine' };
-function spot(g, a) { if (a.spotted) return; a.spotted = true; if (lines[a.kind] && !g.asleep) g.mull('saw ' + a.kind, a.kind === 'hare' || a.kind === 'grouse' ? 3 : 8, THINK[lines[a.kind]]); }
+// Whether this place is inside the picture. He only speaks of what the player can look at too. Without a picture, everything is.
+export const shown = (g, x, z) => !g.shows || g.shows(x, z);
+// His head turns to it, and a faint line shows round it for a moment. g.glance is never saved.
+export const GLANCE = 3;
+export function glance(g, a) { if (!g.asleep) g.glance = { a, left: GLANCE, wait: 8 }; }
+function spot(g, a) { if (a.spotted || !shown(g, a.x, a.z)) return; a.spotted = true; glance(g, a); if (lines[a.kind] && !g.asleep) g.mull('saw ' + a.kind, a.kind === 'hare' || a.kind === 'grouse' ? 3 : 8, THINK[lines[a.kind]]); }
 
 // ---------- moving about, in real seconds, so that a hare runs at a hare's speed whatever the clock is doing ----------
 export function newOne(g, kind, x, z, more = {}) { const a = { id: g.beasts.next++, kind, x, z, dir: R(6.3), up: 0, state: 'feed', wait: R(1, 4), alarm: 0, gone: 0, speed: 0, ...more }; g.beasts.list.push(a); return a; }
@@ -150,7 +156,7 @@ function prey(g, a, dt, d) {
     a.left -= K.run * dt; const zig = a.kind === 'hare' ? Math.sin(a.weave += dt * 4.4) * 0.75 : Math.sin(a.weave += dt) * 0.2, on = a.kind === 'hare' ? K.run * (a.bleeds ? 0.75 : 1) : K.run;
     if (a.kind === 'grouse') { a.air += on * dt; const u = clamp(a.air / a.span, 0, 1); a.up = a.top * Math.sin(Math.PI * Math.min(1, Math.pow(u, 0.6))) + 0.01; }
     a.heading ??= a.dir; step(g, a, a.heading + zig * 0.6, on, dt);
-    if (a.left <= 0) { a.heading = undefined; a.up = 0; a.state = 'still'; a.alarm = 0.55; a.wait = R(6, 14); a.speed = 0; if (a.kind === 'grouse') a.spotted = false; else if (d > 24) a.spotted = sees(g, a.x, a.z) > 0.5; }
+    if (a.left <= 0) { a.heading = undefined; a.up = 0; a.state = 'still'; a.alarm = 0.55; a.wait = R(6, 14); a.speed = 0; if (a.kind === 'grouse') { a.spotted = a.spotted && d < 30 && shown(g, a.x, a.z) && sees(g, a.x, a.z) > 0.35; if (a.spotted) glance(g, a); } else if (d > 24) a.spotted = a.spotted && shown(g, a.x, a.z) && sees(g, a.x, a.z) > 0.5; }
     return;
   }
   if (a.state === 'climb') {
@@ -229,7 +235,7 @@ function thief(g, a, dt, d) {
     if (q < (bird ? 0.35 : 0.9)) { a.state = 'take'; a.wait = bird ? 1.4 : R(3, 6); a.speed = 0; a.up = 0; return; }
     if (bird) a.up = clamp(a.up + (Math.min(4, q * 0.45) - a.up) * dt * 2.2, 0, 6); step(g, a, way(a, t), bird ? K.go * smooth(0, 3, q + 0.4) + 0.4 : q < 6 ? K.go * 0.6 : K.go, dt); return;
   }
-  if (a.state === 'take') { a.speed = 0; if ((a.wait -= dt) > 0) return; const got = rob(g, t, a.kind); if (got && !g.asleep && sees(g, a.x, a.z) > 0.4) { spot(g, a); g.mull('stole ' + a.kind, 1, bird ? THINK.jayStole : THINK.stole); const r = g.beasts.raids; if (r && r.length && !bird) r.at(-1).told = true; } flee(g, a, t); }
+  if (a.state === 'take') { a.speed = 0; if ((a.wait -= dt) > 0) return; const got = rob(g, t, a.kind); if (got && !g.asleep && shown(g, a.x, a.z) && sees(g, a.x, a.z) > 0.4) { spot(g, a); g.mull('stole ' + a.kind, 1, bird ? THINK.jayStole : THINK.stole); const r = g.beasts.raids; if (r && r.length && !bird) r.at(-1).told = true; } flee(g, a, t); }
 }
 // One look round every five minutes of game time: who smells what, and does it dare.
 function prowl(g) {
@@ -289,7 +295,7 @@ function moose(g, a, dt, d) {
     if (d < 1.3 && !a.past) { a.past = true; trample(g, a); } if (d > a.near + 1.5) a.past = true; a.near = Math.min(a.near ?? 99, d);       // a tree between them, or a step aside, and it goes by
     if (a.left < 0) { a.past = false; a.near = undefined; a.state = 'flee'; a.left = R(45, 70); a.dir = way(g.p, a); a.heading = undefined; } return;
   }
-  const seen = sees(g, a.x, a.z) > 0.4; if (seen && !g.asleep) { a.spotted = true; if (!M.seen) { M.seen = 1; g.cheer('awe', 9); g.first('moose', ''); g.say(THINK.sawMoose, 'good'); } }
+  const seen = sees(g, a.x, a.z) > 0.4 && shown(g, a.x, a.z); if (seen && !g.asleep) { if (!a.spotted) glance(g, a); a.spotted = true; if (!M.seen) { M.seen = 1; g.cheer('awe', 9); g.first('moose', ''); g.say(THINK.sawMoose, 'good'); } }
   if (isHeld(g, a)) { a.speed = 0; return; }
   if (a.state === 'rest') { if (d < 24 && !g.asleep && noise(g) > 0.1) { a.state = 'flee'; a.dir = way(g.p, a) + R(-0.5, 0.5); a.left = R(45, 90) * clamp(M.blood * 1.3, 0.3, 1); cry(g, 'crash', a); if (seen) g.mull('mooseup', 2, THINK.mooseUp); } return; }
   const crowd = g.asleep ? 0 : smooth(17, 9, d) * (0.5 + noise(g)); a.alarm = clamp((a.alarm || 0) + (crowd * 0.35 + scent(g, a, d) * 0.03 * smooth(40, 10, d) + (d < 7 ? 1 : 0) - 0.05) * dt, 0, 1.4);
