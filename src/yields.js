@@ -50,7 +50,7 @@ export const num = n => NUMBER[n] || String(n);
 const NAMES = {
   bark: ['curl of birch bark', 'curls of birch bark'], round: ['log', 'logs'], thinlog: ['thin log', 'thin logs'], split: ['piece of split wood', 'pieces of split wood'], pole: ['pole', 'poles'],
   sticks: ['bundle of sticks', 'bundles of sticks'], twigs: ['bundle of twigs', 'bundles of twigs'], boughs: ['armful of boughs', 'armfuls of boughs'], debris: ['armful of moss', 'armfuls of moss'],
-  stone: ['stone', 'stones'], strips: ['strip of willow bark', 'strips of willow bark'], roots: ['root', 'roots'], withes: ['bundle of shoots', 'bundles of shoots'], grass: ['handful of dry grass', 'handfuls of dry grass'],
+  mud: ['armful of mud', 'armfuls of mud'], stone: ['stone', 'stones'], strips: ['strip of willow bark', 'strips of willow bark'], roots: ['root', 'roots'], withes: ['bundle of shoots', 'bundles of shoots'], grass: ['handful of dry grass', 'handfuls of dry grass'],
   curls: ['feather stick', 'feather sticks'], berries: ['handful of blueberries', 'handfuls of blueberries'], cranberries: ['handful of cranberries', 'handfuls of cranberries'], hips: ['handful of rose hips', 'handfuls of rose hips'],
   innerbark: ['strip of inner bark', 'strips of inner bark'], charcoal: ['piece of charcoal', 'pieces of charcoal'], pebble: ['round pebble', 'round pebbles'], grubs: ['grub', 'grubs'], chert: ['piece of chert', 'pieces of chert'], slate: ['piece of slate', 'pieces of slate'],
 };

@@ -30,14 +30,14 @@ function skinOn(t) { const K = LODGES[t.kind]; if (t.kind === 'snowhut' || K.cov
 // How far outside the shell a spot is. Below zero is indoors.
 function shellGap(t, x, z) { const K = LODGES[t.kind], dx = x - t.x, dz = z - t.z; if (K.round) return Math.hypot(dx, dz) - K.round; const c = Math.cos(t.rot), s = Math.sin(t.rot), h = K.half || 1.35, u = Math.abs(dx * c - dz * s) - h, v = Math.abs(dx * s + dz * c) - h; return u > 0 && v > 0 ? Math.hypot(u, v) : Math.max(u, v); }
 const left = (t, B) => (B.left ? B.left(t) : t[B.layers]);
-function strip(g, t, B, n) { n = Math.min(n, left(t, B)); t[B.layers] -= n; if (t.laid) t.laid.splice(t.laid.length - n, n); else if (t.skin) t.skin.splice(t.skin.length - n, n); g.touch(t); }
+function strip(g, t, B, n) { n = Math.min(n, left(t, B)); t[B.layers] -= n; if (t.laid) t.laid.splice(t.laid.length - n, n); else if (t.skin) t.skin.splice(t.skin.length - n, n); if (t.moss) { t.moss = Math.min(t.moss, t.thatch >> 1); t.mud = Math.min(t.mud || 0, t.moss); } g.touch(t); }
 // How far outside the walls a spot is. Below zero is indoors.
 function beside(t, x, z) { const u = Math.abs(x - t.x) - t.w / 2, v = Math.abs(z - t.z) - t.d / 2; return u > 0 && v > 0 ? Math.hypot(u, v) : Math.max(u, v); }
 const unit = (t, B) => (B.unit ? B.unit(t) : 1), white = (g, t) => (t.type === 'roof' || t.type === 'slab' || t.type === 'lodge' ? g.season.snow || 0 : snowOn(g, t));
 // To the wall and roof, not to the open side: that is where a fire belongs.
 function roofGap(t, x, z) { const f = footprint(t), p = local(t, x, z); return Math.hypot(Math.max(0, Math.abs(p.u) - f.half), p.v < 0 ? -p.v : Math.max(0, p.v - f.to)); }
 export const alight = t => !!(t.smolder > 0);
-const dryness = (g, t, B) => clamp((1 - (t[B.wet] || 0) * 1.5) * (1 - 0.7 * smooth(0.3, 0.9, g.fuel.fine)), 0, 1) * (1 - smooth(0.02, 0.12, white(g, t))) * (1 - smooth(0.05, 0.5, g.env.weather.rain + g.env.weather.snow * 0.5));
+const dryness = (g, t, B) => (1 - 0.2 * (t.mud || 0)) * clamp((1 - (t[B.wet] || 0) * 1.5) * (1 - 0.7 * smooth(0.3, 0.9, g.fuel.fine)), 0, 1) * (1 - smooth(0.02, 0.12, white(g, t))) * (1 - smooth(0.05, 0.5, g.env.weather.rain + g.env.weather.snow * 0.5));
 // The chance per hour that a spark from this fire takes hold. A tarp gets its holes easily. A shelter is hours of work, so it hardly ever catches: about one night in thirty beside a careless fire, and never worse than one in twenty-five.
 const RARE = 0.04, MOST = 0.005;
 export function sparkRisk(g, f, t, B = isCloth(t) ? undefined : BURNS[t.type]) {

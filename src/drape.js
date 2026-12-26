@@ -7,7 +7,7 @@ import { LINTEL } from './windows.js';
 
 /** The boxes that whatever may stand tall enough to reach a roof fills: half its length, half its depth and its height. None for the rest. */
 const SIZE = {
-  wall: t => (t.done ? [[t.style === 'log' ? 0.82 : t.style === 'brush' ? 0.8 : 0.6, t.style === 'brush' ? 0.5 : 0.27, (t.tall || TALL) + (t.style === 'brush' ? 0.32 : 0.13)]] : null), rack: t => (t.loft ? null : [[0.98, 0.44, 1.3]]), post: () => [[0.12, 0.12, 2.36]],
+  wall: t => (t.done ? [[(t.style === 'log' ? 0.32 : t.style === 'brush' ? 0.3 : 0.1) + (t.len || 1) / 2, t.style === 'brush' ? 0.5 : 0.27, (t.tall || TALL) + (t.style === 'brush' ? 0.32 : 0.13)]] : null), rack: t => (t.loft ? null : [[0.98, 0.44, 1.3]]), post: () => [[0.12, 0.12, 2.36]],
   line: t => [[0.12, t.span / 2, 1.8]], limb: () => [[0.12, 0.62, 1.85]],          // both run along their own z
   pile: t => (t.stack ? [[0.6, 0.84, 1.16], ...(t.items.some(s => s.id === 'pole') ? [[1.5, 0.45, 0.95]] : [])] : null), bed: t => [[0.8, 1.3, t.logs ? 0.85 : 0.57]],
 };
