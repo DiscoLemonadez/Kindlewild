@@ -70,7 +70,9 @@ function hood(S) {
 function vest(S, cloth) {
   const rows = [[0.872, 0.224, 0.176, -0.006], [0.93, 0.220, 0.174, -0.006], [1.05, 0.203, 0.162, 0.002], [1.18, 0.193, 0.152, 0.008], [1.3, 0.206, 0.158, 0.006], [1.39, 0.206, 0.152, -0.002], [1.455, 0.202, 0.140, -0.010], [1.515, 0.178, 0.120, -0.014], [1.56, 0.126, 0.102, -0.014], [1.592, 0.088, 0.086, -0.012]], N = 24, B = 2.6;
   const at = y => { let i = 0; while (i < rows.length - 2 && rows[i + 1][0] < y) i++; const a = rows[i], b = rows[i + 1], k = (y - a[0]) / (b[0] - a[0]); return a.map((v, q) => mix(v, b[q], k)); };
-  S.loft([...rows].reverse().map(([y, a, b, z]) => ring(0, y, z, a, b, N, B)), HIDE, cloth);
+  // Close rings round the seat, so that the hide bends with the jacket under it when he kneels, and a little more room there.
+  const loose = y => 0.022 * step(0.8, 0.95, y) * (1 - step(0.98, 1.16, y));
+  S.loft([...rows, ...[0.9, 0.96, 0.99, 1.02, 1.08, 1.11, 1.14].map(at)].sort((a, b) => b[0] - a[0]).map(([y, a, b, z]) => ring(0, y, z, a, b, N, B).map(p => (p[2] < z ? [p[0], p[1], p[2] - loose(y) * (z - p[2]) / b] : p))), HIDE, cloth);
   S.trim(hoop(0, 0.878, -0.006, 0.225, 0.177, 40, B), 0.02, 0.014, cloth); S.trim(hoop(0, 1.585, -0.012, 0.096, 0.092, 22, B), 0.022, 0.024, on('torso'));
   const down = Array.from({ length: 27 }, (_, i) => { const y = mix(1.555, 0.885, i / 26), r = at(y); return { p: [0, y, r[3] + r[2]], out: [0, 0.05, 1], side: [1, 0, 0] }; }); S.trim(down, 0.02, 0.012, cloth, { closed: false });
   for (const y of [1.34, 1.2, 1.06]) { const r = at(y), z = r[3] + r[2] + 0.014; S.loft([-0.036, -0.03, 0.03, 0.036].map((x, j) => { const q = j % 3 ? 0.0085 : 0.004; return Array.from({ length: 6 }, (_, k) => [x, y + q * cos(k / 6 * 2 * PI), z + q * sin(k / 6 * 2 * PI)]); }), BONE, cloth, { ends: [true, true] }); }

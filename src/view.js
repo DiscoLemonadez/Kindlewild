@@ -8,7 +8,7 @@ import { STYLE } from './style.js';
 import { noBerries } from './food.js';
 import { CHUNK, KINDS, World, tall, wide } from './world.js';
 import { rakedSpots, pulledSpots } from './clearing.js';
-import { makeModels, shared } from './models.js';
+import { makeModels, shared, OPENINGS } from './models.js';
 import { axisOf, layTree, lies } from './fallen.js';
 import { makeProps } from './props.js';
 import { Person } from './person.js';
@@ -32,6 +32,8 @@ import { isOpen } from './windows.js';
 import { lodgeKind } from './lodges.js';
 import { rng, hash2, noise, clamp, lerp, smooth } from './rng.js';
 
+// Half the width and height of the opening for each thing in camp, in metres, and how high its middle is.
+const OPEN = { fire: [1.3, 1.1, 0.5], bed: [1.5, 1.1, 0.3], hut: [1.7, 1.4, 0.7], leanto: [1.7, 1.4, 0.8], tarp: [1.7, 1.4, 1], lodge: [2.2, 1.7, 0.9] };
 const TILT = Math.PI / 4, YAW = Math.PI / 4;          // 45 degrees down, looking northwest to begin with
 // A light near the horizon would throw endless shadows, so its height eases towards a floor instead of stopping at one.
 const above = (alt, floor) => floor + Math.log(1 + Math.exp((alt - floor) * 14)) / 14;
@@ -163,15 +165,15 @@ export class View {
 
   // ---------- instanced pools ----------
   makePool(parts, cap) {
-    const fade = new THREE.InstancedBufferAttribute(new Float32Array(cap * 2), 2).setUsage(THREE.DynamicDrawUsage);
+    const shown = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1).setUsage(THREE.DynamicDrawUsage);
     const color = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3).fill(1), 3);
     const bare = parts.some(p => p.geo.attributes.aBough) && new THREE.InstancedBufferAttribute(new Float32Array(cap), 1);      // how many of the lowest branches each tree has lost
     const matrix = new THREE.InstancedBufferAttribute(new Float32Array(cap * 16), 16);
-    const pool = { parts, cap, n: 0, bare, fade, color, matrix, objs: [], meshes: [] };
+    const pool = { parts, cap, n: 0, bare, shown, color, matrix, objs: [], meshes: [] };
     for (const p of parts) {
       const geo = new THREE.BufferGeometry();
       for (const k in p.geo.attributes) geo.setAttribute(k, p.geo.attributes[k]);
-      geo.setIndex(p.geo.index); geo.setAttribute('aFade', fade); if (p.geo.attributes.aBough) geo.setAttribute('aBare', bare);
+      geo.setIndex(p.geo.index); geo.setAttribute('aShown', shown); if (p.geo.attributes.aBough) geo.setAttribute('aBare', bare);
       const m = new THREE.InstancedMesh(geo, p.mat, 1);
       m.instanceMatrix = matrix;
       if (!p.trunk) m.instanceColor = color;
@@ -359,9 +361,9 @@ export class View {
         if (c1(o)) here *= clamp((bare - o.fallen) / 0.08, 0, 1);
         p.color.setXYZ(i, r, g, b);
         if (p.bare) p.bare.array[i] = World.stripped(o);
-        p.fade.array[i * 2] = o.fade || 0; p.fade.array[i * 2 + 1] = here;
+        p.shown.array[i] = here;
       });
-      p.matrix.needsUpdate = p.color.needsUpdate = p.fade.needsUpdate = true;
+      p.matrix.needsUpdate = p.color.needsUpdate = p.shown.needsUpdate = true;
       if (p.bare) p.bare.needsUpdate = true;
       p.parts.forEach((part, i) => { p.meshes[i].count = part.berries ? 0 : p.n; });
       // Bushes that have been picked lose their berries.
@@ -371,37 +373,43 @@ export class View {
     this.lastFill = { x: f.x, z: f.z, zoom: this.zoom, yaw: this.yaw, sun: this.sunDir.clone() };
   }
 
-  // Trees standing in front of the character, or in front of the cursor, turn mostly see-through.
-  fadeTrees(dt) {
-    const p = this.person.group.position, targets = [[p.x, p.y + 0.9, p.z, 1.1, 0.5]];
-    if (this.cursor) targets.push([this.cursor.x, this.cursor.y, this.cursor.z, 0.7, 2.6]);
-    const a = (this.g.glance && this.g.glance.a) || quarry(this.g); if (a) targets.push([a.x, this.g.world.height(a.x, a.z) + (a.up || 0) + 0.3, a.z, 0.5, 0.6]);      // no tree hides what he has just noticed, or hunts
-    for (const m of this.g.things) if ((m.type === 'hut' || m.type === 'fire' || m.type === 'leanto' || m.type === 'tarp' || m.type === 'lodge') && Math.hypot(m.x - p.x, m.z - p.z) < 16) targets.push([m.x, m.y + 0.6, m.z, m.type === 'fire' ? 1 : 1.9, 1]);
-    for (const o of this.shownTrees || []) {
-      const H = tall(o), W = wide(o);
-      let want = 0;
-      for (const [x, y, z, pad, gap] of targets) {
-        const dx = x - o.x, dy = y - o.y, dz = z - o.z;
-        const depth = -(dx * this.back.x + dz * this.back.z);             // how far in front the tree stands
-        if (depth < gap * 0.35) continue;
-        const u = Math.abs(dx * this.right.x + dz * this.right.z);
-        const v = (dx * this.up.x + dy * this.up.y + dz * this.up.z) / Math.cos(TILT);   // height on the tree that covers the spot
-        if (v < -1 || v > H + 0.8) continue;
-        const w = W * clamp(1.15 - v / H, 0.1, 1) + pad;
-        want = Math.max(want, 1 - smooth(w * 0.85, w * 1.25, u));
-      }
-      const was = o.fade || 0;
-      want = want > (o.hid ? 0.3 : 0.55) ? 1 : 0; o.hid = !!want;               // wholly there or gone but for its foot, never left half-dotted
-      o.fade = was + (want - was) * Math.min(1, dt * 7);
-      if (o.fade < 0.004) o.fade = 0;
+  // What no branch may hide: him first, then what he has just noticed or hunts, what the mouse is on, and the fires and shelters of the camp he is in.
+  // Each opening grows and closes slowly. The rest of every tree stays whole.
+  partTrees(dt) {
+    const g = this.g, p = this.person.group.position, ground = (x, z) => g.world.height(x, z), want = [['him', p.x, p.y + 0.9, p.z, 1.25, 1.45]];
+    const a = (g.glance && g.glance.a) || quarry(g); if (a) want.push(['beast', a.x, ground(a.x, a.z) + (a.up || 0) + 0.4, a.z, 1.1, 0.9]);
+    const on = this.pointed && this.pointed.group && this.pointed.group.position; if (on) want.push([this.pointed.id, on.x, on.y + 0.4, on.z, 1.2, 1.1]);
+    const made = g.things.filter(m => m.id !== (on && this.pointed.id) && OPEN[m.type] && Math.hypot(m.x - p.x, m.z - p.z) < 16).sort((m, n) => Math.hypot(m.x - p.x, m.z - p.z) - Math.hypot(n.x - p.x, n.z - p.z));
+    for (const m of made) want.push([m.id, m.x, m.y + OPEN[m.type][2], m.z, OPEN[m.type][0], OPEN[m.type][1]]);
+    const spots = this.openings ||= Array.from({ length: OPENINGS }, () => ({ id: null, size: 0 })), wanted = new Set(want.slice(0, OPENINGS).map(k => k[0]));
+    for (const k of want.slice(0, OPENINGS)) {
+      const s = spots.find(q => q.id === k[0]) || spots.find(q => !q.size); if (!s) continue;           // full: it waits until one has closed
+      s.id = k[0]; s.at = k;
     }
+    const { uOpen, uOpenSize, uBack, uRight, uUp } = shared;
+    uBack.value.copy(this.back); uRight.value.copy(this.right); uUp.value.copy(this.up);
+    spots.forEach((s, i) => {
+      if (s.id === null) return;
+      const to = wanted.has(s.id) ? 1 : 0; s.size += Math.sign(to - s.size) * Math.min(Math.abs(to - s.size), dt / 0.7);
+      const k = s.size * s.size * (3 - 2 * s.size); uOpen.value[i].set(s.at[1], s.at[2], s.at[3]); uOpenSize.value[i].set(s.at[4] * k, s.at[5] * k);
+      if (!s.size) s.id = null;
+    });
+  }
+  // Is the mouse looking through one of those openings, past this tree?
+  through(o, px, py) {
+    const m = innerWidth / this.zoom;
+    return (this.openings || []).some(s => {
+      if (!s.size || (o.x - s.at[1]) * this.back.x + (o.z - s.at[3]) * this.back.z < 0) return false;
+      const c = this.toScreen(s.at[1], s.at[2], s.at[3]); return Math.hypot((px - c.x) / (s.at[4] * s.size * m), (py - c.y) / (s.at[5] * s.size * m)) < 1;
+    });
+  }
+  // Near and far models change places slowly.
+  swapTrees() {
     for (const name in this.pools) {
       const pool = this.pools[name];
       if (!pool.n || !KINDS[name.replace(/\dF?$/, '')]?.tree) continue;
-      let dirty = false;
-      const as = this.shownAs(name);
-      for (let i = 0; i < pool.n; i++) { const v = pool.objs[i].fade || 0; if (Math.abs(pool.fade.array[i * 2] - v) > 0.003 || pool.fade.array[i * 2 + 1] !== as) { pool.fade.array[i * 2] = v; pool.fade.array[i * 2 + 1] = as; dirty = true; } }
-      if (dirty) pool.fade.needsUpdate = true;
+      const as = this.shownAs(name); if (pool.shown.array[0] === as && pool.shown.array[pool.n - 1] === as) continue;
+      pool.shown.array.fill(as, 0, pool.n); pool.shown.needsUpdate = true;
     }
   }
 
@@ -740,10 +748,10 @@ export class View {
       if (o.kind === 'log') { const L = 2.6 * o.scale, c = Math.cos(o.rot), s = -Math.sin(o.rot), k = clamp((at.x - o.x) * c + (at.z - o.z) * s, -L, L); d = Math.hypot(o.x + c * k - at.x, o.z + s * k - at.z) + 0.2; if (d < 0.8) objects.push([d, o]); continue; }
       if (d < (K.tree ? 0.75 : wide(o) * 0.95)) objects.push([d, o]);
     }
-    // Pointing at a tree's trunk or crown also counts, unless it has faded.
+    // Pointing at a tree's trunk or crown also counts, unless its branches have parted there.
     let front = null;
     for (const o of this.shownTrees || []) {
-      if (o.gone || (o.fade || 0) > 0.35) continue;
+      if (o.gone || this.through(o, px, py)) continue;
       const a = this.toScreen(o.x, o.y, o.z), b = this.toScreen(o.x, o.y + tall(o), o.z), k = (a.y - py) / (a.y - b.y);
       if (k < -0.02 || k > 1.02) continue;
       const m = innerWidth / this.zoom, half = (o.kind === 'snag' ? 0.3 : Math.max(0.25, wide(o) * (1.02 - k))) * m;
@@ -867,7 +875,7 @@ export class View {
     // A stone lamp borrows the same light, from where it stands.
     { const own = g.glow && !g.lampOn && !g.candleOn; if (own) beam.set(g.glow.x, g.world.height(g.glow.x, g.glow.z) + 1.25, g.glow.z); this.lamp.color.setHex(own ? 0xffb266 : 0xfff2d8); }
     if (this.lamp.position.distanceTo(beam) > 6) this.lamp.position.copy(beam); else this.lamp.position.lerp(beam, ease);
-    if (!menuOpen) this.fadeTrees(dt);
+    if (!menuOpen) this.partTrees(dt); this.swapTrees();
     this.props.fadeRoofs && this.props.fadeRoofs(dt);
     // No line on a roof that is being looked through.
     for (const { group } of this.thingMeshes.values()) for (const l of group.userData.lines || []) l.visible = !(l.parent.material.transparent && l.parent.material.opacity < 0.95);
