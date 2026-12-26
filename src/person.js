@@ -6,6 +6,7 @@ import { CLOTHES } from './body.js';
 import { lashed } from './carry.js';
 import { lengthOf } from './fallen.js';
 import { wornClothes } from './worn.js';
+import { Kneeling } from './kneel.js';
 import { WEAR, drawPack, flatPaint, newLight, outline } from './figure.js';
 
 const ease = (a, b, k) => a + (b - a) * k;
@@ -17,7 +18,6 @@ const LIE = { lL: 0.7, lR: 0.5, kL: 1.0, kR: 0.85, aL: 0.12, aR: 0.2, eL: 0.3, e
 const near = a => Math.atan2(Math.sin(a), Math.cos(a));          // the same angle, the short way round
 const AT = new THREE.Vector3();
 const FOLD = { d: new THREE.Vector3(), e: new THREE.Vector3(), x: new THREE.Vector3(), y: new THREE.Vector3(), z: new THREE.Vector3(), q: new THREE.Quaternion(), m: new THREE.Matrix4() };
-const SQUAT = [[2.05, 1.95], [1.92, 1.8]];          // thighs and shins when he sits low
 const smooth = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
 
 // Colours of what can be rolled up on the pack's straps.
@@ -48,6 +48,7 @@ export class Person {
     this.worn = drawPack(carried, light, { straps_loose: false }); joints.pack_mount.add(this.worn.group); all.push(...this.worn.meshes);
     this.pack = this.worn.group; this.coat = mats.jacket; this.layers = mats; this.skin = mats.skin; this.below = {}; for (const n in mats) if (/trous|pant|leg|jean/i.test(n)) this.below[n] = { m: mats[n], dry: mats[n].color.clone() }; this.leather = mats.boots; if (mats.boots) mats.boots.userData.dry = mats.boots.color.clone(); this.mats = Object.keys(mats); this.torso = joints.torso; this.head = joints.head; this.feet = [joints.foot_L, joints.foot_R];
     this.armL = [joints.upper_arm_L, joints.forearm_L]; this.armR = [joints.upper_arm_R, joints.forearm_R];
+    this.hands = [joints.hand_L, joints.hand_R];
     this.legL = [joints.thigh_L, joints.shin_L]; this.legR = [joints.thigh_R, joints.shin_R];
     // The axe model stands on its handle; in the hand it points forward with the edge down.
     this.axe = new THREE.Group(); joints.hand_R.add(this.axe);
@@ -67,7 +68,7 @@ export class Person {
     // What is held in the arms, drawn small against the chest. When sitting or lying, the pack stands alongside.
     this.props = props; this.held = new THREE.Group(); this.held.position.set(0, 0.2, 0.3); this.held.scale.setScalar(0.72); this.torso.add(this.held); this.heldAs = '';
     this.beside = null; this.packAs = '';
-    this.pose = {};
+    this.pose = {}; this.kneeling = new Kneeling(this);
     this.phase = 0;
     scene.add(this.group);
   }
@@ -109,9 +110,6 @@ export class Person {
     } else if (what === 'saw') {
       const u = Math.sin(t * 5);
       q = { ...q, lean: 0.62, y: -0.22, lL: 0.75, lR: -0.15, kL: 0.95, kR: 0.6, aL: 0.95, aR: 0.75 + u * 0.35, eL: 0.3, eR: 0.85 - u * 0.5, head: -0.25 };
-    } else if (what === 'kneel') {
-      const u = Math.sin(t * 3.4), v = Math.cos(t * 2.7);
-      q = { ...q, lean: 0.62 + u * 0.04, y: -0.42, lL: 1.52, lR: 0.1, kL: 1.52, kR: 1.75, aL: 1.0 + u * 0.22, aR: 1.0 - u * 0.24, eL: 0.35 + v * 0.18, eR: 0.35 - v * 0.18, head: 0.1 };
     } else if (what === 'reach') {
       const u = Math.sin(t * 2.6);
       q = { ...q, lean: -0.02, aL: 2.0 + u * 0.25, aR: 2.2 - u * 0.3, eL: 0.5 + u * 0.2, eR: 0.45 - u * 0.2, head: -0.25, lL: 0.12, lR: -0.1 };
@@ -157,7 +155,7 @@ export class Person {
 
     // Getting down and getting up both start gently.
     const low = what === 'sit' || what === 'lie'; this.since = low === this.low ? this.since + dt : 0; this.low = low;
-    const k = Math.min(1, dt * (what === 'chop' || what === 'walk' || g.plight ? 18 : 9)) * (low || what === 'stand' ? smooth(this.since / 0.4) : 1), P = this.pose;
+    const k = Math.min(1, dt * (what === 'chop' || what === 'walk' || g.plight ? 18 : 9)) * (low || what === 'stand' || what === 'kneel' ? smooth(this.since / 0.4) : 1), P = this.pose;
     for (const n in q) P[n] = P[n] === undefined ? q[n] : ease(P[n], q[n], k);
     this.group.position.set(px, y - (g._cover && g._cover.bank < -0.2 && !g.onLog ? 0.12 : 0), pz);
     this.group.rotation.y = p.dir;
@@ -168,8 +166,9 @@ export class Person {
     this.armL[0].rotation.set(-P.aL, 0, P.sL); this.armR[0].rotation.set(-P.aR, 0, P.sR);
     this.armL[1].rotation.x = -P.eL; this.armR[1].rotation.x = -P.eR;
     this.legL[0].rotation.set(-P.lL, 0, 0); this.legR[0].rotation.set(-P.lR, 0, 0); this.legL[1].rotation.x = P.kL; this.legR[1].rotation.x = P.kR;
-    this.duck(g, over, low ? 'low' : what === 'crawl' ? 'crawl' : what === 'kneel' ? 'kneel' : 'up', back, dt);
+    this.kneeling.clear(); this.duck(g, over, low ? 'low' : what === 'crawl' ? 'crawl' : 'up', back, dt);
     this.plant(g, y); if (P.cross > 0.01) this.fold(g, y, P.cross); if (back) this.recline(back);
+    this.kneeling.update(g, y, dt, what === 'kneel');
     this.axe.visible = what === 'chop' && (g.has('axe') || g.has('hatchet'));
     const worn = !g.bag, rest = g.lying || g.sitting || seat || back > 0.02;
     this.pack.visible = worn && !rest; { const s = this.worn.parts.straps_worn, k = on.vest ? 1.17 : 1; if (s) { s.scale.set(k, 1 + (k - 1) * 0.3, k); s.position.set(0, (1 - k) * 0.04, 0.14 * (1 - k)); } }          // straps lie over the vest
@@ -177,7 +176,7 @@ export class Person {
     this.carry(g, worn, rest, what); this.busy(g, seat && a.prop);
   }
 
-  // Bend until head and pack are clear of the roof, wherever they really are. Kneeling or sitting he only leans; on his feet his knees give as well.
+  // Bend until head and pack are clear of the roof, wherever they really are. Sitting he only leans; on his feet his knees give as well.
   duck(g, over, how, back, dt) {
     const B = this.body, lean = this.torso.rotation.x, nod = this.head.rotation.x, y = B.position.y, legs = [this.legL, this.legR], was = legs.map(([a, b]) => [a.rotation.x, b.rotation.x]);
     if (!this.crown) {          // the top of his hat, and the top of the pack, each in the space of its own joint
@@ -189,13 +188,19 @@ export class Person {
     const px = this.group.position.x, pz = this.group.position.z, sx = Math.sin(g.p.dir) * 0.55, sz = Math.cos(g.p.dir) * 0.55, slope = over.length ? clearance(g, over, px - sx * 0.3, pz - sz * 0.3) - clearance(g, over, px + sx, pz + sz) : 0;
     const w = this.squat = ease(this.squat || 0, smooth((slope - 0.1) / 0.4), 1 - Math.exp(-dt * 9));
     const set = k => {
-      const give = how === 'up' ? k : 0; this.torso.rotation.x = lean + ((how === 'low' ? 0.5 : how === 'crawl' ? 0.3 : 0.62) * (1 - w) - { up: 0.06, low: 0.35, kneel: 0.42, crawl: 0 }[how] * w) * k; this.head.rotation.x = nod - (how === 'low' ? -0.1 : how === 'crawl' ? -0.5 : 0.3) * k * (1 - w) + (how === 'kneel' ? 0 : 0.25) * k * w; B.position.y = y - (0.2 + 0.25 * w) * give - 0.3 * Math.max(0, give - 0.5) * (1 - w);
+      const give = how === 'up' ? k : 0; this.torso.rotation.x = lean + ((how === 'low' ? 0.5 : how === 'crawl' ? 0.3 : 0.62) * (1 - w) - { up: 0.06, low: 0.35, crawl: 0 }[how] * w) * k; this.head.rotation.x = nod - (how === 'low' ? -0.1 : how === 'crawl' ? -0.5 : 0.3) * k * (1 - w) + 0.25 * k * w; B.position.y = y - (0.2 + 0.25 * w) * give - 0.3 * Math.max(0, give - 0.5) * (1 - w);
       legs.forEach(([a, b], i) => { a.rotation.x = was[i][0] - (0.62 + 0.3 * w - i * 0.1) * give; b.rotation.x = was[i][1] + (1.15 + 0.35 * w - i * 0.1) * give; });
     };
-    const down = SQUAT, sink = k => { const u = Math.min(1, k * w * 1.4); if (how !== 'kneel' || !u) return; B.position.y = ease(y, -0.7, u); legs.forEach(([a, b], i) => { a.rotation.x = ease(was[i][0], -down[i][0], u); b.rotation.x = ease(was[i][1], down[i][1], u); }); };          // on his knees he sits back on his heels
-    const points = k => { set(k); sink(k); this.group.updateWorldMatrix(true, false); B.updateWorldMatrix(true, false); this.head.updateWorldMatrix(true, false); const out = this.crown.map(q => q.clone().applyMatrix4(this.head.matrixWorld)); if (this.pack.visible && how !== 'low') { this.pack.updateWorldMatrix(true, false); out.push(...this.lid.map(q => q.clone().applyMatrix4(this.pack.matrixWorld))); } return out; };
+    const points = k => { set(k); return this.tops(how !== 'low'); };
     const want = back > 0.5 ? 0 : bendUnder(g, over, points, how === 'up' ? 2.1 : 1.1);
-    this.bent = ease(this.bent || 0, want, 1 - Math.exp(-dt * (want > (this.bent || 0) ? 16 : 7))); { const k = Math.abs(this.bent - want) < 0.01 ? want : this.bent; set(k); sink(k); }
+    this.bent = ease(this.bent || 0, want, 1 - Math.exp(-dt * (want > (this.bent || 0) ? 16 : 7))); set(Math.abs(this.bent - want) < 0.01 ? want : this.bent);
+  }
+
+  // Where the top of his hat and of his pack are now.
+  tops(pack = true) {
+    this.group.updateWorldMatrix(true, false); this.head.updateWorldMatrix(true, false); const out = this.crown.map(q => q.clone().applyMatrix4(this.head.matrixWorld));
+    if (this.pack.visible && pack) { this.pack.updateWorldMatrix(true, false); out.push(...this.lid.map(q => q.clone().applyMatrix4(this.pack.matrixWorld))); }
+    return out;
   }
 
   // How high the log or stump is that he sits on, or 0 on bare ground.
