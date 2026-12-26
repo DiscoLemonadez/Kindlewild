@@ -21,7 +21,7 @@ export function barrier(t) {
   }
   if (t.type === 'lodge') { const K = LODGES[t.kind]; return t.done ? round(Math.min(...K.size) / 4, 1.5, K.wind * Math.min(1, t.done / 6), 0.8) : null; }
   if (t.type === 'hut') return t.debris > 1 ? round(0.9, 0.9, 0.95 * Math.min(1, t.debris / 6), 0.6) : null;
-  if (t.type === 'pile' && t.stack) { const n = t.items.reduce((n, s) => n + s.n * ({ round: 3, split: 1, pole: 1.5 }[s.id] || 0.6), 0); return n > 8 ? straight(0.7, Math.min(0.95, 0.3 + n / 40), 0.8, 0.8) : null; }
+  if (t.type === 'pile' && t.stack) { const n = t.items.reduce((n, s) => n + s.n * ({ round: 3, thinlog: 1.2, split: 1, pole: 1.5 }[s.id] || 0.6), 0); return n > 8 ? straight(0.7, Math.min(0.95, 0.3 + n / 40), 0.8, 0.8) : null; }
   return null;
 }
 /** Everything near a spot that can stop wind. */
