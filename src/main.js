@@ -53,7 +53,7 @@ function begin(n, opts) {
   game.on((type, d) => {
     if (type === 'say') { showSay(d); if (d.tone === 'bad' && speed) setSpeed(1); }           // trouble brings time back to normal
     if (type === 'sleep') { setSpeed(1); if (d) { closePanel(); closeMenu(); } $('night').hidden = !d; $('night').firstElementChild.textContent = 'Sleeping…'; }
-    if (type === 'moment') { if (d && d.scene) { keys.clear(); closeMenu(); } card.show(game, d); }
+    if (type === 'moment') { if (d && d.scene) { keys.clear(); closeMenu(); } card.show(game, d); arrange(); }
     if (type === 'pack' || type === 'queue') { if (panel === 'pack' || panel === 'craft') drawPanel(); }
     if (type === 'thing' || type === 'unthing') stale = true;
     if (type === 'showmap') openMap(d); if (type === 'map' && panel === 'map') { $('panel').dataset.sig = ''; drawPanel(); }
@@ -257,7 +257,8 @@ const panels = new Panels({
 function closePanel() { if (panels.stop) panels.stop(); panels.hide(); panels.look(null); panel = null; $('panel').dataset.shows = ''; $('panel').hidden = true; arrange(); }
 // Thoughts, the job line and the man himself keep to the part of the screen that is free.
 function arrange() {
-  const free = $('panel').hidden ? innerWidth : $('panel').getBoundingClientRect().left, tight = free < 300, hud = $('hud');
+  // The card stands beside him, so that he and the animal stay in the picture. On a narrow screen it goes under them.
+  const beside = card.up && innerWidth > 900 ? $('moment') : $('panel'), free = beside.hidden ? innerWidth : beside.getBoundingClientRect().left, tight = free < 300, hud = $('hud');
   hud.style.setProperty('--mid', (tight ? innerWidth : free) / 2 + 'px'); hud.style.setProperty('--room', (tight ? innerWidth : free) - 28 + 'px'); hud.style.setProperty('--edge', innerWidth - free + 'px'); hud.classList.toggle('tight', tight);
   if (view) view.slideTo = tight ? 0 : 0.5 - free / 2 / innerWidth;
 }

@@ -2,7 +2,7 @@
 import {page,done,snap,start,line} from './ui.mjs';
 let bad=0;const ok=(c,t)=>{if(!c)bad++;console.log(c?'ok  ':'FAILED',t)};
 const part=process.argv[2]||'all';
-await start('7');
+await start('7');await page.evaluate(()=>{game.asks=null});          // the right-click way on its own; the cards have ui-moments
 await page.evaluate(async()=>{const at=game.weather.at.bind(game.weather);game.weather.at=t=>({...at(t),rain:0,wind:2,cloud:.2});game.t=14*60;for(const [i,n] of [['stone',3],['bow',1],['arrow',5],['slingshot',1],['pebble',6]])game.give(i,n,0);game.p.dir=.8;
  window.put=(kind,d,m={})=>{const p=game.p,x=p.x+Math.sin(.8)*d,z=p.z+Math.cos(.8)*d,a={id:game.beasts.next++,kind,x,z,dir:2.4,up:0,state:'still',speed:0,alarm:0.32,gone:0,wait:9e9,spotted:true,home:'x',home0:{x,z},...m};game.beasts.list=[a];window.a=a;game._wild&&(game._wild.scan=9e9);return a};
  window.calm=()=>{window.a.alarm=.32;window.a.state='still'};put('grouse',3.2);setInterval(()=>{if(window.hold){game.beasts.list.length||0;a.alarm=Math.min(a.alarm,.4)}},50);window.hold=true;view.zoom=view.zoomTo=15;await frames(30)});

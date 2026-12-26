@@ -590,7 +590,7 @@ export class Game {
 
   // ---- one frame ----
   update(real) {
-    if (this.over || (this.moment && this.moment.scene)) return;          // time waits while he makes up his mind
+    if (this.over) return; if (this.moment && this.moment.scene) { if (!this._cover) this.updateEnv(0); return; }          // time waits while he makes up his mind, but the picture and the sound still ask where he is
     real = Math.min(real, 0.25);
     this.quiet = (this.quiet || 0) + real / (this.speed || 1); this.sinceMuse = (this.sinceMuse || 0) + real / (this.speed || 1);
     const slept = this.asleep, job = this.current, busy = !slept && job && job.phase === 'work' && job.time > 0 && !this.input.x && !this.input.z;

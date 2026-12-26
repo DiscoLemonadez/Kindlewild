@@ -140,7 +140,7 @@ export function stepMoments(g) {
     if (!g.current && !g.queue.length) settle(g, m);
     return;
   }
-  if (!g.asks()) return; if (sighted(g) || heardMoose(g)) return;
+  if (!g.asks || !g.asks()) return; if (sighted(g) || heardMoose(g)) return;
   if (g._asked === undefined || g.t < g._asked) g._asked = g.t; const dt = g.t - g._asked; if (dt < 1) return; g._asked = g.t;
   if (g.t - g.began < 30 || !room(g) || !calm(g) || rnd() > Math.min(dt, 10) / EVERY) return;
   const q = draw(g); if (q) open(g, q, { id: q.id });
