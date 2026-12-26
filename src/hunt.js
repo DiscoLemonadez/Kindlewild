@@ -2,6 +2,7 @@
 // g.beasts.hunt is the trail he is on: { kind, id: whose prints, a: the animal once it is there, home, spot, next, age, nerves, cold, close, blood, dead, ghost, t }.
 import { BEASTS, SORTS, PREY, CARRY, R, homes, lives, lay, track, cry, newOne, flee, fall, sees, clear, shown, glance } from './animals.js';
 import { ITEMS } from './items.js';
+import { remember } from './journal.js';
 import { THINK } from './voice.js';
 import { compass } from './shelter.js';
 import { sign, signWords } from './traps.js';
@@ -166,7 +167,7 @@ function shoot(g, a, arm) {
   }
   cry(g, 'hit', a); a.held = 0; if (arm === 'bow') a.stuck = roll(0.65);
   const clean = roll(A.kill * (0.85 + skill(g) * 0.03)), prize = !!ITEMS[a.kind];
-  if (prize && (clean || a.state === 'tree')) { a.up = 0; g.gain('hunt', 0.1); const was = b.down || []; fall(g, a); b.down = was; if (b.hunt && b.hunt.a === a.id) lose(g); g.first('hunt', ''); g.cheer('catch', 9); g.say(THINK['got_' + a.kind] || THINK.hare, 'good'); return; }
+  if (prize && (clean || a.state === 'tree')) { a.up = 0; g.gain('hunt', 0.1); const was = b.down || []; fall(g, a); b.down = was; remember(g, 'shot', a.kind); if (b.hunt && b.hunt.a === a.id) lose(g); g.first('hunt', ''); g.cheer('catch', 9); g.say(THINK['got_' + a.kind] || THINK.hare, 'good'); return; }
   a.bleeds = true; if (!prize) { flee(g, a); return g.say(THINK.clipped); }
   // Hurt but not down: it runs, and leaves a trail.
   flee(g, a); a.state = 'flee'; a.left = Math.max(a.left || 0, 24); a.up = 0; if (a.kind === 'grouse') { a.top = 0.8; a.span = a.left; a.air = 0; } if (roll(0.72)) a.dies = R(1.4, 5);

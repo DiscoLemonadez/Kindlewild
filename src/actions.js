@@ -826,5 +826,6 @@ export function selfMenu(g) {
   if (!g.sitting && !g.lying) e.push({ label: 'Sit down', time: 0, at: null, done: () => sit(g) });
   if (!g.sitting && !g.lying) e.push({ label: 'Which way is camp?', time: 0.1, met: 1.3, at: null, pose: 'look', done: () => askHome(g) });
   e.push(...makeEntries(g));
+  if (!g.asleep && !g.plight) e.push({ label: 'Fire my flare and go home', time: 0, instant: true, done: () => g.emit('flare') });
   return { title: 'Me', entries: e, target: null };
 }

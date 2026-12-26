@@ -326,7 +326,7 @@ export class Game {
       else this.drop('tarp', 1, 0, wornOf(t), t.x, t.z);
       this.say('What I had tied to it comes down too.', 'bad');
     }
-    for (const t of [...this.things]) if (t.trap === 'squirrelpole' && t.tree === id) { this.removeThing(t); this.drop('pole', 1, 0.3, undefined, t.x, t.z); this.drop('cord', 2, 0.3, undefined, t.x, t.z); if (t.n) this.drop('squirrel', t.n, 0, undefined, t.x, t.z); }
+    for (const t of [...this.things]) if (t.trap === 'squirrelpole' && t.tree === id) { this.removeThing(t); this.drop('pole', 1, 0.3, undefined, t.x, t.z); this.drop('cord', 2, 0.3, undefined, t.x, t.z); if (t.n) { this.drop('squirrel', t.n, 0, undefined, t.x, t.z); remember(this, 'caught', 'squirrel', t.n); } }
     lineDown(this, id); comeDown(this, id); treeGone(this, id);
   }
   // Take a roof away, leaving the bed that was under it.
@@ -774,8 +774,8 @@ export class Game {
       this.stats.night = { core: coreF(b), burned: Math.round(b.burned) };
     }
     if (this.asleep && b.tired < 25 && !(b.sick > 0.15 || b.fever > 0.15)) this.wake('');
+    this.emit('save');                                     // first, because his page stops the game until it is read
     this.emit('dawn', this.day);
-    this.emit('save');
   }
   end(cause) { this.over = { cause, day: this.day, t: this.t }; this.asleep = false; this.current = null; this.queue = []; this.emit('over', this.over); }
 

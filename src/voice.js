@@ -304,8 +304,8 @@ export const THINK = {
   fumble: ['What was I doing? I have to do that bit again.', 'My hands stopped and I didn’t notice.', 'Dropped it. My eyes closed for a second.'],
   // spirits
   cantFace: ['Not now. I can’t face it.', 'That’s a long job. I can’t. Not right now.', 'Later. I just want to sit here a minute.', 'I look at it and my arms go heavy. In a while.'],
-  quitting: ['The radio’s at the bottom of the pack. I keep thinking about it.', 'How long has it been like this? I can’t remember a good hour.', 'Nobody would blame me for calling it.', 'One good fire. One hot meal. Or I don’t think I can do this.'],
-  quitSoon: ['I had the radio in my hand this morning. I put it back. This time.', 'One more day like this and I’m making the call.', 'I’ve worked out what I’d say to them. That’s not a good sign.'],
+  quitting: ['The flare’s at the bottom of the pack. I keep thinking about it.', 'How long has it been like this? I can’t remember a good hour.', 'Nobody would blame me for calling it.', 'One good fire. One hot meal. Or I don’t think I can do this.'],
+  quitSoon: ['I had the flare in my hand this morning. I put it back. This time.', 'One more day like this and I’m firing that flare.', 'I’ve worked out what I’d say when they land. That’s not a good sign.'],
   tapout: ['That’s enough. It’s all right. That’s enough.', 'I’m done. I gave it everything I had.'],
   dried: ['Dry clothes. I feel like a person again.', 'Warm, dry wool. I’ll never take that for granted.'],
   // keeping a roof up, and keeping warm
