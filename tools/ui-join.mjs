@@ -1,0 +1,33 @@
+// Closes a log wall up against a boulder and a spruce with the mouse in the real page, then sets a forked post and leans a sloped wall from it to the tree: node tools/ui-join.mjs [wall slope]
+import {page,done,snap,start,act,line as pick} from './ui.mjs';
+const want=process.argv.slice(2),fail=[],check=(name,ok,more='')=>{console.log(ok?'PASS':'FAIL',name,more);if(!ok)fail.push(name)};
+await start('3');
+const at=await page.evaluate(async()=>{window.R=await import('./src/rooms.js');const w=game.world,p=game.p,P=(r,u)=>[x+(r-u)*.7071,z-(r+u)*.7071];let x=Math.round(p.x),z=Math.round(p.z);const like={};for(const q of w.near(x,z,90))like[q.kind]||={...q};
+  for(const o of [...w.near(x,z,11)])w.change(o,{gone:true});for(const d of [0,1,2])game.weather.day(d).spells=[];let num=900;
+  const plant=(kind,r,u)=>{const [X,Z]=P(r,u),c=w.chunk(Math.floor(X/32),Math.floor(Z/32)),o={...like[kind],m:null,_y:null,fade:0,id:`${c.cx},${c.cz}:${num++}`,kind,x:X,z:Z,scale:1,variant:0,rot:.7,y:w.height(X,Z),left:{}};c.objects.push(o);c.big=null;return o.id};
+  const tree=plant('spruce',-2.4,.4),rock=plant('boulder',3.4,.4);view.tiles.forEach(t=>view.dropTile(t));view.tiles.clear();
+  for(const [id,n] of [['pole',12],['round',30],['sticks',8],['boughs',8],['debris',4],['mud',4],['cord',1]])game.addThing({type:'pile',x:P(-.2,-1.7)[0],z:P(-.2,-1.7)[1],items:[{id,n,wet:.1}]});
+  [p.x,p.z]=P(.6,-1.6);game._cover=null;game.updateEnv(0);view.zoom=view.zoomTo=13;view.focus.set(p.x,w.height(p.x,p.z)+.6,p.z);view.lastFill=null;await frames(8);
+  return {tree,rock,T:P(-2.4,.4),stand:P(.4,-1.5),wall:[P(-.6,.4),P(.4,.4)],post:P(.8,-.2),free:P(3.6,-1.8)}});
+const on=(q,up=0)=>page.evaluate(([[x,z],up])=>view.toScreen(x,game.world.height(x,z)+up,z),[q,up]),line=()=>page.evaluate(()=>document.getElementById('tie').hidden?'':document.getElementById('tie').innerText.replace(/\n/g,' | '));
+const right=async(q,up,label,target)=>{const s=await on(q,up);await page.mouse.move(s.x,s.y);await page.waitForTimeout(200);await page.mouse.click(s.x,s.y,{button:'right'});const b=await pick(label,target);if(!b)console.log('NO LINE',label,await page.locator('#ctx').innerText().catch(()=>''));return b};
+const work=()=>page.evaluate(async()=>{for(let i=0;i<9000&&(game.current||game.queue.length);i++){game.body.breath=100;game.body.thirst=0;ff(.25);if(i===8999)console.log('STILL AT IT',game.current?.label,game.queue.map(j=>j.label).join())}await frames(4)});
+const walls=()=>page.evaluate(()=>game.things.filter(t=>t.type==='wall').map(t=>({up:R.isUp(t),len:+(t.len||1).toFixed(2),grip:t.grip,b:t.b})));
+if(!want.length||want.includes('wall')){await(await right(at.free,0,'Stacked log wall')).click();await page.waitForTimeout(300);check('the tool is open',/log wall/i.test(await line()),await line());
+{const s=await on(at.wall[0]);await page.mouse.move(s.x,s.y);await page.waitForTimeout(200);const across=()=>page.evaluate(()=>{const d=((tyingNow().piece.rot-Math.PI/4)%Math.PI+Math.PI)%Math.PI;return Math.min(d,Math.PI-d)<.3});for(let i=0;i<3&&!await across();i++){await page.keyboard.press('r');await page.waitForTimeout(200)}}
+for(const q of at.wall){const s=await on(q);await page.mouse.move(s.x,s.y);await page.waitForTimeout(200);console.log('  ',await line());await page.mouse.click(s.x,s.y);await page.waitForTimeout(200)}await snap('uj1');
+await page.keyboard.press('Escape');await work();let w=await walls();check('two pieces stand',w.length===2&&w.every(t=>t.up),JSON.stringify(w));
+const mid=await page.evaluate(()=>{const t=game.things.filter(t=>t.type==='wall');return t.map(t=>[t.x,t.z])});
+for(const [name,re] of [['spruce',/Close the gap to the spruce/],['boulder',/Close the gap to the boulder/]]){const has=await page.evaluate(()=>game.things.filter(t=>t.type==='wall').length);let hit=null;
+  for(const q of await page.evaluate(()=>game.things.filter(t=>t.type==='wall').map(t=>[t.x,t.z]))){if(hit)break;const s=await on(q,.5);await page.mouse.move(s.x,s.y);await page.waitForTimeout(200);await page.mouse.click(s.x,s.y,{button:'right'});hit=await pick('Close the gap to the '+name,/wall/i);if(!hit)await page.keyboard.press('Escape')}
+  if(!hit){const met=(await walls()).some(t=>(t.grip||[]).includes(name==='spruce'?at.tree:at.rock));check('it meets the '+name+' already',met);continue}if(name==='boulder')await snap('uj2');await hit.click();await work();check('closed up to the '+name,(await walls()).length>=has&&(await walls()).some(t=>(t.grip||[]).includes(name==='spruce'?at.tree:at.rock)),await page.evaluate(()=>said()))}
+await snap('uj3');check('all of it stands, as one',(w=await walls()).every(t=>t.up)&&new Set(w.map(t=>t.b)).size===1,JSON.stringify(w.map(t=>t.len)));
+}
+if(want.includes('slope')){
+  await act(at.post,'Set a post with a fork at the top');const P=await page.evaluate(()=>{const t=game.things.find(t=>t.type==='post');return t&&[t.x,t.z,!!t.fork]});check('a forked post stands',P&&P[2],await page.evaluate(()=>said()));
+  const back=()=>page.evaluate(async([x,z])=>{game.p.x=x;game.p.z=z;game._cover=null;await frames(3);view.focus.set(x,game.world.height(x,z)+.6,z);view.lastFill=null;await frames(3)},at.stand);await back();
+  const lay=await right(P,.6,'Lay a ridgepole in the fork');console.log('  ',(await lay.innerText()).replace(/\n/g,' '));await lay.click();await page.waitForTimeout(300);const s=await on(at.T,.4);await page.mouse.move(s.x,s.y,{steps:4});await page.waitForTimeout(700);console.log('  ',await line());await snap('uj4');await page.mouse.click(s.x,s.y);await work();
+  const slope=()=>page.evaluate(()=>{const t=game.things.find(t=>t.type==='leanto');return t&&{x:t.x,z:t.z,ribs:t.ribs,thatch:t.thatch,moss:t.moss||0,mud:t.mud||0}});let t=await slope();check('the pole runs from the fork to the tree',!!t);
+  for(const l of ['Lean big sticks down','Fill in more sticks','Thatch','Pack moss over','Smear mud over'])for(let i=0;i<8;i++){await back();const a=await slope();const b=await right([t.x,t.z],.9,l,/Sloped wall/);if(!b||await b.getAttribute('aria-disabled')){if(!i)console.log('  blocked',l,b&&await b.innerText(),await page.evaluate(()=>JSON.stringify([game.p.x,game.p.z,game.things.map(t=>[t.type,t.x,t.z,(t.items||[]).map(i=>i.id+i.n).join()])])));await page.keyboard.press('Escape');break}await b.click();await work();const n=await slope();console.log('  ',l,JSON.stringify(n));if(JSON.stringify(a)===JSON.stringify(n)||l[0]==='L'||l[0]==='F'||n.thatch===8&&l==='Thatch'||n.moss===4&&l[0]==='P'||n.mud===4)break}
+  t=await slope();check('sticks, boughs, moss and mud are on',t.ribs===2&&t.thatch===8&&t.moss===4&&t.mud===4,JSON.stringify(t));await snap('uj5')}
+console.log(fail.length?'FAILED: '+fail.join(', '):'all good');await done();process.exit(fail.length?1:0);

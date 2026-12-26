@@ -99,6 +99,8 @@ export function blockedBy(g, t, lo, hi) {
   for (const o of g.things) if (o !== t && !['pile', 'bed', 'stump', 'pack'].includes(o.type) && o.id !== t.a.id && o.id !== t.b.id && hit(o)) return { fire: 'The fire is right underneath', hut: 'The hut is in the way', trunk: 'A felled tree is in the way', post: 'A post is in the way', pit: 'The hole is right underneath' }[o.type] || 'Another shelter is in the way';
   return null;
 }
+/** A pole lies in a fork by itself. Any other end has to be lashed. */
+export const noCord = (g, type, a, b) => (type === 'leanto' && !(a.fork && b.fork) && !g.has('cord') ? 'Needs cord to lash the end that has no fork' : null);
 // Why these two will not do, or null if they will.
 export function whyNot(g, type, a, b) {
   if (type === 'line') return a.id === b.id ? 'Pick a second one' : g.world.bank((a.x + b.x) / 2, (a.z + b.z) / 2) < 0.5 ? 'That’s over the water' : lineWhy(g, a, b);
@@ -106,7 +108,6 @@ export function whyNot(g, type, a, b) {
   if (a.id === b.id) return 'Pick a second one';
   if (d < lo) return 'Too close together';
   if (d > hi) return type === 'tarp' ? 'Too far for the ropes' : 'Too far for one pole';
-  if (type === 'leanto' && !(a.fork && b.fork) && !g.has('cord')) return 'Needs cord to lash the end that has no fork';
   if (Math.abs(g.world.height(a.x, a.z) - g.world.height(b.x, b.z)) > 1) return 'The ground is too steep here';
   if (g.world.bank((a.x + b.x) / 2, (a.z + b.z) / 2) < 0.5) return 'That’s over the water';
   const t = between(type, a, b);
@@ -120,7 +121,7 @@ export function hang(g, type, a, b) {
   const t = between(type, a, b), sk = (1.2 - g.body.skills.shelter * 0.05) * (1.1 - g.body.skills.knots * 0.04), tarp = type === 'tarp', forks = !!a.fork + !!b.fork;
   return {
     label: tarp ? 'String up the tarp' : forks ? 'Lay the ridgepole in the fork' : 'Lash up a ridgepole', time: (tarp ? 3.5 : 5 - forks * 1.5) * sk, met: tarp ? 2.8 : 3.8, at: { x: t.x, z: t.z }, reach: 1.4, pose: 'reach', sound: tarp ? 'rustle' : 'wood',
-    can: () => (tarp ? (g.has('tarp') ? null : 'I no longer have the tarp.') : g.has('pole') ? null : 'I need a long pole for that.') || whyNot(g, type, a, b),
+    can: () => (tarp ? (g.has('tarp') ? null : 'I no longer have the tarp.') : g.has('pole') ? null : 'I need a long pole for that.') || noCord(g, type, a, b) || whyNot(g, type, a, b),
     done: () => {
       const old = tarp && g.take('tarp'); if (!tarp) { g.take('pole'); if (forks < 2) g.take('cord'); }
       const long = tarp && t.span > SPAN.tarp[1] && g.stack('rope'); if (long) { t.rope = { used: long.used || 0 }; g.take('rope', 1, long); }      // a rope makes a longer ridge line
