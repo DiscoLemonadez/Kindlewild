@@ -28,6 +28,11 @@ const CLOSING = [
   ['Tomorrow there’s more to do.', 'It’s enough for one day.', 'My hands hurt. The good kind of hurt.', 'I’m learning where things are.', 'I know this place a little better than I did yesterday.', 'Wood first tomorrow. Always wood.', 'Still here.', 'Not bad. Not easy.', 'I’ll take a day like this one.'],
   ['I wouldn’t trade places with anybody.', 'I sat still a while just to listen. I never did that at home.', 'I think I’m getting the hang of this.', 'If this is what it costs to see this place, fine.', 'I laughed out loud today, at nothing. It felt good.', 'I came for days like this.', 'There’s nowhere I have to be. I keep noticing that.', 'I could get used to it here.'],
 ];
+// What broke the night.
+const NIGHT = {
+  passed: ['Something big walked past in the dark. I’m going to look for its tracks.', 'Heavy steps woke me. Whatever it was, it kept going.', 'Something the size of a horse went by while I lay there.'],
+  fireout: ['The fire died while I slept, and the cold woke me.', 'I woke up shivering beside a dead fire.'], rain: ['Rain on my face woke me.', 'I woke up getting rained on.'], dream: ['I had a bad dream and lay there a while after.', 'I dreamed of home. Waking up was the hard part.'],
+};
 const TENS = { 10: 'Ten days. I said I’d do ten.', 20: 'Twenty days out here.', 30: 'Thirty days. A whole month on my own.', 50: 'Fifty days. I had to count the marks twice.', 75: 'Seventy-five days.', 100: 'A hundred days. I never thought I’d write that number.', 150: 'A hundred and fifty days.', 200: 'Two hundred days. I’m not sure who I was before.', 300: 'Three hundred days.', 365: 'One year. A whole year.' };
 
 const lived = d => d.m > 60 || d.e.length > 0, ate = d => d.e.some(q => q[1] === 'ate') || (d.q && d.q[1] > 60);
@@ -72,6 +77,7 @@ export function entry(g, day) {
     c.push(slept < 20 ? (d.e.some(q => q[0] > 15) ? 'I didn’t sleep.' : pick(['I didn’t sleep.', 'I lay awake the whole night.', 'No sleep. I listened to the woods instead.'])) : bare && turn % 2 ? `I slept about ${h(slept)}.` : `I slept about ${h(slept)}, ${where}.`);
     c.push([pick(['So cold I stopped shivering. That scared me.', 'The shivering quit, and that’s the bad sign.', 'For a while I wasn’t sure I’d see the morning.']), pick(['I couldn’t feel my hands at the worst of it.', 'My fingers went numb.']), pick(['The cold got all the way in.', 'I was cold right through.']), pick(['I shivered hard for a while.', 'My teeth wouldn’t stop for a while.']), pick(['A chill now and then, nothing worse.', 'I got a little cold, no more than that.'])][worst] || pick(['I was never really cold.', 'Warm enough, the whole night.']));
   }
+  for (const q of d.e) if (q[1] === 'night' && NIGHT[q[2]]) c.push(pick(NIGHT[q[2]]));
   if (d.h != null) c.push(pick(CLOSING[d.h < 18 ? 0 : d.h < 42 ? 1 : d.h < 74 ? 2 : 3].filter(t => !/fire/.test(t) || (n && n.f > 60)), 3));
   if (c.length) out.push(c.join(' '));
   return { day, date, text: out.filter(Boolean) };
