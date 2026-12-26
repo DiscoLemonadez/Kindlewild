@@ -191,8 +191,8 @@ export function buildingMenu(g, t, at, e, job, extend) {
   for (const r of here) loftEntry(g, r, job);
   if (t.type === 'wall') {
     windowEntries(g, t, at, job); e.push(...closing(g, t, at));
-    if (t.done >= 1 && !t.door && !t.low && halfOf(t) > 0.48) job('Cut a doorway here', 5, 4.6, () => { noWindow(g, t); const back = laidIn(t); t.door = true; delete t.thin; t.done = back[0] === STYLES[t.style].door[0] ? 1 : 0; t.chink = 0; for (const id of back.slice(t.done)) g.drop(id, 1, 0.2, undefined, g.p.x, g.p.z); g.touch(t); }, { reach: 1.2, sound: 'chop', why: g.edge() ? null : 'Needs something with an edge' });
-    else if (!t.done && !t.low && halfOf(t) > 0.48) job(t.door ? 'Make this a wall' : 'Put the door here instead', 0.3, 2.4, () => { if (!t.door) for (const q of walls) if (q.door && !q.done) { q.door = false; g.touch(q); } t.door = !t.door; t.gap = 0; g.touch(t); }, { reach: 1.2 });
+    if (t.done >= 1 && !t.door && !t.low && halfOf(t) > 0.48 && upright(t)) job('Cut a doorway here', 5, 4.6, () => { noWindow(g, t); const back = laidIn(t); level(t); t.door = true; delete t.thin; t.done = back[0] === STYLES[t.style].door[0] ? 1 : 0; t.chink = 0; for (const id of back.slice(t.done)) g.drop(id, 1, 0.2, undefined, g.p.x, g.p.z); g.touch(t); }, { reach: 1.2, sound: 'chop', why: g.edge() ? null : 'Needs something with an edge' });
+    else if (!t.done && !t.low && halfOf(t) > 0.48 && upright(t)) job(t.door ? 'Make this a wall' : 'Put the door here instead', 0.3, 2.4, () => { if (!t.door) for (const q of walls) if (q.door && !q.done) { q.door = false; g.touch(q); } level(t); t.door = !t.door; t.gap = 0; g.touch(t); }, { reach: 1.2 });
     else if (t.door) job('Wall up this doorway', 2, 4, () => { const back = laidIn(t); t.door = false; t.done = 0; for (const id of back) g.drop(id, 1, 0.2, undefined, g.p.x, g.p.z); g.touch(t); }, { reach: 1.2, note: 'Then it needs wall material' });
     if (t.style === 'log' && isUp(t) && walls.some(q => q.style === 'log' && isUp(q) && !q.chink)) {
       const chink = () => { const q = walls.filter(q => !q.gone && q.style === 'log' && isUp(q) && !q.chink).sort((p, q) => Math.hypot(p.x - g.p.x, p.z - g.p.z) - Math.hypot(q.x - g.p.x, q.z - g.p.z))[0], mid = middle(g, b); return q && { label: 'Stuff moss between the logs', time: 1.2, met: 3, at: { x: q.x, z: q.z }, reach: 1.15, pose: 'kneel', sound: 'rustle', why: onSite(g, mid, 'debris') ? null : 'Needs moss beside it', note: 'Stops the draft. One armful for each metre of wall', done: () => { if (fetch(g, mid, 'debris')) { q.chink = 1; g.touch(q); if (!chink()) g.say(THINK.chinked, 'good'); } }, again: () => { const j = chink(); return j && !j.why ? j : null; } }; };
@@ -208,6 +208,8 @@ export function buildingMenu(g, t, at, e, job, extend) {
   }, { reach: 2.2, sound: 'wood', in: 'Take down', note: begun ? 'I get the wood back' : undefined });
   return { title: S.name, note: next ? undefined : words(g, b), entries: e, target: t };
 }
+// Under a cloth that slopes along it a wall is cut to the slope (t.tops, its height at either end). A door needs a level top, as high as the lower end.
+const upright = t => !t.tops || Math.min(...t.tops) >= 1.3, level = t => { if (t.tops) { t.tall = Math.min(...t.tops); delete t.tops; } };
 // The end of a wall carried on to a tree or a boulder close by, in as many pieces as it takes, each cut to fit.
 function closing(g, t, at) {
   const seen = new Set(); return gapsOf(g, t).filter(q => !seen.has(q.s.id) && seen.add(q.s.id)).map(({ s, slide, list }) => {

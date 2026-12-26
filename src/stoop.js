@@ -50,6 +50,12 @@ export function clearOver(g, w) {
   for (const t of g.things) if (isRoof(t) && Math.hypot(t.x - w.x, t.z - w.z) < 4) { const taut = { ...t, sag: 0, loose: 0 }; for (const u of [-1.1, -0.56, 0, 0.56, 1.1].map(k => k * (w.len || 1) / 2)) for (const v of [-0.24, 0, 0.24]) low = Math.min(low, underside(g, taut, w.x + c * u + s * v, w.z - s * u + c * v, 0.16)); }
   return low;
 }
+/** The same at five places along a wall, from its one end to the other, or null where the roof does not cover all of it. */
+export function clearAlong(g, w) {
+  const c = Math.cos(w.rot), s = Math.sin(w.rot), out = [];
+  for (const k of [-1, -0.5, 0, 0.5, 1]) { let low = HIGH; const u = k * (w.len || 1) / 2; for (const t of g.things) if (isRoof(t) && Math.hypot(t.x - w.x, t.z - w.z) < 4) for (const v of [-0.12, 0, 0.12]) low = Math.min(low, underside(g, { ...t, sag: 0, loose: 0 }, w.x + c * u + s * v, w.z - s * u + c * v, 0.16)); if (low === HIGH) return null; out.push(low); }
+  return out;
+}
 export const clearAt = (g, x, z) => g.things.reduce((n, t) => (isRoof(t) && Math.hypot(t.x - x, t.z - z) < 4 ? Math.min(n, underside(g, t, x, z)) : n), HIGH);
 /** The height that is free over a spot. He sees an edge coming, so it starts to count a little before he reaches it. */
 export function clearance(g, list, x, z) {
