@@ -477,7 +477,7 @@ function tieEntries(g, e, o, group) {
   if (g.has('pole') || group) e.push({ in: group, label: first ? (o.fork ? 'Lay a ridgepole in the fork' : 'Lash one end of a ridgepole here') : 'Put up a ridgepole for a sloped wall', time: 0, instant: true, why: POLE_WHY(g, first ? o.fork : g.things.some(t => t.fork && Math.hypot(t.x - g.p.x, t.z - g.p.z) < 15)), done: start('leanto'), note: 'Then pick the tree or post for the other end' });
 }
 // Taking a roof down again. Offered on the roof itself, and on the trees or posts it hangs from.
-const takeDown = (g, t, at, reach = 1.4) => ({ label: t.type === 'tarp' ? 'Take the tarp down' : 'Take the lean-to down', time: t.type === 'tarp' ? 1.5 : 4, met: 2.6, at, reach, pose: 'reach', sound: t.type === 'tarp' ? 'rustle' : 'wood',
+const takeDown = (g, t, at, reach = 1.4) => ({ label: t.type === 'tarp' ? 'Take the tarp down' : t.ribs ? 'Take the sloped wall down' : 'Take the ridgepole down', time: t.type === 'tarp' ? 1.5 : 4, met: 2.6, at, reach, pose: 'reach', sound: t.type === 'tarp' ? 'rustle' : 'wood',
   note: t.type === 'tarp' ? 'Untied, folded and back in my pack' : 'The pole, sticks and boughs can be used again', can: () => (t.gone ? 'It’s already down.' : null),
   done: () => {
     g.strike(t);

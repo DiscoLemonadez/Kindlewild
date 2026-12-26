@@ -315,7 +315,7 @@ export class Game {
       if (t.holes) { q.rain *= 1 - 0.5 * t.holes; q.wind *= 1 - 0.2 * t.holes; }                // burnt by sparks
       if (t.type === 'tarp') weaken(q, t);                                                        // sagging, slack or torn
       if (t.type === 'leanto' && this.season.snow > 0.02) { const k = roofSnow(this, t); q.wind += (0.92 - q.wind) * k * 0.5; q.warm += 3 * k * (t.thatch || 0) / 8; }
-      if (!(best.thing && best.head < 9) || q.rain > best.rain) best = { ...q, head: headroom(t, x, z) * (1 - 0.35 * (t.sag || 0)), name: t.type === 'tarp' ? 'Under the tarp' : 'Under the bough lean-to', thing: t };
+      if (!(best.thing && best.head < 9) || q.rain > best.rain) best = { ...q, head: headroom(t, x, z) * (1 - 0.35 * (t.sag || 0)), name: t.type === 'tarp' ? 'Under the tarp' : 'Under the sloped wall', thing: t };
     }
     return best;
   }

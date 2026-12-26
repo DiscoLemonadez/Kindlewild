@@ -94,7 +94,7 @@ export function rockWatts(g, x, z) {
 }
 
 // ---------- in his own words ----------
-const NAME = o => (o.kind === 'boulder' ? 'rock' : o.kind === 'roots' ? 'old stump' : { wall: 'wall', snowwall: 'snow wall', tarp: 'tarp', leanto: 'lean-to', hut: 'hut', pile: 'wood stack', lodge: 'shelter' }[o.type]);
+const NAME = o => (o.kind === 'boulder' ? 'rock' : o.kind === 'roots' ? 'old stump' : { wall: 'wall', snowwall: 'snow wall', tarp: 'tarp', leanto: 'sloped wall', hut: 'hut', pile: 'wood stack', lodge: 'shelter' }[o.type]);
 /** What stops the most wind at a spot, or null. */
 export function mainBreak(g, x, z, from) { const list = barriers(g, x, z); let best = 0.12, of = null; for (const b of list) { const k = 1 - passes(g, x, z, from, { list: [b] }); if (k > best) { best = k; of = b.of; } } return of; }
 export function windWords(g) {
