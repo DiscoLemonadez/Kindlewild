@@ -167,12 +167,12 @@ export function makeProps(view) {
     roofs.set(t.id, roof); showRoof(roof);
     return mats;
   };
-  // The rope round a tree fades along with the tree, so no loop is left hanging in the air.
-  const tiedTo = (t, mats) => { const w = view.g.world; roofs.get(t.id).tied = [t.a, t.b].map((a, i) => ({ mat: mats[i], tree: a.id && w.find && !a.id.startsWith('t') ? w.find(a.id) : null, gone: 0 })); showRoof(roofs.get(t.id)); };
+  // The rope round a tree stays when the roof is looked through, because the tree does.
+  const tiedTo = (t, mats) => { const w = view.g.world; roofs.get(t.id).tied = [t.a, t.b].map((a, i) => a.id && w.find && !a.id.startsWith('t') && w.find(a.id) ? mats[i] : null).filter(Boolean); showRoof(roofs.get(t.id)); };
   const showRoof = ({ mats, seen, tied }) => {
     const clear = seen < 0.995;
     for (const m of mats) { m.transparent = clear; m.depthWrite = !clear; m.opacity = Math.max(seen, m.userData.least || 0); m.alphaTest = m.userData.cut * seen; }
-    for (const k of tied || []) if (k.tree) { k.gone = k.tree.fade || 0; const o = seen * (1 - k.gone); k.mat.transparent = o < 0.995; k.mat.depthWrite = o >= 0.995; k.mat.opacity = o; k.mat.visible = o > 0.02; }
+    for (const m of tied || []) { m.transparent = false; m.depthWrite = true; m.opacity = 1; }
   };
   // Does the roof cover the character, or stand between them and the camera?
   const hides = (t, p, y) => {
@@ -209,7 +209,7 @@ export function makeProps(view) {
       if (!shown) { roof.mats.forEach(m => m.dispose()); roofs.delete(id); continue; }
       if (roof.flap) blow(roof.flap, g, shown.t, dt, view);
       const t = shown.t, want = Math.hypot(t.x - g.p.x, t.z - g.p.z) < 7 && hides(t, g.p, y) ? ({ tarp: g.asleep || g.lying ? 0.7 : 0.58, leanto: 0.3, wall: 0.16, roof: 0.03, slab: 0.06, lodge: 0.05 }[t.type] ?? 0.12) : 1;
-      if (roof.seen === want && !(roof.tied && roof.tied.some(k => k.tree && Math.abs((k.tree.fade || 0) - k.gone) > 0.004))) continue;
+      if (roof.seen === want) continue;
       roof.seen += (want - roof.seen) * (1 - Math.exp(-dt * 6));
       if (Math.abs(roof.seen - want) < 0.004) roof.seen = want;
       showRoof(roof);

@@ -7,7 +7,8 @@ import { rng } from './rng.js';
 import { addPlaces, placeSurfaces } from './placeart.js';
 import { paintShader, season, snowOn } from './paint.js';
 
-export const shared = { uTime: { value: 0 }, uWind: { value: 0.3 }, uWet: { value: 0 }, uRain: { value: 0 }, uSky: { value: new THREE.Color() }, uGust: { value: new THREE.Vector4(0, 1, 0, 0) }, ...season };           // uGust: which way the wind blows, how hard, and how far its waves have travelled
+export const OPENINGS = 6;
+export const shared = { uTime: { value: 0 }, uWind: { value: 0.3 }, uWet: { value: 0 }, uRain: { value: 0 }, uSky: { value: new THREE.Color() }, uOpen: { value: Array.from({ length: OPENINGS }, () => new THREE.Vector3()) }, uOpenSize: { value: Array.from({ length: OPENINGS }, () => new THREE.Vector2()) }, uBack: { value: new THREE.Vector3(0, 1, 0) }, uRight: { value: new THREE.Vector3(1, 0, 0) }, uUp: { value: new THREE.Vector3(0, 0, 1) }, uGust: { value: new THREE.Vector4(0, 1, 0, 0) }, ...season };           // uGust: which way the wind blows, how hard, and how far its waves have travelled
 
 // Leaves let go one card at a time, each going thin from its edges first.
 export const LEAVES = fall => `{ float left = mix(${typeof fall === 'number' ? fall.toFixed(2) : fall}, 1.0, uLeaves), bite = 0.5 + 0.25 * sin(vMapUv.x * 210.0 + 2.0 * sin(vMapUv.y * 160.0)) + 0.25 * sin(vMapUv.y * 240.0 + 2.0 * sin(vMapUv.x * 130.0)); if (left < 0.999 && vCard * 0.8 + bite * 0.2 > left) discard; }`;
@@ -48,7 +49,7 @@ function fallShadow(map, fall) {
   m.customProgramCacheKey = () => 'fall' + fall; return m;
 }
 
-// Material for anything instanced: sways in the wind, and can turn partly see-through.
+// Material for anything instanced: sways in the wind, and trees can part in front of him.
 // How a plant is buried by snow and moved by the wind. M is the matrix that places it. src/select.js uses this too, so its line moves with the plant.
 export const bend = (sway, bury, M) => `transformed.y -= ${bury} / tallness;
           vec3 o = ${M}[3].xyz; float k = pow(max(transformed.y, 0.0), 1.4) * ${sway} * (0.35 + uWind);
@@ -60,31 +61,44 @@ export const bend = (sway, bury, M) => `transformed.y -= ${bury} / tallness;
           vec2 push = uGust.xy * uGust.z * (0.25 + 1.75 * wave) * pow(max(transformed.y, 0.0), 1.4) * (${sway} * 1.9);
           float cr = ${M}[0].x, sr = ${M}[2].x, big = max(0.2, length(vec2(cr, sr))); transformed.xz += vec2(push.x * cr - push.y * sr, push.x * sr + push.y * cr) / big;`;
 // fall: its leaves drop in autumn, down to this share. sink: how far snow buries it, as a share of the depth, or in metres when negative.
-// aFade holds how see-through this one is, and how far it has appeared (used when near and far models change places).
+// aShown is how far it has appeared (used when near and far models change places).
+// Trees stay where they are. Only the leaves that really hang between the camera and him, or something else he must see, part around it.
+// The trunk stays, and a branch goes with its inner half, so no tip is left hanging in the air.
+// uOpen is the middle of each such spot and uOpenSize half its width and height on the screen, in metres.
+const PARTED = `float parted(vec3 at) {
+          float most = 0.0, ragged = sin(at.x * 7.3 + 2.0 * sin(at.y * 5.1)) * sin(at.y * 8.7 + 2.0 * sin(at.z * 6.3)) * 0.14;
+          for (int i = 0; i < ${OPENINGS}; i++) {
+            if (uOpenSize[i].x <= 0.0) continue;
+            vec3 d = at - uOpen[i]; float front = dot(d, uBack);
+            if (front < 0.25) continue;
+            most = max(most, smoothstep(0.25, 0.6, front) * (1.0 - smoothstep(0.86, 1.08, length(vec2(dot(d, uRight), dot(d, uUp)) / uOpenSize[i]) + ragged)));
+          }
+          return most; }`;
 export function plantMaterial({ paint, ...opts }, { sway = 0, leaf = false, fall = null, sink = 0, tree = false, strip = false } = {}) {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, alphaToCoverage: true, ...(leaf ? { alphaTest: 0.4 } : {}), ...opts });
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, shared); if (paint) paintShader(s, paint); snowOn(s, leaf ? { patch: tree ? 0.9 : 0.8, first: tree ? 0.96 : 1.12, hold: tree ? 0.80 : 0.62, most: tree ? 0.94 : 0.75 } : undefined);
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>
-        attribute vec2 aFade; varying vec3 vFade; ${fall !== null ? 'attribute float aCard; varying float vCard;' : ''} ${strip ? 'attribute float aBough, aBare; varying float vOff;' : ''} uniform float uTime, uWind, uSnow; uniform vec4 uGust;`)
+        attribute float aShown; varying float vShown; ${tree ? `varying vec3 vAt, vRoot; varying float vNear; uniform vec3 uOpen[${OPENINGS}], uBack, uRight; uniform vec2 uOpenSize[${OPENINGS}];` : ''} ${fall !== null ? 'attribute float aCard; varying float vCard;' : ''} ${strip ? 'attribute float aBough, aBare; varying float vOff;' : ''} uniform float uTime, uWind, uSnow; uniform vec4 uGust;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         ${fall !== null ? 'vCard = aCard;' : ''} ${strip ? 'vOff = aBare - aBough;' : ''}
-        vFade = vec3(aFade, 0.0);
+        vShown = aShown;
         #ifdef USE_INSTANCING
-        { float tallness = length(instanceMatrix[1].xyz); vFade.z = position.y * tallness;
-${bend(sway.toFixed(4), sink ? `(${sink > 0 ? `min(uSnow * 1.7, 0.5) * ${sink.toFixed(3)}` : `min(uSnow, ${(-sink).toFixed(3)})`})` : '0.0', 'instanceMatrix')} }
+        { float tallness = length(instanceMatrix[1].xyz);
+${bend(sway.toFixed(4), sink ? `(${sink > 0 ? `min(uSnow * 1.7, 0.5) * ${sink.toFixed(3)}` : `min(uSnow, ${(-sink).toFixed(3)})`})` : '0.0', 'instanceMatrix')} ${tree ? 'vAt = (instanceMatrix * vec4(transformed, 1.0)).xyz; vRoot = vec3(instanceMatrix[3].x, vAt.y, instanceMatrix[3].z);
+          vNear = 0.0; for (int i = 0; i < ' + OPENINGS + '; i++) { vec3 d = instanceMatrix[3].xyz - uOpen[i]; if (uOpenSize[i].x > 0.0 && abs(dot(d, uRight)) < uOpenSize[i].x + 5.0 && dot(d.xz, uBack.xz) > -4.0) vNear = 1.0; }' : ''} }
         #endif`);
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vFade; uniform float uWet; ' + (fall !== null ? 'varying float vCard; uniform float uLeaves, uGreen;' : '') + (strip ? 'varying float vOff;' : ''))
+      .replace('#include <common>', '#include <common>\nvarying float vShown; uniform float uWet; ' + (tree ? `varying vec3 vAt, vRoot; varying float vNear; uniform vec3 uOpen[${OPENINGS}], uBack, uRight, uUp; uniform vec2 uOpenSize[${OPENINGS}];\n${PARTED}\n` : '') + (fall !== null ? 'varying float vCard; uniform float uLeaves, uGreen;' : '') + (strip ? 'varying float vOff;' : ''))
       // How much of each pixel to cover. The screen's own edge smoothing blends it, and a fine grain fills the steps between.
       .replace('#include <alphatest_fragment>', `
         #ifdef USE_ALPHATEST
           if (diffuseColor.a < alphaTest) discard;
         #endif
         ${fall !== null ? LEAVES(fall) : ''} ${strip ? 'if (vOff > -0.5) discard;' : ''}
-        // A faded tree goes as a whole and leaves only a soft stub, so there are never see-through dots standing in the air.
-        float cover = mix(1.0, 1.0 - smoothstep(0.02, ${leaf ? '0.80' : '0.42'}, vFade.z), vFade.x) * vFade.y;
+        float cover = vShown;
+        ${tree && leaf ? 'if (vNear > 0.5) cover *= 1.0 - max(parted(vAt), max(parted(mix(vAt, vRoot, 0.4)), parted(mix(vAt, vRoot, 0.75))));' : ''}
         if (cover < 0.995) { float n = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))); cover = clamp(cover + (n - 0.5) * 0.26, 0.0, 1.0); if (cover < 0.13) discard; }
         diffuseColor.a = cover;`)
       // The one spray of gold among the painted leaves is for late summer. Before that it is as green as the rest.
