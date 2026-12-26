@@ -772,8 +772,8 @@ export class Game {
       this.stats.night = { core: coreF(b), burned: Math.round(b.burned) };
     }
     if (this.asleep && b.tired < 25 && !(b.sick > 0.15 || b.fever > 0.15)) this.wake('');
+    this.emit('save');                                     // first, because his page stops the game until it is read
     this.emit('dawn', this.day);
-    this.emit('save');
   }
   end(cause) { this.over = { cause, day: this.day, t: this.t }; this.asleep = false; this.current = null; this.queue = []; this.emit('over', this.over); }
 

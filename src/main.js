@@ -5,7 +5,7 @@ import { loadArt } from './art.js';
 import { Sound } from './audio.js';
 import { menuFor, selfMenu, price } from './actions.js';
 import { ITEMS } from './items.js';
-import { LOADS, coreF, feelings, loadStep, lostShare } from './body.js';
+import { LOADS, coreF, feelings, loadStep } from './body.js';
 import { KINDS, wide } from './world.js';
 import { BEASTS } from './animals.js';
 import { sheltered, isRoof, compass } from './shelter.js';
@@ -21,7 +21,8 @@ import { RECIPES } from './recipes.js';
 import { statueName } from './evening.js';
 import { Saves } from './saves.js';
 import { home } from './home.js';
-import { nightWords, coldest, pages, story } from './journal.js';
+import { coldest } from './journal.js';
+import { diary } from './diary.js';
 import { setCursor } from './cursor.js';
 import { word, chartOf, addToMap, whereWords } from './nav.js';
 import { drawMap } from './mapview.js';
@@ -46,6 +47,7 @@ function begin(n, opts) {
   untie(); slot = n; unsaved = false;
   game = new Game(opts);
   view.setGame(game);
+  if (game.day === 1) game.stats.read = 1; leaf = 0; unread = game.stats.read && game.day > game.stats.read ? game.day : 0;          // a page not read before he left is still waiting
   if (window.__test) window.game = game;
   game.on((type, d) => {
     if (type === 'say') { showSay(d); if (d.tone === 'bad' && speed) setSpeed(1); }           // trouble brings time back to normal
@@ -64,7 +66,7 @@ function begin(n, opts) {
     if (type === 'beast') sound.beast(d, view.right);
     if (type === 'shot') { sound.shot(d); view.beasts.shot(d); }
     if (type === 'shout') sound.shout();
-    if (type === 'dawn') dawn(d);
+    if (type === 'dawn') dawn(d); if (type === 'flare') askFlare();
     if (type === 'save') save();
     if (type === 'over') over(d);
   });
@@ -143,21 +145,31 @@ function pause() {
     go('Keep going', resume, true), go('How to play', () => help(() => { playing = true; pause(); })), quality(), volumes(), go('Save and leave', leave)); back = resume;
 }
 
-const thinner = k => (k < 0.01 ? 'No thinner' : k < 0.05 ? 'Belt one hole in' : k < 0.12 ? 'Thinner' : k < 0.25 ? 'Very thin' : 'Skin and bone');
-const facts = g => html(`<div class="facts"><div><b>${Math.round(g.body.burned).toLocaleString()}</b><span>kcal burned</span></div><div><b>${Math.round(g.body.eaten).toLocaleString()}</b><span>kcal eaten</span></div><div><b>${thinner(lostShare(g.body))}</b><span>in the mirror of a still pond</span></div><div><b>${(g.stats.walked / 160.9).toFixed(1)} mi</b><span>of country walked</span></div></div>`);
-
-function dawn(day) {
-  if (day !== 2) { game.say(`Day ${day}. Still here.`, 'good'); return; }
-  playing = false; closeMenu(); closePanel(); $('day').textContent = `Day ${day}`;
-  const last = game.journal[day - 1], n = nightWords(last), on = () => { resume(); save(); };
-  front('', el('h1', { textContent: `Day ${day}` }), el('p', { textContent: `You made it through the first night.${n.length && coldest(last) < 3 ? ' Barely.' : ''}` }), ...(n.length ? [el('ul', { className: 'night' }, ...n.map(t => el('li', { textContent: t })))] : []), facts(game),
+// ---------- his journal ----------
+// One day on paper, in his hand.
+const sheet = q => el('article', { className: 'sheet' }, el('header', {}, el('h3', { textContent: `Day ${q.day}` }), el('span', { textContent: q.date })), ...(q.text.length ? q.text : ['Nothing written yet.']).map(t => el('p', { textContent: t })));
+let unread = 0, leaf = 0;                        // the day whose page is ready to be read, and the page the journal is open on (0 is the newest)
+function dawn(day) { unread = day; if (day > 2) game.say(`Day ${day}. Still here.`, 'good'); if (!game.asleep) morning(); }
+// The page he has just written. It waits until he is awake.
+function morning() {
+  const day = unread; unread = 0; game.stats.read = day; playing = false; closeMenu(); closePanel(); $('day').textContent = `Day ${day}`;
+  const last = game.journal[day - 1], on = () => { resume(); save(); };
+  front('', el('h1', { textContent: `Day ${day}` }), ...(day === 2 ? [el('p', { textContent: `You made it through the first night.${coldest(last) < 3 ? ' Barely.' : ''}` })] : []), sheet(diary(game).find(q => q.day === day - 1) || { day: day - 1, date: '', text: [] }),
     go('Keep going', on, true), go('Save and leave', () => { playing = true; leave(); })); back = on;
 }
+const RESCUE = 'By evening there was an engine overhead, a blanket, and someone else’s voice. You lived. That counts.';
+function askFlare() {
+  playing = false; closeMenu(); closePanel();
+  front('', el('h2', { textContent: 'Fire the flare?' }), el('p', { textContent: 'You have one. They will see it and come for you, and this run ends here.' }), go('Not yet', resume, true), go('Fire it and go home', () => game.end('flare'))); back = resume;
+}
 function over({ cause, day }) {
-  untie(); saves.drop(slot); playing = false; closeMenu(); closePanel(); $('hud').hidden = true; $('night').hidden = true;
-  const why = { cold: 'The cold took you. Near the end it did not even feel cold.', thirst: 'Your body ran out of water.', hunger: 'There was nothing left to burn.', fall: 'It was one bad step, and a long way down.', river: 'The river took your feet, and then it held you under.', ice: 'The ice kept breaking under your hands. In the end you could not pull yourself out.', tapout: 'You dug out the radio, sat with it a long time, and asked them to come. By evening there was an engine overhead, a blanket, and someone else’s voice. You lived. That counts.' }[cause];
-  front('', el('h1', { textContent: `Day ${day}` }), el('p', { textContent: why || 'It ended here.' }),
-    el('dl', { className: 'story' }, ...story(game).flatMap(([k, t]) => [el('dt', { textContent: `Day ${k}` }), el('dd', { textContent: t })])), facts(game), go('New run', () => letGo(mainMenu.start), true), go('Main menu', () => letGo(mainMenu.title)));
+  untie(); saves.drop(slot); unread = 0; playing = false; closeMenu(); closePanel(); $('hud').hidden = true; $('night').hidden = true;
+  const why = { cold: 'The cold took you. Near the end it did not even feel cold.', thirst: 'Your body ran out of water.', hunger: 'There was nothing left to burn.', fall: 'It was one bad step, and a long way down.', river: 'The river took your feet, and then it held you under.', ice: 'The ice kept breaking under your hands. In the end you could not pull yourself out.', tapout: `You dug out the flare, sat with it a long time, and fired it. ${RESCUE}`, flare: `The flare went up red over the trees and hung there. ${RESCUE}` }[cause];
+  const home = cause === 'flare' || cause === 'tapout', all = diary(game), last = all.at(-1);
+  if (!home && all.length > 1 && !last.text.length) all.pop();
+  if (home) last.text = [...last.text, 'I fired the flare. I’m going home.'];
+  const book = el('div', { className: 'book', tabIndex: 0, role: 'region', ariaLabel: 'Your journal' }, ...all.map(sheet)); if (!home) book.append(el('p', { className: 'stops', textContent: 'The writing stops here.' }));
+  front('end', el('h1', { textContent: `Day ${day}` }), el('p', { textContent: why || 'It ended here.' }), el('h2', { textContent: 'Your journal' }), book, el('div', { className: 'ways' }, go('New run', () => letGo(mainMenu.start), true), go('Main menu', () => letGo(mainMenu.title))));
 }
 
 // ---------- right-click menu ----------
@@ -254,10 +266,10 @@ function drawPanel() {
   else if (panel === 'craft') panels.craft(p, g);
   else if (panel === 'map') mapPanel(p, g);
   else if (panel === 'log') {
-    const all = pages(g), sig = 'log' + JSON.stringify(all) + g.log.length; if (p.dataset.sig === sig && p.dataset.shows === 'log') return;
+    const all = diary(g), n = all.length, at = leaf ? Math.max(0, all.findIndex(q => q.day === leaf)) : n - 1, sig = 'log' + JSON.stringify(all[at]) + n + g.log.length; if (p.dataset.sig === sig && p.dataset.shows === 'log') return;
+    const turn = by => { const q = all[at + by]; leaf = at + by === n - 1 ? 0 : q.day; p.dataset.sig = ''; drawPanel(); }, flip = (text, by) => { const b = el('button', { className: 'act', textContent: text, onclick: () => turn(by) }); b.disabled = !all[at + by]; return b; };
     p.className = 'log'; p.dataset.shows = 'log'; p.dataset.sig = sig;
-    p.replaceChildren(el('header', {}, el('h2', { textContent: 'Journal' }), panels.x()), ...all.flatMap(d => [el('h3', { textContent: `Day ${d.day}` }), ...(d.sky ? [el('p', { textContent: d.sky })] : []),
-      el('dl', {}, ...(d.parts.length ? d.parts : [['', 'Nothing done yet worth writing down.']]).concat(d.night ? [['The night', d.night]] : []).flatMap(([a, t]) => [el('dt', { textContent: a }), el('dd', { textContent: t })]))]),
+    p.replaceChildren(el('header', {}, el('h2', { textContent: 'Journal' }), panels.x()), sheet(all[at]), ...(n > 1 ? [el('div', { className: 'flip' }, flip('Day before', -1), flip('Day after', 1))] : []),
       ...(g.log.length ? [el('h3', { textContent: 'Lately on my mind' }), el('ol', {}, ...g.log.slice(-6).reverse().map(l => el('li', { textContent: l.text })))] : []), ...panels.skills(g));
   }
   arrange();
@@ -403,6 +415,7 @@ function tick(now) {
   if (playing && game) {
     game.input = steer();
     for (let i = speed; i > 0 && playing && game; i--) game.update(dt);
+    if (unread && playing && !game.asleep && !game.over) morning();
   }
   if (tying && !tying.frame(dt)) untie();
   if (game && playing) {
