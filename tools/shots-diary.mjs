@@ -1,6 +1,8 @@
 // His journal on screen: the morning page, the panel, the flare and the end of a run. node tools/shots-diary.mjs <out folder>
 import { page, done, start } from './ui.mjs'; import fs from 'fs';
 const out = process.argv[2] || '/tmp/diary'; fs.mkdirSync(out, { recursive: true }); const wait = n => page.waitForTimeout(n), shot = n => page.screenshot({ path: `${out}/${n}.png` });
+const press = t => page.evaluate(t => [...document.querySelectorAll('button')].find(b => b.textContent === t).click(), t);          // sharp pictures draw too slowly here for a real click
+page.setDefaultTimeout(120000);
 await page.setViewportSize({ width: 1600, height: 900 }); await start('7');
 // A few real days: a camp, a fire, a hare, and the clock run on.
 await page.evaluate(async () => {
@@ -10,5 +12,5 @@ await page.evaluate(async () => {
   onward(2);
 });
 await wait(700); await shot('morning'); await page.keyboard.press('Escape');
-await page.evaluate(() => onward(4)); await wait(700); await page.keyboard.press('Escape'); await page.keyboard.press('j'); await wait(500); await page.click('text=Day before'); await wait(200); await page.click('text=Day before'); await wait(200); await shot('panel'); await page.keyboard.press('j');
-await page.evaluate(() => game.emit('flare')); await wait(300); await shot('flare'); await page.click('text=Fire it and go home'); await wait(700); await shot('end'); await done();
+await page.evaluate(() => onward(4)); await wait(700); await page.keyboard.press('Escape'); await page.keyboard.press('j'); await wait(500); await press('Day before'); await wait(200); await press('Day before'); await wait(200); await shot('panel'); await page.keyboard.press('j');
+await page.evaluate(() => game.emit('flare')); await wait(300); await shot('flare'); await press('Fire it and go home'); await wait(700); await shot('end'); await done();
