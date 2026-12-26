@@ -225,7 +225,7 @@ function storeMenu(g, t, at, e, job) {
   const S = STORES[t.kind], up = t.kind === 'hoist' || t.kind === 'cache', { time: slow, met, ...by } = storeHand(t), food = g.goods().filter(eatable);
   e.push({ label: 'Look inside', time: 0, at, reach: 2, done: () => g.emit('open', t) }, { label: 'Look it over', time: 0, at, reach: 3.2, done: () => g.say(storeWords(g, t)) });
   if (food.length) job(`${S.put} all the food I have`, slow + 1, met, () => putIn(g, t, eatable), { ...by, uses: [...new Set(food.map(s => s.id))] });
-  for (const id of new Set(g.goods().filter(s => !['pole', 'round'].includes(s.id)).map(s => s.id))) job(`${ITEMS[id].name}`, slow, met, () => putIn(g, t, s => s.id === id), { ...by, in: S.group });
+  for (const id of new Set(g.goods().filter(s => !['pole', 'round', 'thinlog'].includes(s.id)).map(s => s.id))) job(`${ITEMS[id].name}`, slow, met, () => putIn(g, t, s => s.id === id), { ...by, in: S.group });
   for (const s of t.items) job(`${S.out} the ${ITEMS[s.id].name.toLowerCase()}${s.n > 1 ? ` (all ${s.n})` : ''}${foodWord(s) ? ', ' + foodWord(s) : ''}`, slow, met, takeOut(g, t, s), by);
   if (t.kind === 'pit' && !t.lined) job('Line it with birch bark', 3, 2.2, () => { g.take('bark', 3); t.lined = 1; g.touch(t); g.say(THINK.lined); }, { ...by, uses: ['bark'], why: g.count('bark') >= 3 ? null : 'Needs three pieces of birch bark', note: 'Keeps the damp of the soil off dried food' });
   if (t.kind === 'hoist' && !t.rope && !t.bag && g.has('netbag')) job('Put it in the net bag', 1.5, 2.4, () => { g.take('netbag'); t.bag = 1; g.touch(t); }, { ...by, uses: ['netbag'], note: 'Holds nearly twice as much on the same cord' });

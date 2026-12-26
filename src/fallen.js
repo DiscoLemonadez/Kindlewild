@@ -3,12 +3,12 @@ import * as THREE from 'three';
 import { painted, snowOn } from './paint.js';
 import { LEAVES, shared } from './models.js';
 import { lie } from './shelter.js';
+import { whole as held } from './yields.js';
 
-const FULL = { birch: 4, snag: 4, char: 3 };                              // lengths in a whole trunk; spruce has 5
 const THICK = { birch: [0.13, 0.11, 0.1], spruce: [0.15, 0.13, 0.11], snag: [0.15, 0.13, 0.14], char: [0.15, 0.16, 0.14] };
-export const lengthOf = t => Math.max(0.5, t.rounds / (FULL[t.kind] || 5) * 6.4 * t.scale);
+export const lengthOf = t => Math.max(0.5, t.rounds / held(t).rounds * 6.4 * t.scale);
 export const thickOf = t => (THICK[t.kind] || THICK.spruce)[t.variant || 0] * t.scale;
-const crown = t => t.kind === 'spruce' ? t.boughs / 5 : t.limbs / { birch: 3, char: 1 }[t.kind] || t.limbs / 2;
+const crown = t => t.kind === 'spruce' ? t.boughs / (held(t).boughs || 1) : t.limbs / (held(t).limbs || 1);
 
 // How it lies: turned this far over, its butt just clear of the stump.
 export function lies(world, t) {
@@ -49,7 +49,7 @@ function skin(mat, fall) {
 
 /** The meshes of a felled tree, standing on its butt, or null when there is no crown left to show. falling: it can still be bent from its standing shape (0) to the one it lies in (1). */
 export function layTree(parts, t, falling) {
-  const share = crown(t), whole = t.rounds >= (FULL[t.kind] || 5); if (!parts || !(share > 0) || !(t.rounds > 0)) return null;
+  const share = crown(t), whole = t.rounds >= held(t).rounds; if (!parts || !(share > 0) || !(t.rounds > 0)) return null;
   parts = parts.filter(p => !p.berries); const k = t.scale, L = whole ? 1e9 : lengthOf(t) / k + 0.2;
   // Everything below this height is cut away.
   const cards = parts.filter(p => !p.trunk), order = (cards.length ? cards : parts).flatMap(p => pieces(p.geo).all).filter(q => !q.trunk && !q.base).map(q => q.y).sort((a, b) => a - b), low = order[0], from = share >= 1 ? -1 : low + (Math.min(order[order.length - 1], 9.5 / k) - low) * (1 - share);

@@ -31,6 +31,7 @@ import { lodgeCircles, stepLodges } from './lodges.js';
 import { stepRoots } from './hollow.js';
 import { wadeOn, logUnder, stepPlight } from './ford.js';
 import { onSlope } from './steep.js';
+import { haul } from './yields.js';
 import { bedtime, stepSleep, upAgain } from './sleep.js';
 import { stepBlaze, homecoming } from './blaze.js';
 import { stepCanvas, weaken, dropWeights, wornOf } from './canvas.js';
@@ -56,7 +57,7 @@ const KIT_STACK = id => (ITEMS[id].pack ? { id, n: ITEMS[id].pack, wet: 0 } : IT
 const blocksOf = o => { const c = Math.cos(o.rot), s = Math.sin(o.rot); return KINDS[o.kind].blocks.map(([x, z, r]) => ({ x: o.x + x * c + z * s, z: o.z - x * s + z * c, r: r + 0.22 })); };
 const digOf = s => (s.in ? stowed(s).dig : 0);          // things on the ground are right there
 
-export const isWood = id => ['round', 'split', 'sticks', 'pole', 'twigs'].includes(id);
+export const isWood = id => ['round', 'thinlog', 'split', 'sticks', 'pole', 'twigs'].includes(id);
 export class Game {
   constructor({ seed, kit, save, start }) {
     this.listeners = [];
@@ -167,14 +168,17 @@ export class Game {
   // Give items, dropping whatever is too heavy at the character's feet.
   give(id, n, wet = 0, extra) {
     if (ITEMS[id].kill) remember(this, 'caught', id, n);
+    const tally = this.hauling; this.hauled(id, n); this.hauling = null;          // what falls beside him is already counted
     let kept = 0;
     for (let i = 0; i < n; i++) {
       if (!this.put(id, wet, extra)) break;
       kept++;
     }
     if (kept < n) { this.full = true; const full = this.load() + ITEMS[id].lb <= this.who.maxLb; this.drop(id, n - kept, wet, extra); this.say(full ? THINK.full : THINK.heavy); }
-    this.emit('pack');
+    this.hauling = tally; this.emit('pack');
   }
+  // Counts what the job in hand brings in, so that he knows how much he got.
+  hauled(id, n) { if (this.hauling && n > 0) this.hauling[id] = (this.hauling[id] || 0) + n; }
   // Everything in the arms goes into the pack. What finds no room is left on the ground. Returns the names of those things.
   stow() {
     const held = this.pack.filter(s => s.in === 'arms'), left = [];
@@ -283,6 +287,7 @@ export class Game {
   }
   drop(id, n, wet, extra, x = this.p.x + Math.sin(this.p.dir) * 0.7, z = this.p.z + Math.cos(this.p.dir) * 0.7) {
     if (n <= 0) return null;
+    this.hauled(id, n);
     const p = this.pileAt(x, z, true, id);
     Game.merge(p.items, id, n, wet, extra);
     this.touch(p);
@@ -475,10 +480,13 @@ export class Game {
     if (a.store && a.store.part) delete a.store.part[a.label];
     this.current = null;
     this.full = false;
+    const got = this.hauling = a.haul || {}, had = Object.values(got).reduce((n, k) => n + k, 0);
     a.done && a.done();
+    this.hauling = null; const more = Object.values(got).reduce((n, k) => n + k, 0) > had;
     this.litter(a); nearFire(this, a);
     // Work that comes in rounds goes on until it is done, the hands are full, or the player stops it.
-    if (a.again && !this.current && !this.lying && !this.over && !this.full && this.body.breath > 6) { const next = a.again(); if (next) this.queue.unshift(next); }
+    if (a.again && !this.current && !this.lying && !this.over && !this.full && this.body.breath > 6) { const next = a.again(); if (next) { next.haul = got; this.queue.unshift(next); } }
+    if (more && haul(got)) this.emit('haul', haul(got));
     if (!this.current && !this.lying) this.nextAction();
     this.emit('queue');
   }
@@ -753,7 +761,7 @@ export class Game {
       sure: this.nav.sure, fog: w.fog || 0, marks: this.things.some(t => t.type === 'blaze' || t.type === 'cairn'), away: roofs.length > 0 && !roofs.some(t => close(t, 140)),
       hour: this.hour, day: this.day, late: dayOf(this), dark: env.dark, rain: w.rain, cloud: w.cloud, wind: env.wind, temp: env.temp, sun: env.sun, moon: this.weather.moon(this.t).light,
       roof: env.roof.rain || 0, fire: env.fire, bank: this._cover.bank, everFire: this.things.some(t => t.type === 'fire' && t.fire.everLit), camp: roofs.length > 0, nearCamp: roofs.some(t => close(t, 8)),
-      bed: near.some(t => t.bed > 0) || own.some(s => s.id === 'bag'), wood: own.reduce((n, s) => n + (s.id === 'round' || s.id === 'split' ? s.n : s.id === 'sticks' ? s.n * 0.5 : 0), 0),
+      bed: near.some(t => t.bed > 0) || own.some(s => s.id === 'bag'), wood: own.reduce((n, s) => n + (s.id === 'round' || s.id === 'split' || s.id === 'thinlog' ? s.n : s.id === 'sticks' ? s.n * 0.5 : 0), 0),
       dry: waterShare(b), vessel: vessels.length > 0, rawWater: vessels.some(s => s.water > 0.05 && !s.clean), traps: traps.length > 0, edge: own.some(s => ITEMS[s.id].edge),
       load: env.load, walking: this.moving > 0, pace: this.p.pace, pose: job && job.pose, sound: job && job.sound, busy: !!job, sitting: !!this.sitting,
       trouble: b.shiver > 25 || b.quick < 250 || waterShare(b) > 0.05 || b.sick > 0.3, mood: b.mood, fear: b.fear, tired: b.tired, quick: b.quick, hand: b.hand, bound: b.bound, sick: b.sick, fever: b.fever || 0, lame: legSlow(b) > 0.15, thin: roofs.some(t => t.stood && close(t, 20) && (t.debris ?? t.thatch) < 7),

@@ -11,6 +11,7 @@ import { lie } from './shelter.js';
 import { remember } from './journal.js';
 import { clamp, lerp, smooth } from './rng.js';
 import { KINDS } from './world.js';
+import { whole } from './yields.js';
 
 const rnd = () => Math.random(), SPACING = 420;
 const nearK = (w, x, z) => { const k0 = Math.round(x / SPACING); let k = k0, best = 1e9; for (let i = k0 - 1; i <= k0 + 1; i++) { const d = Math.abs(w.riverCentre(i, z) - x); if (d < best) { best = d; k = i; } } return k; };
@@ -57,7 +58,8 @@ export function edgeOf(g, at) {
 }
 
 // ---------- a felled tree over the water ----------
-export const trunkLength = t => 0.5 + Math.max(0.5, t.rounds / (t.kind === 'spruce' ? 5 : 4) * 6.4 * t.scale);
+// full: what it held when it fell. Without it the whole tree is meant.
+export const trunkLength = t => 0.5 + Math.max(0.5, t.rounds / whole(t).rounds * 6.4 * t.scale);
 export function spans(g, t) {
   if (t.type !== 'trunk' || !(t.rounds > 0)) return false;
   const key = t.rounds + ':' + t.rot; if (t._span && t._span.key === key) return t._span.ok;
@@ -80,7 +82,7 @@ const inTheWay = (g, x, z, a, L) => { for (let k = 0.4; k < L; k += 0.4) { const
 // Which way a tree has to fall to reach the far bank, or null.
 export function fallAcross(g, o, rounds) {
   const w = g.world; if (w.bank(o.x, o.z) > 5) return null;
-  const L = trunkLength({ kind: o.kind, rounds, scale: o.scale }); let best = null;
+  const L = trunkLength({ kind: o.kind, rounds, full: { rounds }, scale: o.scale }); let best = null;
   for (let a = 0; a < 6.28; a += 0.13) {
     const at = k => w.bank(o.x + Math.sin(a) * k, o.z + Math.cos(a) * k); if (at(L) < 0.15 || at(L - 0.6) < 0) continue;
     let wet = 0, len = 0; for (let k = 0.4; k < L; k += 0.4) { const d = at(k); wet = Math.min(wet, d); if (d < 0) len += 0.4; }

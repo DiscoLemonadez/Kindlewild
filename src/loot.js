@@ -34,7 +34,7 @@ export function refuses(g, box, s) {
   if (box.held === s) return 'Not into itself';
   if (box.kind === 'wood') return isWood(s.id) ? null : 'Only wood goes on the wood pile';
   if (box.kind === 'basket') return fitsBasket(s.id) ? null : 'That doesn’t fit in a basket';
-  if (box.kind === 'store') return ['pole', 'round'].includes(s.id) ? 'That doesn’t fit in there' : null;
+  if (box.kind === 'store') return ['pole', 'round', 'thinlog'].includes(s.id) ? 'That doesn’t fit in there' : null;
   if (box.kind === 'rack') return isCloth(s.id) || /^(meat|fillet)$/.test(s.id) ? null : 'That isn’t something to dry';
   return null;
 }
