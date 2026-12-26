@@ -71,12 +71,12 @@ export class Alive {
 
     // ---- his breath, once it is cool enough to show ----
     const cold = smooth(9, 1, env.temp), f = v.person;
-    if ((this.breathWait -= dt) < 0) { this.breathWait = g.moving > 1.5 ? 1.5 : g.moving || g.current ? 2.1 : 3.3; const b = cold > 0.02 && !g.lying && this.breaths.find(q => q.life <= 0);
+    if ((this.breathWait -= dt) < 0) { this.breathWait = g.moving > 2.1 ? 1.5 : g.moving || g.current ? 2.1 : 3.3; const b = cold > 0.02 && !g.lying && this.breaths.find(q => q.life <= 0);
       if (b) { f.head.getWorldPosition(P); const a = p.dir + (v.neck || 0) * 0.9; b.o.position.set(P.x + Math.sin(a) * 0.2, P.y + 0.1, P.z + Math.cos(a) * 0.2); b.vx = Math.sin(a) * 0.4; b.vz = Math.cos(a) * 0.4; b.life = b.max = 1.7; b.k = cold; b.o.visible = true; } }
     for (const b of this.breaths) if (b.life > 0) { b.life -= dt; const u = 1 - b.life / b.max; b.o.position.x += (b.vx * (1 - u) + windX * env.wind * 0.12) * dt; b.o.position.z += (b.vz * (1 - u) + windZ * env.wind * 0.12) * dt; b.o.position.y += 0.2 * dt; b.o.scale.setScalar(0.14 + u * 0.5); b.o.material.opacity = 0.4 * b.k * Math.sin(Math.PI * Math.min(1, u + 0.12)); b.o.material.color.setScalar(0.16 + 0.75 * day + (env.fire > 5 ? 0.2 : 0)); if (b.life <= 0) b.o.visible = false; }
 
     // ---- birds ----
-    const loud = g.moving > 2.4 || (g.current && g.current.phase === 'work' && g.current.sound === 'chop'), fine = day > 0.35 && w.rain < 0.15 && !g.asleep;
+    const loud = g.moving > 3.2 || (g.current && g.current.phase === 'work' && g.current.sound === 'chop'), fine = day > 0.35 && w.rain < 0.15 && !g.asleep;
     if (fine) this.birdWait -= dt * (loud ? 2.5 : g.moving ? 1 : 0.25);
     if (this.birdWait < 0 && fine && (g.moving || loud)) { const t = this.tree(null, 6, 17); this.birdWait = t ? R(70, 170) : 4; if (t) this.burst(t); }
     for (const b of this.birds) if (b.life > 0) {

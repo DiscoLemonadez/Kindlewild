@@ -106,7 +106,7 @@ export const cry = (g, what, a) => g.emit('beast', { what, kind: a.kind, x: a.x,
 export function noise(g) {
   if (g.asleep || g.lying) return 0.02;
   const job = g.current && g.current.phase === 'work' && g.current;
-  const n = g.moving ? (g.current && g.current.creep ? 0.22 : g.moving < 1.9 ? 0.85 : g.moving < 3 ? 1.5 : 2.6) : job ? { strum: 1.8, whistle: 3, chop: 2.6, saw: 1.6, stone: 1.6, wood: 1.2, snap: 1.2 }[job.sound] || 0.4 : 0.05;
+  const n = g.moving ? (g.current && g.current.creep ? 0.22 : g.movePace === 'run' && g.moving > 3 ? 2.6 : g.moving < 2.7 ? 0.85 : 1.5) : job ? { strum: 1.8, whistle: 3, chop: 2.6, saw: 1.6, stone: 1.6, wood: 1.2, snap: 1.2 }[job.sound] || 0.4 : 0.05;
   const w = g.env.weather;
   return n * (1 - 0.45 * smooth(0, 0.6, w.rain) - 0.25 * smooth(3, 10, w.wind)) * (g.moving && g.fuel.fine < 0.2 ? 1.15 : 1);
 }
@@ -338,7 +338,7 @@ export function moveBeasts(g, real) {
   for (const a of [...b.list]) {
     const d = far(a, p);
     if (a.kind === 'moose') moose(g, a, real, d); else if (CARRY[a.kind]) thief(g, a, real, d); else prey(g, a, real, d);
-    if (!a.spotted && !g.asleep && d < 34) { const s = sees(g, a.x, a.z); if (s > 0.4 && Math.random() < real * s * (a.speed > 0.2 ? 1.6 : a.kind === 'grouse' ? 0.1 : a.kind === 'hare' ? 0.13 + 0.5 * Math.min(1, (g.season.snow || 0) * 0) : 0.4) * (0.7 + (g.body.skills.hunt || 1) * 0.12) * smooth(34, 5, d) * (g.moving > 2 ? 0.5 : 1)) spot(g, a); }
+    if (!a.spotted && !g.asleep && d < 34) { const s = sees(g, a.x, a.z); if (s > 0.4 && Math.random() < real * s * (a.speed > 0.2 ? 1.6 : a.kind === 'grouse' ? 0.1 : a.kind === 'hare' ? 0.13 + 0.5 * Math.min(1, (g.season.snow || 0) * 0) : 0.4) * (0.7 + (g.body.skills.hunt || 1) * 0.12) * smooth(34, 5, d) * (g.moving > 2.7 ? 0.67 : g.moving > 1 ? 1.4 : 1)) spot(g, a); }
     if (['fox', 'marten', 'wolverine', 'moose'].includes(a.kind) && d < 45) quiet = Math.max(quiet, a.kind === 'moose' ? 0.7 : 0.95);
   }
   // Birds fall silent when a hunter is about, which is sometimes the only warning there is.
