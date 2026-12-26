@@ -6,7 +6,7 @@ import { World, KINDS } from './world.js';
 import { Weather } from './weather.js';
 import { ITEMS, single, aging, alike, mixIn } from './items.js';
 import { stepDrying, oldClothes, lineDown, dampStep, ownCloth } from './drying.js';
-import { BUILDER, CLOTHES, newBody, stepBody, hindrance, coreF, wetness, waterShare, lostShare, legSlow, sprained, loadStep, RUNS } from './body.js';
+import { BUILDER, CLOTHES, newBody, stepBody, hindrance, coreF, wetness, waterShare, DRY, lostShare, legSlow, sprained, loadStep, RUNS } from './body.js';
 import { startOf, dayAt } from './starts.js';
 import { newFire, stepFire, fireWatts, isLit, flames, draft, starved, life } from './fire.js';
 import { clamp, lerp } from './rng.js';
@@ -679,7 +679,7 @@ export class Game {
     if (this.asleep) {
       if (b.core < 35.4 && this.warned < 2) { this.warned = 2; this.wake(THINK.coldSleep, 'bad'); }
       else if (b.shiver > 120 && this.warned < 1 && this.t - this.sleptFrom > 95) { this.warned = 1; this.wake(THINK.coldWake, 'bad'); }
-      else if (waterShare(b) > 0.05 && this.warned < 1) { this.warned = 1; this.wake(THINK.dryWake, 'bad'); }
+      else if (waterShare(b) > DRY.sleepless && this.warned < 1 && this.t - (b.dryWoke ?? -1e9) > 720) { this.warned = 1; b.dryWoke = this.t; this.wake(THINK.dryWake, 'bad'); }      // once a night. After that he sleeps, thirsty or not
       else if (env.light > 0.4 && ((b.tired <= 1 && !(b.sick > 0.15 || b.fever > 0.15)) || (this.t - this.sleptFrom > 420 && b.tired < 45) || this.t - this.sleptFrom > 640)) this.wake(b.tired < 15 ? THINK.rested : THINK.sleptOk);
       else if (b.tired <= 1 && this.t - this.sleptFrom > 600) this.wake(THINK.longNight);      // winter nights outlast any sleep
       else if (env.dark && this.t - this.sleptFrom > 30 && Math.random() < dt * 0.0011 * (1 + b.fear / 35)) {
@@ -713,7 +713,7 @@ export class Game {
     const load = loadStep(this.who, env.load || 0); if (this.moving && load > 1) load > 2 ? once('crushed', 0.7, THINK.crushed, 'bad') : once('laden', 3, THINK.laden);
     if (b.shiver > 45) once('shiver', 3, THINK.shiver, 'bad');
     if (wetness(b) > 0.35 && env.weather.rain < 0.05 && this.met > 4 && this.t - ((this.said || {}).soaked ?? -1e9) > 240) once('sweat', 4, THINK.sweat);
-    if (waterShare(b) > 0.02) once('thirst', 6, THINK.thirst);
+    if (waterShare(b) > DRY.ache) once('dryhead', 6, THINK.dryHead, 'bad'); else if (waterShare(b) > 0.02) once('thirst', 6, THINK.thirst);
     if (b.quick < 450) once('hunger', 5, THINK.hunger);
     if (b.numb > 0.4) once('numb', 3, THINK.numbed, 'bad');
     if (wetness(b) > 0.55 && env.weather.rain < 0.05) once('soaked', 4, THINK.soaked, 'bad');
@@ -763,7 +763,7 @@ export class Game {
       bed: near.some(t => t.bed > 0) || own.some(s => s.id === 'bag'), wood: own.reduce((n, s) => n + (s.id === 'round' || s.id === 'split' ? s.n : s.id === 'sticks' ? s.n * 0.5 : 0), 0),
       dry: waterShare(b), vessel: vessels.length > 0, rawWater: vessels.some(s => s.water > 0.05 && !s.clean), traps: traps.length > 0, edge: own.some(s => ITEMS[s.id].edge),
       load: env.load, walking: this.moving > 0, pace: this.p.pace, pose: job && job.pose, sound: job && job.sound, busy: !!job, sitting: !!this.sitting,
-      trouble: b.shiver > 25 || b.quick < 250 || waterShare(b) > 0.04 || b.sick > 0.3, mood: b.mood, fear: b.fear, tired: b.tired, quick: b.quick, hand: b.hand, bound: b.bound, sick: b.sick, fever: b.fever || 0, lame: legSlow(b) > 0.15, thin: roofs.some(t => t.stood && close(t, 20) && (t.debris ?? t.thatch) < 7),
+      trouble: b.shiver > 25 || b.quick < 250 || waterShare(b) > 0.05 || b.sick > 0.3, mood: b.mood, fear: b.fear, tired: b.tired, quick: b.quick, hand: b.hand, bound: b.bound, sick: b.sick, fever: b.fever || 0, lame: legSlow(b) > 0.15, thin: roofs.some(t => t.stood && close(t, 20) && (t.debris ?? t.thatch) < 7),
     };
   }
 
