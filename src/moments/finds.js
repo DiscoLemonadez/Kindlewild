@@ -64,7 +64,7 @@ export default [
       blade(c) && c.edge && { label: 'Cut a strip and strop my blade on it', min: 14, met: 1.8, pose: 'reach', sound: 'carve', note: 'Barbers did it once. It’s slow, and no whetstone',
         then: { text: 'Back and forth till my arm is bored. It won’t mend a nick, but the edge has some bite again.', do: c => { const s = blade(c); if (s) s.dull = Math.max(0, s.dull - 0.12); c.tire(1); }, log: 'Stropped a blade on birch fungus' } },
       { label: 'Pull at the bark around them', min: 4, met: 3, pose: 'reach', sound: 'peel', p: 0.6, note: 'A sick birch lets go of its bark. Maybe of more than that',
-        yes: { say: 'It comes off in big loose sheets, with no fight at all.', do: c => { c.give('bark', 3, 0.15); used(c, nearest(c, 6, o => o.kind === 'birch'), 'bark'); }, log: 'Peeled a dying birch' },
+        yes: { say: 'It comes off in big loose sheets, with no fight at all.', do: c => { c.give('bark', 4, 0.15); used(c, nearest(c, 6, o => o.kind === 'birch'), 'bark', 2); }, log: 'Peeled a dying birch' },
         no: { text: ['A dead limb lets go up there and bursts beside me, soft as cake. I have wet rot in my hair and down my neck.'], do: c => { c.chill(0.1); c.damp(0.06); c.scare(4); }, log: 'Got a rotten birch limb down the neck' } },
       { label: 'Nibble a corner', min: 1, met: 1.2, pose: 'reach', p: 0.3, note: 'I’m fairly sure which one this is',
         yes: { say: ['Bitter as a tax letter, and like chewing a cork. But my stomach takes it.'], do: c => { c.eat(8); c.learn('plants', 0.06); } },

@@ -285,7 +285,7 @@ export class Person {
       this.heldAs = as; this.held.clear();
       if (as) {
         const by = {}; for (const s of arms) by[s.id] = (by[s.id] || 0) + s.n;
-        const most = { boughs: 2, debris: 2, round: 2, split: 6, pole: 2, sticks: 2, twigs: 2, stone: 3 };
+        const most = { boughs: 2, debris: 2, round: 2, thinlog: 3, split: 6, pole: 2, sticks: 2, twigs: 2, stone: 3 };
         this.held.add(this.props.build({ type: 'pile', id: 't1', items: Object.keys(by).map(id => ({ id, n: Math.min(by[id], most[id] || 1) })) }));
       }
     }

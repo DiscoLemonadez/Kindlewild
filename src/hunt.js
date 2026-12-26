@@ -1,5 +1,6 @@
 // Hunting: find tracks, follow them, get close, take the shot. Every stage is one job and one roll. Nothing is aimed.
 // g.beasts.hunt is the trail he is on: { kind, id: whose prints, a: the animal once it is there, home, spot, next, age, nerves, cold, close, blood, dead, ghost, t }.
+import { spent, spend } from './yields.js';
 import { BEASTS, SORTS, PREY, CARRY, R, homes, lives, lay, track, cry, newOne, flee, fall, sees, clear, shown, glance } from './animals.js';
 import { ITEMS } from './items.js';
 import { remember } from './journal.js';
@@ -273,5 +274,5 @@ export function beastEntries(g, put, at) {
     b.lost = b.lost.filter(o => o !== l); if (l.bad) return g.say(THINK.arrowBroken); g.give('arrow', 1); g.say(THINK.arrowFound, 'good');
   }, { rep: 'arrow', sound: 'rustle', note: 'It went down somewhere around here' });
   const bank = w.bank(at.x, at.z);
-  if (bank < 4) put('Gather', 'Pick out round pebbles', 1.2, 2.4, g.count('pebble') >= 24 ? 'I have a pocketful' : null, () => g.give('pebble', 6, 0), { sound: 'stone', note: 'For a slingshot, or to throw' });
+  if (bank < 4) put('Gather', 'Pick out round pebbles', 1.2, 2.4, g.count('pebble') >= 24 ? 'I have a pocketful' : spent(g, at.x, at.z, 'pebble') >= 6 ? 'I have picked this patch over. Try a few steps away' : null, () => { spend(g, at.x, at.z, 'pebble'); g.give('pebble', 6, 0); }, { sound: 'stone', note: 'For a slingshot, or to throw' });
 }

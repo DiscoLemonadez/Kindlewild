@@ -5,6 +5,7 @@ import { compass } from './shelter.js';
 import { hurt } from './hurts.js';
 import { INJURY, ifHurts } from './injuries.js';
 import { frozenGround } from './season.js';
+import { felled } from './yields.js';
 import { clamp, hash2, smooth } from './rng.js';
 import { THINK } from './voice.js';
 import { cranberries } from './forage.js';
@@ -22,7 +23,7 @@ const OFFERS = {
     m.job('Snap off dead branches', 2.5, 3.4, () => { m.take('sticks'); g.give('sticks', 2, g.looseWet('sticks', -0.12)); }, { rep: 'sticks', why: m.used('sticks') < 2 ? null : 'The rest burned off long ago', note: 'Stays drier than anything on the ground', pose: 'reach', sound: 'snap' });
     m.job('Knock off some charcoal', 1.5, 2.2, () => { m.take('coal'); g.give('charcoal', 2, 0); }, { why: m.used('coal') < 1 ? null : 'Scraped down to clean wood', note: 'Draws on bark as well as any pencil', pose: 'reach', sound: 'wood' });
     m.job('Pry off the bark for grubs', 4, 2.6, () => { m.take('grubs'); const n = Math.floor(rnd() * 4); if (n) g.give('grubs', n); g.say(n ? THINK.burnGrubs : THINK.noGrubs); }, { why: m.used('grubs') ? 'I have been under the bark already' : null, note: 'Beetles come to burnt wood, and lay their eggs in it', pose: 'reach', sound: 'peel' });
-    m.chop('Chop it down', 8, { rounds: 3, limbs: 1 }, false);
+    m.chop('Chop it down', 8, false);
   },
   charlog(g, o, m) {
     m.inspect(() => 'Came down after the fire. Charred on top, and sound underneath.');
@@ -164,7 +165,7 @@ export function stepVisits(g, dt) {
 export function fall(g, o, dir) {
   const L = 6 * o.scale, dx = g.p.x - o.x, dz = g.p.z - o.z, s = dx * Math.sin(dir) + dz * Math.cos(dir), off = Math.abs(dx * Math.cos(dir) - dz * Math.sin(dir)), hit = s > 0.2 && s < L && off < 0.7;
   g.world.change(o, { gone: true }); if (g._cover) g._cover.x = 1e9;          // looked at afresh on the next step
-  const t = g.addThing({ type: 'trunk', kind: 'char', x: o.x, z: o.z, rot: dir, scale: o.scale, variant: o.variant, tint: o.tint, turn: o.rot, rounds: 3, limbs: 1, poles: 0, boughs: 0, wet: clamp(g.looseWet('round', -0.04), 0.05, 0.4), felled: g.t }, true);
+  const wood = felled(o), t = g.addThing({ type: 'trunk', kind: 'char', x: o.x, z: o.z, rot: dir, scale: o.scale, variant: o.variant, tint: o.tint, turn: o.rot, ...wood, full: { rounds: wood.rounds, limbs: wood.limbs, boughs: 0 }, wet: clamp(g.looseWet('round', -0.04), 0.05, 0.4), felled: g.t }, true);
   g.emit('fell', { o, t }); g.untie(o.id); g.emit('noise');
   if (hit) {                                                   // it always leaves him alive
     const b = g.body; if (g.asleep) g.wake(''); else g.stop(true);

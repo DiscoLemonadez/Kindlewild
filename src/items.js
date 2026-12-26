@@ -51,6 +51,7 @@ export const ITEMS = {
   sticks:  { name: 'Bundle of sticks', lb: 4, fuel: 'sticks', info: 'Thumb-thick. Burns a good half hour.' },
   split:   { name: 'Split wood', lb: 5.5, fuel: 'split', info: 'Splitting opens up the dry heart of the log.' },
   round:   { name: 'Log length', lb: 22, fuel: 'round', info: 'Too thick to catch without a strong fire under it. Better split.' },
+  thinlog: { name: 'Thin log', lb: 7, fuel: 'split', info: 'Cut from a young spruce. As good as a big one in a wall, only thinner, and it burns without splitting.' },
   pole:    { name: 'Long pole', lb: 14, info: 'Straight and strong enough to hold up a shelter.' },
   // materials
   digstick:{ name: 'Digging stick', lb: 1.8, digs: 1.7, info: 'A hard stick cut to a chisel point. It breaks up soil that hands can’t.' },
