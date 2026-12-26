@@ -24,8 +24,10 @@ import CAMP from './moments/camp.js';
 import WINTER from './moments/winter.js';
 import WALKING from './moments/walking.js';
 import FOOD from './moments/food.js';
+import NIGHT from './moments/night.js';
+import SIGNS from './moments/signs.js';
 
-export const ALL = [...WATER, ...SOUNDS, ...FINDS, ...SKY, ...CAMP, ...WINTER, ...WALKING, ...FOOD];
+export const ALL = [...WATER, ...SOUNDS, ...FINDS, ...SKY, ...CAMP, ...WINTER, ...WALKING, ...FOOD, ...NIGHT, ...SIGNS];
 export const MOST = 7;                             // in one day, by Zack's rule. There is no least: it is all chance
 const EVERY = 190, GAP = 25, REST = 25 * 1440;     // game minutes: how long between two on average when he is free, the least between two, and before the same one can come again
 export const newTales = () => ({ day: 0, n: 0, last: -1e9, seen: {}, spots: [], flags: {} });
