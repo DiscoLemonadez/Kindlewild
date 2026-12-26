@@ -30,6 +30,6 @@ if(!part||part==='3'){                     // the night, the morning, the journa
   ok(await page.locator('#hud').evaluate(e=>getComputedStyle(e).visibility==='hidden'),'bottom bar and body words are out of the way');await page.keyboard.press('Escape');await wait(100);ok(await run(()=>document.getElementById('front').hidden),'Esc means Keep going');
   await page.click('#day');await wait(400);await snap('sc-journal');console.log('    ',(await text('#panel')).replace(/\n+/g,' / ').slice(0,700));ok(await page.locator('#panel .x').isVisible(),'with a Close button');await page.click('#panel .x');ok(await page.locator('#panel').isHidden(),'which closes it');
   console.log('     journal in the save:',await run(()=>JSON.stringify(game.serialize().state.journal)));
-  await run(()=>{game.body.dead='cold'});await wait(600);await snap('sc-death');console.log('    ',(await text('#front')).replace(/\n+/g,' / '));ok(await page.locator('.story dt').count()===1,'the end tells the day that had something in it');
+  await run(()=>{game.body.dead='cold'});await wait(600);await snap('sc-death');console.log('    ',(await text('#front')).replace(/\n+/g,' / '));ok(await page.locator('.book .sheet').count()===1,'the end tells the day that had something in it');
 }
 console.log(bad?`${bad} FAILED`:'all good');await done();process.exit(bad?1:0);
