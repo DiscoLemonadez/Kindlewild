@@ -20,6 +20,7 @@ import { painted, season, LAND, SNOW, whiten } from './paint.js';
 import { Sight } from './sight.js';
 import { Alive } from './alive.js';
 import { Beasts } from './beasts.js';
+import { quarry } from './hunt.js';
 import { MarkMap } from './marks.js';
 import { newSeason, treeTone, autumnBy, greenBy } from './season.js';
 import * as T from './textures.js';
@@ -146,7 +147,7 @@ export class View {
     this.thingMeshes.clear();
     for (const f of this.falling) this.scene.remove(f.group);
     this.falling = [];
-    this.g = g; this.year = null; this.thawed = new Map(); this.sight.forget(); this.alive.forget(); this.beasts.forget(); g.sees = this.grading ? (x, z) => this.sight.seen(x, z) : null; this.vista = 0; this.windShown = undefined;
+    this.g = g; this.year = null; this.thawed = new Map(); this.sight.forget(); this.alive.forget(); this.beasts.forget(); g.shows = (x, z) => { const q = this.toScreen(x, this.groundAt(x, z), z); return q.x > innerWidth * 0.03 && q.x < innerWidth * (0.97 - 2 * this.slideTo) && q.y > innerHeight * 0.04 && q.y < innerHeight * 0.94; }; g.sees = this.grading ? (x, z) => this.sight.seen(x, z) : null; this.vista = 0; this.windShown = undefined;
     this.lastFill = null;
     this.focus.set(g.p.x, g.world.height(g.p.x, g.p.z), g.p.z); this.slide = this.slideTo = 0; this.slid.set(0, 0, 0);
     for (const t of g.things) this.syncThing(t);
@@ -374,6 +375,7 @@ export class View {
   fadeTrees(dt) {
     const p = this.person.group.position, targets = [[p.x, p.y + 0.9, p.z, 1.1, 0.5]];
     if (this.cursor) targets.push([this.cursor.x, this.cursor.y, this.cursor.z, 0.7, 2.6]);
+    const a = (this.g.glance && this.g.glance.a) || quarry(this.g); if (a) targets.push([a.x, this.g.world.height(a.x, a.z) + (a.up || 0) + 0.3, a.z, 0.5, 0.6]);      // no tree hides what he has just noticed, or hunts
     for (const m of this.g.things) if ((m.type === 'hut' || m.type === 'fire' || m.type === 'leanto' || m.type === 'tarp' || m.type === 'lodge') && Math.hypot(m.x - p.x, m.z - p.z) < 16) targets.push([m.x, m.y + 0.6, m.z, m.type === 'fire' ? 1 : 1.9, 1]);
     for (const o of this.shownTrees || []) {
       const H = tall(o), W = wide(o);
@@ -662,7 +664,23 @@ export class View {
       if (made) what = { id: o.id, group: made.group };
       else if (parts) what = { id: o.kind + o.x + ',' + o.z, of: o, parts: parts.filter(p => !p.berries), gone: World.stripped(o), matrix: new THREE.Matrix4().fromArray(View.place(o, o.y, o.kind === 'rock' ? o.scale * 0.8 : o.scale)) };
     }
-    this.hover = !!(what && this.grading); this.select.set(what);
+    this.hover = !!(what && this.grading); this.pointed = what;
+  }
+  // The thing under the pointer gets its line. Otherwise an animal he has just noticed gets a much fainter one, for a few seconds.
+  lineOn(dt) {
+    const q = this.g.glance, made = q && this.beasts.shown.get(q.a.id);
+    const faint = !this.pointed && q && made && made.show.value > 0.5;      // before that its shape is not there to draw round
+    if (q && ((faint && (q.left -= dt) <= 0) || (q.wait -= dt) <= 0)) this.g.glance = null;
+    const want = faint ? 0.38 * smooth(0, 0.6, Math.min(q.left, q.wait)) : 1;
+    this.select.set(this.pointed || (faint ? { id: q.a.id, group: made.group } : null));
+    if (this.pointed || faint) this.select.strength = this.select.seen > 0.05 ? this.select.strength + (want - this.select.strength) * (1 - Math.exp(-dt * 14)) : want;
+  }
+  // Close to what he hunts, the view leans that way, just far enough to hold them both.
+  leanTo(dt) {
+    const a = this.beasts.shown.size && quarry(this.g), to = new THREE.Vector3();
+    if (a) { const p = this.g.p, dx = a.x - p.x, dz = a.z - p.z, hw = this.zoom / 2 * (1 - 2 * this.slideTo), hh = this.zoom / 2 / this.aspect / Math.sin(TILT), bx = Math.sin(this.yaw), bz = Math.cos(this.yaw), u = dx * this.right.x + dz * this.right.z, v = dx * bx + dz * bz;
+      const slip = (d, h) => Math.sign(d) * Math.min(Math.max(0, Math.abs(d) - h * 0.78), h * 0.72), su = slip(u, hw), sv = slip(v, hh); to.set(this.right.x * su + bx * sv, 0, this.right.z * su + bz * sv); }
+    (this.lean ||= new THREE.Vector3()).lerp(to, 1 - Math.exp(-dt * 2.2)); return this.lean;
   }
   mark(at, size = 1) {
     this.ring.visible = !!at;
@@ -818,7 +836,7 @@ export class View {
     this.focus.sub(this.slid);                             // everything drawn and picked goes by the focus, so moving it is all it takes
     this.focus.lerp(new THREE.Vector3(p.x, y + 0.6, p.z), Math.min(1, dt * 7 * (this.speed || 1)));
     if (this.focus.distanceTo(new THREE.Vector3(p.x, y, p.z)) > 12) this.focus.set(p.x, y + 0.6, p.z);
-    this.focus.add(this.slid.copy(this.right).multiplyScalar(this.slide * this.zoom));
+    this.focus.add(this.slid.copy(this.right).multiplyScalar(this.slide * this.zoom).add(this.leanTo(dt)));
     this.seasons(dt);
     this.stream(this.tiles.size === 0);
     // Lighter trees once they are small on screen, with a gap between the two switching points so they never flip back and forth.
@@ -869,7 +887,7 @@ export class View {
     this.falling = this.falling.filter(f => !f.done);
     this.rainU.uC.value.set(this.focus.x, this.focus.y - 4, this.focus.z); this.rainU.uS.value = this.zoom * 1.5 + 8; this.flakeU.uC.value.copy(this.rainU.uC.value); this.flakeU.uS.value = 72;
     this.lightPeople(dt); thingLine(this.person.light, innerWidth, innerHeight, 1.3 * (STYLE.line || 1));
-    if (this.grading) { this.air(dt); this.see(dt); this.select.step(dt || 0.016); this.grading.u.uLine.value = 1.5 * this.r.getPixelRatio(); this.grading.render(this.scene, this.cam); } else this.r.render(this.scene, this.cam);
+    if (this.grading) { this.air(dt); this.see(dt); this.lineOn(dt); this.select.step(dt || 0.016); this.grading.u.uLine.value = 1.5 * this.r.getPixelRatio(); this.grading.render(this.scene, this.cam); } else this.r.render(this.scene, this.cam);
   }
 
   // Where his feet are: the ground, or the ice once it bears over that depth of water. The same reach as in the water's picture.
@@ -885,7 +903,8 @@ export class View {
 
   // Where he looks. Walking and working he looks ahead. Standing still his head follows the mouse, as far as a neck and shoulders turn.
   lookWay(dt) {
-    const g = this.g, p = g.p, c = this.cursor; let turn = 0;
+    const g = this.g, p = g.p, c = this.cursor, q = g.glance; let turn = 0;
+    if (q && !g.asleep && !g.lying && !(g.current && g.current.phase === 'work')) { const a = Math.atan2(q.a.x - p.x, q.a.z - p.z) - p.dir; turn = clamp(Math.atan2(Math.sin(a), Math.cos(a)), -1.5, 1.5); } else
     if (c && !g.moving && !g.asleep && !g.lying && !(g.current && g.current.phase === 'work') && Math.hypot(c.x - p.x, c.z - p.z) > 1.2) { const a = Math.atan2(c.x - p.x, c.z - p.z) - p.dir; turn = clamp(Math.atan2(Math.sin(a), Math.cos(a)), -1.9, 1.9); }
     this.neck = (this.neck || 0) + (turn - (this.neck || 0)) * (1 - Math.exp(-dt * 6));
     return p.dir + this.neck;
@@ -901,7 +920,10 @@ export class View {
   reachOut(dt) {
     const want = this.backdrop === this.g || !this.grading ? 0 : smooth(0.16, 0.5, this.sight.open);
     this.vista = (this.vista || 0) + (want - (this.vista || 0)) * (1 - Math.exp(-dt * 0.6));
-    return Math.max(this.zoomTo, Math.min(62, this.zoomTo * (1 + 0.34 * this.vista)));
+    // Something big is hunted from farther off, so the view opens until both of them fit.
+    const a = quarry(this.g), p = this.g.p; let fit = 1; if (a) { const dx = a.x - p.x, dz = a.z - p.z, u = Math.abs(dx * this.right.x + dz * this.right.z), v = Math.abs(dx * Math.sin(this.yaw) + dz * Math.cos(this.yaw)); fit = clamp(Math.max(u / (1 - 2 * this.slideTo), v * this.aspect * Math.sin(TILT)) / (this.zoomTo * 0.72), 1, Math.max(1.4, 50 / this.zoomTo)); }
+    this.fit = (this.fit || 1) + (fit - (this.fit || 1)) * (1 - Math.exp(-dt * 1.6));
+    return Math.max(this.zoomTo, Math.min(62, this.zoomTo * Math.max(this.fit, 1 + 0.34 * this.vista)));
   }
 
   // What hangs in the air: cloud shadows, mist, slanting light, and the colour of the hour.

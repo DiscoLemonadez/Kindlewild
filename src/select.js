@@ -5,7 +5,7 @@ import { bend, LEAVES, shared, strippedGeo } from './models.js';
 export class Select {
   constructor() {
     this.scene = new THREE.Scene(); this.scene.matrixWorldAutoUpdate = false; this.target = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false, samples: 4 });
-    this.on = null; this.next = null; this.seen = 0; this.mats = new Map(); this.cut = null; this.depth = { value: null }; this.px = { value: new THREE.Vector2() }; this.slack = { value: 0 }; this.gone = { value: 0 };
+    this.on = null; this.next = null; this.seen = 0; this.strength = 1; this.mats = new Map(); this.cut = null; this.depth = { value: null }; this.px = { value: new THREE.Vector2() }; this.slack = { value: 0 }; this.gone = { value: 0 };
   }
   // Flat white, but only where this thing is not hidden behind something else or under the ground. Plants sway, lose leaves, sink in snow and fade here as they do in the picture.
   paint(mat) {
@@ -51,7 +51,7 @@ export class Select {
     return this.seen;
   }
   render(r, cam, full, u) {
-    u.uPick.value = this.on ? this.seen * this.seen * (3 - 2 * this.seen) : 0; if (!u.uPick.value) return;
+    u.uPick.value = this.on ? this.seen * this.seen * (3 - 2 * this.seen) * this.strength : 0; if (!u.uPick.value) return;
     if (this.target.width !== full.width || this.target.height !== full.height) this.target.setSize(full.width, full.height);
     this.depth.value = full.depthTexture; this.px.value.set(1 / full.width, 1 / full.height); this.gone.value = this.on.of && this.on.of.fade || 0; this.slack.value = 0.12 / (cam.far - cam.near);
     r.setRenderTarget(this.target); const old = r.getClearAlpha(); r.setClearAlpha(0); r.clear(); r.render(this.scene, cam); r.setClearAlpha(old);

@@ -11,14 +11,14 @@ import { clamp } from './rng.js';
 import { THINK, pick } from './voice.js';
 import { windWords } from './lee.js';
 import { RECIPES, missing } from './recipes.js';
-import { trapEntries, trapMenu } from './traps.js';
+import { trapEntries, trapMenu, poleOn } from './traps.js';
 import { treeTone, seasonEntries, meltEntries, lid, chopJob, holeAt, buried, frozenGround, snowAt, snowOn, clearSnow, greenBy } from './season.js';
 import { loftEntry, foodEntries, foodMenu, hoistEntries, foodPit, cookEntries, bite, sip, pourBrew, berriesOn, sore } from './food.js';
 import { gearMakes, gearUses, waxed, candleStrike } from './gear.js';
 import { carcassMenu, cleaned, huntCrafts } from './animals.js';
 import { lampMenu, lampAtHand } from './whole.js';
 import { clearEntries, isClear, bushJob } from './clearing.js';
-import { beastEntries, beastMenu, huntNow } from './hunt.js';
+import { beastEntries, beastMenu, huntNow, inSight } from './hunt.js';
 import { careEntries, wearEntries, WEAR } from './hurts.js';
 import { ifHurts } from './injuries.js';
 import { wideAwake } from './mind.js';
@@ -64,10 +64,14 @@ export function menuFor(g, spot, objects, things, near = false, beasts = []) {
   const groups = [];
   g.from = spot;                                      // what is in a pack set down there counts as at hand
   for (const a of beasts) { const m = beastMenu(g, a); if (m) groups.push(m); }
-  const hunt = beasts.some(a => g.beasts.hunt && (a.id === g.beasts.hunt.a || (a[6] === g.beasts.hunt.id && !g.beasts.hunt.close))) ? [] : huntNow(g);
+  // An animal in sight can be gone after from anywhere. It comes first on open ground, and after whatever else was clicked.
+  const about = near ? inSight(g).filter(a => !beasts.includes(a)) : [], others = about.map(a => beastMenu(g, a)).filter(Boolean), first = !(objects.length || things.length) || about.some(a => Math.hypot(a.x - spot.x, a.z - spot.z) < 2.5);
+  if (first) groups.push(...others);
+  const hunt = [...beasts, ...about].some(a => g.beasts.hunt && (a.id === g.beasts.hunt.a || (a[6] === g.beasts.hunt.id && !g.beasts.hunt.close))) ? [] : huntNow(g);
   if (hunt.length) groups.push({ title: 'The hunt', entries: hunt, target: null });
   for (const t of things) { const m = thingMenu(g, t); if (m && !(m.burning && groups.some(q => q.burning))) groups.push(m); }      // a wall and its roof burn as one
   for (const o of objects) { const m = objectMenu(g, o); if (m) groups.push(m); }
+  if (!first) groups.push(...others);
   const wet = near && !things.some(t => t.type === 'icehole') && waterSpot(g, spot.x, spot.z);      // a click on the bank offers the stream as well
   if (wet) groups.push(groundMenu(g, wet, false));
   if (!things.some(t => t.type === 'icehole' && !t.gone)) groups.push(groundMenu(g, spot, near));
@@ -199,7 +203,7 @@ function objectMenu(g, o) {
   placeMenu(g, o, { job, inspect, take, used, chop, chopWhy, edgeWhy, toolStone, gone: () => { g.world.change(o, { gone: true }); g.emit('fell', { o }); } });
   if (['dwarf', 'willow', 'blueberry'].includes(o.kind)) e.push(bushJob(g, o));
   branchEntries(g, e, o); hoistEntries(g, e, o);
-  treeEntries(g, o, job, edgeWhy);
+  treeEntries(g, o, job, edgeWhy); if (o.kind === 'spruce') poleOn(g, e, o);
   if (canTie(o)) { downEntries(g, e, o); tieEntries(g, e, o); }
   return { title: KINDS[o.kind].name, entries: rounds(e, () => objectMenu(g, o)), target: o };
 }

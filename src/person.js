@@ -164,7 +164,7 @@ export class Person {
     this.body.rotation.x = 0; this.body.position.set(0, P.y, 0);
     this.torso.rotation.set(P.lean, P.twist, P.roll); this.head.rotation.x = P.head;
     // Head and shoulders share a turn toward what he is looking at.
-    const neck = what === 'stand' || what === 'sit' ? this.neck || 0 : 0; this.turned = ease(this.turned || 0, neck, Math.min(1, dt * 9)); this.head.rotation.y = Math.max(-1.1, Math.min(1.1, this.turned * 0.65)); this.torso.rotation.y += this.turned * 0.3;
+    const neck = what === 'stand' || what === 'sit' || (g.glance && what === 'walk') ? this.neck || 0 : 0; this.turned = ease(this.turned || 0, neck, Math.min(1, dt * 9)); this.head.rotation.y = Math.max(-1.1, Math.min(1.1, this.turned * 0.65)); this.torso.rotation.y += this.turned * 0.3;
     this.armL[0].rotation.set(-P.aL, 0, P.sL); this.armR[0].rotation.set(-P.aR, 0, P.sR);
     this.armL[1].rotation.x = -P.eL; this.armR[1].rotation.x = -P.eR;
     this.legL[0].rotation.set(-P.lL, 0, 0); this.legR[0].rotation.set(-P.lR, 0, 0); this.legL[1].rotation.x = P.kL; this.legR[1].rotation.x = P.kR;
