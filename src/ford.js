@@ -114,7 +114,7 @@ export function wadeOn(g, x, z, moved, dt, bank, dry, on) {
   g.fording.t = g.t; g.fording.m += moved;
   if (g.fording.m > 0.25 && rnd() < 1 - Math.exp(-risk * moved)) { g.say(THINK.swept, 'bad'); sweep(g, x, z); }
 }
-function soak(g, k) {
+export function soak(g, k) {
   const b = g.body; if (!b.off.boots) b.feet = 1;
   for (const q in CLOTHES) if (!b.off[q]) b.worn[q] = Math.max(b.worn[q], CLOTHES[q].hold * 0.8 * k);
   drench(b, k); for (const s of g.pack) s.wet = Math.max(s.wet || 0, k * clamp(0.1 + 0.6 * stowed(s).rain, 0, 0.7));
