@@ -159,7 +159,7 @@ export class Sound {
     this.player.update(!!g.env.dark);
     if (g.asleep) return;
     if (g.env.dark) { every('owl', 60, 200, () => this.owl()); every('night', 45, 160, () => this.burst({ freq: 1100, len: 0.07, vol: 0.1, soft: 0.006, to: this.far })); }
-    if (g.moving) every('step', 0.92 / g.moving / (this.speed || 1), 0.98 / g.moving / (this.speed || 1), () => (bank <= 0 ? this.work('water') : this.burst({ type: 'lowpass', freq: 700 + Math.random() * 500, q: 0.4, len: 0.16, vol: 0.055 * near, slide: 0.45, soft: 0.02 })));
+    if (g.moving && person.step) (bank <= 0 ? this.work('water') : this.burst({ type: 'lowpass', freq: 700 + Math.random() * 500, q: 0.4, len: 0.16, vol: 0.055 * near, slide: 0.45, soft: 0.02 }));          // heard as each foot lands
     const a = g.current;
     if (a && a.phase === 'work' && a.sound && a.sound !== 'strum') {
       if (a.sound === 'whistle') every('whistle', 1.6, 2.6, () => this.strings.whistle());
