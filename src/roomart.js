@@ -2,13 +2,13 @@
 import { flapping, clothUv } from './clothart.js';
 import { bellied, hangs, untied } from './canvas.js';
 import * as THREE from 'three';
-import { stepsOf, rafters, covers, TALL, roomAt } from './rooms.js';
+import { stepsOf, halfOf, rafters, covers, TALL, roomAt } from './rooms.js';
 import { SILL, LINTEL, HALF } from './windows.js';
 import { clamp, lerp } from './rng.js';
 
 const HOLE = new THREE.MeshBasicMaterial({ color: 0x0b0906 }), VENT = 0.36;          // half the width of a smoke hole
 export function roomShapes({ pebble, stone, roofOf, cloth, skin: hideSkin, birchFlat, mesh, rod, gather, stick, bark, green, wood, end, boughs, layered, mound, mossy, dry, roofMats, view }) {
-  const COURSE = 0.218, R = 0.119;
+  const COURSE = 0.218, R = 0.119, round = v => Math.round(v * 50) / 50;
   // One length of log along x, from a to b, the same thickness all the way so the pieces of a long wall read as whole logs.
   const logs = new Map(), log = (a, b) => { const k = a + ',' + b; if (!logs.has(k)) { const g = new THREE.CylinderGeometry(R, R, b - a, 10, 1, true).rotateZ(Math.PI / 2).translate((a + b) / 2, 0, 0), uv = g.attributes.uv, p = g.attributes.position; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 0.6, p.getX(i) * 0.6); logs.set(k, g); } return logs.get(k); };
   const cap = new THREE.CircleGeometry(R, 12).rotateY(Math.PI / 2), slab = new THREE.BoxGeometry(1, 1, 1);
@@ -32,11 +32,21 @@ export function roomShapes({ pebble, stone, roofOf, cloth, skin: hideSkin, birch
     inner.add(mesh(geo, coverMats.get(t.id)));
   }
   const coverMats = new Map();
+  // How far past its own end a wall has to go, at a height, before it is in the rock it stands against. The face is felt with a few lines from outside.
+  const ray = new THREE.Raycaster(), IN = 0.05;
+  function face(t, e) {
+    const id = t.grip && t.grip[e < 0 ? 0 : 1], o = id && !String(id).startsWith('t') && view.g.world.find(id); if (!o || o.gone || !['boulder', 'roots'].includes(o.kind)) return null;
+    const parts = view.M[o.kind + (o.variant || 0)]; if (!parts) return null; const m = new THREE.Matrix4().fromArray([...view.constructor.place({ ...o, m: null, _y: null }, o.y)]), stand = parts.map(p => { const q = new THREE.Mesh(p.geo, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })); q.matrixAutoUpdate = false; q.matrixWorld.copy(m); return q; });
+    const c = Math.cos(t.rot) * e, s = -Math.sin(t.rot) * e, h = halfOf(t), from = new THREE.Vector3(), way = new THREE.Vector3(c, 0, s), kept = new Map(), base = view.g.world.height(t.x, t.z);
+    return y => { const k = Math.round(y * 20); if (kept.has(k)) return kept.get(k); let far = 0, met = 0; for (const [a, b] of [[0, 0], [0.09, 0], [-0.09, 0], [0, 0.09]]) { from.set(t.x + c * (h - 0.9) - s * a, base + y + b, t.z + s * (h - 0.9) + c * a); ray.set(from, way); ray.far = 2.2; const hit = ray.intersectObjects(stand, false)[0]; if (hit) { met++; far = Math.max(far, hit.distance); } } const out = met > 1 ? Math.max(-0.5, Math.min(1.1, far - 0.9 + IN)) : null; kept.set(k, out); return out; };
+  }
   function wall(t, g, r) {
-    const inner = new THREE.Group(); inner.rotation.y = t.rot; g.add(inner); const w = view.g.world, here = w.height(t.x, t.z), base = t.base - here, c = Math.cos(t.rot), s = Math.sin(t.rot);
-    const low = x => w.height(t.x + c * x, t.z - s * x) - here, foot = Math.min(low(-0.5), low(0), low(0.5)) - 0.12, ends = s > 0.5 && !t.free ? [...t.ends].reverse() : t.ends, T = t.tall || TALL;
+    const inner = new THREE.Group(); inner.rotation.y = t.rot; g.add(inner); const w = view.g.world, here = w.height(t.x, t.z), base = t.base - here, c = Math.cos(t.rot), s = Math.sin(t.rot), H = halfOf(t);
+    const low = x => w.height(t.x + c * x, t.z - s * x) - here, foot = Math.min(low(-H), low(0), low(H)) - 0.12, ends = s > 0.5 && !t.free ? [...t.ends].reverse() : t.ends, T = t.tall || TALL, faces = [face(t, -1), face(t, 1)];
+    // Where the wall begins and ends at a height. Above the shoulder of a rock it stops where the last log below it did.
+    const last = [0, 0], reach = (e, y) => { const f = faces[e]; if (f) { const q = f(y); if (q !== null) last[e] = q; } return last[e]; }, span = y => [-H - reach(0, y), H + reach(1, y)];
     if (!t.done) {          // a stake at each end and a line of cord along the ground
-      const list = [-0.5, 0.5].map(x => rod([x, low(x) - 0.1, 0], [x + (r() - 0.5) * 0.04, low(x) + (t.door ? 0.62 : 0.34), 0], stick, 0.9)); if (!t.door) list.push(rod([-0.5, low(-0.5) + 0.27, 0], [0.5, low(0.5) + 0.27, 0], stick, 0.28, 1.5));
+      const list = [-H, H].map(x => rod([x, low(x) - 0.1, 0], [x + (r() - 0.5) * 0.04, low(x) + (t.door ? 0.62 : 0.34), 0], stick, 0.9)); if (!t.door) list.push(rod([-H, low(-H) + 0.27, 0], [H, low(H) + 0.27, 0], stick, 0.28, 1.5));
       inner.add(mesh(gather(list), bark)); return;
     }
     const hung = t.shut && t.shut.id, [logM, cutM, woodM, leafM, darkM, stakeM, coverM] = roofMats(t, t.style === 'log' || t.style === 'stack' ? green : bark, end, wood, layered, mossy, bark, ...(hung ? [hung === 'tarp' ? cloth : hung === 'bark' ? birchFlat : hideSkin] : [])); if (hung) coverMats.set(t.id, coverM); else coverMats.delete(t.id);
@@ -61,26 +71,26 @@ export function roomShapes({ pebble, stone, roofOf, cloth, skin: hideSkin, birch
       return;
     }
     if (t.style === 'stack') {          // two pairs of thin stakes, and the logs laid between them
-      const loads = all - 1 - (t.gap ? 1 : 0), n = Math.max(0, Math.min(loads, t.done - 1)) * 2, high = Math.min(T, loads * COURSE * 2) + 0.06, cut = k => t.gap && (k === 5 || k === 6);
-      for (const x of [-0.36, 0.36]) for (const q of [-1, 1]) list.push(rod([x + (r() - 0.5) * 0.05, foot - 0.1, q * (R + 0.045)], [x + (r() - 0.5) * 0.06, base + high + (t.done >= all || t.tall ? r() * 0.03 - 0.15 : 0.05 + r() * 0.14), q * (R + 0.04 + r() * 0.03)], stick, 1.15 + r() * 0.25, 0.8 + r() * 0.3));
-      if (t.done >= all) for (const x of [-0.36, 0.36]) list.push(rod([x, base + high - 0.17, -R - 0.09], [x + 0.02, base + high - 0.16, R + 0.09], stick, 0.4, 1.4));          // cord across the top holds each pair together
+      const stakes = H < 0.3 ? [0] : [-H + 0.14, H - 0.14], loads = all - 1 - (t.gap ? 1 : 0), n = Math.max(0, Math.min(loads, t.done - 1)) * 2, high = Math.min(T, loads * COURSE * 2) + 0.06, cut = k => t.gap && (k === 5 || k === 6);
+      for (const x of stakes) for (const q of [-1, 1]) list.push(rod([x + (r() - 0.5) * 0.05, foot - 0.1, q * (R + 0.045)], [x + (r() - 0.5) * 0.06, base + high + (t.done >= all || t.tall ? r() * 0.03 - 0.15 : 0.05 + r() * 0.14), q * (R + 0.04 + r() * 0.03)], stick, 1.15 + r() * 0.25, 0.8 + r() * 0.3));
+      if (t.done >= all) for (const x of stakes) list.push(rod([x, base + high - 0.17, -R - 0.09], [x + 0.02, base + high - 0.16, R + 0.09], stick, 0.4, 1.4));          // cord across the top holds each pair together
       inner.add(mesh(gather(list), stakeM)); const under = Math.max(0, Math.ceil((base - foot) / COURSE) - 1);
-      for (let k = -under; k < n; k++) { const o = new THREE.Group(), slip = cut(k) ? 0 : (r() - 0.5) * 0.09; if (cut(k)) o.add(mesh(log(-0.5, -HALF), logM), mesh(log(HALF, 0.5), logM)); else o.add(mesh(log(-0.5, 0.5), logM)); for (const e of [-1, 1]) { const c = mesh(cap, cutM); if (e < 0) c.rotation.y = Math.PI; c.position.x = e * 0.501; o.add(c); } o.position.set(slip, base + k * COURSE + 0.1, (r() - 0.5) * 0.02); o.rotation.set(r() * 6, (r() - 0.5) * 0.03, 0); inner.add(o); }
+      for (let k = -under; k < n; k++) { const o = new THREE.Group(), loose = r() * 0.08; const [p, q] = span(base + k * COURSE + 0.1), a = p - (ends[0] && !faces[0] ? loose : 0), b = q + (ends[1] && !faces[1] ? 0.08 - loose : 0); if (cut(k)) o.add(mesh(log(round(a), -HALF), logM), mesh(log(HALF, round(b)), logM)); else o.add(mesh(log(round(a), round(b)), logM)); for (const e of [-1, 1]) { const c = mesh(cap, cutM); if (e < 0) c.rotation.y = Math.PI; c.position.x = e < 0 ? round(a) - 0.001 : round(b) + 0.001; o.add(c); } o.position.set(0, base + k * COURSE + 0.1, (r() - 0.5) * 0.02); o.rotation.set(r() * 6, (r() - 0.5) * 0.012, 0); inner.add(o); }
       if (t.gap && t.done >= all) frame(t, g, r, inner, base + 5 * COURSE - 0.02, base + 6 * COURSE + 0.215, R, [woodM, leafM]);
       return;
     }
     if (t.style === 'pole') {
-      const n = t.done === 1 && !t.low ? 5 : 10, y0 = base + SILL, y1 = base + LINTEL; for (let i = 0; i < n; i++) { const x = -0.45 + i * (n === 5 ? 0.2 : 0.1) + (r() - 0.5) * 0.015; if (t.gap && Math.abs(x) < HALF - 0.01) list.push(rod([x, foot, (r() - 0.5) * 0.03], [x, y0, 0], stick, 2.3, 0.8 + r() * 0.35), rod([x, y1, 0], [x, top - r() * 0.07, 0], stick, 2.3, 0.8 + r() * 0.35)); else list.push(rod([x, foot, (r() - 0.5) * 0.03], [x + (r() - 0.5) * 0.02, top - r() * 0.07, 0], stick, 2.15 + r() * 0.35, 0.8 + r() * 0.35)); }
-      for (const y of t.gap && t.done > 1 ? [0.45, SILL - 0.08, LINTEL + 0.08] : t.done > 1 && T > 1 ? [0.45, T - 0.4] : [Math.min(0.45, T * 0.5)]) for (const z of t.done >= all ? [-0.075, 0.075] : [0.075]) list.push(rod([-0.52, base + y, z], [0.52, base + y + (r() - 0.5) * 0.03, z], stick, 1.2, 0.9));
-      inner.add(mesh(gather(list), logM)); if (t.done >= all) inner.add(mesh(gather(around(base + 0.02, T - 0.2, 0.03, 0.4, ...(t.gap ? [y0, y1] : []))), darkM)); if (t.gap && t.done >= all) frame(t, g, r, inner, y0, y1, 0.09, [woodM, leafM]);
+      span(base + T * 0.4); const [x0, x1] = span(base + T * 0.8), wide = x1 - x0, n = Math.max(2, Math.round(wide * (t.done === 1 && !t.low ? 5 : 10))), y0 = base + SILL, y1 = base + LINTEL; for (let i = 0; i < n; i++) { const x = x0 + 0.05 + i * (wide - 0.1) / (n - 1) + (r() - 0.5) * 0.015; if (t.gap && Math.abs(x) < HALF - 0.01) list.push(rod([x, foot, (r() - 0.5) * 0.03], [x, y0, 0], stick, 2.3, 0.8 + r() * 0.35), rod([x, y1, 0], [x, top - r() * 0.07, 0], stick, 2.3, 0.8 + r() * 0.35)); else list.push(rod([x, foot, (r() - 0.5) * 0.03], [x + (r() - 0.5) * 0.02, top - r() * 0.07, 0], stick, 2.15 + r() * 0.35, 0.8 + r() * 0.35)); }
+      for (const y of t.gap && t.done > 1 ? [0.45, SILL - 0.08, LINTEL + 0.08] : t.done > 1 && T > 1 ? [0.45, T - 0.4] : [Math.min(0.45, T * 0.5)]) for (const z of t.done >= all ? [-0.075, 0.075] : [0.075]) list.push(rod([x0 - 0.02, base + y, z], [x1 + 0.02, base + y + (r() - 0.5) * 0.03, z], stick, 1.2, 0.9));
+      inner.add(mesh(gather(list), logM)); if (t.done >= all) inner.add(mesh(gather(t.gap ? around(base + 0.02, T - 0.2, 0.03, 0.4, y0, y1) : [box((x0 + x1) / 2, base + 0.02 + (T - 0.2) / 2, 0, wide, T - 0.2, 0.03, 0.4)]), darkM)); if (t.gap && t.done >= all) frame(t, g, r, inner, y0, y1, 0.09, [woodM, leafM]);
       return;
     }
     // Brush: stakes, sticks woven between them, then boughs hung over both faces.
-    const y0 = base + SILL, y1 = base + LINTEL, hole = (x, y) => t.gap && Math.abs(x) < HALF && y > y0 && y < y1;
-    for (const x of [-0.45, ...(t.gap ? [-HALF, HALF] : [-0.15, 0.15]), 0.45]) list.push(rod([x, foot, 0], [x + (r() - 0.5) * 0.05, top + (r() - 0.3) * 0.12, 0], stick, 1.3 + r() * 0.3));
-    const rows = Math.round(clamp(t.done / (all - 1), 0, 1) * 15 * T / TALL); for (let i = 0; i < rows; i++) for (const q of [-1, 1]) { const y = base + 0.08 + i * 0.11 + r() * 0.03, z = q * 0.03 * (i % 2 ? 1 : -1); if (hole(0, y)) list.push(rod([-0.55, y, z], [-HALF, y, -z], stick, 0.75, 0.75 + r() * 0.4), rod([HALF, y, -z], [0.55, y, z], stick, 0.75, 0.75 + r() * 0.4)); else list.push(rod([-0.55, y, z], [0.02, y + r() * 0.03, -z], stick, 0.6 + r() * 0.25, 0.75 + r() * 0.4), rod([-0.02, y, -z], [0.55, y + r() * 0.03, z], stick, 0.6 + r() * 0.25, 0.75 + r() * 0.4)); }
+    span(base + T * 0.4); const [x0, x1] = span(base + T * 0.7), mid = (x0 + x1) / 2, W = (x1 - x0) / 2, y0 = base + SILL, y1 = base + LINTEL, hole = (x, y) => t.gap && Math.abs(x) < HALF && y > y0 && y < y1;
+    for (const x of [x0 + 0.05, ...(t.gap ? [-HALF, HALF] : W < 0.3 ? [] : [mid - W * 0.3, mid + W * 0.3]), x1 - 0.05]) list.push(rod([x, foot, 0], [x + (r() - 0.5) * 0.05, top + (r() - 0.3) * 0.12, 0], stick, 1.3 + r() * 0.3));
+    const rows = Math.round(clamp(t.done / (all - 1), 0, 1) * 15 * T / TALL); for (let i = 0; i < rows; i++) for (const q of [-1, 1]) { const y = base + 0.08 + i * 0.11 + r() * 0.03, z = q * 0.03 * (i % 2 ? 1 : -1); if (hole(0, y)) list.push(rod([-0.55, y, z], [-HALF, y, -z], stick, 0.75, 0.75 + r() * 0.4), rod([HALF, y, -z], [0.55, y, z], stick, 0.75, 0.75 + r() * 0.4)); else list.push(rod([x0 - 0.05, y, z], [mid + 0.02, y + r() * 0.03, -z], stick, 0.6 + r() * 0.25, 0.75 + r() * 0.4), rod([mid - 0.02, y, -z], [x1 + 0.05, y + r() * 0.03, z], stick, 0.6 + r() * 0.25, 0.75 + r() * 0.4)); }
     inner.add(mesh(gather(list), logM));
-    if (t.done >= all) { const cards = []; for (const q of [-1, 1]) cards.push(...sprays(54, r, i => { let x = (r() - 0.5) * 1.04, y = (0.2 + Math.floor(i / 9) * 0.27 + r() * 0.12) * T / TALL; if (T < TALL - 0.03) y = Math.min(y, Math.max(0.12, T - 0.24)); if (t.gap && y > SILL - 0.18 && y < LINTEL + 0.34) {  if (y < SILL + 0.05) y = SILL - 0.24; else x = Math.sign(x || 1) * (HALF + 0.17 + r() * 0.06); } return [x, base + y, q * (0.07 + r() * 0.06)]; }, new THREE.Vector3(0, 0.25, q), 0.62)); if (t.gap) for (const q of [-1, 1]) cards.push(...sprays(9, r, i => [-0.4 + i * 0.1, top - 0.06 + r() * 0.04, q * (0.09 + r() * 0.04)], new THREE.Vector3(0, 0.25, q), 0.3)); if (t.gap) frame(t, g, r, inner, y0, y1, 0.1, [woodM, leafM]); const o = mesh(lit(gather(cards)), leafM); o.userData.rim = true; inner.add(o); }
+    if (t.done >= all) { const cards = []; for (const q of [-1, 1]) cards.push(...sprays(Math.max(18, Math.round(108 * W)), r, i => { let x = t.gap ? (r() - 0.5) * 1.04 : mid + (r() - 0.5) * 2.08 * W, y = (0.2 + (i % 6) * 0.27 + r() * 0.12) * T / TALL; if (T < TALL - 0.03) y = Math.min(y, Math.max(0.12, T - 0.24)); if (t.gap && y > SILL - 0.18 && y < LINTEL + 0.34) {  if (y < SILL + 0.05) y = SILL - 0.24; else x = Math.sign(x || 1) * (HALF + 0.17 + r() * 0.06); } return [x, base + y, q * (0.07 + r() * 0.06)]; }, new THREE.Vector3(0, 0.25, q), 0.62)); if (t.gap) for (const q of [-1, 1]) cards.push(...sprays(9, r, i => [-0.4 + i * 0.1, top - 0.06 + r() * 0.04, q * (0.09 + r() * 0.04)], new THREE.Vector3(0, 0.25, q), 0.3)); if (t.gap) frame(t, g, r, inner, y0, y1, 0.1, [woodM, leafM]); const o = mesh(lit(gather(cards)), leafM); o.userData.rim = true; inner.add(o); }
   }
 
   // A low gable along the longer side: a ridge, rafters in pairs, then moss and boughs laid from the eaves up.

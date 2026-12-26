@@ -47,7 +47,7 @@ export const overhead = (g, x, z) => g.things.filter(t => (isRoof(t) || t.type =
 /** The same for the whole length and depth of a wall, and a little beyond the edge of the roof, where the cloth and its ropes still are. Snow and slack lines do not count. */
 export function clearOver(g, w) {
   const c = Math.cos(w.rot), s = Math.sin(w.rot); let low = HIGH;
-  for (const t of g.things) if (isRoof(t) && Math.hypot(t.x - w.x, t.z - w.z) < 4) { const taut = { ...t, sag: 0, loose: 0 }; for (const u of [-0.55, -0.28, 0, 0.28, 0.55]) for (const v of [-0.24, 0, 0.24]) low = Math.min(low, underside(g, taut, w.x + c * u + s * v, w.z - s * u + c * v, 0.16)); }
+  for (const t of g.things) if (isRoof(t) && Math.hypot(t.x - w.x, t.z - w.z) < 4) { const taut = { ...t, sag: 0, loose: 0 }; for (const u of [-1.1, -0.56, 0, 0.56, 1.1].map(k => k * (w.len || 1) / 2)) for (const v of [-0.24, 0, 0.24]) low = Math.min(low, underside(g, taut, w.x + c * u + s * v, w.z - s * u + c * v, 0.16)); }
   return low;
 }
 export const clearAt = (g, x, z) => g.things.reduce((n, t) => (isRoof(t) && Math.hypot(t.x - x, t.z - z) < 4 ? Math.min(n, underside(g, t, x, z)) : n), HIGH);
