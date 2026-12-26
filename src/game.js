@@ -37,14 +37,16 @@ import { remember, built, fromOld, slim, stepJournal } from './journal.js';
 
 export const MINUTES_PER_SECOND = 16 / 60;      // one real minute is sixteen in the game
 export const START_TIME = 13 * 60;              // early afternoon
+// Meters per real second. Noise (animals.js), the candle (gear.js), birds and breath (alive.js) and his gait (person.js) go by these speeds too.
 export const PACES = {
-  walk: { name: 'Walk', speed: 1.55, met: 3.7 },
-  hike: { name: 'Hike', speed: 2.4, met: 6 },
+  walk: { name: 'Walk', speed: 2.2, met: 3.7 },
+  hike: { name: 'Hike', speed: 3.2, met: 6 },
   run:  { name: 'Run', speed: 4.1, met: 9 },
 };
+const CREEP = 0.78;                              // stalking stays slow, however quick his walk is
 // How many real seconds a job of so many game minutes takes to play. Small jobs are over in a moment and long ones never drag:
 // the clock runs ahead while the hands are busy, so the day still pays for the work.
-export const playSeconds = min => Math.min(min / MINUTES_PER_SECOND, 1.1 + 2 * Math.sqrt(min));
+export const playSeconds = min => Math.min(min / MINUTES_PER_SECOND, 0.8 + 1.5 * Math.sqrt(min));
 const FAST = 45;                                 // only sleep passes this quickly
 const KIT_STACK = id => (ITEMS[id].pack ? { id, n: ITEMS[id].pack, wet: 0 } : ITEMS[id].holds ? { id, n: 1, wet: 0, water: 0, clean: false } : { id, n: 1, wet: 0 });
 
@@ -537,7 +539,7 @@ export class Game {
     k *= lerp(1, 0.55, clamp((lb - RUNS) / (w.maxLb - RUNS), 0, 1));
     const foot = footing(this), wading = bank < -0.2 && !foot.iced && !this.onLog;      // deep snow and slick ice
     k *= foot.speed * going(this); if (wading) k *= 0.5;
-    if (this.current && this.current.creep && !this.input.x && !this.input.z) k *= 0.5 * PACES.walk.speed / P.speed;      // slow and quiet
+    if (this.current && this.current.creep && !this.input.x && !this.input.z) k *= CREEP / P.speed;      // slow and quiet
     if (this.env.dark && !this.lampOn && !this.candleOn) k *= 0.75;
     return { pace, speed: P.speed * k, met: P.met * (1 + lb * 0.005) * (wading ? 1.3 : 1) * foot.met };
   }

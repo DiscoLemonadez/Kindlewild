@@ -28,7 +28,7 @@ export function stepGear(g, dt) {
   if (!s) { g.candleOn = false; g.emit('pose'); return; }
   s.used = (s.used || 0) + dt / 60 / 9;                                                                                  // nine hours of light
   if (s.used >= 1) { g.take('candle', 1, s); g.candleOn = false; g.say(THINK.candleGone); g.emit('pose'); }
-  else if (g.env.wind > 7 || g.env.rain > 0.12 || (g.moving > 3 && g.env.wind > 2)) { g.candleOn = false; g.say(THINK.candleOut, 'bad'); g.emit('pose'); }
+  else if (g.env.wind > 7 || g.env.rain > 0.12 || (g.moving > 3 && g.movePace === 'run' && g.env.wind > 2)) { g.candleOn = false; g.say(THINK.candleOut, 'bad'); g.emit('pose'); }
 }
 // Wax rubbed on tinder, or a candle flame held under it, makes up for a good deal of damp.
 export function waxed(g, tool) { if (tool === 'candle') return 0.3; if (!g.has('candle')) return 1; useUp(g, 'candle', 0.015); return 0.6; }
