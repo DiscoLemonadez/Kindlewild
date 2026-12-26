@@ -508,7 +508,7 @@ function pitMenu(g, t, at, e, job) {
   e.push({ label: 'Look at it', time: 0, at, reach: 2.4, done: () => g.say(`${DEEP[t.depth]}.${t.seep ? ' Clear water stands in the bottom.' : t.depth < 2 ? ' Enough to keep the wind off a fire.' : ' Deep enough to hold a post firm.'}`) });
   if (t.depth < 3) job('Dig deeper', 9 * t.depth / digPower(g) * (t.depth < 2 ? 1 + 2 * frozenGround(g) : 1), 5, () => dug(g, t), { ...by, rep: 'dig', note: digWith(g) });
   if (t.seep) {
-    job('Drink from the seep', 1, 1.5, () => { b.thirst = Math.max(0, b.thirst - 0.9); if (rnd() < 0.004) g.infect(0.4, 'water'); g.say(THINK.seepDrink); }, { ...by, sound: 'water', note: 'Cleaner than the stream, but not boiled' });
+    job('Drink from the seep', 1, 1.5, () => { const n = atStream(b); b.thirst = Math.max(0, b.thirst - n); if (rnd() < 0.004 * n / 0.9) g.infect(0.4, 'water'); g.say(THINK.seepDrink); }, { ...by, sound: 'water', note: 'Cleaner than the stream, but not boiled' });
     for (const s of g.goods()) if (ITEMS[s.id].holds) job(`Fill the ${ITEMS[s.id].name.toLowerCase()}`, 1, 1.8, () => { s.water = ITEMS[s.id].holds; s.clean = false; g.emit('pack'); }, { ...by, sound: 'water', why: s.water > ITEMS[s.id].holds - 0.05 ? 'It’s already full' : null });
   } else {
     job('Make it a fire pit', 2, 3, () => { g.removeThing(t); g.addThing({ type: 'fire', x: t.x, z: t.z, pit: true, fire: { ...newFire(), wind: 2 } }); g.say('A fire down in there will hardly feel the wind.'); }, { ...by, note: 'Out of the wind. Then lay tinder in it' });
@@ -582,9 +582,9 @@ function sleepEntries(g, e, at, place, why, reach, group) {
   const fire = g.nearestFire(at.x, at.z, 4.5), b = g.body;
   const go = mode => () => { g.lieDown(place); g.sleep(mode); };
   const w = why || wideAwake(g);
-  if (fire && isLit(fire.fire)) e.push({ label: 'Sleep, waking to feed the fire', time: 0, at, reach, why: w, done: go({ fire: true }), note: 'Broken sleep, but a warm one' });
+  if (fire && isLit(fire.fire)) e.push({ label: 'Sleep, getting up to feed the fire', time: 0, at, reach, why: w, done: go({ fire: true }), note: 'Warm, but broken sleep. It burns the wood stacked by it' });
   const from = e.length - (fire && isLit(fire.fire) ? 1 : 0);
-  e.push({ label: 'Sleep', time: 0, at, reach, why: w, done: go({}), note: 'The night passes quickly' });
+  e.push({ label: 'Sleep', time: 0, at, reach, why: w, done: go({}), note: fire && isLit(fire.fire) ? `The fire is left to itself. ${lastWords(fire.fire)}` : 'Until morning, if nothing wakes me' });
   if (!(place && place.type === 'hut') && (g.has('debris') || g.has('boughs'))) e.push({ label: 'Rake it over me and sleep', time: 0, at, reach, why: w, done: () => { g.lieDown(place || { type: 'ground', x: g.p.x, z: g.p.z }, true); g.sleep({}); }, note: 'Moss, leaves and boughs from beside me, for a rough blanket. More is warmer' });
   e.push({ label: place && place.type === 'hut' ? 'Crawl in and rest' : place ? 'Lie down and rest' : 'Lie down here', time: 0, at, reach, why, done: () => { g.lieDown(place || { type: 'ground', x: g.p.x, z: g.p.z }); } });
   if (group) for (const q of e.slice(from)) q.in = group;
@@ -597,6 +597,9 @@ export function sit(g, fire) {
 }
 
 // ---------- open ground, water, and oneself ----------
+// One drink is as much as he wants, not a mouthful: down to the bottom of the pot if he is that dry. Broth and tea go down slower.
+const swallow = (g, s) => Math.min(s.water, s.brew ? 0.5 : Math.max(0.25, g.body.thirst));
+const atStream = b => clamp(b.thirst, 0.9, 2);
 function waterSpot(g, x, z) {
   const b = g.world.bank(x, z); if (b < 0.5 || b > 2.4) return null;
   for (let r = 0.4; r < 2.8; r += 0.4) for (let a = 0; a < 6.28; a += 0.52) { const q = { x: x + Math.sin(a) * r, z: z + Math.cos(a) * r }; if (g.world.bank(q.x, q.z) < 0.3) return q; }
@@ -624,8 +627,8 @@ function groundMenu(g, spot, near) {
     }
     const wide = { ...at }; Object.assign(at, edgeOf(g, at));           // these are done from the edge
     e.push({ label: calm ? calm.drink : 'Drink from the stream', time: 1, met: 1.5, at, reach: 1.3, pose: 'kneel', sound: 'water', note: calm ? calm.note : 'Cold and clear. Not boiled', done: () => {
-      b.thirst = Math.max(0, b.thirst - 0.9);
-      if (rnd() < (calm ? calm.risk : 0.013)) g.infect(0.4 + rnd() * 0.6, 'water');
+      const n = atStream(b); b.thirst = Math.max(0, b.thirst - n);
+      if (rnd() < (calm ? calm.risk : 0.013) * n / 0.9) g.infect(0.4 + rnd() * 0.6, 'water');
       g.say(calm ? calm.say() : THINK.streamDrink);
     } });
     for (const s of g.goods()) if (ITEMS[s.id].holds) e.push({ label: `Fill the ${ITEMS[s.id].name.toLowerCase()}`, time: 0.7, met: 1.8, at, reach: 1.3, pose: 'kneel', sound: 'water', why: s.water > ITEMS[s.id].holds - 0.05 && !s.clean ? 'It’s already full' : null, done: () => { s.water = ITEMS[s.id].holds; s.clean = false; s.foul = calm ? calm.risk : 0; g.mull('filled', 3, THINK.filled); g.emit('pack'); } });
@@ -782,7 +785,7 @@ export function itemMenu(g, s) {
   if (it.kill) use('Clean the kill', 4, 2.4, () => { const x = g.take(s.id, 1, s); if (x.n) { wearFlake(g); g.give(it.kill[0], it.kill[1], 0, aging(x)); g.say(THINK.cleaned); cleaned(g, s.id); } }, { why: g.edge() ? null : 'Needs a cutting edge', sound: 'carve' });
   if (it.kcal) use(it.raw ? 'Eat it raw' : 'Eat', 1, 1.3, () => { const x = g.take(s.id, 1, s); if (x.n) { if (it.raw && rnd() < 0.2) g.infect(0.35 + rnd() * 0.5, 'food'); const good = bite(g, s.id, x); b.gut += good; b.eaten += good; b.thirst = Math.max(0, b.thirst - (it.water || 0)); g.cheer(/^cook/.test(s.id) ? 'hot food' : 'food', /^cook/.test(s.id) ? 4 + tableware(g) : 1.5); if (b.gut > 1400) g.say(THINK.tooFull); } }, { sound: 'eat', note: it.raw ? 'It could make me sick' : '', why: b.gut > 1600 ? 'Too full to eat more' : PLANTS[s.id] ? sore(g) : null });
   if (it.holds) {
-    use('Drink', 0.5, 1.2, () => { const n = Math.min(0.5, s.water); sip(g, s, n); s.water -= n; b.thirst = Math.max(0, b.thirst - n); if (!s.clean && rnd() < (s.foul ? s.foul * 0.6 : 0.008)) g.infect(0.4 + rnd() * 0.6, 'water'); g.emit('pack'); }, { why: s.water > 0.02 ? null : 'It’s empty', sound: 'water', note: s.water > 0.02 ? (s.brew ? s.brew.name : s.clean ? 'Boiled' : 'Not boiled') : '' });
+    use('Drink', 0.5, 1.2, () => { const n = swallow(g, s); sip(g, s, n); s.water -= n; b.thirst = Math.max(0, b.thirst - n); if (!s.clean && rnd() < (s.foul ? s.foul * 0.6 : 0.008) * n / 0.5) g.infect(0.4 + rnd() * 0.6, 'water'); g.emit('pack'); }, { why: s.water > 0.02 ? null : 'It’s empty', sound: 'water', note: s.water > 0.02 ? (s.brew ? s.brew.name : s.clean ? 'Boiled' : 'Not boiled') : '' });
     if (s.water > 0.02) for (const o of g.goods()) if (o !== s && ITEMS[o.id].holds) {
       const room = ITEMS[o.id].holds - o.water, raw = !s.clean && o.clean && o.water > 0.02;
       use(`Pour it into the ${ITEMS[o.id].name.toLowerCase()}`, 0.5, 1.3, () => { const n = Math.min(s.water, ITEMS[o.id].holds - o.water); pourBrew(s, o, n); o.clean = s.clean && (o.clean || o.water < 0.02); o.water += n; s.water -= n; if (s.water < 0.01) s.water = 0; g.emit('pack'); }, { why: room < 0.03 ? 'It’s already full' : null, sound: 'water', note: raw ? 'It would spoil the boiled water in there' : '' });

@@ -4,7 +4,7 @@
 import { ITEMS } from './items.js';
 import { flames } from './fire.js';
 import { ifHurts } from './injuries.js';
-import { warmth, coreF, waterShare, lostShare } from './body.js';
+import { warmth, coreF, waterShare, DRY, lostShare } from './body.js';
 
 const SUNRISE = 345; export const opens = (g, day) => SUNRISE + (day - 1 + (g.came || 0)) * 1440;      // when a day of his begins, on the clock of the land
 // To have something new remembered, add a line here. first: g.first(key). built: a thing added to the world, by type, or by trap kind.
@@ -47,7 +47,7 @@ export function stepJournal(g, dt) {
   for (const k of (g.beasts && g.beasts.down) || []) if (!k.told && !g.asleep && Math.hypot(k.x - g.p.x, k.z - g.p.z) < 3) { k.told = 1; remember(g, 'shot', k.kind); }          // one that ran off hurt counts when he gets to it
   if (coreF(b) < 92 && !d.cold) { d.cold = 1; remember(g, 'close', 'cold'); }
   if (b.sick > 0.3 && !d.sick) { d.sick = 1; remember(g, 'close', 'sick'); }
-  if (waterShare(b) > 0.045 && !d.dry) { d.dry = 1; remember(g, 'close', 'dry'); }
+  if (waterShare(b) > DRY.ache && !d.dry) { d.dry = 1; remember(g, 'close', 'dry'); }
   if (b.quick < 200 && !d.hungry) { d.hungry = 1; remember(g, 'close', 'hungry'); }
   if (!env.dark) return;
   const n = d.n ||= { d: 0, f: 0, s: 0, r: {}, c: {} }, step = warmth(b).step;

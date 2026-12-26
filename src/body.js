@@ -49,6 +49,8 @@ export const wetness = b => {
   return h ? w / h : 0;
 };
 export const waterShare = b => b.thirst / b.startKg;
+// How short of water he is, as a share of his weight: when the headache comes, when it keeps him from sleeping, when he is in real trouble, and the end.
+export const DRY = { ache: 0.055, sleepless: 0.075, bad: 0.08, dead: 0.115 };
 
 /*
   Advance the body by dt game minutes.
@@ -148,7 +150,8 @@ export function stepBody(b, env, met, dt, asleep) {
   b.leanKg -= rest / perKg * leanShare;
 
   // ---- water ----
-  b.thirst += (1.0 / 24 + (met - 1) * 0.022 + sweatL) * h;
+  // He opens his collar and rolls his sleeves as he warms, so part of the heat leaves without costing him sweat.
+  b.thirst += (1.0 / 24 + (met - 1) * 0.015 + sweatL * 0.7) * h;
   b.thirst = Math.max(0, b.thirst);
 
   // ---- illness and fever cost water. hurts.js says when they come and go ----
@@ -172,13 +175,13 @@ export function stepBody(b, env, met, dt, asleep) {
   b.fear = clamp(b.fear + (alone + (env.sheltered ? -4 : 0)) * h, 0, 100);
   // Spirits drift, over most of a day, towards where the way he lives would leave them. One bad thing makes him low; several together take him to the bottom.
   const down = (b.core < 36.2 ? 22 : 0) + clamp(b.shiver / 5, 0, 14) + wetness(b) * 22 + (b.quick < 250 ? 15 : b.quick < 600 ? 7 : 0) + smooth(0.05, 0.25, lost) * 20
-    + smooth(0.02, 0.06, waterShare(b)) * 16 + b.fear * 0.22 + b.sick * 26 + (b.fever || 0) * 14 + Math.min(1, pain(b)) * 10 + smooth(65, 100, b.tired) * 15 + (env.dark && !env.lit && !asleep ? 8 : 0);
+    + smooth(0.03, DRY.bad, waterShare(b)) * 16 + b.fear * 0.22 + b.sick * 26 + (b.fever || 0) * 14 + Math.min(1, pain(b)) * 10 + smooth(65, 100, b.tired) * 15 + (env.dark && !env.lit && !asleep ? 8 : 0);
   const up = (env.fire > 25 ? (env.dark ? 20 : 6) : 0) + env.sun * 7 + (b.quick > 1100 ? 6 : 0) + (env.sheltered && env.weather && env.weather.rain > 0.1 ? 6 : 0);
   b.mood = clamp(b.mood + (clamp(56 - down + up, -15, 100) - b.mood) * (1 - Math.exp(-h / 18)), 0, 100);
 
   // ---- the end ----
   if (b.core < 28) b.dead = 'cold';
-  else if (waterShare(b) > 0.115) b.dead = 'thirst';
+  else if (waterShare(b) > DRY.dead) b.dead = 'thirst';
   else if (1 - weightKg(b) / b.startKg > 0.45 || b.leanKg < b.startKg * 0.5) b.dead = 'hunger';
   return { loss, gain, balance, burn, sweatL, clo };
 }
@@ -206,7 +209,7 @@ export function hindrance(b) {
   let k = 1;
   k += b.numb * 0.7 + smooth(60, 85, b.tired) * 0.3 + smooth(82, 100, b.tired) * 0.7 + (b.quick < 250 ? 0.25 : 0);
   k += smooth(0.05, 0.25, lostShare(b)) * 1.2 + handSlow(b) + b.sick * 0.6 + (b.fever || 0) * 0.4 + smooth(38, 5, b.mood) * 0.35;
-  k += smooth(0.045, 0.09, waterShare(b)) * 0.8 + (b.breath < 15 ? 0.5 : 0);
+  k += smooth(DRY.ache, 0.1, waterShare(b)) * 0.8 + (b.breath < 15 ? 0.5 : 0);
   return k;
 }
 
@@ -235,8 +238,8 @@ export function feelings(b) {
   else if (wet > 0.3) add(1, 'Wet clothes', 'They will steal heat once the work stops.');
   else if (wet > 0.12) add(0, 'Damp clothes', 'A little damp. A fire or a breeze will dry them.');
   if (b.off.boots) add(1, 'No boots on', ifHurts('Cold, slow, and one sharp stone from trouble.', 'Cold, and slow going.')); else if (b.feet > 0.45) add(1, 'Wet boots', ifHurts('Cold feet, and blisters later.', 'Cold feet. They need a fire.'));
-  if (w > 0.075) add(3, 'Badly dried out', 'Dizzy. The head pounds with every step.');
-  else if (w > 0.045) add(2, 'Very thirsty', 'A headache is starting.');
+  if (w > DRY.bad) add(3, 'Badly dried out', 'Dizzy. The head pounds with every step.');
+  else if (w > DRY.ache) add(2, 'Very thirsty', 'A headache is starting.');
   else if (w > 0.014) add(w > 0.025 ? 1 : 0, 'Thirsty', 'Water soon.');
   if (b.quick < 150) add(2, 'Running on empty', 'Quick energy is gone. Cold, slow and clumsy.');
   else if (b.quick < 600) add(1, 'Hungry', 'The stomach has given up growling.');
@@ -265,7 +268,7 @@ export function vitals(b, env) {
     { name: 'Warmth', words: WARMTH, at: q.step, note: q.note, level: q.level },
     row('Clothes', ['Soaked', 'Wet', 'Damp', 'Dry'], 3 - pick(wet, 0.12, 0.3, 0.65), ['Wet clothes have lost most of their warmth. They should hang by a fire.', 'They steal heat once the work stops.', 'A fire or a breeze will dry them.', 'Holding their warmth.'], [0, 1]),
     row('Food', ['Empty', 'Hungry', 'Peckish', 'Not hungry', 'Well fed'], pick(b.quick, 150, 600, 1000, 1350), ['Quick energy is gone. Cold, slow and clumsy.', 'The stomach has given up growling.', 'Food keeps coming to mind.', 'Running on what I ate before.', 'Plenty to work on.'], [0, 1]),
-    row('Water', ['Badly dried out', 'Very thirsty', 'Thirsty', 'Dry mouth', 'Not thirsty'], 4 - pick(w, 0.006, 0.014, 0.045, 0.075), ['Dizzy. The head pounds with every step.', 'A headache is starting.', 'I need to drink soon.', 'A drink would be good.', 'Fine for now.'], [1, 2]),
+    row('Water', ['Badly dried out', 'Very thirsty', 'Thirsty', 'Dry mouth', 'Not thirsty'], 4 - pick(w, 0.006, 0.014, DRY.ache, DRY.bad), ['Dizzy. The head pounds with every step.', 'A headache is starting.', 'I need to drink soon.', 'A drink would be good.', 'Fine for now.'], [1, 2]),
     row('Energy', ['Exhausted', 'Tired', 'Slowing down', 'Fresh'], 3 - pick(b.tired, 30, 62, 85), ['Asleep on both feet.', 'Everything takes longer.', 'Still going, with less in it.', 'Ready for work.'], [0, 1]),
     row('Breath', ['Gasping', 'Breathing hard', 'Easy'], pick(b.breath, 25, 65), ['Rest a moment.', 'Hard work. It comes back when I slow down.', 'Slow and even.'], [-1, 0]),
     row('Hands', ['Numb', 'Stiff', 'Nimble'], 2 - pick(b.numb, 0.15, 0.4), ['Small things keep slipping. Fire making is a gamble.', 'Cold fingers. Fine work is slower.', 'They do what I tell them.'], [0, -1]),
@@ -302,7 +305,7 @@ export function bodyParts(b, env) {
   const part = (id, name, ...signs) => { const s = signs.filter(x => x[0]).sort((a, c) => c[0] - a[0]); out[id] = { name, level: s.length ? s[0][0] : 0, text: s.length ? s.slice(0, 2).map(x => x[1]).join(' ') : 'Sound.' }; };
   const own = id => (b.hurts || []).filter(q => q.part === id).map(hurtWords);
   const wet = Math.max(soak('jacket'), soak('sweater'), b.off.shirt ? b.under || 0 : soak('shirt'));
-  part('head', 'Head', ...own('head'), [b.fever > 0.35 ? 2 : 0, 'Burning up.'], [w > 0.075 ? 3 : w > 0.045 ? 2 : 0, w > 0.075 ? 'Dizzy from lack of water.' : 'A headache. I need water.'], [f < 92 ? 3 : 0, 'Thoughts come slowly.'], [b.tired > 85 ? 2 : b.tired > 62 ? 1 : 0, 'Heavy eyes.']);
+  part('head', 'Head', ...own('head'), [b.fever > 0.35 ? 2 : 0, 'Burning up.'], [w > DRY.bad ? 3 : w > DRY.ache ? 2 : 0, w > DRY.bad ? 'Dizzy from lack of water.' : 'A headache. I need water.'], [f < 92 ? 3 : 0, 'Thoughts come slowly.'], [b.tired > 85 ? 2 : b.tired > 62 ? 1 : 0, 'Heavy eyes.']);
   part('chest', 'Chest', ...own('chest'), [f < 92 ? 3 : f < 95.5 ? 2 : b.shiver > 8 ? 1 : 0, f < 95.5 ? 'Cold right through.' : 'Shivering.'], [wet > 0.65 ? 2 : wet > 0.3 ? 1 : 0, 'Wet cloth against the skin.'], [b.breath < 25 ? 1 : 0, 'Out of breath.'], [f > 100.8 ? 1 : 0, 'Overheated.']);
   part('belly', 'Stomach', [b.sick > 0.2 ? 2 : b.sick > 0 ? 1 : 0, b.sick > 0.2 ? 'Cramps. Nothing stays in me.' : 'Still tender.'], [b.quick < 150 ? 2 : b.quick < 600 ? 1 : 0, b.quick < 150 ? 'Empty, and past growling.' : 'Hungry.']);
   const load = env.load > 90 ? 2 : env.load > 60 ? 1 : 0, arms = [b.tired > 85 ? 1 : 0, 'Weak and slow.'];
