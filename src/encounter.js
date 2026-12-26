@@ -69,7 +69,7 @@ function crept(g, a) {
 }
 // Something has just been tried. What is true now?
 function after(g, a, first) {
-  const b = g.beasts, m = g.moment, down = (b.down || []).at(-1), got = down && down.kind === a.kind && g.t - down.t < 4 && !here(g, a) && !down.told, name = NAME[a.kind], title = BEASTS[a.kind].name, say = m.lines.length ? '' : first ? one(first) : '';
+  const b = g.beasts, m = g.moment, down = a.fell, got = down && !down.told, name = NAME[a.kind], title = BEASTS[a.kind].name, say = m.lines.length ? '' : first ? one(first) : '';
   if (got && a.kind !== 'moose') { down.told = true; return { title, text: say, log: `Hunted down a ${name}`, choices: [fetch(g, down, name), { label: 'Leave it lying for now', over: true }] }; }
   if (a.state === 'charge') return null;                                                            // no time for thinking
   const h = b.hunt && b.hunt.a === a.id ? b.hunt : null;
@@ -93,7 +93,9 @@ function trailed(g, a) {
   return { title: 'The trail', text: h.cold ? '' : 'The trail goes on.', choices: [{ label: f.label, note: f.note, job: f, then: () => trailed(g, a), broke: () => null }, { label: 'That’s enough for today', note: 'The tracks will still be here a while', over: true }] };
 }
 const fetch = (g, at, id) => ({ label: 'Go and pick it up', at, job: { label: 'Fetch it', time: 0.3, met: 2, at: { x: at.x, z: at.z }, reach: 1.3, pose: 'kneel', done() {
-  const t = g.things.find(t => t.type === 'pile' && far(t, at) < 2 && t.items.some(s => s.id === id)), s = t && t.items.find(s => s.id === id); if (!s) return; s.n--; t.items = t.items.filter(q => q.n > 0); if (t.items.length) g.touch(t); else g.removeThing(t); g.give(id, 1);
+  for (const k of [id, 'arrow']) {                                                                    // and the arrow, if one lies there with it
+    const t = g.things.find(t => t.type === 'pile' && far(t, at) < 2 && t.items.some(s => s.id === k)), s = t && t.items.find(s => s.id === k); if (!s) continue; s.n--; t.items = t.items.filter(q => q.n > 0); if (t.items.length) g.touch(t); else g.removeThing(t); g.give(k, 1, s.wet || 0);
+  }
 } }, then: () => ({ say: ['Still warm. Thank you.', `One ${ITEMS[id].name.toLowerCase()}. I needed that.`] }) });
 
 // ---------- a moose, and thieves ----------

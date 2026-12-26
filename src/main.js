@@ -49,7 +49,7 @@ function begin(n, opts) {
   card.hide(); game = new Game(opts); game.asks = () => playing && !panel && !menu && !(tying && tying.open);          // nothing is asked while he is busy with a screen
   view.setGame(game);
   if (game.day === 1) game.stats.read = 1; leaf = 0; unread = game.stats.read && game.day > game.stats.read ? game.day : 0;          // a page not read before he left is still waiting
-  if (window.__test) window.game = game;
+  if (window.__test) { window.game = game; if (!window.__asks) game.asks = null; }          // most checks play without random moments, which would stop their clock
   game.on((type, d) => {
     if (type === 'say') { showSay(d); if (d.tone === 'bad' && speed) setSpeed(1); }           // trouble brings time back to normal
     if (type === 'sleep') { setSpeed(1); if (d) { closePanel(); closeMenu(); } $('night').hidden = !d; $('night').firstElementChild.textContent = 'Sleeping…'; }

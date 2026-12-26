@@ -1,7 +1,7 @@
 // The choice card on the real page: clicks, keys, pausing, the right-click list beside it, and small screens. node tools/ui-moments.mjs. Pictures go to /tmp/moment-*.jpg
 import { page, done, snap, start } from './ui.mjs';
 let bad = 0; const ok = (c, t) => { if (!c) bad++; console.log(c ? 'ok  ' : 'FAILED', t); };
-await start('7'); await page.setViewportSize({ width: 1280, height: 720 });
+await page.addInitScript(() => { window.__asks = 1; }); await start('7'); await page.setViewportSize({ width: 1280, height: 720 });
 await page.evaluate(async () => {
   window.M = await import('/src/moments.js'); window.E = await import('/src/encounter.js'); window.A = await import('/src/animals.js'); const at = game.weather.at.bind(game.weather); game.weather.at = t => ({ ...at(t), rain: 0, wind: 2, cloud: 0.2 }); game.t = 14 * 60; game.give('stone', 2, 0); game.tales.n = 7; game.tales.day = game.day;          // nothing by chance while this looks
   let best = null; for (let r = 0; r < 120; r += 3) for (let q = 0; q < 6.3; q += 0.4) { const x = game.p.x + Math.sin(q) * r, z = game.p.z + Math.cos(q) * r, o = game.world.open(x, z); if (game.world.bank(x, z) > 8 && (!best || o > best[2])) best = [x, z, o]; }

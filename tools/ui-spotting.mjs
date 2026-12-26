@@ -1,7 +1,7 @@
 // Noticing an animal, its faint line, the hunting lines on any right-click, the view while hunting, and the two traps for small game. node tools/ui-spotting.mjs [see|hunt|traps]
 import {page,done,snap,start,line} from './ui.mjs';
 let bad=0;const ok=(c,t)=>{if(!c)bad++;console.log(c?'ok  ':'FAILED',t)},part=process.argv[2]||'all';
-await start('7');await page.setViewportSize({width:1280,height:720});await page.evaluate(()=>{game.asks=null});          // the right-click way on its own; the cards have ui-moments
+await start('7');await page.setViewportSize({width:1280,height:720});
 await page.evaluate(async()=>{window.A=await import('/src/animals.js');window.H=await import('/src/hunt.js');const at=game.weather.at.bind(game.weather);game.weather.at=t=>({...at(t),rain:0,wind:2,cloud:.2});game.t=14*60;game.give('stone',2,0);
  let best=null;for(let r=0;r<120;r+=3)for(let q=0;q<6.3;q+=.4){const x=game.p.x+Math.sin(q)*r,z=game.p.z+Math.cos(q)*r,o=game.world.open(x,z);if(game.world.bank(x,z)>8&&(!best||o>best[2]))best=[x,z,o]}
  game.p.x=best[0];game.p.z=best[1];game._cover=null;view.focus.y=-99;game.beasts.list=[];game._wild&&(game._wild.scan=9e9);game.moving=0;view.zoom=view.zoomTo;await frames(20);
