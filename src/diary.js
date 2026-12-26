@@ -4,6 +4,7 @@ import { ITEMS } from './items.js';
 import { dateOf } from './starts.js';
 import { opens, part, heads, phrase, worstCold, underWhat, spell } from './journal.js';
 
+const once = a => a.map((t, i) => { const v = /^(brought down|caught) /.exec(t); return v && i && a[i - 1].startsWith(v[0]) ? t.slice(v[0].length) : t; });          // the verb once for a run of animals
 const N = spell, lower = s => (/^I\b/.test(s) ? s : s[0].toLowerCase() + s.slice(1)), and = a => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a.at(-1)}`);
 const LEAD = { Dawn: ['At first light I', 'Up with the light. I'], Morning: ['This morning I', 'In the morning I'], Midday: ['Around the middle of the day I', 'By midday I'], Afternoon: ['In the afternoon I', 'Later on I'], Evening: ['Toward evening I', 'In the evening I'], Dusk: ['As the light went I', 'At dusk I'], Night: ['After dark I', 'In the dark I'], Early: ['Before it was light I', 'Up in the dark. I'], Late: ['In the small hours I', 'Long after dark I'] };
 const SKY = {
@@ -50,7 +51,7 @@ export function entry(g, day) {
     if (hard) runs.push({ text }); else if (last && last.p === p && !last.more && last.did.length < 4) { last.did.push(lower(text)); last.more = more; } else runs.push({ p, did: [lower(text)], more });
   }
   let before = ''; const did = [];
-  runs.forEach((r, i) => { if (!r.did) return did.push(r.text); did.push(`${r.p === before ? ['Then I', 'I also'][i % 2] : LEAD[r.p][i ? (turn + i) % 2 : r.p === 'Afternoon' ? 0 : turn % 2]} ${and(r.did)}.`); before = r.p; if (r.more) did.push(r.more); });
+  runs.forEach((r, i) => { if (!r.did) return did.push(r.text); did.push(`${r.p === before ? ['Then I', 'I also'][i % 2] : LEAD[r.p][i ? (turn + i) % 2 : r.p === 'Afternoon' ? 0 : turn % 2]} ${and(once(r.did))}.`); before = r.p; if (r.more) did.push(r.more); });
   out.push([...a, ...(did.length ? did : shut ? [pick(EMPTY)] : [])].join(' '));
   if (!shut) return { day, date, text: out.filter(Boolean) };
   // Food, and how far he went.

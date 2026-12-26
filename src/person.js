@@ -98,7 +98,7 @@ export class Person {
     let what = g.plight ? g.plight.pose : g.lying || back > 0.02 ? 'lie' : g.sitting || seat ? 'sit' : g.moving ? 'walk' : work ? a.pose || 'stand' : 'stand';
     if (this.creeps && ['walk', 'stand', 'reach', 'kneel'].includes(what)) what = 'crawl';
     if (what === 'walk') {
-      const run = Math.min(1, Math.max(0, (g.moving - 1.2) / 2.6)), k = 0.48 + run * 0.4;
+      const run = Math.min(1, Math.max(0, (g.moving - 1.85) / 2.25)), k = 0.48 + run * 0.4;
       // Each step lands: he sinks over the front foot and leans to that side, and a full pack bends him forward and slows the swing of his arms.
       const { load, crush } = laden(g);
       q = { ...q, lean: 0.08 + run * 0.2 + load * load * 0.3 + crush * 0.22, head: -load * 0.1 - crush * 0.1, roll: c * (0.035 + load * 0.03), twist: s * (0.11 - load * 0.03), y: Math.abs(c) * 0.05 - 0.045 - run * 0.02 - load * 0.015 - crush * 0.05, lL: s * k, lR: -s * k, kL: Math.max(0, c) * (0.75 + run * 0.7) + 0.06 + crush * 0.26, kR: Math.max(0, -c) * (0.75 + run * 0.7) + 0.06 + crush * 0.26, aL: -s * k * (0.85 - load * 0.3), aR: s * k * (0.85 - load * 0.3), eL: 0.35 + run * 0.9, eR: 0.35 + run * 0.9 };

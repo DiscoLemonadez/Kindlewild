@@ -44,6 +44,7 @@ export function stepJournal(g, dt) {
   const so = [b.burned, b.eaten, g.stats.walked]; if (!d.o && d.m < 30) d.o = so; if (d.o) d.q = so.map((v, i) => v - d.o[i]);          // a day from an older save, already under way, is not guessed at
   const lost = lostShare(b); d.l = lost < 0.03 ? 0 : lost < 0.05 ? 1 : lost < 0.12 ? 2 : lost < 0.25 ? 3 : 4; d.h = b.mood; if (g.asleep) d.z = (d.z || 0) + dt;
   d.m += dt; d.c += w.cloud * dt; if (w.rain > 0.06) d.r += dt; if (w.snow > 0.06) d.s += dt;
+  for (const k of (g.beasts && g.beasts.down) || []) if (!k.told && !g.asleep && Math.hypot(k.x - g.p.x, k.z - g.p.z) < 3) { k.told = 1; remember(g, 'shot', k.kind); }          // one that ran off hurt counts when he gets to it
   if (coreF(b) < 92 && !d.cold) { d.cold = 1; remember(g, 'close', 'cold'); }
   if (b.sick > 0.3 && !d.sick) { d.sick = 1; remember(g, 'close', 'sick'); }
   if (waterShare(b) > 0.045 && !d.dry) { d.dry = 1; remember(g, 'close', 'dry'); }
@@ -91,6 +92,7 @@ export function phrase([, kind, key, n]) {
   if (kind === 'tale') return key;
   if (kind === 'built') return BUILT[key] && (n > 1 ? BUILT[key][1].replace('#', spell(n)) : BUILT[key][0]);
   if (kind === 'caught' && ITEMS[key]) return `Caught ${n > 1 ? num(n) : 'a'} ${ITEMS[key].name.toLowerCase()}${n > 1 && !/(fish|grouse)$/.test(ITEMS[key].name) ? 's' : ''}`;
+  if (kind === 'shot') return `Brought down ${n > 1 ? num(n) : 'a'} ${key === 'moose' ? key : ITEMS[key].name.toLowerCase()}${n > 1 && !/^(moose|grouse)$/.test(key) ? 's' : ''}`;
   return null;
 }
 export const heads = (d, list) => list.filter(q => !(q[1] === 'built' && q[2] === 'fire' && d.e.some(o => o[1] === 'first' && o[2] === 'fire')));      // the fire itself says it
