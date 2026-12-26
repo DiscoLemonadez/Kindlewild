@@ -8,6 +8,7 @@ import { isLit } from './fire.js';
 import { clamp, lerp, hash2 } from './rng.js';
 import { THINK } from './voice.js';
 import { mats } from './visits.js';
+import { remember } from './journal.js';
 import { stepGear, useUp } from './gear.js';
 import { PLANTS, LEAN, stepLean, useful, fishRun } from './forage.js';
 import { wholeFire } from './whole.js';
@@ -68,6 +69,7 @@ export function foodSafe(g, t) {
 // ---------- eating and drinking ----------
 // Returns how many of its calories do him any good.
 export function bite(g, id, x) {
+  remember(g, 'ate', id);
   const a = x.age || 0, b = g.body;
   if (PLANTS[id] && (b.fruit = (b.fruit || 0) + PLANTS[id]) > 9) { b.thirst += 0.15; if (b.fruit > 11) g.infect(0.08, 'food'); g.cheer('sick', -5); g.say(THINK.berrySore, 'bad'); }
   if (x.salt > 0.4) b.thirst += 0.04;
