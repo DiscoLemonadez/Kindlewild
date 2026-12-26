@@ -458,11 +458,12 @@ export function makeProps(view) {
       const toss = (spread, y) => { const a = r() * 6.28, d = spread * Math.sqrt(r()); return new THREE.Matrix4().makeRotationY(r() * 6.28).setPosition(Math.sin(a) * d, y, Math.cos(a) * d); };
       let lift = 0; const bits = [];                             // small things share one mesh
       // A big mixed pile spreads out: moss in the middle, and each other kind of thing beside it.
-      const bulk = t.items.filter(s => ['debris', 'sticks', 'boughs', 'stone', 'pole', 'twigs', 'split', 'round'].includes(s.id)), wideOut = bulk.length > 2 && bulk.some(s => s.id === 'debris'), whole = g; let side = 0;
+      const bulk = t.items.filter(s => ['debris', 'sticks', 'boughs', 'stone', 'pole', 'twigs', 'split', 'round', 'thinlog'].includes(s.id)), wideOut = bulk.length > 2 && bulk.some(s => s.id === 'debris'), whole = g; let side = 0;
       for (const s of t.items) {
         const n = Math.min(s.n, 9);
         if (wideOut) { g = new THREE.Group(); whole.add(g); if (s.id !== 'debris' && bulk.includes(s)) { const a = (t.x * 7 + t.z) % 6.28 + side++ * 1.26; g.position.set(Math.sin(a) * 0.82, 0, Math.cos(a) * 0.82); g.rotation.y = a + 1.57; } }
         if (s.id === 'round') for (let i = 0; i < n; i++) { const w = new THREE.Group(), o = mesh(logGeo(1.15, 0.12, i), bark), e = mesh(endGeo(1.15, 0.12), end); w.add(o, e); const up = Math.floor(i / 3); w.rotation.y = (r() - 0.5) * 0.5 + up * 0.7; w.position.set((r() - 0.5) * 0.25, 0.12 + up * 0.22, ((i % 3) - 1) * (0.36 - up * 0.06)); g.add(w); }
+        else if (s.id === 'thinlog') for (let i = 0; i < n; i++) { const w = new THREE.Group(), up = Math.floor(i / 5); w.add(mesh(logGeo(1.15, 0.065, i), bark), mesh(endGeo(1.15, 0.065), end)); w.rotation.y = (r() - 0.5) * 0.4 + up * 0.6; w.position.set((r() - 0.5) * 0.2, 0.07 + up * 0.12, ((i % 5) - 2) * 0.17); g.add(w); }
         else if (s.id === 'split') for (let i = 0; i < Math.min(s.n, 24); i++) { const o = mesh(wedge, wood), a = i * 2.4, d = 0.62 * Math.sqrt((i % 12 + 0.4) / 12) * (i < 12 ? 1 : 0.6); o.rotation.set((r() - 0.5) * 0.2, r() * 6.28, Math.PI / 2 + (r() - 0.5) * 0.25); o.position.set(Math.sin(a) * d, 0.06 + Math.floor(i / 12) * 0.1 + r() * 0.03, Math.cos(a) * d); g.add(o); }
         else if (s.id === 'pole') for (let i = 0; i < n; i++) { const z = i * 0.13 - n * 0.06, k = (r() - 0.5) * 0.5; g.add(pole([-1.35 + r() * 0.2, 0.05 + i * 0.012, z - k], [1.35 + r() * 0.2, 0.07 + i * 0.012, z + k], stick, green, 1.8)); }
         else if (s.id === 'debris') {
@@ -487,9 +488,11 @@ export function makeProps(view) {
     const wood_ = [], Z = 0.56; let y = 0.11;
     for (const x of [-0.36, 0.36]) { wood_.push(rod([x, 0.05, -Z - 0.1], [x, 0.05, Z + 0.1], stick, 2.2, 0.85)); for (const s of [-1, 1]) wood_.push(rod([x, -0.1, s * (Z + 0.05)], [x + (r() - 0.5) * 0.05, 1.0 + r() * 0.08, s * (Z + 0.08)], stick, 1.3, 0.8 + r() * 0.2)); }
     i.add(mesh(gather(wood_), bark));
-    const n = id => t.items.filter(s => s.id === id).reduce((k, s) => k + s.n, 0), rounds = Math.min(16, n('round')), split = Math.min(48, n('split')), bundles = Math.min(6, n('sticks') + n('twigs')), poles = Math.min(6, n('pole'));
+    const n = id => t.items.filter(s => s.id === id).reduce((k, s) => k + s.n, 0), rounds = Math.min(16, n('round')), thins = Math.min(24, n('thinlog')), split = Math.min(48, n('split')), bundles = Math.min(6, n('sticks') + n('twigs')), poles = Math.min(6, n('pole'));
     for (let k = 0; k < rounds; k++) { const w = new THREE.Group(); w.add(mesh(logGeo(1.15, 0.12, k), bark), mesh(endGeo(1.15, 0.12), end)); w.position.set((r() - 0.5) * 0.06, y + 0.12 + Math.floor(k / 4) * 0.225, (k % 4 - 1.5) * 0.262); i.add(w); }
     y += Math.ceil(rounds / 4) * 0.225;
+    for (let k = 0; k < thins; k++) { const w = new THREE.Group(); w.add(mesh(logGeo(1.15, 0.065, k), bark), mesh(endGeo(1.15, 0.065), end)); w.position.set((r() - 0.5) * 0.06, y + 0.065 + Math.floor(k / 8) * 0.125, (k % 8 - 3.5) * 0.134); i.add(w); }
+    y += Math.ceil(thins / 8) * 0.125;
     for (let k = 0; k < split; k++) { const o = mesh(wedge, wood); o.rotation.set(0, 0, Math.PI / 2); o.rotateY(r() * 6); o.position.set((k % 2 ? 0.24 : -0.24) + (r() - 0.5) * 0.03, y + 0.07 + Math.floor(k / 16) * 0.115, ((k >> 1) % 8 - 3.5) * 0.135); i.add(o); }
     y += Math.ceil(split / 16) * 0.115;
     const thinOnes = []; for (let k = 0; k < bundles * 9; k++) { const z = (r() - 0.5) * 0.95, h = y + 0.03 + r() * 0.035 * bundles; thinOnes.push(rod([-0.42 - r() * 0.1, h, z], [0.42 + r() * 0.1, h + 0.01, z + (r() - 0.5) * 0.12], stick, 0.8, 0.8 + r() * 0.35)); }

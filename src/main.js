@@ -63,6 +63,7 @@ function begin(n, opts) {
     if (type === 'plan') { closePanel(); untie(); tying = new Laying(view, game, d, $('tie'), d.at); if (lastPick && !d.at) tying.pointer = { x: lastPick.x, y: lastPick.y }; tying.look(); }
     if (type === 'piece') { closePanel(); untie(); tying = new Walling(view, game, d, $('tie'), d.at); if (lastPick && !d.at) tying.pointer = { x: lastPick.x, y: lastPick.y }; tying.look(); }
     if (type === 'roofing') { closePanel(); untie(); tying = new Roofing(view, game, d, $('tie'), d.at); if (lastPick && !d.at) tying.pointer = { x: lastPick.x, y: lastPick.y }; tying.look(); }
+    if (type === 'haul') got = d && { text: d, until: performance.now() + 4500 };
     if (type === 'noise') sound.snap();
     if (type === 'beast') sound.beast(d, view.right);
     if (type === 'shot') { sound.shot(d); view.beasts.shot(d); }
@@ -71,7 +72,7 @@ function begin(n, opts) {
     if (type === 'save') save();
     if (type === 'over') over(d);
   });
-  $('says').replaceChildren(); setSpeed(1);
+  got = null; $('says').replaceChildren(); setSpeed(1);
   $('night').hidden = true; resume(); $('hud').hidden = false; closePanel(); closeMenu();
   sound.start();
 }
@@ -386,6 +387,7 @@ function watchSpeed(ms) {
 }
 
 // ---------- every frame ----------
+let got = null;                                  // what the last job brought in, shown on the job line while the work goes on and a moment after
 let drawnAt = 0, drawnFrom = '', last = 0, hudAt = 0, saveAt = 0;
 // Which way the wind goes across the screen, and how hard. Longer and fuller as it gets up.
 function showWind(g) {
@@ -404,8 +406,9 @@ function hud(now) {
   if ($('feel').dataset.sig !== sig) { $('feel').dataset.sig = sig; $('feel').replaceChildren(...f.map(x => el('li', { className: x.level < 0 ? 'calm' : 'l' + x.level }, x.word, el('small', { textContent: x.note })))); }
   for (const b of $('pace').children) b.classList.toggle('on', b.dataset.p === g.p.pace);
   const a = g.current, show = a && (a.time > 0 || g.queue.length);
-  $('job').hidden = !show;
-  if (show) { $('jobname').textContent = a.phase === 'walk' && a.time && a.at ? `Going to: ${a.label.toLowerCase()}` : a.label; $('jobnext').textContent = g.queue.length ? `Then: ${g.queue.map(q => q.label.toLowerCase()).join(', ')}` : ''; $('jobbar').style.width = (a.phase === 'work' ? a.spent * 100 : 0) + '%'; }
+  if (got && now > got.until) got = null;
+  $('job').hidden = !show && !got; $('job').classList.toggle('got', !show && !!got); if (!show && got) { $('jobname').textContent = `${got.text}.`; $('jobnext').textContent = ''; }
+  if (show) { $('jobname').textContent = a.phase === 'walk' && a.time && a.at ? `Going to: ${a.label.toLowerCase()}` : a.label; $('jobnext').textContent = got ? `${got.text}${/left$/.test(got.text) ? '' : ' so far'}` : g.queue.length ? `Then: ${g.queue.map(q => q.label.toLowerCase()).join(', ')}` : ''; $('jobbar').style.width = (a.phase === 'work' ? a.spent * 100 : 0) + '%'; }
   $('rouse').hidden = !(g.lying && !g.asleep && g.night && g.night.broke && g.env.dark && !show);
   // Keep an open screen current without pulling it out from under the pointer.
   const at = `${Math.round(g.p.x)},${Math.round(g.p.z)}`;

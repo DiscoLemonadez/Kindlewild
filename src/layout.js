@@ -109,7 +109,7 @@ export function moveOver(g, key, p) {
 export function pullBrush(g, list) {
   for (const o of list) {
     if (o.gone) continue; const left = o.left;
-    if (o.kind === 'litter') g.drop('sticks', Math.max(1, 2 - (left.sticks || 0)), g.looseWet('sticks', 0.1)); else if (o.kind === 'stones') { const n = 2 * Math.max(0, 3 - (left.stone || 0)); if (n) g.drop('stone', n, 0); }
+    if (o.kind === 'litter') { g.drop('sticks', 2 * Math.max(0, 2 - (left.sticks || 0)), g.looseWet('sticks', 0.1)); if (!left.sticks) g.drop('twigs', 1, g.looseWet('twigs', 0.1)); } else if (o.kind === 'stones') { const n = 2 * Math.max(0, 3 - (left.stone || 0)); if (n) g.drop('stone', n, 0); }
     g.world.change(o, { gone: true }); g.emit('fell', { o });
   }
   if (list.length) g._cover = null;

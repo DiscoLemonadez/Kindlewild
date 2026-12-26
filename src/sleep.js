@@ -67,7 +67,7 @@ export function stoke(g, f) {
   const q = f.fire, piles = g.thingsNear(f.x, f.z, 4.3, 'pile'), find = id => { for (const t of piles) { const s = !t.gone && t.items.find(s => s.id === id && s.n >= 1); if (s) return { t, s }; } };
   let put = 0, mins = 0;
   while (mins < 420 && q.pieces.length < 12 && lasts(q) < 3) {          // what is laid burns two or three pieces at a time
-    const got = (put < 2 && q.heat < 4.5 ? ['sticks', 'split', 'round'] : ['split', 'round', 'sticks']).map(find).find(Boolean) || (q.heat < 3 && find('twigs')); if (!got) break;
+    const got = (put < 2 && q.heat < 4.5 ? ['sticks', 'split', 'thinlog', 'round'] : ['split', 'thinlog', 'round', 'sticks']).map(find).find(Boolean) || (q.heat < 3 && find('twigs')); if (!got) break;
     const { t, s } = got, it = ITEMS[s.id]; addFuel(q, it.fuel, s.wet || 0, it.oily); mins += FUEL[it.fuel].mins; put++;
     s.n--; t.items = t.items.filter(s => s.n > 0); if (t.items.length || t.stack) g.touch(t); else g.removeThing(t);
   }

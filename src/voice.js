@@ -66,6 +66,7 @@ export const THINK = {
   // jobs done, things made, food, sleep
   felledGreen: ['Down it goes. Still green, so it’ll build better than it burns.', 'Timber! ...Old habit.', 'That shook the ground. Good straight trunk, too.', 'Heavy with sap. Fine for a frame, slow in a fire.', 'Never gets old, that sound.'],
   felledDry: ['Down it goes. Dry right through. That’s tonight’s fire lying there.', 'Cracked like a rifle. Good dry wood.', 'Dead for years and still standing. Not anymore.', 'That’s a warm night, if I get it cut up.', 'Standing dead. Best firewood there is.'],
+  lastFuel: ['That was the last of it.', 'And that’s all I had of that.', 'None of that left now.'],
   lengths: ['That’s the last of it. Split some for the fire, keep some to build with.', 'All cut up. My back can tell.', 'A stack like that makes me feel rich.', 'Neat pile. I do like a neat pile.'],
   bough: ['Springy. Smells like Christmas.', 'Pitch all over my hands. That’s staying a while.', 'Good thick ones.'],
   bedDone: ['Four layers deep. The ground can’t reach me through that.', 'I’ve paid for worse beds than this.', 'Oh, that’s soft. Don’t lie down yet. Don’t.', 'That’ll do. That’ll do nicely.'],
