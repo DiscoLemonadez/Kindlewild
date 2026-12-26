@@ -70,7 +70,7 @@ function crept(g, a) {
 // Something has just been tried. What is true now?
 function after(g, a, first) {
   const b = g.beasts, m = g.moment, down = a.fell, got = down && !down.told, name = NAME[a.kind], title = BEASTS[a.kind].name, say = m.lines.length ? '' : first ? one(first) : '';
-  if (got && a.kind !== 'moose') { down.told = true; return { title, text: say, log: `Hunted down a ${name}`, choices: [fetch(g, down, name), { label: 'Leave it lying for now', over: true }] }; }
+  if (got && a.kind !== 'moose') { down.told = true; return { title, text: say || (m.lines.length ? '' : 'It’s down.'), log: `Hunted down a ${name}`, choices: [fetch(g, down, name), { label: 'Leave it lying for now', over: true }] }; }
   if (a.state === 'charge') return null;                                                            // no time for thinking
   const h = b.hunt && b.hunt.a === a.id ? b.hunt : null;
   if (a.bleeds && h && !h.close) return { title, text: say || 'It’s hurt, and it ran. There’s blood on the moss.', choices: wounded(g, a, name) };
@@ -90,7 +90,7 @@ function trailed(g, a) {
   const h = g.beasts.hunt; if (!h) return null; const q = h.a && g.beasts.list.find(o => o.id === h.a);
   if (h.close && q) { g.moment.a = q; g.sighting = null; return scene(g, q, 'near'); }
   const f = followJob(g); if (!f || f.why) return null;
-  return { title: 'The trail', text: h.cold ? '' : 'The trail goes on.', choices: [{ label: f.label, note: f.note, job: f, then: () => trailed(g, a), broke: () => null }, { label: 'That’s enough for today', note: 'The tracks will still be here a while', over: true }] };
+  return { title: 'The trail', text: g.moment.lines.length ? '' : h.cold ? 'The prints stop. They’ll be here somewhere.' : 'The trail goes on.', choices: [{ label: f.label, note: f.note, job: f, then: () => trailed(g, a), broke: () => null }, { label: 'That’s enough for today', note: 'The tracks will still be here a while', over: true }] };
 }
 const fetch = (g, at, id) => ({ label: 'Go and pick it up', at, job: { label: 'Fetch it', time: 0.3, met: 2, at: { x: at.x, z: at.z }, reach: 1.3, pose: 'kneel', done() {
   for (const k of [id, 'arrow']) {                                                                    // and the arrow, if one lies there with it
@@ -141,8 +141,8 @@ export function sighted(g) {
 const FAR = { title: 'Far off', text: ['Low and long, like a barn door. A moose, a good way off through the trees.', 'Branches breaking, far off, and a lot of them. Only one thing out here walks like that.'] };
 /** The moose has just called or crashed about, out of sight. It is really there, so its trail can be found and followed. */
 export function heardMoose(g) {
-  const q = g.heard; if (!q) return false; if (g.t - q.t > 6 || !g.beasts.moose) { g.heard = null; return false; } if (!calm(g) || (g.current && g.current.trail)) return false;
-  g.heard = null; if (!room(g) || g.beasts.hunt || g.beasts.list.some(a => a.kind === 'moose') || rnd() > 0.7 || g.t - (g.tales.seen['moose-far'] ?? -1e9) < 2 * 1440) return false;
+  const q = g.called; if (!q) return false; if (g.t - q.t > 6 || !g.beasts.moose) { g.called = null; return false; } if (!calm(g) || (g.current && g.current.trail)) return false;
+  g.called = null; if (!room(g) || g.beasts.hunt || g.beasts.list.some(a => a.kind === 'moose') || rnd() > 0.7 || g.t - (g.tales.seen['moose-far'] ?? -1e9) < 2 * 1440) return false;
   const bow = g.has('bow') && g.has('arrow'), armed = bow || g.has('spear'), at = { x: q.x, z: q.z }, k = way(g.p, at), d = Math.min(9, far(g.p, at)), to = { x: g.p.x + Math.sin(k) * d, z: g.p.z + Math.cos(k) * d }, dry = g.world.bank(to.x, to.z) > 0.5;
   open(g, { ...FAR, choices: c => [
     { label: bow ? 'Take the bow and track it' : armed ? 'Take the spear and track it' : 'Go and find its tracks', doing: 'Looking for the moose’s trail', min: 14, met: 3, at: dry ? to : null, reach: 1.5, pose: 'look', p: () => clamp(0.5 + c.skill('hunt') * 0.04 + (c.snow > 0.015 ? 0.15 : 0) - (c.dark ? 0.3 : 0), 0.1, 0.9), note: armed ? 'Hours of walking, maybe for nothing' : 'I’ve nothing that would stop a moose, but I’d know where it goes',

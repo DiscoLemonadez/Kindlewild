@@ -285,7 +285,7 @@ function mooseDay(g, dt) {
     if (to && (close || Math.hypot(to.x - g.p.x, to.z - g.p.z) > 40)) { if (sees(g, to.x, to.z) < 0.15) { lay(g, { kind: 'moose', id: M.id }, M, to, g.t - 40, g.t); M.x = to.x; M.z = to.z; } }
     for (const o of g.world.near(M.x, M.z, 6)) if (o.kind === 'willow' && !o.browsed && Math.random() < 0.7) g.world.change(o, { browsed: true });
   }
-  if (!g.asleep && (evening || hour < 8) && d < 220 && !M.wound) { cry(g, 'moose', { kind: 'moose', x: M.x, z: M.z }); g.heard = { t: g.t, x: M.x, z: M.z }; g.mull('moosefar', 18, THINK.mooseFar); }
+  if (!g.asleep && (evening || hour < 8) && d < 220 && !M.wound) { cry(g, 'moose', { kind: 'moose', x: M.x, z: M.z }); g.called = { t: g.t, x: M.x, z: M.z }; g.mull('moosefar', 18, THINK.mooseFar); }
 }
 function moose(g, a, dt, d) {
   const K = BEASTS.moose, M = g.beasts.moose; if (!M) return drop(g, a);
