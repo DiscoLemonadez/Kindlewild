@@ -47,7 +47,8 @@ function begin(n, opts) {
   untie(); slot = n; unsaved = false;
   game = new Game(opts);
   view.setGame(game);
-  unread = leaf = 0; if (window.__test) window.game = game;
+  if (game.day === 1) game.stats.read = 1; leaf = 0; unread = game.stats.read && game.day > game.stats.read ? game.day : 0;          // a page not read before he left is still waiting
+  if (window.__test) window.game = game;
   game.on((type, d) => {
     if (type === 'say') { showSay(d); if (d.tone === 'bad' && speed) setSpeed(1); }           // trouble brings time back to normal
     if (type === 'sleep') { setSpeed(1); if (d) { closePanel(); closeMenu(); } $('night').hidden = !d; $('night').firstElementChild.textContent = 'Sleeping…'; }
@@ -151,7 +152,7 @@ let unread = 0, leaf = 0;                        // the day whose page is ready 
 function dawn(day) { unread = day; if (day > 2) game.say(`Day ${day}. Still here.`, 'good'); if (!game.asleep) morning(); }
 // The page he has just written. It waits until he is awake.
 function morning() {
-  const day = unread; unread = 0; playing = false; closeMenu(); closePanel(); $('day').textContent = `Day ${day}`;
+  const day = unread; unread = 0; game.stats.read = day; playing = false; closeMenu(); closePanel(); $('day').textContent = `Day ${day}`;
   const last = game.journal[day - 1], on = () => { resume(); save(); };
   front('', el('h1', { textContent: `Day ${day}` }), ...(day === 2 ? [el('p', { textContent: `You made it through the first night.${coldest(last) < 3 ? ' Barely.' : ''}` })] : []), sheet(diary(game).find(q => q.day === day - 1) || { day: day - 1, date: '', text: [] }),
     go('Keep going', on, true), go('Save and leave', () => { playing = true; leave(); })); back = on;

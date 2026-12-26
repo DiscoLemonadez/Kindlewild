@@ -1,6 +1,6 @@
 // His journal: a few short lines for each day, worked out from small counts, so that a long run stays small in the save.
 // A day runs from sunrise to sunrise. g.journal[day] = { e: events, r: rain minutes, s: snow minutes, c: cloud minutes, m: minutes lived, n: the night,
-// o: burned, eaten and walked when it began, q: the same for this day alone, h: his spirits, l: how thin he is }. diary.js makes his pages from it.
+// o: burned, eaten and walked when it began, q: the same for this day alone, h: his spirits, z: minutes slept, l: how thin he is }. diary.js makes his pages from it.
 import { ITEMS } from './items.js';
 import { flames } from './fire.js';
 import { ifHurts } from './injuries.js';
@@ -21,7 +21,9 @@ export const BUILT = {
   snare: ['Set a snare', 'Set # snares'], deadfall: ['Set a deadfall', 'Set # deadfalls'], basket: ['Set a fish trap', 'Set # fish traps'], net: ['Set a gill net', 'Set # gill nets'],
 };
 const CLOSE = { cut: 'Cut my hand', cold: 'Got dangerously cold', sick: 'Sick to my stomach', dry: 'Badly short of water', hungry: 'Weak from hunger', fall: ifHurts('Hurt myself', 'Took a bad fall'), moose: 'Knocked down by a moose', ice: 'Went through the ice', river: 'Went into the river', blaze: 'Lost a shelter to fire' };
-const N = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'], num = n => N[n] || String(n); export const spell = num;
+const N = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'], num = n => N[n] || String(n);
+const TEEN = ['thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'], TEN = [, , 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
+export const spell = n => (n < 13 ? N[n] : n < 20 ? TEEN[n - 13] : n < 100 ? TEN[Math.floor(n / 10)] + (n % 10 ? `-${N[n % 10]}` : '') : 'more than a hundred');
 
 const today = g => ((g.journal ||= {})[g.day] ||= { e: [], r: 0, s: 0, c: 0, m: 0 });
 // Something worth a line. The same thing again on the same day only adds to its count.
@@ -40,7 +42,7 @@ export function fromOld(g) {
 export function stepJournal(g, dt) {
   const d = today(g), b = g.body, env = g.env, w = env.weather;
   const so = [b.burned, b.eaten, g.stats.walked]; if (!d.o && d.m < 30) d.o = so; if (d.o) d.q = so.map((v, i) => v - d.o[i]);          // a day from an older save, already under way, is not guessed at
-  const lost = lostShare(b); d.l = lost < 0.01 ? 0 : lost < 0.05 ? 1 : lost < 0.12 ? 2 : lost < 0.25 ? 3 : 4; d.h = b.mood;
+  const lost = lostShare(b); d.l = lost < 0.03 ? 0 : lost < 0.05 ? 1 : lost < 0.12 ? 2 : lost < 0.25 ? 3 : 4; d.h = b.mood; if (g.asleep) d.z = (d.z || 0) + dt;
   d.m += dt; d.c += w.cloud * dt; if (w.rain > 0.06) d.r += dt; if (w.snow > 0.06) d.s += dt;
   if (coreF(b) < 92 && !d.cold) { d.cold = 1; remember(g, 'close', 'cold'); }
   if (b.sick > 0.3 && !d.sick) { d.sick = 1; remember(g, 'close', 'sick'); }
@@ -86,8 +88,8 @@ export function part(g, t) {
 export function phrase([, kind, key, n]) {
   if (kind === 'first') return FIRST[key];
   if (kind === 'close') return CLOSE[key];
-  if (kind === 'built') return BUILT[key] && (n > 1 ? BUILT[key][1].replace('#', num(n)) : BUILT[key][0]);
-  if (kind === 'caught' && ITEMS[key]) return `Caught ${n > 1 ? num(n) : 'a'} ${ITEMS[key].name.toLowerCase()}${n > 1 && !/fish$/.test(ITEMS[key].name) ? 's' : ''}`;
+  if (kind === 'built') return BUILT[key] && (n > 1 ? BUILT[key][1].replace('#', spell(n)) : BUILT[key][0]);
+  if (kind === 'caught' && ITEMS[key]) return `Caught ${n > 1 ? num(n) : 'a'} ${ITEMS[key].name.toLowerCase()}${n > 1 && !/(fish|grouse)$/.test(ITEMS[key].name) ? 's' : ''}`;
   return null;
 }
 export const heads = (d, list) => list.filter(q => !(q[1] === 'built' && q[2] === 'fire' && d.e.some(o => o[1] === 'first' && o[2] === 'fire')));      // the fire itself says it

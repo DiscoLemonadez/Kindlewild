@@ -11,6 +11,13 @@ const all = g => diary(g).flatMap(q => q.text);
 
 { const g = begin(7); g.update(0.25); ok(diary(g).length === 1 && diary(g)[0].text.length === 0, 'a day just begun is an empty page'); g.first('tree', ''); ok(/felled a tree/.test(all(g).join()) && !/slept|Went without/.test(all(g).join()), 'an open day has no night yet'); }
 
+// What must be true, not only well put.
+const page = (d, more = {}) => { const g = begin(7); g.journal = { 1: { e: [], r: 0, s: 0, c: 300, m: 1440, q: [3000, 0, 0], h: 60, l: 0, n: { d: 480, f: 0, s: 0, r: {}, c: {} }, ...d } }; g.t += 1440; Object.assign(g, more); return entry(g, 1).text.join(' '); };
+{ const g = begin(7); remember(g, 'close', 'fall'); g.end('fall'); ok(!/bones/.test(all(g).join(' ')), 'he doesn’t write about the fall that killed him'); }
+ok(!/No food|Nothing to eat|Went without|stomach/.test(page({ e: [[3, 'first', 'food', 1], [3, 'ate', 'berries', 1]], q: [3000, 57, 0] })), 'a handful of berries is something to eat'); ok(/Nothing to eat|Went|No food|stomach/.test(page({ e: [[3, 'first', 'food', 1]] })) && !/given me to eat/.test(page({ e: [[3, 'first', 'food', 1]] })), 'berries picked are not berries eaten');
+ok(/hardly got dark/.test(page({ n: undefined, z: 525 })), 'a night without dark still has its sleep'); ok(/thirteen miles/.test(page({ q: [3000, 0, 2092] })), 'thirteen is a word'); ok(/rain/i.test(page({ s: 25, r: 900 })), 'fifteen hours of rain aren’t hidden by a flurry'); ok(!/listened|lay awake/.test(page({ e: [[19, 'built', 'bed', 1]] })) && /small hours|Long after dark/.test(page({ e: [[19, 'built', 'bed', 1]] })), 'a night spent working is told as that'); ok(!/talk to the fire/.test([0, 1, 2, 3, 4].map(k => page({ h: 5 }, { seed: k })).join()), 'no talking to a fire that wasn’t there');
+{ const g = begin(7); g.plight = { kind: 'swept' }; ok(!selfMenu(g).entries.some(e => /flare/.test(e.label)), 'no flare from under the water'); }
+
 // Long runs, written straight into the counts.
 let seen = 0, most = 0, long = 0; const same = [];
 for (const seed of [1, 7, 42, 90210]) {
