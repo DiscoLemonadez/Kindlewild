@@ -1,13 +1,13 @@
 // What stands under or beside a hung tarp, and how the two give way to each other. A wall is cut off below the cloth,
 // and where snow or a slack corner still brings the cloth down onto something, it lies over the top of it and never goes through.
 import { isRoof, footprint, local } from './shelter.js';
-import { TALL, stepsOf, isUp } from './rooms.js';
+import { TALL, stepsOf, isUp, laidIn } from './rooms.js';
 import { clearOver } from './stoop.js';
 import { LINTEL } from './windows.js';
 
 /** The boxes that whatever may stand tall enough to reach a roof fills: half its length, half its depth and its height. None for the rest. */
 const SIZE = {
-  wall: t => (t.done ? [[t.style === 'log' ? 0.82 : t.style === 'brush' ? 0.8 : 0.6, t.style === 'brush' ? 0.5 : 0.27, (t.tall || TALL) + (t.style === 'brush' ? 0.32 : 0.13)]] : null), rack: t => (t.loft ? null : [[0.98, 0.44, 1.3]]), post: () => [[0.12, 0.12, 2.36]],
+  wall: t => (t.done ? [[(t.style === 'log' ? 0.32 : t.style === 'brush' ? 0.3 : 0.1) + (t.len || 1) / 2, t.style === 'brush' ? 0.5 : 0.27, (t.tall || TALL) + (t.style === 'brush' ? 0.32 : 0.13)]] : null), rack: t => (t.loft ? null : [[0.98, 0.44, 1.3]]), post: () => [[0.12, 0.12, 2.36]],
   line: t => [[0.12, t.span / 2, 1.8]], limb: () => [[0.12, 0.62, 1.85]],          // both run along their own z
   pile: t => (t.stack ? [[0.6, 0.84, 1.16], ...(t.items.some(s => s.id === 'pole') ? [[1.5, 0.45, 0.95]] : [])] : null), bed: t => [[0.8, 1.3, t.logs ? 0.85 : 0.57]],
 };
@@ -28,7 +28,7 @@ export const roomFor = (g, t) => clearOver(g, t) - t.base - (t.style === 'brush'
 function cutBack(g) {
   for (const t of g.things) if (t.type === 'wall' && t.done && g.things.some(q => isRoof(q) && Math.hypot(q.x - t.x, q.z - t.z) < 3.4)) {
     const least = t.door ? 1.3 : t.gap ? LINTEL + 0.06 : 0.42, room = Math.round(Math.max(least, roomFor(g, t)) * 100) / 100; if (room > (t.tall || TALL) - 0.04) continue;
-    const up = isUp(t), had = stepsOf(t).slice(0, t.done); t.tall = room; const all = stepsOf(t); t.done = up ? all.length : Math.min(t.done, all.length); const left = all.slice(0, t.done);
+    const up = isUp(t), had = laidIn(t); t.tall = room; const all = stepsOf(t); t.done = up ? all.length : Math.min(t.done, all.length); if (t.thin) t.thin = t.thin.filter(i => i < t.done); const left = laidIn(t);
     for (const id of had) { const i = left.indexOf(id); if (i < 0) g.drop(id, 1, 0.2, undefined, t.x, t.z); else left.splice(i, 1); }
     g.touch(t);
   }

@@ -38,7 +38,7 @@ export function restsOn(g, t, how = 'mark', among = null) {
     const [x, z] = out(t, u, v); let best = null;
     for (const q of near) {
       if (q.type === 'wall') {
-        const c = Math.cos(q.rot), s = -Math.sin(q.rot), k = clamp((x - q.x) * c + (z - q.z) * s, -0.5, 0.5); if (Math.hypot(q.x + c * k - x, q.z + s * k - z) > 0.2) continue;
+        const c = Math.cos(q.rot), s = -Math.sin(q.rot), h = (q.len || 1) / 2, k = clamp((x - q.x) * c + (z - q.z) * s, -h, h); if (Math.hypot(q.x + c * k - x, q.z + s * k - z) > 0.2) continue;
         if (how !== 'stay' && !carries(q)) { undone = true; continue; } best = { h: wallTop(q), of: q, solid: true }; break;
       }
       if (q.type === 'slab' && (among ? among.has(q) : how !== 'build' || isLaid(q)) && covering(q, x, z, 0.12)) best = { h: planeAt(q, x, z), of: q };
@@ -132,7 +132,7 @@ export function slabQuality(g, x, z) {
   const t = over(g, x, z, 0.02); if (!t) return null; const walls = g.things.filter(q => q.type === 'wall' && q.done && Math.hypot(q.x - x, q.z - z) < 1.7); let open = 0;
   for (let i = 0; i < 8; i++) {
     const a = i * Math.PI / 4 + 0.2, dx = Math.sin(a), dz = Math.cos(a); if (over(g, x + dx * 0.8, z + dz * 0.8, 0.02)) continue;
-    if (walls.some(q => { const c = Math.cos(q.rot), s = -Math.sin(q.rot), cross = dx * s - dz * c, px = q.x - x, pz = q.z - z; if (Math.abs(cross) < 1e-4) return false; const far = (px * s - pz * c) / cross; return far > 0 && far < 1.1 && Math.abs((px * dz - pz * dx) / cross) < 0.53; })) continue; open += 1 / 8;
+    if (walls.some(q => { const c = Math.cos(q.rot), s = -Math.sin(q.rot), cross = dx * s - dz * c, px = q.x - x, pz = q.z - z; if (Math.abs(cross) < 1e-4) return false; const far = (px * s - pz * c) / cross; return far > 0 && far < 1.1 && Math.abs((px * dz - pz * dx) / cross) < 0.03 + (q.len || 1) / 2; })) continue; open += 1 / 8;
   }
   return { rain: sheds(t) * (1 - 0.3 * open), wind: 0.08 * share(t), warm: 1.2 * share(t), back: 0, head: planeAt(t, x, z) - g.world.height(x, z), name: 'Under the roof', thing: t };
 }

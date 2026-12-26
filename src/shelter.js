@@ -48,16 +48,29 @@ export function quality(t, skill = 5, windX = 0, windZ = 0) {
   const v = across(t), s = t.side || 0, facing = Math.max(0, -(windX * v.x + windZ * v.z) * s);      // 1 when the wind hits the closed side
   if (t.type === 'tarp') { const w = t.weights ? 0.14 : 0; return s ? { rain: 0.92 + w * 0.3, wind: lerp(0.18, 0.62, facing) + w, warm: 1.5 + w * 4, back: 0.12 } : { rain: 0.9 + w * 0.2, wind: 0.12 + w * 0.6, warm: 1, back: 0 }; }
   const full = t.thatch / 8, dry = 1 - 0.4 * (t.thatchWet || 0);
-  return { rain: clamp(Math.pow(full, 0.8) * (0.88 + skill * 0.01), 0, 0.96) * (1 - 0.25 * clamp(((t.thatchWet || 0) - 0.5) / 0.5, 0, 1)), wind: full * lerp(0.25, 0.85, facing), warm: 4 * full * dry, back: 0.3 * full };
+  const rain = clamp(Math.pow(full, 0.8) * (0.88 + skill * 0.01), 0, 0.96) * (1 - 0.25 * clamp(((t.thatchWet || 0) - 0.5) / 0.5, 0, 1)), moss = (t.moss || 0) / COAT, mud = (t.mud || 0) / COAT;
+  // Moss lets the rain run down over it, and mud fills what is left. Each stops a share of what still came through, and the wind that found its way in.
+  return { rain: 1 - (1 - rain) * (1 - 0.6 * moss) * (1 - 0.65 * mud), wind: full * lerp(0.25, 0.85 + 0.06 * moss + 0.05 * mud, facing), warm: 4 * full * dry + 1.6 * moss + 0.9 * mud, back: 0.3 * full + 0.06 * mud };
 }
 
+export const COAT = 4;          // layers of moss, and of mud over it, on a sloped wall
 // Moss packs down and blows off, and boughs drop their needles, so a roof wants another armful every few days. Rain hurries it. The last few layers are held by the ribs.
 const LAST = { hut: ['debris', 3, 34], leanto: ['thatch', 2, 60] };      // which layer, how few it stops at, and dry hours to lose one
 export function settle(g, t, rain, dt) {
+  if (t.type === 'leanto') weather(g, t, rain, dt);
   const L = LAST[t.type]; if (!L || !(t[L[0]] > L[1])) return;
-  t.settled = (t.settled || 0) + dt / 60 / L[2] * (1 + Math.min(2, rain) * 1.5);
+  t.settled = (t.settled || 0) + dt / 60 / L[2] * (1 + Math.min(2, rain) * 1.5) * (1 - 0.15 * (t.moss || 0));          // moss on top holds the boughs in place
   if (t.settled >= 1) { t.settled = 0; t[L[0]]--; g.touch(t); if (Math.hypot(t.x - g.p.x, t.z - g.p.z) < 12) g.mull('settled', 30, THINK.settled); }
 }
+
+// Rain washes mud away a little at a time, and moss dries, slides and blows off, far slower while there is mud on it. Hours of steady rain, and hours of any weather, for one layer.
+const MUD = 16, MOSS = 90;
+function weather(g, t, rain, dt) {
+  const near = Math.hypot(t.x - g.p.x, t.z - g.p.z) < 12, off = (key, by, least, say) => { if (!(t[key] > least)) return; t[key + 'Worn'] = (t[key + 'Worn'] || 0) + by; if (t[key + 'Worn'] < 1) return; t[key + 'Worn'] = 0; t[key]--; g.touch(t); if (near) g.mull(say, 30, THINK[say]); };
+  off('mud', dt / 60 * (Math.min(2.5, rain) / MUD + 1 / 400), 0, 'mudRuns'); off('moss', dt / 60 / MOSS * (1 + Math.min(2, rain)) * (t.mud ? 0.35 : 1), 1, 'mossSlid');
+}
+/** What a lean-to was made of, back on the ground. The mud crumbles and is only earth again. */
+export function scraps(g, t) { g.drop('pole', 1, 0.2, undefined, t.x, t.z); if (t.ribs) g.drop('sticks', t.ribs * 2, 0.2, undefined, t.x, t.z); if (t.thatch) g.drop('boughs', t.thatch, t.thatchWet || 0, undefined, t.x, t.z); if (t.moss) g.drop('debris', t.moss, 0.5, undefined, t.x, t.z); }
 
 // How a felled trunk of this length lies on the land: its tilt, and how far to lift it so no part sinks in.
 export function lie(world, t, L) {
@@ -67,7 +80,7 @@ export function lie(world, t, L) {
 }
 
 // ---------- choosing where to tie ----------
-export const anchorOf = o => ({ id: o.id, kind: o.kind || o.type, x: o.x, z: o.z });
+export const anchorOf = o => ({ id: o.id, kind: o.kind || o.type, x: o.x, z: o.z, ...(o.fork ? { fork: 1 } : {}) });
 export function canTie(o) { return !o.gone && (o.type === 'post' || !!TIES[o.kind]) && !(o.kind && o.scale < 0.55); }
 export function anchorsNear(g, x, z, r) {
   const out = [];
@@ -86,6 +99,8 @@ export function blockedBy(g, t, lo, hi) {
   for (const o of g.things) if (o !== t && !['pile', 'bed', 'stump', 'pack'].includes(o.type) && o.id !== t.a.id && o.id !== t.b.id && hit(o)) return { fire: 'The fire is right underneath', hut: 'The hut is in the way', trunk: 'A felled tree is in the way', post: 'A post is in the way', pit: 'The hole is right underneath' }[o.type] || 'Another shelter is in the way';
   return null;
 }
+/** A pole lies in a fork by itself. Any other end has to be lashed. */
+export const noCord = (g, type, a, b) => (type === 'leanto' && !(a.fork && b.fork) && !g.has('cord') ? 'Needs cord to lash the end that has no fork' : null);
 // Why these two will not do, or null if they will.
 export function whyNot(g, type, a, b) {
   if (type === 'line') return a.id === b.id ? 'Pick a second one' : g.world.bank((a.x + b.x) / 2, (a.z + b.z) / 2) < 0.5 ? 'That’s over the water' : lineWhy(g, a, b);
@@ -98,19 +113,22 @@ export function whyNot(g, type, a, b) {
   const t = between(type, a, b);
   return type === 'tarp' ? blockedBy(g, t, -0.85, 0.85) : blockedBy(g, t, -0.4, 0.4);
 }
+/** Turns a forked post so that the pole lies in it and the short arm holds it from the open side. */
+export function faceFork(g, t) { for (const e of [t.a, t.b]) if (e.fork) { const post = g.things.find(q => q.id === e.id); if (post) { post.turn = t.rot + (t.side < 0 ? Math.PI : 0); g.touch(post); } } }
 // The job of hanging it, once both ends are chosen.
 export function hang(g, type, a, b) {
   if (type === 'line') return lineJob(g, a, b);
-  const t = between(type, a, b), sk = (1.2 - g.body.skills.shelter * 0.05) * (1.1 - g.body.skills.knots * 0.04), tarp = type === 'tarp';
+  const t = between(type, a, b), sk = (1.2 - g.body.skills.shelter * 0.05) * (1.1 - g.body.skills.knots * 0.04), tarp = type === 'tarp', forks = !!a.fork + !!b.fork;
   return {
-    label: tarp ? 'String up the tarp' : 'Lash up a ridgepole', time: (tarp ? 3.5 : 5) * sk, met: tarp ? 2.8 : 3.8, at: { x: t.x, z: t.z }, reach: 1.4, pose: 'reach', sound: tarp ? 'rustle' : 'wood',
-    can: () => (tarp ? (g.has('tarp') ? null : 'I no longer have the tarp.') : g.has('pole') && g.has('cord') ? null : 'I need a long pole and cord for that.') || whyNot(g, type, a, b),
+    label: tarp ? 'String up the tarp' : forks ? 'Lay the ridgepole in the fork' : 'Lash up a ridgepole', time: (tarp ? 3.5 : 5 - forks * 1.5) * sk, met: tarp ? 2.8 : 3.8, at: { x: t.x, z: t.z }, reach: 1.4, pose: 'reach', sound: tarp ? 'rustle' : 'wood',
+    can: () => (tarp ? (g.has('tarp') ? null : 'I no longer have the tarp.') : g.has('pole') ? null : 'I need a long pole for that.') || noCord(g, type, a, b) || whyNot(g, type, a, b),
     done: () => {
-      const old = tarp && g.take('tarp'); if (!tarp) { g.take('pole'); g.take('cord'); }
+      const old = tarp && g.take('tarp'); if (!tarp) { g.take('pole'); if (forks < 2) g.take('cord'); }
       const long = tarp && t.span > SPAN.tarp[1] && g.stack('rope'); if (long) { t.rope = { used: long.used || 0 }; g.take('rope', 1, long); }      // a rope makes a longer ridge line
-      g.addThing({ ...t, bed: 0, bedWet: 0, ...(tarp ? wornOf(old) : { ribs: 0, thatch: 0, thatchWet: 0 }) });
+      const made = g.addThing({ ...t, bed: 0, bedWet: 0, ...(tarp ? wornOf(old) : { ribs: 0, thatch: 0, thatchWet: 0 }) });
+      if (!tarp) faceFork(g, made);
       g.gain('shelter', tarp ? 0.05 : 0.12); g.gain('knots', tarp ? 0.06 : 0.1);
-      g.say(tarp ? THINK.tarpUp : THINK.poleUp);
+      g.say(tarp ? THINK.tarpUp : forks ? THINK.poleLaid : THINK.poleUp);
       if (tarp) g.first('roof', '');
     },
   };

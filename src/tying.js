@@ -1,7 +1,8 @@
 // Picking the two ends for a tarp or a ridgepole. The game keeps running while the player points.
 import * as THREE from 'three';
-import { SPAN, anchorsNear, whyNot, hang, ridgeHeight } from './shelter.js';
+import { SPAN, anchorsNear, whyNot, noCord, hang, ridgeHeight } from './shelter.js';
 
+const bars = (...q) => whyNot(...q) || noCord(...q);
 const REACH = 15, WARM = new THREE.Color(0xffd9a0), DULL = new THREE.Color(0xa8503c), UP = new THREE.Vector3(0, 1, 0);
 const ringShape = new THREE.RingGeometry(0.5, 0.62, 40).rotateX(-Math.PI / 2), ropeShape = new THREE.CylinderGeometry(0.03, 0.03, 1, 6);
 const glow = () => new THREE.MeshBasicMaterial({ color: WARM.clone(), transparent: true, opacity: 0, depthWrite: false, depthTest: false });
@@ -17,7 +18,8 @@ export class Tying {
     this.end = null;
     this.survey();
     if (!this.good.size) {
-      game.say(first ? `Nothing in reach of this one to take the other end of ${this.what()}. A long pole set upright as a post would do.` : `No two trees here stand right for ${this.what()}. A long pole set upright as a post would do.`);
+      const lash = first && this.all.some(a => a.id !== first.id && !whyNot(game, type, first, a)) && noCord(game, type, first, {});
+      game.say(lash ? lash + '.' : first ? `Nothing in reach of this one to take the other end of ${this.what()}. A long pole set upright as a post would do.` : `No two trees here stand right for ${this.what()}. A long pole set upright as a post would do.`);
       this.close();
     } else this.tell();
   }
@@ -38,10 +40,10 @@ export class Tying {
     this.from = { x: g.p.x, z: g.p.z, n: g.things.length }; this.age = 0;
     this.all = anchorsNear(g, c.x, c.z, this.first ? SPAN[this.type][1] + 4 : REACH);
     this.good = new Set();
-    if (this.first) { for (const a of this.all) if (a.id !== this.first.id && !whyNot(g, this.type, this.first, a)) this.good.add(a.id); return; }
+    if (this.first) { for (const a of this.all) if (a.id !== this.first.id && !bars(g, this.type, this.first, a)) this.good.add(a.id); return; }
     const near = SPAN[this.type][1];
     this.all.forEach((a, i) => {
-      for (const b of this.all.slice(i + 1)) if (!(this.good.has(a.id) && this.good.has(b.id)) && Math.hypot(a.x - b.x, a.z - b.z) <= near && !whyNot(g, this.type, a, b)) { this.good.add(a.id); this.good.add(b.id); }
+      for (const b of this.all.slice(i + 1)) if (!(this.good.has(a.id) && this.good.has(b.id)) && Math.hypot(a.x - b.x, a.z - b.z) <= near && !bars(g, this.type, a, b)) { this.good.add(a.id); this.good.add(b.id); }
     });
   }
 
@@ -72,7 +74,7 @@ export class Tying {
   look() {
     this.hover = this.pointer && this.nearest(this.pointer.x, this.pointer.y);
     const h = this.hover;
-    this.why = !h || this.good.has(h.id) ? null : this.first ? whyNot(this.game, this.type, this.first, h) : 'Nothing in reach of it for the other end';
+    this.why = !h || this.good.has(h.id) ? null : this.first ? bars(this.game, this.type, this.first, h) : 'Nothing in reach of it for the other end';
   }
 
   // Stop picking. What is on screen fades away, and frame() then says when it is gone.

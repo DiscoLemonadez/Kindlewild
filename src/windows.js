@@ -2,7 +2,7 @@
 // lets out some smoke, warmth and view, and is a way in for animals. Something hung over it stops most of that again.
 import { ITEMS } from './items.js';
 import { THINK } from './voice.js';
-import { STYLES, TALL, stepsOf, isUp, onSite, fetch, many, WORD } from './rooms.js';
+import { STYLES, TALL, stepsOf, isUp, onSite, fetch, many, kinds, WORD } from './rooms.js';
 
 export const SILL = 1.07, LINTEL = 1.53, HALF = 0.3;          // the opening, in metres above the foot of the wall and to each side of its middle
 export const LOW = 0.9;          // a low wall: over the waist of someone sitting, well under the eyes of someone standing
@@ -45,7 +45,7 @@ export function windowEntries(g, t, at, job) {
   }
   if (!isUp(t)) return;
   if (!t.gap) {
-    if ((t.tall ?? TALL) < LINTEL + 0.06) return;
+    if ((t.len || 1) < 0.96 || (t.tall ?? TALL) < LINTEL + 0.06) return;
     const brush = t.style === 'brush', tool = chops(g), fast = tool === 'saw' ? 0.8 : tool === 'hatchet' ? 1.6 : 1;
     job('Cut a window here', CUT[t.style] * (brush ? 1 : fast), brush ? 3 : 4.8, () => { if (!brush) { if (!fetch(g, t, 'sticks')) return; } t.gap = 1; if (t.style === 'log' || t.style === 'stack') g.drop('split', 2, 0.25, undefined, g.p.x, g.p.z); if (!brush) t.done = stepsOf(t).length; g.gain('shelter', 0.05); g.touch(t); g.say(THINK.windowCut, 'good'); },
       { ...by, pose: tool === 'saw' ? 'saw' : 'chop', sound: brush ? 'rustle' : tool === 'saw' ? 'saw' : 'chop', why: brush ? (g.edge() ? null : 'Needs something with an edge') : !tool ? 'Needs an axe, a saw or a stone hatchet' : onSite(g, t, 'sticks') ? null : 'Needs a bundle of sticks for the frame', note: brush ? 'Light and a view. It lets in the wind too' : 'Light and a view, and wind too. Sticks frame it, so the cut ends stay put', can: () => (brush || onSite(g, t, 'sticks') ? null : 'I need sticks to frame it.') });
@@ -58,7 +58,7 @@ export function windowEntries(g, t, at, job) {
       { ...by, ...(have.length > 1 ? { in: 'Cover the window' } : {}), pose: 'reach', sound: 'rustle', note: id === 'boughs' ? 'Stops some of the draft' : 'Stops most of the draft, and the view' });
     if (!have.length) job('Cover the window', 1, 2.4, () => {}, { ...by, why: 'Needs a hide, bark, boughs or a tarp' });
   }
-  const fill = { log: 'round', stack: 'round', pole: 'pole', brush: 'sticks' }[t.style];
-  job('Close up this window', 4, 4, () => { if (!fetch(g, t, fill)) return; noWindow(g, t); g.touch(t); }, { ...by, sound: 'wood', why: onSite(g, t, fill) ? null : `Needs ${many(fill, 1).replace(/^1/, 'one')} beside it`, note: 'Solid wall again', can: () => (onSite(g, t, fill) ? null : `I’m out of ${WORD[fill][1]}.`) });
+  const fill = { log: 'round', stack: 'round', pole: 'pole', brush: 'sticks' }[t.style], there = () => kinds(fill).find(k => onSite(g, t, k) > 0);
+  job('Close up this window', 4, 4, () => { if (!fetch(g, t, there() || fill)) return; noWindow(g, t); g.touch(t); }, { ...by, sound: 'wood', why: there() ? null : `Needs ${many(fill, 1).replace(/^1/, 'one')} beside it`, note: 'Solid wall again', can: () => (there() ? null : `I’m out of ${WORD[fill][1]}.`) });
 }
 const kept = s => { const { id, n, wet, x, y, at, ...rest } = s; return rest; };

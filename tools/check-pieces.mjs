@@ -1,5 +1,5 @@
 // Walls put up one piece at a time, round a tarp, behind a fire and as a room under a tarp: node tools/check-pieces.mjs
-import { Game } from '../src/game.js'; import { menuFor } from '../src/actions.js'; import * as R from '../src/rooms.js'; import * as S from '../src/shelter.js'; import * as W from '../src/walling.js'; import { closedIn } from '../src/lee.js'; import { newFire } from '../src/fire.js'; import { clearAt } from '../src/stoop.js';
+import { Game } from '../src/game.js'; import { ITEMS } from '../src/items.js'; import { menuFor } from '../src/actions.js'; import * as R from '../src/rooms.js'; import * as S from '../src/shelter.js'; import * as W from '../src/walling.js'; import { closedIn } from '../src/lee.js'; import { newFire } from '../src/fire.js'; import { clearAt } from '../src/stoop.js';
 let bad = 0; const ok = (c, t) => { if (!c) bad++; console.log(c ? 'ok  ' : 'FAILED', t); };
 const spot = g => { for (let r = 0; r < 200; r++) for (let a = 0; a < 6.3; a += 0.3) { const x = Math.round(g.p.x + Math.sin(a) * r), z = Math.round(g.p.z + Math.cos(a) * r); if (g.world.bank(x, z) > 8 && g.world.slope(x, z) < 0.1 && ![...g.world.near(x, z, 6)].some(o => o.kind === 'boulder')) { for (const o of [...g.world.near(x, z, 7)]) g.world.change(o, { gone: true }); return [x, z]; } } };
 const fresh = (wind = 10, from = 0) => { const g = new Game({ seed: 7, kit: ['axe', 'tarp'] }), at = g.weather.at.bind(g.weather); g.weather.at = t => ({ ...at(t), rain: 1, snow: 0, wind, from, temp: 35 }); const [x, z] = spot(g); g.p.x = x + 4; g.p.z = z; g._cover = null; return [g, x, z]; };
@@ -39,4 +39,9 @@ const menu = (g, t) => menuFor(g, t, [], [t])[0].entries, full = t => { t.done =
 
 { console.log('--- the player’s way: menus');
   const [g, x, z] = fresh(); g.p.x = x; g.p.z = z; const got = []; g.on((type, d) => type === 'piece' && got.push(d)); const ground = menuFor(g, { x: x + 1, z }, [], [], true).at(-1) || {}; const list = (ground.entries || []).filter(e => /piece by piece/.test(e.in || '')); ok(list.length === 8, 'on the ground: ' + list.map(e => e.label).join(', ')); }
+{ console.log('--- thin logs do for a wall, and come back as thin logs');
+  const [g, x, z] = fresh(), t = put(g, x, z, 0, 'stack'); ITEMS.thinlog ||= { name: 'Thin log', lb: 7 }; stock(g, x + 2, z, { pole: 1, round: 2, thinlog: 2 }); g.p.x = x + 2; g.p.z = z - 1; const j = R.buildJob(g, t.b); ok(/log lengths or thin logs \(4 here\)/.test(j.note), j.note); g.order(j); run(g); ok(R.isUp(t) && R.laidIn(t).filter(id => id === 'thinlog').length === 2, 'built of ' + R.laidIn(t).join(' '));
+  const kept = new Game({ save: JSON.parse(JSON.stringify(g.serialize())) }).things.find(q => q.id === t.id); ok(R.laidIn(kept).join() === R.laidIn(t).join(), 'remembered when saved');
+  const count = id => g.things.filter(q => q.type === 'pile').flatMap(q => q.items).reduce((n, s) => n + (s.id === id ? s.n : 0), 0); g.order(menu(g, t).find(e => /Take this piece/.test(e.label))); run(g); ok(count('round') === 2 && count('thinlog') === 2 && count('pole') === 1, `back on the ground: ${count('round')} log lengths, ${count('thinlog')} thin logs, ${count('pole')} pole`); }
+
 console.log(bad ? bad + ' FAILED' : 'all good'); process.exit(bad ? 1 : 0);

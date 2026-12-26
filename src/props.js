@@ -236,6 +236,7 @@ export function makeProps(view) {
   const knot = (e, wraps) => Array.from({ length: wraps }, (_, i) => ({ geo: ring, shade: 0.8 + (i % 2) * 0.2, matrix: new THREE.Matrix4().compose(new THREE.Vector3(0, e.y + (i - (wraps - 1) / 2) * 0.026, e.z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0.05 * (i % 2 ? 1 : -1), i, 0)), new THREE.Vector3(e.thick + 0.005, 0.15, e.thick + 0.005)) }));
 
   const camp = campShapes({ mesh, pole, rod, gather, stick, thin, unit, pebble, bark, rope, plain, stone, cloth, darkPit, bare, view, clump });
+  const mudCoat = painted(new THREE.MeshLambertMaterial({ map: map.duff || map.moss, vertexColors: true, side: THREE.DoubleSide }), 'mud');
   const nav = navShapes({ mesh, view, bark: green, inner: bark, cut: painted(mat({ map: map.wood_dead }), 'fresh') });
   const mossy = snowed(new THREE.MeshLambertMaterial({ map: map.moss, vertexColors: true, side: THREE.DoubleSide, color: 0xb08f70 })), room = roomShapes({ pebble, stone, roofOf: t => roofs.get(t.id), cloth, skin: hideSkin, birchFlat, mesh, rod, gather, stick, bark, green, wood, end, boughs, layered, mossy, dry, roofMats, view });
   const skins = brushed(mat({ side: THREE.DoubleSide }), 0.7, true), lodges = lodgeShapes({ mesh, rod, gather, stick, bark, green, rope, skins, mossy, layered, snow: snowed(new THREE.MeshLambertMaterial({ vertexColors: true, color: new THREE.Color().setRGB(0.60, 0.64, 0.70), side: THREE.DoubleSide }), { patch: 0, first: -1, hold: -1, most: 1 }), darkPit, bare, dry, roofMats, sprays: room.sprays, lit: room.lit, view });
@@ -345,17 +346,17 @@ export function makeProps(view) {
     leanto(t, g, r) {
       if (t.ribs) g.add(trodden(t, 1.6, t.span * 0.62));
       bedUnder(t, g, r);
-      const inner = inside(t, g), [A, Z] = ends(t, inner), low = land(t), s = t.side || 1, foot = 1.62, H = t.span / 2, [frame, boughMat, ...tied] = roofMats(t, bark, layered, rope, rope); tiedTo(t, tied);
+      const inner = inside(t, g), [A, Z] = ends(t, inner), low = land(t), s = t.side || 1, foot = 1.62, H = t.span / 2, [frame, boughMat, ropeA, ropeB, mossMat, mudMat] = roofMats(t, bark, layered, rope, rope, mossy, mudCoat), tied = [ropeA, ropeB]; tiedTo(t, tied);
       const front = (A.thick + Z.thick) / 2 + 0.03, ridge = z => lerp(A.y, Z.y, z / t.span + 0.5);      // the pole rests against the open side of the trunks
       const px = t.side ? -front * s * 0.6 : front * 0.6, on = (z, k, lift = 0) => { const y0 = ridge(z), y1 = low(foot * s, z); return [lerp(px, foot * s, k) + s * lift * 0.74, lerp(y0, y1, k) + lift * 0.67, z]; };
       const wood = [rod([px, ridge(-H - 0.3), -H - 0.3], [px, ridge(H + 0.35) + 0.01, H + 0.35], stick, 1.9)];
-      inner.add(mesh(gather(knot(A, 6)), tied[0]), mesh(gather(knot(Z, 6)), tied[1]));
+      if (!t.a.fork) inner.add(mesh(gather(knot(A, 6)), tied[0])); if (!t.b.fork) inner.add(mesh(gather(knot(Z, 6)), tied[1]));          // in a fork it needs no rope
       if (t.ribs) {
-        const n = Math.max(6, Math.round(t.span / 0.3));
+        const n = Math.max(8, Math.round(t.span / 0.19));
         for (let i = 0; i < n; i++) {
           if (t.ribs < 2 && i % 2) continue;
-          const z = lerp(-H + 0.12, H - 0.12, i / (n - 1)) + (r() - 0.5) * 0.08, up = on(z, -0.08 - r() * 0.07, 0.03), down = on(z + (r() - 0.5) * 0.16, 1.02, 0.03);
-          wood.push(rod([down[0], down[1] - 0.05, down[2]], up, stick, 0.85 + r() * 0.35, 0.8 + r() * 0.3));
+          const z = lerp(-H + 0.12, H - 0.12, i / (n - 1)) + (r() - 0.5) * 0.05, up = on(z, -0.08 - r() * 0.07, 0.03), down = on(z + (r() - 0.5) * 0.12, 1.02, 0.03);
+          wood.push(rod([down[0], down[1] - 0.05, down[2]], up, stick, 1.25 + r() * 0.6, 0.75 + r() * 0.35));
         }
         if (t.ribs > 1) for (const k of [0.25, 0.5, 0.76]) wood.push(rod(on(-H + 0.02, k + (r() - 0.5) * 0.05, 0.065), on(H - 0.02, k + (r() - 0.5) * 0.05, 0.065), stick, 0.7, 0.85));
       }
@@ -378,6 +379,18 @@ export function makeProps(view) {
         for (let i = 0; i < q.count; i++) { n.fromBufferAttribute(q, i).multiplyScalar(0.55); n.y += 0.75; n.normalize(); q.setXYZ(i, n.x, n.y, n.z); }
         const o = mesh(wall, dry(boughMat)); o.userData.rim = true; inner.add(o);
       }
+      // Moss packed on in rows from the ground up, and mud smeared over that, thin and ragged along its upper edge.
+      const coat = (n, lift, lumps, m, ragged, seed, fine) => {
+        if (!n) return; const nu = Math.round(t.span * 9), nv = Math.max(4, Math.round(n * 5)), geo = new THREE.PlaneGeometry(1, 1, nu, nv), p = geo.attributes.position, uv = geo.attributes.uv, col = [], top = n / 4;
+        for (let i = 0; i < p.count; i++) {
+          const u = p.getX(i) * 2, v = 0.5 - p.getY(i), z = u * (H + 0.06), wave = 0.05 * Math.sin(z * 5.1 + seed) + 0.035 * Math.sin(z * 12.7 + seed * 2), k = lerp(Math.max(-0.02, 1 - top + (top < 1 ? wave * ragged : 0)), 1.03, v), edge = Math.min(1, v * 6, (1 - Math.abs(u)) * 7), bump = lumps * (Math.sin(z * 7.3 + seed) * Math.sin(k * 11 + seed) + 0.6 * Math.sin(z * 17 + k * 9)) + (r() - 0.5) * lumps, q = on(z, k, lift * (0.35 + 0.65 * edge) + bump * edge);
+          p.setXYZ(i, q[0], Math.max(q[1], low(q[0], z) + 0.01), z); uv.setXY(i, z * fine, k * 2.2 * fine); const c = 0.82 + r() * 0.3 + bump * 3; col.push(c, c, c);
+        }
+        geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); geo.computeVertexNormals(); const N = geo.attributes.normal; if (N.getY(Math.floor(N.count / 2)) < 0) { const I = geo.index.array; for (let i = 0; i < I.length; i += 3) [I[i], I[i + 1]] = [I[i + 1], I[i]]; geo.computeVertexNormals(); }
+        for (let i = 0; i < N.count; i++) { const a = N.getX(i) * 0.7, b = Math.max(0.1, N.getY(i)) + 0.45, c = N.getZ(i) * 0.7, l = Math.hypot(a, b, c); N.setXYZ(i, a / l, b / l, c / l); }
+        geo.userData.own = true; inner.add(mesh(geo, m));
+      };
+      coat(t.moss, 0.24, 0.02, mossMat, 1, 1.3, 0.55); coat(t.mud, 0.275, 0.012, mudMat, 1.6, 4.1, 0.26);
     },
     // A dark hole with the soil thrown up around it.
     pit(t, g, r) {
@@ -424,7 +437,12 @@ export function makeProps(view) {
     },
     post(t, g, r) {
       const lean = (r() - 0.5) * 0.06;
-      g.add(disc(0.34)); g.add(pole([0, -0.1, 0], [lean, 2.3, lean * 0.5], stick, green, 2.3));
+      g.add(disc(0.34));
+      if (t.fork) {          // cut above a fork: the trunk goes on a little to one side, and an arm to the other. The pole lies between them
+        const i = new THREE.Group(); i.rotation.y = t.turn || 0; g.add(i);
+        i.add(mesh(gather([rod([0, -0.1, 0], [0.05, 1.78, 0], stick, 2.5), rod([0.05, 1.7, 0], [-0.1, 2.2, 0.01], stick, 1.75), rod([0.045, 1.7, 0], [0.27, 2.14, -0.01], stick, 1.6)]), green));
+        for (const [x, y, q] of [[-0.1, 2.2, 0.29], [0.27, 2.14, -0.47]]) { const c = mesh(new THREE.CircleGeometry(0.04, 10).rotateX(-Math.PI / 2), end); c.position.set(x, y + 0.004, 0); c.rotation.z = q; i.add(c); }
+      } else g.add(pole([0, -0.1, 0], [lean, 2.3, lean * 0.5], stick, green, 2.3));
       for (let i = 0; i < 4; i++) { const a = i * 1.6 + r(), q = mesh(pebble[i % 3], stone); q.scale.setScalar(0.07 + r() * 0.03); q.position.set(Math.cos(a) * 0.13, 0.015, Math.sin(a) * 0.13); g.add(q); }
     },
     trunk(t, g, r) {
@@ -474,6 +492,7 @@ export function makeProps(view) {
         else if (s.id === 'boughs') for (let i = 0; i < n * 5; i++) { const o = sprig(i); o.position.set((r() - 0.5) * 0.7, 0.05 + i * 0.014, (r() - 0.5) * 0.7); o.rotation.set(-1.4 + r() * 0.4, 0, r() * 6.28); o.scale.setScalar(0.75); g.add(o); }
         else if (s.id === 'sticks' || s.id === 'twigs') { const fine = s.id === 'twigs', list = []; for (let i = 0; i < Math.min(18, 3 + n * 2); i++) { const k = (fine ? 0.35 : 0.55) + r() * 0.45; list.push({ geo: twiggy[i % 6], shade: 1, matrix: toss(0.5 + 0.05 * n, 0.005 + i * 0.004).scale(new THREE.Vector3(k, fine ? 0.45 : 1, fine ? 0.6 : 1)) }); } g.add(mesh(gather(list), sticksMat)); }
         else if (s.id === 'digstick' || s.id === 'shovel') { g.add(pole([-0.5, 0.05, 0.3], [0.5, 0.07, 0.36], stick, wood, 1)); if (s.id === 'shovel') { const o = mesh(new THREE.BoxGeometry(0.34, 0.03, 0.2), wood); o.position.set(0.62, 0.07, 0.37); g.add(o); } }
+        else if (s.id === 'mud') for (let i = 0; i < 2 + n; i++) { const o = mesh(pebble[i % 3], clod), a = i * 2.4, d = i ? 0.14 + 0.03 * i : 0; o.scale.set(0.2 - 0.01 * i, 0.12, 0.18); o.position.set(Math.sin(a) * d, 0.03, Math.cos(a) * d); g.add(o); }
         else if (s.id === 'stone') for (let i = 0; i < n; i++) { const o = mesh(pebble[i % 3], stone); o.scale.setScalar(0.11); o.position.set((r() - 0.5) * 0.5, 0.03, (r() - 0.5) * 0.5); g.add(o); }
         else if (small[s.id]) { const x = (r() - 0.5) * 0.4, z = (r() - 0.5) * 0.4, turn = new THREE.Matrix4().makeRotationY(r() * 3).setPosition(x, lift, z); bits.push(...small[s.id](n, r, s).map(b => ({ ...b, matrix: turn.clone().multiply(b.matrix) }))); lift += 0.02; }
         else { const file = { axe: 'axe', pot: 'pot', bag: 'bedroll' }[s.id], o = file ? model(file) : mesh(new THREE.BoxGeometry(0.3, 0.12, 0.2), s.id === 'bark' || s.id === 'barkpot' ? birchFlat : cloth); if (file === 'axe') o.rotation.z = -1.5; o.position.set((r() - 0.5) * 0.4, 0.07 + lift, (r() - 0.5) * 0.4); o.rotation.y = r() * 3; lift += 0.05; g.add(o); }

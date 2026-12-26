@@ -2,7 +2,7 @@
 // a snow wall, the low side of a tarp, stacked wood. The same goes for heat: what stands in its way, and what throws it back.
 // Wind behind a wall is weakest close in, comes back over a dozen wall heights, and leaks in round the ends (University of Nebraska, "How windbreaks work").
 import { KINDS, tall } from './world.js';
-import { STYLES, heightOf, roomAt } from './rooms.js';
+import { STYLES, heightOf, halfOf, roomAt } from './rooms.js';
 import { isRoof, across, footprint, quality, compass } from './shelter.js';
 import { LODGES } from './lodges.js';
 import { windowStop, isOpen } from './windows.js';
@@ -13,7 +13,7 @@ const REACH = 18;
 /** One thing as something in the wind's way: { x, z, h, stop, solid } with either r (round) or c, s, half (a straight piece). solid: how well it stops and returns heat. null if it stops nothing. */
 export function barrier(t) {
   const straight = (half, h, stop, solid, s = -Math.sin(t.rot)) => ({ of: t, x: t.x, z: t.z, c: Math.cos(t.rot), s, half, h, stop, solid }), round = (r, h, stop, solid) => ({ of: t, x: t.x, z: t.z, r, h, stop, solid });
-  if (t.type === 'wall') return t.done ? straight(0.5, heightOf(t), Math.min(0.97, STYLES[t.style].wind + (t.chink ? 0.11 : 0)) * (t.door ? 0.6 : windowStop(t)), (t.style === 'brush' ? 0.4 : 1) * (isOpen(t) ? 0.8 : 1)) : null;
+  if (t.type === 'wall') return t.done ? straight(halfOf(t), heightOf(t), Math.min(0.97, STYLES[t.style].wind + (t.chink ? 0.11 : 0)) * (t.door ? 0.6 : windowStop(t)), (t.style === 'brush' ? 0.4 : 1) * (isOpen(t) ? 0.8 : 1)) : null;
   if (t.type === 'snowwall') return straight(0.95, t.h, 0.86, 0.7);
   if (isRoof(t)) {
     if (!t.side) return null; const v = across(t), full = t.type === 'tarp' ? 0.85 : 0.85 * t.thatch / 8;          // the side that comes down to the ground
@@ -94,7 +94,7 @@ export function rockWatts(g, x, z) {
 }
 
 // ---------- in his own words ----------
-const NAME = o => (o.kind === 'boulder' ? 'rock' : o.kind === 'roots' ? 'old stump' : { wall: 'wall', snowwall: 'snow wall', tarp: 'tarp', leanto: 'lean-to', hut: 'hut', pile: 'wood stack', lodge: 'shelter' }[o.type]);
+const NAME = o => (o.kind === 'boulder' ? 'rock' : o.kind === 'roots' ? 'old stump' : { wall: 'wall', snowwall: 'snow wall', tarp: 'tarp', leanto: 'sloped wall', hut: 'hut', pile: 'wood stack', lodge: 'shelter' }[o.type]);
 /** What stops the most wind at a spot, or null. */
 export function mainBreak(g, x, z, from) { const list = barriers(g, x, z); let best = 0.12, of = null; for (const b of list) { const k = 1 - passes(g, x, z, from, { list: [b] }); if (k > best) { best = k; of = b.of; } } return of; }
 export function windWords(g) {
