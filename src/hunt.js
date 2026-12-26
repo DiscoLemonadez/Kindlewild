@@ -1,6 +1,6 @@
 // Hunting: find tracks, follow them, get close, take the shot. Every stage is one job and one roll. Nothing is aimed.
 // g.beasts.hunt is the trail he is on: { kind, id: whose prints, a: the animal once it is there, home, spot, next, age, nerves, cold, close, blood, dead, ghost, t }.
-import { BEASTS, SORTS, PREY, CARRY, R, homes, lives, lay, track, cry, newOne, flee, fall, sees, clear } from './animals.js';
+import { BEASTS, SORTS, PREY, CARRY, R, homes, lives, lay, track, cry, newOne, flee, fall, sees, clear, shown, glance } from './animals.js';
 import { ITEMS } from './items.js';
 import { THINK } from './voice.js';
 import { compass } from './shelter.js';
@@ -88,7 +88,7 @@ function arrive(g, h) {
   if (h.dead) { lose(g); return false; }
   if (h.ghost) { lose(g); g.say(h.kind === 'moose' ? THINK.mooseGone : THINK.trailEnds); return false; }
   const a = bring(g, h); if (!a) { lose(g); g.say(THINK.trailEnds); return false; }
-  h.close = true; a.held = g.t + 45; a.spotted = true; a.alarm = 0; a.nerves = h.nerves; if (a.state === 'flee' || a.state === 'still') a.state = 'feed'; g.p.dir = way(g.p, a);
+  h.close = true; a.held = g.t + 45; a.spotted = true; glance(g, a); a.alarm = 0; a.nerves = h.nerves; if (a.state === 'flee' || a.state === 'still') a.state = 'feed'; g.p.dir = way(g.p, a);
   if (h.kind === 'moose' && g.beasts.moose && !g.beasts.moose.seen) return false;                        // seeing one has its own words
   g.say(THINK['near_' + h.kind], 'good'); return false;
 }
@@ -253,6 +253,12 @@ export function huntNow(g) {
   const h = g.beasts.hunt; if (!h) return []; if (!h.close) { const f = followJob(g); return f ? [f] : []; }
   const a = alive(g, h); return a ? hunting(g, a).filter(q => !q.why) : [];
 }
+// Animals he can see right now, nearest first. Their menus open from any right-click, so that he never has to be hit exactly.
+export function inSight(g) {
+  return g.beasts.list.filter(a => a.spotted && a.state !== 'hide' && !CARRY[a.kind] && far(a, g.p) < 34 && shown(g, a.x, a.z) && sees(g, a.x, a.z) > 0.3).sort((a, b) => far(a, g.p) - far(b, g.p)).slice(0, 2);
+}
+// The hunted animal the view should lean toward, once he is close to it.
+export const quarry = g => { const h = g.beasts && g.beasts.hunt, a = h && h.close && alive(g, h); return a && a.spotted && !['flee', 'climb', 'hide', 'charge'].includes(a.state) && far(a, g.p) < (h.kind === 'moose' ? 32 : 24) ? a : null; };
 // Lines for the ground menu.
 export function beastEntries(g, put, at) {
   const { label, time, met, why, done, ...more } = searchJob(g, at); put('Hunt', label, time, met, why, done, more);
