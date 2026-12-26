@@ -29,7 +29,6 @@ export const THINK = {
   out: ['Damn. It’s out.', 'And there it goes. Cold and dark.', 'No, no... out. Start again.', 'Well. That’s that, then.', 'Ash. I turned my back for one minute.', 'Out. All that work, and out.', 'And it got quiet. I hate that kind of quiet.'],
   gust: ['Damn wind nearly had it.', 'That gust flattened it. It needs a wall.', 'Hey! No. Leave it alone.', 'One more like that and I’m starting over.', 'The wind found it.'],
   outAsleep: ['So cold. The fire’s out.', 'Can’t feel my toes. The fire died on me.', 'Something’s wrong. Cold. It’s the fire.', 'Black and cold. How long has it been out?'],
-  lowAsleep: ['Fire’s nearly gone. Up. Feed it.', 'Getting chilly. It wants more wood.', 'Only coals left. Get up, just for a minute.', 'Sleep later. Fire first.'],
   allWood: ['That’s all the wood I’ve got.', 'And that’s the last of it.', 'Woodpile’s gone.', 'Nothing left but bark dust.', 'That’s everything. I need to go get more.'],
   // the pack
   full: ['No room. It can stay on the ground for now.', 'Can’t fit it. Something has to come out first.', 'Pack’s stuffed. I’ll leave it here.', 'Nope. Not without leaving something behind.', 'It won’t go. I’ve tried it three ways.', 'Leave it. It’s not going anywhere.'],
@@ -39,7 +38,7 @@ export const THINK = {
   // the body
   shiver: ['Can’t stop shivering. I need heat, now.', 'My teeth won’t quit chattering.', 'This is getting bad. Fire. Get to the fire.', 'Shaking so hard I bit my tongue.', 'Move. Keep moving. Or get warm. One of those.', 'My whole body’s buzzing. That’s not good.', 'I can hear my own teeth.'],
   sweat: ['Shirt’s soaked. I’ll pay for that when the sun goes.', 'Slow down. Sweat now, freeze later.', 'Dripping. Take a layer off before it soaks through.', 'Too warm, too fast. The cold loves a wet shirt.', 'Ease up. It’s not a race.'],
-  thirst: ['My mouth’s like bark. I need water.', 'When did I last drink?', 'Head’s starting to pound. Water.', 'Tongue’s sticking to my teeth.', 'Drink before you need to. I forgot to do that.', 'All I can think about is that stream.'],
+  thirst: ['My mouth’s like bark. I need water.', 'When did I last drink?', 'Tongue’s sticking to my teeth.', 'Drink before you need to. I forgot to do that.', 'All I can think about is that stream.'],
   hunger: ['Berries by the stream, maybe. Or a snare for tonight.', 'Weak arms. I need to eat before I do anything heavy.', 'My stomach’s talking to me again.', 'I keep thinking about bacon.', 'Running on fumes. There has to be something to eat out here.', 'What I’d give for one greasy diner breakfast.', 'Berries, fish, anything.', 'Everything takes twice the effort on an empty stomach.'],
   numbed: ['Can’t feel the ends of my fingers. No knife work like this.', 'Fingers are going stiff. Pockets, or fire.', 'I can’t feel my fingertips.', 'White fingertips. That’s a warning.', 'Dropping things. Time to warm up.', 'Hands first. Without hands I’ve got nothing.'],
   soaked: ['Everything I’m wearing is wet. That’s how people die out here.', 'I need to get dry before dark.', 'Squelching when I walk. Great.', 'Wet wool’s still warm, a little. Only a little.', 'Wring it out, get by the fire. Now, not later.', 'I should get out of this and hang it up to dry.'],
@@ -279,6 +278,7 @@ export const THINK = {
   iceThin: ['Thin enough to see through. I wouldn’t put a foot on that.', 'Glassy, with dark water moving under it. No.'],
   iceMaybe: ['It might hold me. It might not.', 'Cloudy, and it creaks. Maybe near the edge. Not the middle.'],
   iceSolid: ['I stamped on it. Solid.', 'Thick and white. That’ll hold.'],
+  dryHead: ['Head’s starting to pound. Water.', 'There’s the headache. I let that go too long.', 'Every swing goes right through my skull. I need to drink.'],
   dryWake: ['Mouth’s too dry to sleep.', 'Woke up dreaming about water.'],
   // hurts
   boundDirty: ['Bound. It’s still dirty under there, and I know it.', 'That stops the blood. It doesn’t stop what’s in it.', 'Tied off. I should have washed it first.'],

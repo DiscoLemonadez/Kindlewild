@@ -3,7 +3,7 @@
 // g.night is the night so far, so that going back to sleep carries on with it. It is never saved: a run is always picked up awake.
 import { THINK, pick } from './voice.js';
 import { remember } from './journal.js';
-import { waterShare } from './body.js';
+import { waterShare, DRY } from './body.js';
 import { flames, isLit, life, lasts, addFuel } from './fire.js';
 import { ITEMS } from './items.js';
 import { R, cry, lay } from './animals.js';
@@ -26,12 +26,13 @@ export function bedtime(g, mode) {
 /** One step of dt game minutes asleep. */
 export function stepSleep(g, dt) {
   const b = g.body, env = g.env, n = g.night, slept = g.t - g.sleptFrom, ill = b.sick > 0.15 || b.fever > 0.15;
-  if (b.core < 35.4 && g.warned < 2) { g.warned = 2; return rouse(g, THINK.coldSleep, 'bad'); }
+  // Cold enough to be dangerous. If he lies down in it again, only getting colder still wakes him again.
+  const risk = n || g; if (b.core < Math.min(35.4, (risk.coldAt ?? 99) - 0.5)) { risk.coldAt = b.core; return rouse(g, THINK.coldSleep, 'bad'); }
   if (awake(g.sleepMode) || !n) return;
   n.last = g.t;
   const f = n.fire && g.things.find(t => t.id === n.fire), dead = n.fire && !(f && isLit(f.fire));
-  if (b.shiver > 120 && !n.cold && slept > 95) { n.cold = true; if (dead) remember(g, 'night', 'fireout'); return rouse(g, dead ? THINK.outAsleep : THINK.coldWake, 'bad'); }
-  if (waterShare(b) > 0.075 && !n.dry) { n.dry = true; return rouse(g, THINK.dryWake, 'bad'); }
+  if (b.shiver > 120 && !n.cold && slept > 95) { n.cold = true; const out = n.fire && !(f && flames(f.fire)); if (out) remember(g, 'night', 'fireout'); return rouse(g, out ? THINK.outAsleep : THINK.coldWake, 'bad'); }
+  if (waterShare(b) > DRY.sleepless && g.t - (b.dryWoke ?? -1e9) > 720) { b.dryWoke = g.t; return rouse(g, THINK.dryWake, 'bad'); }
   if (env.rain > 0.2 && !n.rain) { n.rain = true; remember(g, 'night', 'rain'); return rouse(g, THINK.rainWake, 'bad'); }
   if (env.light > 0.4 && ((b.tired <= 1 && !ill) || (slept > 420 && b.tired < 45) || slept > 640)) return g.wake(dead ? THINK.fireGone : b.tired < 15 ? THINK.rested : THINK.sleptOk);
   if (b.tired <= 1 && slept > 600) return g.wake(THINK.longNight);      // winter nights outlast any sleep
