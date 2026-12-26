@@ -5,6 +5,8 @@ import { ITEMS } from './items.js';
 import { THINK } from './voice.js';
 import { compass } from './shelter.js';
 import { sign, signWords } from './traps.js';
+import { meet } from './encounter.js';
+import { hear } from './moments.js';
 import { clamp, lerp, smooth } from './rng.js';
 
 const far = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), way = (a, b) => Math.atan2(b.x - a.x, b.z - a.z), roll = p => Math.random() < p, skill = g => g.body.skills.hunt || 1;
@@ -51,6 +53,8 @@ function begin(g, q, at) {
   else for (let i = 0; i < 24; i++) { const c = q.home0 || at, r = R(6.3), d = q.home0 ? R(0, 14 + i) : R(35, 60), s = { x: c.x + Math.sin(r) * d, z: c.z + Math.cos(r) * d }; h.spot = s; if (g.world.bank(s.x, s.z) > 1.5 && far(s, at) > 27 && far(s, at) < 75) break; }
   onward(g, h, at); return h;
 }
+/** A trail he picks up from a sound or a sign: only the moose that is really there. False if there is none. */
+export function trailFrom(g, kind, age) { if (kind === 'moose' && !g.beasts.moose) return false; return !!begin(g, kind === 'moose' ? { kind, id: g.beasts.moose.id, age } : { kind, age }, { x: g.p.x, z: g.p.z }); }
 const goal = (g, h) => alive(g, h) || h.spot, CLOSE = h => (h.dead ? 1.6 : h.kind === 'moose' ? 26 : 19);
 // The next stretch of prints, laid from where he stands toward the animal, never quite straight.
 function onward(g, h, from) {
@@ -88,7 +92,7 @@ function arrive(g, h) {
   if (h.dead) { lose(g); return false; }
   if (h.ghost) { lose(g); g.say(h.kind === 'moose' ? THINK.mooseGone : THINK.trailEnds); return false; }
   const a = bring(g, h); if (!a) { lose(g); g.say(THINK.trailEnds); return false; }
-  h.close = true; a.held = g.t + 45; a.spotted = true; glance(g, a); a.alarm = 0; a.nerves = h.nerves; if (a.state === 'flee' || a.state === 'still') a.state = 'feed'; g.p.dir = way(g.p, a);
+  h.close = true; a.held = g.t + 45; a.spotted = true; glance(g, a); if (!g.moment) g.sighting = { a, t: g.t, trail: true }; a.alarm = 0; a.nerves = h.nerves; if (a.state === 'flee' || a.state === 'still') a.state = 'feed'; g.p.dir = way(g.p, a);
   if (h.kind === 'moose' && g.beasts.moose && !g.beasts.moose.seen) return false;                        // seeing one has its own words
   g.say(THINK['near_' + h.kind], 'good'); return false;
 }
@@ -125,15 +129,15 @@ function stalkJob(g, a, slow) {
 const gone = (g, a) => (g.beasts.list.includes(a) ? null : 'It’s gone.');
 function tryStalk(g, job) { job.rolled = true; const a = job.stalk; if (!roll(stalkOdds(g, a, job.slow, job.to).p)) { g.gain('hunt', 0.012); spook(g, a, true); return false; } return true; }
 // It knows. A small animal runs a little way and settles, so there may be another try. Twice frightened, it is gone for the day.
-function spook(g, a, tell) {
+export function spook(g, a, tell) {
   const b = g.beasts; a.held = 0; a.nerves = (a.nerves || 0) + 1; if (b.hunt && b.hunt.a === a.id) b.hunt.close = false;
   if (a.kind === 'moose') { const M = b.moose, d = far(a, g.p); a.alarm = 1; if (d < 14 && roll(0.3)) charge(a, d); else bolt(g, a); if (M) M.ends = Math.max(M.ends, g.t + 400); if (tell) g.say(THINK.mooseBolt); }
   else { flee(g, a); if (tell) g.say(a.nerves > 1 ? THINK.spookedAgain : THINK.spooked); }
   if (a.state === 'climb' || a.kind === 'squirrel' || (a.nerves > 2 && !a.bleeds) || CARRY[a.kind]) { if (b.hunt && b.hunt.a === a.id) lose(g); if (a.home && a.kind !== 'squirrel') (b.shy ||= {})[a.home] = g.t + 600; return; }
   trailOf(g, a);
 }
-const charge = (a, d) => { a.state = 'charge'; a.left = Math.min(4, d / 6.2 + 1.2); a.near = undefined; a.past = false; };
-const bolt = (g, a) => { a.state = 'flee'; a.heading = undefined; a.dir = way(g.p, a) + R(-0.6, 0.6); a.left = R(50, 85); cry(g, 'crash', a); };
+export const charge = (a, d) => { a.state = 'charge'; a.left = Math.min(4, d / 6.2 + 1.2); a.near = undefined; a.past = false; };
+export const bolt = (g, a) => { a.state = 'flee'; a.heading = undefined; a.dir = way(g.p, a) + R(-0.6, 0.6); a.left = R(50, 85); cry(g, 'crash', a); };
 // The trail of an animal that has just run from him.
 function trailOf(g, a) {
   const b = g.beasts, h = b.hunt && b.hunt.a === a.id ? b.hunt : (b.hunt = { kind: a.kind, id: a.id, home: a.home, home0: a.home0 && { x: a.home0.x, z: a.home0.z } });
@@ -185,7 +189,7 @@ export function huntFrame(g) {
   const b = g.beasts, j = g.current, h = b.hunt;
   if (j && j.stalk) {
     const a = j.stalk; if (!b.list.includes(a) || a.state === 'flee' || a.state === 'climb' || a.state === 'charge') { g.stop(true); return; }
-    a.held = Math.max(a.held || 0, g.t + 3); if (j.phase === 'walk' && !j.rolled && far(a, g.p) < (j.from0 + j.to) / 2 && !tryStalk(g, j)) g.stop(true);
+    a.held = Math.max(a.held || 0, g.t + 3); if (j.phase === 'walk' && !j.rolled && far(a, g.p) < (j.from0 + j.to) / 2 && !hear(g, () => tryStalk(g, j))) g.stop(true);
   } else if (j && j.trail && h && h.a) { const a = alive(g, h); if (a && a.state !== 'flee' && a.state !== 'charge' && a.state !== 'climb' && a.state !== 'warn') a.held = g.t + 3; }
   else if (g.moving) for (const a of b.list) if (a.held > g.t && far(a, g.p) < 14) a.held = 0;            // he just walks at it
 }
@@ -200,7 +204,7 @@ export function huntStep(g) {
 // ---------- menus ----------
 const paces = d => (d < 3 ? 'three paces off' : d < 7 ? 'a few paces off' : d < 13 ? 'about ten paces off' : d < 22 ? 'some twenty paces off' : 'a long way off');
 // Everything he can do about one animal he can see.
-function hunting(g, a) {
+export function hunting(g, a) {
   const e = [], d = far(a, g.p), here = () => gone(g, a), big = a.kind === 'moose', face = () => { g.p.dir = way(g.p, a); }, up = a.state === 'tree', runs = a.state === 'flee' || a.state === 'climb';
   if (!up) for (const slow of [true, false]) { const j = stalkJob(g, a, slow); if (j) e.push({ ...j, why: runs ? 'It’s running' : null }); }
   const shots = [];
@@ -213,10 +217,13 @@ function hunting(g, a) {
   }
   shots.sort((x, y) => !!x.why - !!y.why); return shots.some(q => !q.why) ? [...shots.filter(q => !q.why), ...e, ...shots.filter(q => q.why)] : [...e, ...shots];
 }
+// With someone at the screen, what to do about an animal is asked on a card. See encounter.js.
+const decide = (g, a) => ({ label: 'Decide what to do about it', time: 0, instant: true, note: `It’s ${paces(far(a, g.p))}`, done: () => meet(g, a, true) });
 // The menu of one animal, or of one set of tracks: { title, entries, target }. null if there is nothing to do with it.
 export function beastMenu(g, a) {
   if (Array.isArray(a)) return trackMenu(g, a);
   if (!g.beasts.list.includes(a)) return null;
+  if (g.asks) return { title: a.kind === 'moose' ? 'Moose' : BEASTS[a.kind].name, entries: [decide(g, a)], target: a };
   const from = g.from; g.from = null; const d = far(a, g.p), here = () => gone(g, a), big = a.kind === 'moose', face = () => { g.p.dir = way(g.p, a); }, e = hunting(g, a);
   e.push({ label: big ? 'Stay still and watch it' : 'Watch it', time: big ? 6 : 1.5, met: 1.2, at: null, pose: 'stand', can: here, start: face, tick: face, note: `It’s ${paces(d)}`, done: () => { if (here()) return; if (big) { g.cheer('awe', 2.5); g.body.fear = Math.max(0, g.body.fear - 3); } else g.cheer('watch', 0.6); g.gain('hunt', 0.012); g.mull('watch ' + a.kind, 5, THINK['watch_' + a.kind] || THINK.watch_hare); } });
   e.push({ label: CARRY[a.kind] ? 'Shout and wave it off' : 'Shout', time: 0.12, met: 2.5, at: null, pose: 'reach', can: here, done: () => { g.emit('shout'); a.held = 0; if (big) { a.alarm = Math.max(a.alarm, d < 14 ? 1.2 : 0.4); if (d >= 14) bolt(g, a); } else flee(g, a); for (const o of g.beasts.list) if (o !== a && o.kind !== 'moose') { o.held = 0; o.alarm = 1.1; } g.mull('shout', 2, THINK.shout); } });
@@ -251,14 +258,14 @@ function trackMenu(g, q) {
 // The hunt he is on, for the top of the ground menu: he should never have to find the exact print again.
 export function huntNow(g) {
   const h = g.beasts.hunt; if (!h) return []; if (!h.close) { const f = followJob(g); return f ? [f] : []; }
-  const a = alive(g, h); return a ? hunting(g, a).filter(q => !q.why) : [];
+  const a = alive(g, h); return a && g.asks ? [decide(g, a)] : a ? hunting(g, a).filter(q => !q.why) : [];
 }
 // Animals he can see right now, nearest first. Their menus open from any right-click, so that he never has to be hit exactly.
 export function inSight(g) {
   return g.beasts.list.filter(a => a.spotted && a.state !== 'hide' && !CARRY[a.kind] && far(a, g.p) < 34 && shown(g, a.x, a.z) && sees(g, a.x, a.z) > 0.3).sort((a, b) => far(a, g.p) - far(b, g.p)).slice(0, 2);
 }
 // The hunted animal the view should lean toward, once he is close to it.
-export const quarry = g => { const h = g.beasts && g.beasts.hunt, a = h && h.close && alive(g, h); return a && a.spotted && !['flee', 'climb', 'hide', 'charge'].includes(a.state) && far(a, g.p) < (h.kind === 'moose' ? 32 : 24) ? a : null; };
+export const quarry = g => { if (g.moment && g.moment.a) { const a = g.moment.a; return g.beasts.list.includes(a) && !['flee', 'climb', 'hide', 'charge'].includes(a.state) && far(a, g.p) < 32 ? a : null; } const h = g.beasts && g.beasts.hunt, a = h && h.close && alive(g, h); return a && a.spotted && !['flee', 'climb', 'hide', 'charge'].includes(a.state) && far(a, g.p) < (h.kind === 'moose' ? 32 : 24) ? a : null; };
 // Lines for the ground menu.
 export function beastEntries(g, put, at) {
   const { label, time, met, why, done, ...more } = searchJob(g, at); put('Hunt', label, time, met, why, done, more);

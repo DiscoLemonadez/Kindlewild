@@ -88,6 +88,7 @@ export function part(g, t) {
 export function phrase([, kind, key, n]) {
   if (kind === 'first') return FIRST[key];
   if (kind === 'close') return CLOSE[key];
+  if (kind === 'tale') return key;
   if (kind === 'built') return BUILT[key] && (n > 1 ? BUILT[key][1].replace('#', spell(n)) : BUILT[key][0]);
   if (kind === 'caught' && ITEMS[key]) return `Caught ${n > 1 ? num(n) : 'a'} ${ITEMS[key].name.toLowerCase()}${n > 1 && !/(fish|grouse)$/.test(ITEMS[key].name) ? 's' : ''}`;
   return null;

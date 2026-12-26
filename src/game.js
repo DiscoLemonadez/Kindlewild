@@ -33,6 +33,7 @@ import { wadeOn, logUnder, stepPlight } from './ford.js';
 import { onSlope } from './steep.js';
 import { stepBlaze, homecoming } from './blaze.js';
 import { stepCanvas, weaken, dropWeights, wornOf } from './canvas.js';
+import { newTales, stepMoments } from './moments.js';
 import { remember, built, fromOld, slim, stepJournal } from './journal.js';
 
 export const MINUTES_PER_SECOND = 16 / 60;      // one real minute is sixteen in the game
@@ -90,7 +91,7 @@ export class Game {
       this.log = [];
       this.over = null;
     }
-    this.season ||= newSeason(); this.beasts ||= newBeasts();       // runs saved before these existed begin with them now
+    this.season ||= newSeason(); this.beasts ||= newBeasts(); this.tales = { ...newTales(), ...this.tales };       // runs saved before these existed begin with them now
     this.nav = { ...newNav(this.p), ...this.nav };
     if (!this.journal) { this.journal = {}; fromOld(this); }
     this.marks = new Marks(save && save.marks);
@@ -112,6 +113,7 @@ export class Game {
   say(text, tone = '') {
     text = pick(text, this.heard || (this.heard = {}));
     this.quiet = 0;
+    if (this.hearing) { this.hearing.push(text); this.log.push({ t: this.t, text, tone }); return; }                 // it goes on the card that comes up next
     this.log.push({ t: this.t, text, tone });
     if (this.log.length > 60) this.log.shift();
     this.emit('say', { text, tone });
@@ -588,7 +590,7 @@ export class Game {
 
   // ---- one frame ----
   update(real) {
-    if (this.over) return;
+    if (this.over || (this.moment && this.moment.scene)) return;          // time waits while he makes up his mind
     real = Math.min(real, 0.25);
     this.quiet = (this.quiet || 0) + real / (this.speed || 1); this.sinceMuse = (this.sinceMuse || 0) + real / (this.speed || 1);
     const slept = this.asleep, job = this.current, busy = !slept && job && job.phase === 'work' && job.time > 0 && !this.input.x && !this.input.z;
@@ -643,6 +645,7 @@ export class Game {
       if (slept && !this.asleep) break;
     }
     if (!this.over) moveBeasts(this, real);
+    if (!this.over && this.asks) stepMoments(this);
   }
 
   simulate(dt, met) {
@@ -778,8 +781,8 @@ export class Game {
   end(cause) { this.over = { cause, day: this.day, t: this.t }; this.asleep = false; this.current = null; this.queue = []; this.emit('over', this.over); }
 
   serialize() {
-    const { seed, came, t, p, body, pack, things, nextId, fuel, stats, log, over, said, heard, lampOn, candleOn, lastDay, season, beasts, journal, clearings, pulled, heap, nav, lostCamp, rocks } = this;
+    const { seed, came, t, p, body, pack, things, nextId, fuel, stats, log, over, said, heard, lampOn, candleOn, lastDay, season, beasts, tales, journal, clearings, pulled, heap, nav, lostCamp, rocks } = this;
     const here = this.back ? { ...p, x: this.back.x, z: this.back.z } : p;
-    return JSON.parse(JSON.stringify({ v: 1, land: this.world.land, state: { seed, came, t, p: here, body, pack, things, nextId, fuel, stats, log, over, said, heard, lampOn, candleOn, lastDay, season, beasts, journal: slim(journal), clearings, pulled, heap, lostCamp, rocks, nav: { ...nav, sure: Math.round(nav.sure * 1000) / 1000, err: nav.err.map(Math.round) } }, changes: this.world.changes, marks: this.marks.save(), weather: this.weather.days }));
+    return JSON.parse(JSON.stringify({ v: 1, land: this.world.land, state: { seed, came, t, p: here, body, pack, things, nextId, fuel, stats, log, over, said, heard, lampOn, candleOn, lastDay, season, beasts, tales, journal: slim(journal), clearings, pulled, heap, lostCamp, rocks, nav: { ...nav, sure: Math.round(nav.sure * 1000) / 1000, err: nav.err.map(Math.round) } }, changes: this.world.changes, marks: this.marks.save(), weather: this.weather.days }));
   }
 }

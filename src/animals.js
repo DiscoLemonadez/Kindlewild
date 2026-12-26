@@ -118,7 +118,7 @@ export const shown = (g, x, z) => !g.shows || g.shows(x, z);
 // His head turns to it, and a faint line shows round it for a moment. g.glance is never saved.
 export const GLANCE = 3;
 export function glance(g, a) { if (!g.asleep) g.glance = { a, left: GLANCE, wait: 8 }; }
-function spot(g, a) { if (a.spotted || !shown(g, a.x, a.z)) return; a.spotted = true; glance(g, a); if (lines[a.kind] && !g.asleep) g.mull('saw ' + a.kind, a.kind === 'hare' || a.kind === 'grouse' ? 3 : 8, THINK[lines[a.kind]]); }
+function spot(g, a) { if (a.spotted || !shown(g, a.x, a.z)) return; a.spotted = true; glance(g, a); if (!g.asleep && !g.moment) g.sighting = { a, t: g.t }; if (lines[a.kind] && !g.asleep) g.mull('saw ' + a.kind, a.kind === 'hare' || a.kind === 'grouse' ? 3 : 8, THINK[lines[a.kind]]); }
 
 // ---------- moving about, in real seconds, so that a hare runs at a hare's speed whatever the clock is doing ----------
 export function newOne(g, kind, x, z, more = {}) { const a = { id: g.beasts.next++, kind, x, z, dir: R(6.3), up: 0, state: 'feed', wait: R(1, 4), alarm: 0, gone: 0, speed: 0, ...more }; g.beasts.list.push(a); return a; }
@@ -167,6 +167,7 @@ function prey(g, a, dt, d) {
   }
   if (a.state === 'hide') { a.up += 2.6 * dt; a.speed = 2.6; if (a.up > 7) { (g.beasts.shy ||= {})[a.home] = g.t + R(120, 300); drop(g, a); } return; }
   if (isHeld(g, a)) { a.speed = 0; if (a.state !== 'tree' && a.state !== 'sit') a.state = 'still'; a.to = null; return; }
+  if (a.stroll) { if (far(a, a.stroll) < 0.4 || a.alarm > 0.9 || d < 4) { a.stroll = null; a.held = g.t + 8; } else { a.state = 'feed'; step(g, a, way(a, a.stroll), K.go, dt); return; } }
   frighten(g, a, dt, d);
   if (a.state === 'tree') {                                    // out of reach, and telling the whole wood about him
     a.speed = 0; if (d < 16 && (a.scold = (a.scold ?? 0.4) - dt) < 0) { a.scold = R(2.5, 7); cry(g, 'scold', a); if (!g.asleep) { spot(g, a); g.mull('scold', 9, THINK.scold); } for (const o of g.beasts.list) if (o !== a && far(o, a) < 22 && PREY[o.kind]) o.alarm = Math.min(0.8, (o.alarm || 0) + 0.12); }
@@ -244,7 +245,7 @@ function prowl(g) {
   for (const t of g.things) { const s = smell(g, t), up = t.items ? smell(g, t, true) : s; if (up > 0.1) places.push([t, s + spots.reduce((k, q) => k + (far(q, t) < 25 ? 0.8 : 0), 0), up]); }
   for (const [t, s, up] of places) {
     const S = 1 - Math.exp(-s / 4), U = 1 - Math.exp(-up / 4), warm = g.things.some(o => o.type === 'fire' && o.fire.heat > 1 && far(o, t) < 9), d = far(g.p, t), guard = (warm ? 0.2 : 1) * (d < 9 ? (g.asleep ? 0.75 : 0.25) : d < 25 && !g.asleep ? 0.6 : 1);
-    const rate = { fox: S * (dark ? 0.14 : dusk ? 0.06 : 0.01) * guard, marten: U * (dark ? 0.055 : 0.006) * guard, wolverine: s > 30 ? (dark ? 0.03 : 0.008) * guard : 0, jay: L > 0.35 && g.env.weather.rain < 0.3 && t.type !== 'trap' && s > 0.4 ? S * 0.3 : 0 };
+    const rate = { fox: (1 + 0.5 * ((g.tales && g.tales.flags.fox) || 0)) * S * (dark ? 0.14 : dusk ? 0.06 : 0.01) * guard, marten: U * (dark ? 0.055 : 0.006) * guard, wolverine: s > 30 ? (dark ? 0.03 : 0.008) * guard : 0, jay: L > 0.35 && g.env.weather.rain < 0.3 && t.type !== 'trap' && s > 0.4 ? S * 0.3 : 0 };
     for (const k in rate) {
       if (Math.random() > rate[k] * h || near > 1 || t.gone || (room(g) <= 0 && t.type !== 'carcass')) continue;
       if (k === 'jay' && (b.jays = b.jays && b.jays.day === g.day ? b.jays : { day: g.day, n: 0 }).n++ > 3) continue;
@@ -295,13 +296,13 @@ function moose(g, a, dt, d) {
     if (d < 1.3 && !a.past) { a.past = true; trample(g, a); } if (d > a.near + 1.5) a.past = true; a.near = Math.min(a.near ?? 99, d);       // a tree between them, or a step aside, and it goes by
     if (a.left < 0) { a.past = false; a.near = undefined; a.state = 'flee'; a.left = R(45, 70); a.dir = way(g.p, a); a.heading = undefined; } return;
   }
-  const seen = sees(g, a.x, a.z) > 0.4 && shown(g, a.x, a.z); if (seen && !g.asleep) { if (!a.spotted) glance(g, a); a.spotted = true; if (!M.seen) { M.seen = 1; g.cheer('awe', 9); g.first('moose', ''); g.say(THINK.sawMoose, 'good'); } }
+  const seen = sees(g, a.x, a.z) > 0.4 && shown(g, a.x, a.z); if (seen && !g.asleep) { if (!a.spotted) { glance(g, a); if (!g.moment) g.sighting = { a, t: g.t }; } a.spotted = true; if (!M.seen) { M.seen = 1; g.cheer('awe', 9); g.first('moose', ''); g.say(THINK.sawMoose, 'good'); } }
   if (isHeld(g, a)) { a.speed = 0; return; }
   if (a.state === 'rest') { if (d < 24 && !g.asleep && noise(g) > 0.1) { a.state = 'flee'; a.dir = way(g.p, a) + R(-0.5, 0.5); a.left = R(45, 90) * clamp(M.blood * 1.3, 0.3, 1); cry(g, 'crash', a); if (seen) g.mull('mooseup', 2, THINK.mooseUp); } return; }
   const crowd = g.asleep ? 0 : smooth(17, 9, d) * (0.5 + noise(g)); a.alarm = clamp((a.alarm || 0) + (crowd * 0.35 + scent(g, a, d) * 0.03 * smooth(40, 10, d) + (d < 7 ? 1 : 0) - 0.05) * dt, 0, 1.4);
   if (a.alarm > 0.35) {
     a.dir += bend(way(a, g.p) - a.dir) * Math.min(1, dt * 2.2);
-    if (a.alarm > 0.6 && a.state !== 'warn') { a.state = 'warn'; a.warned = 0; cry(g, 'snort', a); if (!g.asleep) g.mull('moosewarn', 0.2, THINK.mooseWarn, 'bad'); }
+    if (a.alarm > 0.6 && a.state !== 'warn') { a.state = 'warn'; a.warned = 0; cry(g, 'snort', a); if (!g.asleep && !g.moment) g.sighting = { a, t: g.t, warn: true }; if (!g.asleep) g.mull('moosewarn', 0.2, THINK.mooseWarn, 'bad'); }
     if (a.state === 'warn') { a.warned += dt; if (a.warned > 5 && (a.alarm > 1.15 || d < 6)) { if (d < 13) { a.state = 'charge'; a.left = Math.min(4, d / 6.2 + 1.2); a.near = undefined; a.past = false; cry(g, 'crash', a); } else { a.state = 'flee'; a.dir = way(g.p, a); a.left = R(50, 80); } } }
     else a.state = 'stare'; return;
   }
