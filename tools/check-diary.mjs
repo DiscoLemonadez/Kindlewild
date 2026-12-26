@@ -1,5 +1,5 @@
 // The pages he writes: short, long, quiet and broken-off runs, and saves from before he wrote anything. node tools/check-diary.mjs [print]
-import { Game } from '../src/game.js'; import { diary, entry } from '../src/diary.js'; import { remember, built, FIRST, BUILT } from '../src/journal.js'; import { selfMenu } from '../src/actions.js'; import { ITEMS } from '../src/items.js';
+import { Game } from '../src/game.js'; import { diary, entry } from '../src/diary.js'; import { remember, built, stepJournal, FIRST, BUILT } from '../src/journal.js'; import { selfMenu } from '../src/actions.js'; import { ITEMS } from '../src/items.js';
 let bad = 0; const ok = (c, t) => { if (!c) bad++; console.log(c ? 'ok  ' : 'FAILED', t); }, copy = x => JSON.parse(JSON.stringify(x)), show = g => { if (process.argv[2]) for (const q of diary(g)) console.log(`\n  Day ${q.day}, ${q.date}\n  ${q.text.join('\n  ')}`); };
 const begin = (seed, start) => new Game({ seed, start, kit: ['axe', 'ferro', 'tarp'] }), sound = t => t.length && !/undefined|NaN|null|#|\bI I\b|\.\.|  |[a-z]\s*$/.test(t);
 const all = g => diary(g).flatMap(q => q.text);
@@ -16,6 +16,8 @@ const page = (d, more = {}) => { const g = begin(7); g.journal = { 1: { e: [], r
 { const g = begin(7); remember(g, 'close', 'fall'); g.end('fall'); ok(!/bones/.test(all(g).join(' ')), 'he doesn’t write about the fall that killed him'); }
 ok(!/No food|Nothing to eat|Went without|stomach/.test(page({ e: [[3, 'first', 'food', 1], [3, 'ate', 'berries', 1]], q: [3000, 57, 0] })), 'a handful of berries is something to eat'); ok(/Nothing to eat|Went|No food|stomach/.test(page({ e: [[3, 'first', 'food', 1]] })) && !/given me to eat/.test(page({ e: [[3, 'first', 'food', 1]] })), 'berries picked are not berries eaten');
 ok(/hardly got dark/.test(page({ n: undefined, z: 525 })), 'a night without dark still has its sleep'); ok(/thirteen miles/.test(page({ q: [3000, 0, 2092] })), 'thirteen is a word'); ok(/rain/i.test(page({ s: 25, r: 900 })), 'fifteen hours of rain aren’t hidden by a flurry'); ok(!/listened|lay awake/.test(page({ e: [[19, 'built', 'bed', 1]] })) && /small hours|Long after dark/.test(page({ e: [[19, 'built', 'bed', 1]] })), 'a night spent working is told as that'); ok(!/talk to the fire/.test([0, 1, 2, 3, 4].map(k => page({ h: 5 }, { seed: k })).join()), 'no talking to a fire that wasn’t there');
+ok(/brought down two spruce grouse and a moose/i.test(page({ e: [[3, 'shot', 'grouse', 2], [3, 'shot', 'moose', 1]] })), 'what he shoots is on the page');
+{ const g = begin(7); g.updateEnv(0); g.beasts.down = [{ x: g.p.x + 40, z: g.p.z, t: g.t, kind: 'hare' }]; stepJournal(g, 1); const far = all(g).join(' '); g.p.x += 40; stepJournal(g, 1); stepJournal(g, 1); ok(!/hare/.test(far) && /brought down a snowshoe hare/i.test(all(g).join(' ')), 'one that ran off hurt counts once he finds it, and once'); }
 { const g = begin(7); g.plight = { kind: 'swept' }; ok(!selfMenu(g).entries.some(e => /flare/.test(e.label)), 'no flare from under the water'); }
 
 // Long runs, written straight into the counts.

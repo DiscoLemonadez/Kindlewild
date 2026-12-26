@@ -326,7 +326,7 @@ export class Game {
       else this.drop('tarp', 1, 0, wornOf(t), t.x, t.z);
       this.say('What I had tied to it comes down too.', 'bad');
     }
-    for (const t of [...this.things]) if (t.trap === 'squirrelpole' && t.tree === id) { this.removeThing(t); this.drop('pole', 1, 0.3, undefined, t.x, t.z); this.drop('cord', 2, 0.3, undefined, t.x, t.z); if (t.n) this.drop('squirrel', t.n, 0, undefined, t.x, t.z); }
+    for (const t of [...this.things]) if (t.trap === 'squirrelpole' && t.tree === id) { this.removeThing(t); this.drop('pole', 1, 0.3, undefined, t.x, t.z); this.drop('cord', 2, 0.3, undefined, t.x, t.z); if (t.n) { this.drop('squirrel', t.n, 0, undefined, t.x, t.z); remember(this, 'caught', 'squirrel', t.n); } }
     lineDown(this, id); comeDown(this, id); treeGone(this, id);
   }
   // Take a roof away, leaving the bed that was under it.
