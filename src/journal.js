@@ -4,7 +4,7 @@
 import { ITEMS } from './items.js';
 import { flames } from './fire.js';
 import { ifHurts } from './injuries.js';
-import { warmth, coreF, waterShare, lostShare, DRY } from './body.js';
+import { warmth, coreF, waterShare, DRY, lostShare } from './body.js';
 
 const SUNRISE = 345; export const opens = (g, day) => SUNRISE + (day - 1 + (g.came || 0)) * 1440;      // when a day of his begins, on the clock of the land
 // To have something new remembered, add a line here. first: g.first(key). built: a thing added to the world, by type, or by trap kind.
