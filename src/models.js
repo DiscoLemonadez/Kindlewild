@@ -86,8 +86,8 @@ export function plantMaterial({ paint, ...opts }, { sway = 0, leaf = false, fall
         vShown = aShown;
         #ifdef USE_INSTANCING
         { float tallness = length(instanceMatrix[1].xyz);
-${bend(sway.toFixed(4), sink ? `(${sink > 0 ? `min(uSnow * 1.7, 0.5) * ${sink.toFixed(3)}` : `min(uSnow, ${(-sink).toFixed(3)})`})` : '0.0', 'instanceMatrix')} ${tree ? 'vAt = (instanceMatrix * vec4(transformed, 1.0)).xyz; vRoot = vec3(instanceMatrix[3].x, vAt.y, instanceMatrix[3].z);
-          vNear = 0.0; for (int i = 0; i < ' + OPENINGS + '; i++) { vec3 d = instanceMatrix[3].xyz - uOpen[i]; if (uOpenSize[i].x > 0.0 && abs(dot(d, uRight)) < uOpenSize[i].x + 5.0 && dot(d.xz, uBack.xz) > -4.0) vNear = 1.0; }' : ''} }
+${bend(sway.toFixed(4), sink ? `(${sink > 0 ? `min(uSnow * 1.7, 0.5) * ${sink.toFixed(3)}` : `min(uSnow, ${(-sink).toFixed(3)})`})` : '0.0', 'instanceMatrix')} ${tree ? `vAt = (instanceMatrix * vec4(transformed, 1.0)).xyz; vRoot = vec3(instanceMatrix[3].x, vAt.y, instanceMatrix[3].z);
+          vNear = 0.0; for (int i = 0; i < ${OPENINGS}; i++) { vec3 d = instanceMatrix[3].xyz - uOpen[i]; if (uOpenSize[i].x > 0.0 && abs(dot(d, uRight)) < uOpenSize[i].x + 5.0 && dot(d.xz, uBack.xz) > -4.0) vNear = 1.0; }` : ''} }
         #endif`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying float vShown; uniform float uWet; ' + (tree ? `varying vec3 vAt, vRoot; varying float vNear; uniform vec3 uOpen[${OPENINGS}], uBack, uRight, uUp; uniform vec2 uOpenSize[${OPENINGS}];\n${PARTED}\n` : '') + (fall !== null ? 'varying float vCard; uniform float uLeaves, uGreen;' : '') + (strip ? 'varying float vOff;' : ''))
