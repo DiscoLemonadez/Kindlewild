@@ -122,7 +122,7 @@ export default [
       { label: 'Step over and keep going', note: 'That was the only egg I’ll see for a while', then: { say: 'Bad place for a house. I nearly put my foot through it.' } },
     ] },
 
-  { id: 'grubs-under-bark', w: 1.5, when: c => (c.near.log || c.near.stump) && c.temp > 42 && c.snow < 0.01 && LIGHT(c),
+  { id: 'grubs-under-bark', w: 1.5, when: c => (c.near.log || c.near.roots) && c.temp > 42 && c.snow < 0.01 && LIGHT(c),
     title: 'White grubs', text: ['A slab of bark comes off the old wood in my hand. Behind it, fat white grubs, all trying to be somewhere else.', 'I peel back some loose bark to see what’s home. Grubs, white as candle wax, curled up in the soft wood.'],
     choices: c => [
       { label: 'Eat a couple as they are', min: 1, met: 1.3, pose: 'kneel', p: 0.65, note: 'Raw, and they wriggle',

@@ -143,7 +143,7 @@ export default [
       { label: 'Walk on', note: 'Whatever he likes, he can keep', then: { say: 'He sits in his dinner all winter and never carries a thing. I shifted the pack and tried not to be jealous.' } },
     ] },
 
-  { id: 'wolverine-post', w: 1, rest: 35, when: c => day(c) && (c.near.spruce || c.near.birch || c.near.dead),
+  { id: 'wolverine-post', w: 1, rest: 35, when: c => day(c) && (c.near.spruce || c.near.birch || c.near.snag),
     title: 'That smell', text: ['It stops me like a wall. Musk, old meat and wet dog, all from one tree. A wolverine has signed it and gone.', 'Something reeks. I follow my nose to the foot of a tree, and then I’m sorry. Wolverine. This is its fence.'],
     choices: c => [
       { label: 'Cast around for what it’s guarding', min: 25, met: 3.8, sound: 'rustle', p: 0.25, note: 'They bury things. They also remember them',

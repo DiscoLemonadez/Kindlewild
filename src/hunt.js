@@ -5,7 +5,6 @@ import { ITEMS } from './items.js';
 import { THINK } from './voice.js';
 import { compass } from './shelter.js';
 import { sign, signWords } from './traps.js';
-import { meet } from './encounter.js';
 import { hear } from './moments.js';
 import { clamp, lerp, smooth } from './rng.js';
 
@@ -217,13 +216,10 @@ export function hunting(g, a) {
   }
   shots.sort((x, y) => !!x.why - !!y.why); return shots.some(q => !q.why) ? [...shots.filter(q => !q.why), ...e, ...shots.filter(q => q.why)] : [...e, ...shots];
 }
-// With someone at the screen, what to do about an animal is asked on a card. See encounter.js.
-const decide = (g, a) => ({ label: 'Decide what to do about it', time: 0, instant: true, note: `It’s ${paces(far(a, g.p))}`, done: () => meet(g, a, true) });
 // The menu of one animal, or of one set of tracks: { title, entries, target }. null if there is nothing to do with it.
 export function beastMenu(g, a) {
   if (Array.isArray(a)) return trackMenu(g, a);
   if (!g.beasts.list.includes(a)) return null;
-  if (g.asks) return { title: a.kind === 'moose' ? 'Moose' : BEASTS[a.kind].name, entries: [decide(g, a)], target: a };
   const from = g.from; g.from = null; const d = far(a, g.p), here = () => gone(g, a), big = a.kind === 'moose', face = () => { g.p.dir = way(g.p, a); }, e = hunting(g, a);
   e.push({ label: big ? 'Stay still and watch it' : 'Watch it', time: big ? 6 : 1.5, met: 1.2, at: null, pose: 'stand', can: here, start: face, tick: face, note: `It’s ${paces(d)}`, done: () => { if (here()) return; if (big) { g.cheer('awe', 2.5); g.body.fear = Math.max(0, g.body.fear - 3); } else g.cheer('watch', 0.6); g.gain('hunt', 0.012); g.mull('watch ' + a.kind, 5, THINK['watch_' + a.kind] || THINK.watch_hare); } });
   e.push({ label: CARRY[a.kind] ? 'Shout and wave it off' : 'Shout', time: 0.12, met: 2.5, at: null, pose: 'reach', can: here, done: () => { g.emit('shout'); a.held = 0; if (big) { a.alarm = Math.max(a.alarm, d < 14 ? 1.2 : 0.4); if (d >= 14) bolt(g, a); } else flee(g, a); for (const o of g.beasts.list) if (o !== a && o.kind !== 'moose') { o.held = 0; o.alarm = 1.1; } g.mull('shout', 2, THINK.shout); } });
@@ -258,7 +254,7 @@ function trackMenu(g, q) {
 // The hunt he is on, for the top of the ground menu: he should never have to find the exact print again.
 export function huntNow(g) {
   const h = g.beasts.hunt; if (!h) return []; if (!h.close) { const f = followJob(g); return f ? [f] : []; }
-  const a = alive(g, h); return a && g.asks ? [decide(g, a)] : a ? hunting(g, a).filter(q => !q.why) : [];
+  const a = alive(g, h); return a ? hunting(g, a).filter(q => !q.why) : [];
 }
 // Animals he can see right now, nearest first. Their menus open from any right-click, so that he never has to be hit exactly.
 export function inSight(g) {

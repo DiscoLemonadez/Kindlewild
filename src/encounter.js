@@ -1,8 +1,8 @@
 // Meeting an animal that is really there: seen, stalked, startled, missed, wounded or killed, one choice after another.
 // The rules and odds are those of hunt.js. This only asks what he wants to do, and says what came of it.
 import { BEASTS, CARRY, PREY, cry, flee, sees, shown } from './animals.js';
-import { bolt, charge, followJob, hunting, isHeld, spook, trailFrom } from './hunt.js';
-import { calm, choose, hear, note, open, room } from './moments.js';
+import { bolt, charge, followJob, hunting, spook, trailFrom } from './hunt.js';
+import { calm, hear, note, open, room, today, MOST } from './moments.js';
 import { ITEMS } from './items.js';
 import { THINK } from './voice.js';
 import { clamp } from './rng.js';
@@ -88,7 +88,7 @@ function wounded(g, a, name) {
 // At the end of a stretch of tracks.
 function trailed(g, a) {
   const h = g.beasts.hunt; if (!h) return null; const q = h.a && g.beasts.list.find(o => o.id === h.a);
-  if (h.close && q) { g.moment.a = q; return scene(g, q, 'near'); }
+  if (h.close && q) { g.moment.a = q; g.sighting = null; return scene(g, q, 'near'); }
   const f = followJob(g); if (!f || f.why) return null;
   return { title: 'The trail', text: h.cold ? '' : 'The trail goes on.', choices: [{ label: f.label, note: f.note, job: f, then: () => trailed(g, a), broke: () => null }, { label: 'That’s enough for today', note: 'The tracks will still be here a while', over: true }] };
 }
@@ -126,11 +126,26 @@ export function meet(g, a, free) {
   if (g.moment || !here(g, a) || runs(a) && !free) return false; g.sighting = null; a.asked = g.t; const h = g.beasts.hunt, near = h && h.close && h.a === a.id;
   open(g, near && a.kind !== 'moose' ? scene(g, a, 'near') : first(g, a), { a, free }); return true;
 }
-const ASK = { grouse: 1, hare: 0.85, squirrel: 0.35, moose: 1, fox: 0.8, marten: 0.8, wolverine: 1, jay: 0.3 };
+const ASK = { grouse: 0.7, hare: 0.45, squirrel: 0.12, moose: 1, fox: 0.8, marten: 0.8, wolverine: 1, jay: 0.3 };
 /** He has just noticed an animal, or come to the end of its tracks. True if that is what happens now. */
 export function sighted(g) {
   const q = g.sighting; if (!q) return false; const a = q.a, wild = q.trail || q.warn;
-  if (!here(g, a) || runs(a) || g.t - q.t > 2) { g.sighting = null; return false; } if (!calm(g)) return false;
-  g.sighting = null; if (!wild && (!room(g) || g.t - (a.asked ?? -1e9) < 240 || !shown(g, a.x, a.z) || sees(g, a.x, a.z) < 0.3 || rnd() > ASK[a.kind])) return false;
-  return meet(g, a, wild);
+  if (!here(g, a) || runs(a) || g.t - q.t > 2) { g.sighting = null; return false; } if (g.current && (g.current.stalk || g.current.shotAt)) { g.sighting = null; return false; } if (!calm(g)) return false;          // he is already after one from the menu
+  g.sighting = null; if (q.warn ? today(g) >= MOST : !wild && (!room(g) || g.t - (a.asked ?? -1e9) < 240 || !shown(g, a.x, a.z) || sees(g, a.x, a.z) < 0.3 || rnd() > ASK[a.kind])) return false;
+  return meet(g, a, !!q.trail);          // the end of a trail is his own doing, so it does not count toward the day
+}
+
+// ---------- a moose he can only hear ----------
+const FAR = { title: 'Far off', text: ['Low and long, like a barn door. A moose, a good way off through the trees.', 'Branches breaking, far off, and a lot of them. Only one thing out here walks like that.'] };
+/** The moose has just called or crashed about, out of sight. It is really there, so its trail can be found and followed. */
+export function heardMoose(g) {
+  const q = g.heard; if (!q) return false; if (g.t - q.t > 6 || !g.beasts.moose) { g.heard = null; return false; } if (!calm(g) || (g.current && g.current.trail)) return false;
+  g.heard = null; if (!room(g) || g.beasts.hunt || g.beasts.list.some(a => a.kind === 'moose') || rnd() > 0.7 || g.t - (g.tales.seen['moose-far'] ?? -1e9) < 2 * 1440) return false;
+  const bow = g.has('bow') && g.has('arrow'), armed = bow || g.has('spear'), at = { x: q.x, z: q.z }, k = way(g.p, at), d = Math.min(9, far(g.p, at)), to = { x: g.p.x + Math.sin(k) * d, z: g.p.z + Math.cos(k) * d }, dry = g.world.bank(to.x, to.z) > 0.5;
+  open(g, { ...FAR, choices: c => [
+    { label: bow ? 'Take the bow and track it' : armed ? 'Take the spear and track it' : 'Go and find its tracks', doing: 'Looking for the moose’s trail', min: 14, met: 3, at: dry ? to : null, reach: 1.5, pose: 'look', p: () => clamp(0.5 + c.skill('hunt') * 0.04 + (c.snow > 0.015 ? 0.15 : 0) - (c.dark ? 0.3 : 0), 0.1, 0.9), note: armed ? 'Hours of walking, maybe for nothing' : 'I’ve nothing that would stop a moose, but I’d know where it goes',
+      yes: () => (trailFrom(g, 'moose', 0.3) ? trailed(g) : { say: 'Prints, and then none. It’s already somewhere else.' }), no: { say: ['The sound came from everywhere, and the ground says nothing.', 'I walked toward where it was. It isn’t there any more.'], do: c => { c.tire(3); c.learn('hunt', 0.03); }, log: 'Went after a moose I heard, and never found its trail' } },
+    { label: 'Lie low and let it pass', doing: 'Lying low', min: 20, met: 1.2, pose: 'kneel', note: 'It stays easy, and I stay still in the cold', then: { text: ['It takes its time. A branch, a pause, another branch, each one fainter. My knees have set by the end of it.', 'I listen until there’s nothing left to listen to. That was a lot of food walking off.'], do: c => { c.ease(6); c.freeze(0.06); c.learn('hunt', 0.03); }, log: 'Lay low while a moose went by' } },
+    { label: 'Remember where it called', note: 'It may stay around for days. It may not', then: { say: ['Over there. I’ll have a plan by the time I go.', 'Stay put. I’ll be better armed next time.'], do: c => c.note('moose', 'Where I heard the moose', at), log: 'Heard a moose far off and marked the direction' } },
+  ] }, { id: 'moose-far' }); return true;
 }

@@ -4,7 +4,7 @@
 // g.moment (never saved): { c, a: the animal it is about, scene: the card that is up, or null while he is doing what was chosen, job, choice, done, held, lines }.
 // Nothing here happens unless g.asks is set, which the screen does. Test scripts that never answer are left in peace.
 import { chance } from './hunt.js';
-import { sighted } from './encounter.js';
+import { heardMoose, sighted } from './encounter.js';
 import { ITEMS } from './items.js';
 import { water, stock } from './traps.js';
 import { spill } from './animals.js';
@@ -14,7 +14,7 @@ import { flames } from './fire.js';
 import { compass } from './shelter.js';
 import { cranberries, roseHips } from './forage.js';
 import { wetness, waterShare } from './body.js';
-import { remember } from './journal.js';
+import { remember, spell } from './journal.js';
 import { clamp } from './rng.js';
 import WATER from './moments/water.js';
 import SOUNDS from './moments/sounds.js';
@@ -59,7 +59,7 @@ export function context(g, a) {
     // What it gives and takes. Things are told on the card by themselves.
     give(id, n = 1, wet = 0) { if (!(n > 0)) return; g.give(id, n, wet); c.got.push([id, n]); }, got: [], lost: [],
     take(id, n = 1) { const k = g.take(id, Math.min(n, g.count(id))).n; if (k) c.lost.push([id, k]); return k; },
-    lift: (n, kind = 'moment') => g.cheer(kind, n), sink: n => add('mood', -n), scare: n => add('fear', n), ease: n => add('fear', -n), tire: n => add('tired', n), wind: n => add('breath', -n),
+    lift: (n, kind = 'moment') => g.cheer(kind, n), sink: n => add('mood', -n), scare: n => add('fear', n), ease: n => add('fear', -n), tire: n => add('tired', n), winded: n => add('breath', -n),
     // soak: 0 to 1, all of him and some of the pack. feet: 0 to 1. chill: degrees off his core, never enough to kill by itself.
     soak: k => soak(g, k), feet: k => { if (!b.off.boots) b.feet = Math.min(1, b.feet + k); }, chill: k => { b.core = Math.max(Math.min(b.core, 35.8), b.core - Math.min(0.5, k)); }, thaw: k => { b.numb = Math.max(0, b.numb - k); }, freeze: k => { b.numb = Math.min(0.85, b.numb + k); },
     eat: kcal => { b.gut += kcal; b.eaten += kcal; }, drink: l => { b.thirst = Math.max(0, b.thirst - l); }, ill: (k, kind = 'food') => g.infect(k, kind), tear: k => tear(g, k), learn: (k, n) => g.gain(k, n), dull: k => { const s = g.stack('axe') || g.stack('hatchet') || g.stack('knife'); if (s) s.dull = Math.min(1, (s.dull || 0) + k); },
@@ -83,7 +83,7 @@ export function spotEntries(g) {
 }
 
 // ---------- running one ----------
-const listed = l => l.map(([id, n]) => (n > 1 ? `${ITEMS[id].name.toLowerCase()} ×${n}` : ITEMS[id].name.toLowerCase())).join(', ');
+const listed = l => l.map(([id, n]) => (n > 1 ? `${ITEMS[id].name.toLowerCase()} (${spell(n)})` : ITEMS[id].name.toLowerCase())).join(', ');
 const words = (t, c) => { t = call(t, c); return Array.isArray(t) ? one(t) : t || ''; };
 // scene: { text, title, choices }. A card without choices is only read.
 export function show(g, scene) {
@@ -140,7 +140,7 @@ export function stepMoments(g) {
     if (!g.current && !g.queue.length) settle(g, m);
     return;
   }
-  if (!g.asks()) return; if (sighted(g)) return;
+  if (!g.asks()) return; if (sighted(g) || heardMoose(g)) return;
   if (g._asked === undefined || g.t < g._asked) g._asked = g.t; const dt = g.t - g._asked; if (dt < 1) return; g._asked = g.t;
   if (g.t - g.began < 30 || !room(g) || !calm(g) || rnd() > Math.min(dt, 10) / EVERY) return;
   const q = draw(g); if (q) open(g, q, { id: q.id });

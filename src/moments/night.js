@@ -5,8 +5,8 @@ import { addFuel, flames } from '../fire.js';
 const clear = c => c.dark && c.cloud < 0.3 && c.fog < 0.2 && c.rain < 0.05 && c.falling < 0.05;
 const breeze = c => c.env.weather.wind;                                   // c.wind is the doing, which hides the reading
 const still = c => c.dark && c.rain < 0.1 && breeze(c) < 5;
-const woody = c => (c.near.spruce || 0) + (c.near.birch || 0) + (c.near.dead || 0) > 0;
-const limbs = c => (c.near.spruce || 0) + (c.near.dead || 0) > 0;          // dead lower branches in reach
+const woody = c => (c.near.spruce || 0) + (c.near.birch || 0) + (c.near.snag || 0) > 0;
+const limbs = c => (c.near.spruce || 0) + (c.near.snag || 0) > 0;          // dead lower branches in reach
 const month = c => (Math.floor(c.g.t / 1440) + 226) % 365;                 // day of the year
 const fuel = c => c.any('split', 'sticks');
 const meal = c => c.any('cooked', 'cookfish', 'pemmican', 'trailmix', 'drymeat', 'dryfish');

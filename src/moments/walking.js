@@ -37,7 +37,7 @@ export default [
     choices: c => [
       { label: 'Push straight through', min: 9, met: 6, pose: 'reach', sound: 'rustle', p: 0.45, note: c.load > 45 ? 'With this load, it’ll be a wrestle' : 'Hard work, but short',
         yes: { say: ['I fall out the far side with leaves down my collar. Shorter than it looked.', 'Through, and still facing the right way. I’m as surprised as anyone.'], do: c => c.tire(2) },
-        no: { text: 'Halfway in, the branches have my sleeve, my collar and one leg. I get out by being more stubborn than a bush.', do: c => { c.tire(6); c.tear(0.08); c.wind(35); }, log: 'Fought an alder thicket and came out second' } },
+        no: { text: 'Halfway in, the branches have my sleeve, my collar and one leg. I get out by being more stubborn than a bush.', do: c => { c.tire(6); c.tear(0.08); c.winded(35); }, log: 'Fought an alder thicket and came out second' } },
       { label: 'Crawl in underneath', min: 14, met: 4, pose: 'crawl', sound: 'rustle', p: 0.4, note: 'More room down there, and more mud',
         yes: { text: 'There’s a whole road down here at hare height, with droppings on it. A snare would fit nicely.', do: c => { c.soak(0.08); c.note('run', 'The hare run under the alders'); c.learn('hunt', 0.03); }, log: 'Crawled under some alders and found a hare run' },
         no: { text: 'Wet leaves, black mud and a root for each knee. I arrive on the other side looking recently buried.', do: c => { c.soak(0.16); c.sink(1); } } },
@@ -83,12 +83,12 @@ export default [
     choices: c => [
       { label: 'Back off, very slowly', min: 3, met: 2, pose: 'stand', p: 0.7, note: 'As long as I don’t step on a stick',
         yes: { say: ['One step. Another. Nobody in there looks up.', 'I leave the way you leave a room with a sleeping dog in it.'], do: c => c.scare(3) },
-        no: { text: 'I step on a stick. The humming goes up a note. I do the rest of it at a run, with my arms over my face.', do: c => { c.wind(50); c.scare(10); c.tear(0.06); }, log: 'Backed into a stick beside a wasp nest and had to run' } },
+        no: { text: 'I step on a stick. The humming goes up a note. I do the rest of it at a run, with my arms over my face.', do: c => { c.winded(50); c.scare(10); c.tear(0.06); }, log: 'Backed into a stick beside a wasp nest and had to run' } },
       { label: 'Run for it', min: 1, met: 8, pose: 'stand', sound: 'rustle', note: 'Fast, blind, and whatever falls off stays',
-        then: c => { const id = small(c); return id && c.roll(0.5) ? { text: 'I’m well away before the first of them is out. So is something I was carrying, and I’m not going back to ask.', do: c => { c.take(id); c.wind(45); c.scare(4); }, log: 'Ran from a wasp nest and dropped something on the way' } : { say: ['Straight through a bush and out the other side. Nothing followed. I looked anyway.', 'I ran much farther than a wasp is worth.'], do: c => { c.wind(45); c.scare(4); c.tear(0.05); } }; } },
+        then: c => { const id = small(c); return id && c.roll(0.5) ? { text: 'I’m well away before the first of them is out. So is something I was carrying, and I’m not going back to ask.', do: c => { c.take(id); c.winded(45); c.scare(4); }, log: 'Ran from a wasp nest and dropped something on the way' } : { say: ['Straight through a bush and out the other side. Nothing followed. I looked anyway.', 'I ran much farther than a wasp is worth.'], do: c => { c.winded(45); c.scare(4); c.tear(0.05); } }; } },
       { label: 'Stay put and watch them', min: 8, met: 1.2, pose: 'look', p: 0.6, note: 'Interesting, right up until it isn’t',
         yes: { text: 'Out empty, home with bits of caterpillar. Nobody bumps into anybody. I’ve worked in worse places.', do: c => { c.lift(5); c.ease(4); }, log: 'Watched a wasp nest at work' },
-        no: { text: 'One stops in front of my nose to look at me. Then three. I remember something I have to do elsewhere, quickly.', do: c => { c.wind(55); c.scare(12); } } },
+        no: { text: 'One stops in front of my nose to look at me. Then three. I remember something I have to do elsewhere, quickly.', do: c => { c.winded(55); c.scare(12); } } },
     ] },
 
   { id: 'walk-pack-strap', w: 1.5, rest: 40, when: c => abroad(c) && !c.g.bag && c.load > 18 && c.light > 0.2,
@@ -112,7 +112,7 @@ export default [
         no: { say: 'I’m walking like a man with a wooden leg, and it’s all I can think about.', do: c => { c.tire(4); c.sink(4); } } },
       (c.near.spruce || c.near.birch || c.near.snag) && { label: 'Kick a tree', min: 1, met: 4, pose: 'stand', sound: 'wood', p: 0.35, note: 'It shifts the stone, or the tree',
         yes: { say: 'One good kick and it hops up beside the ankle, where there’s room for it. Science.', do: c => c.lift(3) },
-        no: { text: 'The stone stays. The tree drops a whole winter’s worth of old needles and bark down my neck.', do: c => { c.sink(3); c.wind(10); } } },
+        no: { text: 'The stone stays. The tree drops a whole winter’s worth of old needles and bark down my neck.', do: c => { c.sink(3); c.winded(10); } } },
     ] },
 
   { id: 'walk-better-camp', w: 2, when: c => abroad(c) && c.bank > 9 && c.bank < 60 && c.near.spruce && c.open < 0.7 && c.snow < 0.1 && c.light > 0.35 && c.rain < 0.2 && c.g.world.slope(c.g.p.x, c.g.p.z) < 0.25,

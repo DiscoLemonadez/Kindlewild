@@ -106,7 +106,7 @@ export default [
       { label: 'Go through them all, face by face', doing: 'Thinking of home', min: 25, met: 1.2, pose: 'stand', p: 0.55, note: 'It’ll hurt before it helps, if it helps',
         yes: { text: 'I got to my uncle and the business with the boat, and I laughed out loud. They’re all still there. I only have to go back.', do: c => c.lift(10), log: 'Thought of everyone at home, and laughed' },
         no: { text: 'I couldn’t get one of the faces right. I kept at it, and it kept sliding.', do: c => c.sink(7), log: 'Missed everyone at home' } },
-      (c.near.dead || c.near.spruce) && { label: 'Work until it stops', min: 35, met: 5, pose: 'reach', sound: 'wood', note: 'I’ll be worn out, and the woodpile will be better for it',
+      (c.near.snag || c.near.spruce) && { label: 'Work until it stops', min: 35, met: 5, pose: 'reach', sound: 'wood', note: 'I’ll be worn out, and the woodpile will be better for it',
         then: { say: ['Broke off every dead branch within reach. It’s still there, but it’s too tired to talk.'], do: c => { c.wood('twigs', 2); c.tire(6); c.sink(1); }, log: 'Worked off a bad hour' } },
     ] },
 

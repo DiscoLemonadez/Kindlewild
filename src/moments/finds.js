@@ -53,7 +53,7 @@ export default [
         yes: { say: ['Dust, then bitter, then it turns to gum. An hour of something to do with my jaw.'], do: c => c.lift(4), log: 'Chewed spruce gum all the way along' },
         no: { say: ['Still soft in the middle. My teeth are now one tooth.', 'It has glued itself to everything I own in there.'], do: c => c.sink(2) } },
       { label: 'Give the trunk a good shove', min: 1, met: 6, pose: 'reach', sound: 'snap', p: 0.45, note: 'Dry branches might come down. So might the top',
-        yes: { say: ['A rattle, and an armload of dry branches around my boots.'], do: c => { c.wood('sticks', 2); c.wind(8); }, log: 'Shook firewood out of a dead spruce' },
+        yes: { say: ['A rattle, and an armload of dry branches around my boots.'], do: c => { c.wood('sticks', 2); c.winded(8); }, log: 'Shook firewood out of a dead spruce' },
         no: { text: 'It creaks somewhere high up and the whole top leans out over me. I leave backwards, through a bush. The tree stays up.', do: c => { c.scare(10); c.tear(0.06); }, log: 'Shoved a dead tree, and thought better of it' } },
       { label: 'Remember it for a wet day', note: 'If I can find it again when I need it', then: { say: 'There’ll be a morning when nothing else will burn.', do: c => c.note('pitch', 'Where I saw the pitchy spruce') } },
     ] },

@@ -27,6 +27,7 @@ import { setCursor } from './cursor.js';
 import { word, chartOf, addToMap, whereWords } from './nav.js';
 import { drawMap } from './mapview.js';
 import { THINK } from './voice.js';
+import { Card } from './card.js';
 
 const $ = id => document.getElementById(id), PREFS = 'boreal-prefs-v1';
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -38,20 +39,21 @@ const store = {
 const canSave = store.set('boreal-check', 1), saves = new Saves(store);
 const prefs = { sound: 0.8, music: true, quality: 'auto', ...store.get(PREFS) }; prefs.mix = { river: 0.7, nature: 0.7, music: prefs.music ? 0.7 : 0, ...prefs.mix };
 
-let view, game, slot = 0, playing = false, panel = null, lastPick = null, tying = null;
+let view, game, slot = 0, playing = false, panel = null, lastPick = null, tying = null; const card = new Card($('moment'), el);
 const sound = new Sound(); sound.level = prefs.sound; sound.music = prefs.mix.music > 0; Object.assign(sound.mix, prefs.mix);
 
 // ---------- run ----------
 // Into a run: a new one, or one from a slot. It saves in that slot from then on.
 function begin(n, opts) {
   untie(); slot = n; unsaved = false;
-  game = new Game(opts);
+  card.hide(); game = new Game(opts); game.asks = () => playing && !panel && !menu && !(tying && tying.open);          // nothing is asked while he is busy with a screen
   view.setGame(game);
   if (game.day === 1) game.stats.read = 1; leaf = 0; unread = game.stats.read && game.day > game.stats.read ? game.day : 0;          // a page not read before he left is still waiting
   if (window.__test) window.game = game;
   game.on((type, d) => {
     if (type === 'say') { showSay(d); if (d.tone === 'bad' && speed) setSpeed(1); }           // trouble brings time back to normal
     if (type === 'sleep') { setSpeed(1); if (d) { closePanel(); closeMenu(); } $('night').hidden = !d; $('night').firstElementChild.textContent = 'Sleeping…'; }
+    if (type === 'moment') { if (d && d.scene) { keys.clear(); closeMenu(); } card.show(game, d); }
     if (type === 'pack' || type === 'queue') { if (panel === 'pack' || panel === 'craft') drawPanel(); }
     if (type === 'thing' || type === 'unthing') stale = true;
     if (type === 'showmap') openMap(d); if (type === 'map' && panel === 'map') { $('panel').dataset.sig = ''; drawPanel(); }
@@ -85,7 +87,7 @@ function save() {
   if (!kept && !unsaved && canSave) showSay({ text: 'The game could not be saved. This browser has no room left for it.', tone: 'bad' });
   unsaved = !kept;
 }
-function leave() { save(); untie(); playing = false; game = null; $('hud').hidden = true; $('night').hidden = true; closeMenu(); closePanel(); mainMenu.title(); }
+function leave() { save(); untie(); card.hide(); playing = false; game = null; $('hud').hidden = true; $('night').hidden = true; closeMenu(); closePanel(); mainMenu.title(); }
 
 function showSay({ text, tone }) {
   const p = el('p', { textContent: text, className: tone });
@@ -108,15 +110,16 @@ const mainMenu = home({ el, front, go, html, store, saves, canSave, help, settin
 const letGo = to => { game = null; to(); };                                    // the run on the screen is done with
 
 function help(to) {
-  const card = (name, text) => `<section><h3>${name}</h3><p>${text}</p></section>`;
+  const tip = (name, text) => `<section><h3>${name}</h3><p>${text}</p></section>`;
   front(game ? 'wide' : 'wide home', el('h2', { textContent: 'How to play' }), html(`<div class="tips">
-    ${card('Moving', '<kbd>W A S D</kbd>, or click the ground. <kbd>X</kbd> changes pace. <kbd>Q</kbd> <kbd>E</kbd> turn the view, and the wheel zooms.')}
-    ${card('Doing things', '<kbd>Right-click</kbd> anything: a tree, the ground, water, yourself. Work goes on until it is done. <kbd>Esc</kbd> stops it, and <kbd>Shift</kbd> lines up the next job.')}
-    ${card('Me and my bag', '<kbd>Tab</kbd> opens both. Drag things around or out onto the ground, <kbd>R</kbd> turns one, and a click shows what it is good for.')}
-    ${card('Crafting', '<kbd>C</kbd> shows everything that can be made or built, and where to find what is missing.')}
-    ${card('Finding the way', 'Cut blazes on trees and stack stones, or draw a map on birch bark with charcoal. <kbd>M</kbd> opens it. In the dark or in fog he can lose his way.')}
-    ${card('Time', '<kbd>1</kbd> pauses, <kbd>2</kbd> is normal, <kbd>3</kbd> and <kbd>4</kbd> run faster. The body burns faster too.')}
-    ${card('Saving', 'The game saves by itself, and when you leave. There are five slots, and death empties the one you are in.')}</div>
+    ${tip('Moving', '<kbd>W A S D</kbd>, or click the ground. <kbd>X</kbd> changes pace. <kbd>Q</kbd> <kbd>E</kbd> turn the view, and the wheel zooms.')}
+    ${tip('Doing things', '<kbd>Right-click</kbd> anything: a tree, the ground, water, yourself. Work goes on until it is done. <kbd>Esc</kbd> stops it, and <kbd>Shift</kbd> lines up the next job.')}
+    ${tip('Me and my bag', '<kbd>Tab</kbd> opens both. Drag things around or out onto the ground, <kbd>R</kbd> turns one, and a click shows what it is good for.')}
+    ${tip('Crafting', '<kbd>C</kbd> shows everything that can be made or built, and where to find what is missing.')}
+    ${tip('Finding the way', 'Cut blazes on trees and stack stones, or draw a map on birch bark with charcoal. <kbd>M</kbd> opens it. In the dark or in fog he can lose his way.')}
+    ${tip('Choices', 'Now and then something happens, and time waits while you decide. Click an answer or press its number. No answer is the right one.')}
+    ${tip('Time', '<kbd>1</kbd> pauses, <kbd>2</kbd> is normal, <kbd>3</kbd> and <kbd>4</kbd> run faster. The body burns faster too.')}
+    ${tip('Saving', 'The game saves by itself, and when you leave. There are five slots, and death empties the one you are in.')}</div>
     <p>There are no meters. Watch the light, and listen to what he thinks.</p>
     <p class="soft small">Recordings: birds by kvgarlic, stream by gluckose, wind by Felix Blume, fire by ezwa, and rain by alex36917 (<a style="color:inherit" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, trimmed and filtered).</p>`), go('Back', to, true)); back = to;
 }
@@ -163,7 +166,7 @@ function askFlare() {
   front('', el('h2', { textContent: 'Fire the flare?' }), el('p', { textContent: 'You have one. They will see it and come for you, and this run ends here.' }), go('Not yet', resume, true), go('Fire it and go home', () => game.end('flare'))); back = resume;
 }
 function over({ cause, day }) {
-  untie(); saves.drop(slot); unread = 0; playing = false; closeMenu(); closePanel(); $('hud').hidden = true; $('night').hidden = true;
+  untie(); card.hide(); saves.drop(slot); unread = 0; playing = false; closeMenu(); closePanel(); $('hud').hidden = true; $('night').hidden = true;
   const why = { cold: 'The cold took you. Near the end it did not even feel cold.', thirst: 'Your body ran out of water.', hunger: 'There was nothing left to burn.', fall: 'It was one bad step, and a long way down.', river: 'The river took your feet, and then it held you under.', ice: 'The ice kept breaking under your hands. In the end you could not pull yourself out.', tapout: `You dug out the flare, sat with it a long time, and fired it. ${RESCUE}`, flare: `The flare went up red over the trees and hung there. ${RESCUE}` }[cause];
   const home = cause === 'flare' || cause === 'tapout', all = diary(game), last = all.at(-1);
   if (!home && all.length > 1 && !last.text.length) all.pop();
@@ -308,7 +311,7 @@ addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT' && e.key !== 'Escape') return;
   const k = e.key.toLowerCase();
   if (k === 'escape') {
-    if (panels.drag) panels.stop(); else if (menu) closeMenu(); else if (tying && tying.open) tying.close(); else if (panel) closePanel(); else if (!$('front').hidden) { if (back) back(); } else if (playing && (game.current || game.sitting || game.lying)) { if (game.asleep) game.wake('I sit up in the dark.'); else game.stop(); } else if (playing) pause();
+    if (panels.drag) panels.stop(); else if (menu) closeMenu(); else if (tying && tying.open) tying.close(); else if (card.up && playing) pause(); else if (panel) closePanel(); else if (!$('front').hidden) { if (back) back(); } else if (playing && (game.current || game.sitting || game.lying)) { if (game.asleep) game.wake('I sit up in the dark.'); else game.stop(); } else if (playing) pause();
     return;
   }
   if (!playing) {                                                              // up and down go through whatever a card offers
@@ -316,6 +319,7 @@ addEventListener('keydown', e => {
     const all = [...$('front').querySelectorAll('button:not(:disabled)')], i = all.indexOf(document.activeElement), n = all.length; if (!n) return;
     e.preventDefault(); return all[k === 'arrowdown' ? (i + 1) % n : (Math.max(i, 0) - 1 + n) % n].focus();
   }
+  if (card.up) { if ((k === 'q' || k === 'e') && !e.ctrlKey && !e.metaKey && !e.altKey) turn(k === 'e' ? 1 : -1, e.repeat); return card.key(e); }          // the keys are his answers now
   if (menu && menuKey(e)) return;
   if (k === 'r' && (panels.turn() || (tying && tying.turn && tying.turn()))) return;
   if (k === 'alt' && tying && tying.loose && tying.open) { e.preventDefault(); return tying.loose(true); }
@@ -345,7 +349,7 @@ function bindView(c) {
   };
   c.addEventListener('pointerdown', e => {
     if (!playing || !game) return;
-    sound.start();
+    sound.start(); if (card.up) return;
     if (tying && tying.open) { if (e.button === 0) tying.press ? tying.press(e.clientX, e.clientY) : tying.click(e.clientX, e.clientY); else if (e.button === 2) tying.close(); return; }
     if (e.button === 2) { if (game.asleep && !(game.sleepMode.out > game.t)) game.wake('I sit up and listen.'); return menuAt(e.clientX, e.clientY); }
     if (menu) return closeMenu();
@@ -359,7 +363,7 @@ function bindView(c) {
   c.addEventListener('pointerleave', () => { lastPick = null; view.cursor = null; view.point(null); if (tying) tying.pointer = null; $('tag').hidden = true; });
   c.addEventListener('wheel', e => { e.preventDefault(); view.zoomTo = Math.max(ZOOM.near, Math.min(ZOOM.far, view.zoomTo * Math.exp(Math.sign(e.deltaY) * Math.min(0.14, Math.abs(e.deltaY) * 0.0014)))); }, { passive: false });
 }
-$('day').onclick = () => toggle('log'); $('bPack').onclick = () => toggle('pack'); $('bCraft').onclick = () => toggle('craft'); $('bMenu').onclick = pause;
+$('day').onclick = () => card.up || toggle('log'); $('bPack').onclick = () => card.up || toggle('pack'); $('bCraft').onclick = () => card.up || toggle('craft'); $('bMenu').onclick = pause;
 $('jobstop').onclick = () => game && game.stop();
 $('pace').onclick = e => e.target.dataset.p && setPace(e.target.dataset.p);
 $('speed').onclick = e => { if (e.target.dataset.x && game && !game.asleep) setSpeed(+e.target.dataset.x); if (e.detail) e.target.blur(); };
@@ -401,7 +405,7 @@ function hud(now) {
   if ($('feel').dataset.sig !== sig) { $('feel').dataset.sig = sig; $('feel').replaceChildren(...f.map(x => el('li', { className: x.level < 0 ? 'calm' : 'l' + x.level }, x.word, el('small', { textContent: x.note })))); }
   for (const b of $('pace').children) b.classList.toggle('on', b.dataset.p === g.p.pace);
   const a = g.current, show = a && (a.time > 0 || g.queue.length);
-  $('job').hidden = !show;
+  $('job').hidden = !show || card.up; $('hud').classList.toggle('asked', card.up);
   if (show) { $('jobname').textContent = a.phase === 'walk' && a.time && a.at ? `Going to: ${a.label.toLowerCase()}` : a.label; $('jobnext').textContent = g.queue.length ? `Then: ${g.queue.map(q => q.label.toLowerCase()).join(', ')}` : ''; $('jobbar').style.width = (a.phase === 'work' ? a.spent * 100 : 0) + '%'; }
   // Keep an open screen current without pulling it out from under the pointer.
   const at = `${Math.round(g.p.x)},${Math.round(g.p.z)}`;
@@ -415,7 +419,7 @@ function tick(now) {
   if (playing && game) {
     game.input = steer();
     for (let i = speed; i > 0 && playing && game; i--) game.update(dt);
-    if (unread && playing && !game.asleep && !game.over) morning();
+    if (unread && playing && !card.up && !game.asleep && !game.over) morning();
   }
   if (tying && !tying.frame(dt)) untie();
   if (game && playing) {
@@ -423,7 +427,7 @@ function tick(now) {
       $('tag').hidden = true; view.point(null);
       if (lastPick) { view.cursor = tying.grid ? null : view.ground(lastPick.x, lastPick.y); lastPick.fresh = true; }
       setCursor($('view'), tying.why ? 'no' : 'tie');
-    } else if (lastPick && !menu && !game.asleep) {
+    } else if (lastPick && !menu && !game.asleep && !card.up) {
       if (lastPick.fresh || lastPick.way !== view.right.x || game.moving || now - (lastPick.at || 0) > 250) {
         lastPick.fresh = false; lastPick.at = now; lastPick.way = view.right.x;
         const p = view.pick(lastPick.x, lastPick.y), t = p.things[0], o = p.objects[0], q = p.beasts[0]; view.cursor = p.at;
