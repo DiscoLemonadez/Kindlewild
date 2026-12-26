@@ -2,7 +2,7 @@
 // lets out some smoke, warmth and view, and is a way in for animals. Something hung over it stops most of that again.
 import { ITEMS } from './items.js';
 import { THINK } from './voice.js';
-import { STYLES, TALL, stepsOf, isUp, onSite, fetch, many, WORD } from './rooms.js';
+import { STYLES, TALL, stepsOf, isUp, onSite, fetch, many, kinds, WORD } from './rooms.js';
 
 export const SILL = 1.07, LINTEL = 1.53, HALF = 0.3;          // the opening, in metres above the foot of the wall and to each side of its middle
 export const LOW = 0.9;          // a low wall: over the waist of someone sitting, well under the eyes of someone standing
@@ -58,7 +58,7 @@ export function windowEntries(g, t, at, job) {
       { ...by, ...(have.length > 1 ? { in: 'Cover the window' } : {}), pose: 'reach', sound: 'rustle', note: id === 'boughs' ? 'Stops some of the draft' : 'Stops most of the draft, and the view' });
     if (!have.length) job('Cover the window', 1, 2.4, () => {}, { ...by, why: 'Needs a hide, bark, boughs or a tarp' });
   }
-  const fill = { log: 'round', stack: 'round', pole: 'pole', brush: 'sticks' }[t.style];
-  job('Close up this window', 4, 4, () => { if (!fetch(g, t, fill)) return; noWindow(g, t); g.touch(t); }, { ...by, sound: 'wood', why: onSite(g, t, fill) ? null : `Needs ${many(fill, 1).replace(/^1/, 'one')} beside it`, note: 'Solid wall again', can: () => (onSite(g, t, fill) ? null : `I’m out of ${WORD[fill][1]}.`) });
+  const fill = { log: 'round', stack: 'round', pole: 'pole', brush: 'sticks' }[t.style], there = () => kinds(fill).find(k => onSite(g, t, k) > 0);
+  job('Close up this window', 4, 4, () => { if (!fetch(g, t, there() || fill)) return; noWindow(g, t); g.touch(t); }, { ...by, sound: 'wood', why: there() ? null : `Needs ${many(fill, 1).replace(/^1/, 'one')} beside it`, note: 'Solid wall again', can: () => (there() ? null : `I’m out of ${WORD[fill][1]}.`) });
 }
 const kept = s => { const { id, n, wet, x, y, at, ...rest } = s; return rest; };
