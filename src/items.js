@@ -57,6 +57,7 @@ export const ITEMS = {
   shovel:  { name: 'Wooden shovel', lb: 3, digs: 2.8, info: 'Carved from one split log. Lifts loose soil fast, as long as nobody pries with it.' },
   boughs:  { name: 'Spruce boughs', lb: 6, info: 'Springy. Layered thick, they keep the cold ground away.' },
   debris:  { name: 'Moss and leaves', lb: 4, info: 'Traps still air. The deeper the pile, the warmer the hut.' },
+  mud:     { name: 'Wet mud', lb: 8, info: 'Heavy, cold and sticky. Smeared over moss, it seals a sloped wall until the rain takes it.' },
   roots:   { name: 'Spruce roots', lb: 0.6, info: 'Long and tough. Split and twisted, they make cord.' },
   strips:  { name: 'Willow bark strips', lb: 0.3, info: 'The tough inner bark, peeled long. Twisted against itself, it makes cord.' },
   cord:    { name: 'Cord', lb: 0.2, info: 'Twisted by hand. Strong enough for lashing.' },

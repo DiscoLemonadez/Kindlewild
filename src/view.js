@@ -712,7 +712,7 @@ export class View {
     for (const t of g.things) {
       if (t.type === 'wall') {          // its face counts, up to the top
         if (Math.hypot(t.x - at.x, t.z - at.z) > 4) continue; const c = Math.cos(t.rot), s = Math.sin(t.rot), up = t.done ? 1.7 : 0.2; let hit = false;
-        for (let h = 0; h <= up && !hit; h += 0.2) { const k = h / this.back.y, x = at.x + this.back.x * k - t.x, z = at.z + this.back.z * k - t.z; hit = Math.abs(x * c - z * s) < 0.52 && Math.abs(x * s + z * c) < 0.17; }
+        for (let h = 0; h <= up && !hit; h += 0.2) { const k = h / this.back.y, x = at.x + this.back.x * k - t.x, z = at.z + this.back.z * k - t.z; hit = Math.abs(x * c - z * s) < 0.02 + (t.len || 1) / 2 && Math.abs(x * s + z * c) < 0.17; }
         if (hit) things.push([0.8, t]); continue;
       }
       if (t.type === 'roof') { const k = 2 / this.back.y, x = at.x + this.back.x * k - t.x, z = at.z + this.back.z * k - t.z; if (t.rafters && Math.abs(x) < t.w / 2 + 0.2 && Math.abs(z) < t.d / 2 + 0.2 && !(Math.abs(g.p.x - t.x) < t.w / 2 && Math.abs(g.p.z - t.z) < t.d / 2)) things.push([0.9, t]); continue; }

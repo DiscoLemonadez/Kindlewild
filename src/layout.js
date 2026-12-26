@@ -6,7 +6,7 @@ import { LODGES, lodgeKind } from './lodges.js';
 
 export const CELL = 0.5, QUARTER = Math.PI / 2;
 // How many squares each thing takes, across (x) and along (z) before it is turned.
-const SIZE = { fire: [2, 2], firebase: [2, 2], firesnow: [2, 2], bed: [2, 4], raised: [3, 4], hut: [4, 6], rack: [4, 2], stack: [3, 3], post: [1, 1], seat: [1, 1], carving: [2, 2], cairn: [2, 2], pit: [2, 2], ...Object.fromEntries(Object.entries(LODGES).map(([k, K]) => [k, K.size])) };
+const SIZE = { fire: [2, 2], firebase: [2, 2], firesnow: [2, 2], bed: [2, 4], raised: [3, 4], hut: [4, 6], rack: [4, 2], stack: [3, 3], post: [1, 1], forkpost: [1, 1], seat: [1, 1], carving: [2, 2], cairn: [2, 2], pit: [2, 2], ...Object.fromEntries(Object.entries(LODGES).map(([k, K]) => [k, K.size])) };
 export const onGrid = key => key in SIZE;
 const keyOf = t => (lodgeKind(t) ? t.kind : t.type === 'pile' ? (t.stack ? 'stack' : 'pile') : t.type === 'bed' ? (t.logs ? 'raised' : 'bed') : t.type === 'stump' ? 'seat' : t.type);
 
@@ -25,7 +25,7 @@ export function settle(key, x, z, rot = 0, free = false) {
 // A box on the ground: middle, half sizes, and which way it is turned.
 export const boxAt = (key, p) => { const [w, d] = SIZE[key] || [2, 2]; return { x: p.x, z: p.z, w: w * CELL / 2, d: d * CELL / 2, rot: p.rot || 0 }; };
 function boxOf(t) {
-  if (t.type === 'wall') return { x: t.x, z: t.z, w: 0.5, d: 0.04, rot: t.rot };
+  if (t.type === 'wall') return { x: t.x, z: t.z, w: (t.len || 1) / 2, d: 0.04, rot: t.rot };
   if (t.type === 'trunk') { const L = 6 * t.scale; return { x: t.x + Math.sin(t.rot) * L / 2, z: t.z + Math.cos(t.rot) * L / 2, w: 0.25, d: L / 2, rot: t.rot }; }
   if (t.kind === 'hollow') return { x: t.x, z: t.z, w: 1.05, d: 1.2, rot: t.rot };
   return boxAt(keyOf(t), t);
@@ -51,7 +51,7 @@ function within(b, t) {
   const K = LODGES[t.kind], r = K.size[0] * CELL / 2 - 0.42, c = Math.cos(t.rot || 0), s = Math.sin(t.rot || 0);
   return axes(b).length && [[-1, -1], [1, -1], [1, 1], [-1, 1]].every(([i, k]) => { const [[ax, az], [bx, bz]] = axes(b), x = b.x + ax * b.w * i + bx * b.d * k - t.x, z = b.z + az * b.w * i + bz * b.d * k - t.z; return K.round ? Math.hypot(x, z) < r + 0.12 : Math.abs(x * c - z * s) < r + 0.01 && Math.abs(x * s + z * c) < r + 0.01; });
 }
-const HOT = new Set(['fire', 'firebase', 'firesnow']), OPEN_SKY = new Set(['fire', 'firebase', 'firesnow', 'hut', 'pit', 'cairn']), LOW = new Set(['pit', 'post', 'cairn', 'stack', 'seat']);
+const HOT = new Set(['fire', 'firebase', 'firesnow']), OPEN_SKY = new Set(['fire', 'firebase', 'firesnow', 'hut', 'pit', 'cairn']), LOW = new Set(['pit', 'post', 'forkpost', 'cairn', 'stack', 'seat']);
 // Why this cannot stand here, or null.
 export function layWhy(g, key, p) {
   const w = g.world, b = boxAt(key, p);

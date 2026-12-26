@@ -23,7 +23,7 @@ import { stepEvening, intoBasket } from './evening.js';
 import { hurt, stepHurts, soothe, takeIn, onFoot, nearFire } from './hurts.js';
 import { INJURY } from './injuries.js';
 import { newNav, stepNav, veer, treeGone } from './nav.js';
-import { isRoof, under, quality, settle, footprint, headroom, bedSpot, across, local } from './shelter.js';
+import { isRoof, under, quality, settle, footprint, headroom, bedSpot, across, local, scraps } from './shelter.js';
 import { settleRoof, slabQuality } from './roofing.js';
 import { roomQuality, roomHeat, sameAir, wallCircles, leaveHole } from './rooms.js';
 import { windAt, closedIn, heatShare, stepRocks, rockWatts } from './lee.js';
@@ -323,7 +323,7 @@ export class Game {
   untie(id) {
     for (const t of [...this.things]) if (isRoof(t) && (t.a.id === id || t.b.id === id)) {
       this.strike(t);
-      if (t.type === 'leanto') { this.drop('pole', 1, 0.2, undefined, t.x, t.z); if (t.thatch) this.drop('boughs', t.thatch, t.thatchWet, undefined, t.x, t.z); }
+      if (t.type === 'leanto') scraps(this, t);
       else this.drop('tarp', 1, 0, wornOf(t), t.x, t.z);
       this.say('What I had tied to it comes down too.', 'bad');
     }
