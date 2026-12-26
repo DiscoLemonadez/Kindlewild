@@ -581,9 +581,9 @@ function sleepEntries(g, e, at, place, why, reach, group) {
   const fire = g.nearestFire(at.x, at.z, 4.5), b = g.body;
   const go = mode => () => { g.lieDown(place); g.sleep(mode); };
   const w = why || wideAwake(g);
-  if (fire && isLit(fire.fire)) e.push({ label: 'Sleep, waking to feed the fire', time: 0, at, reach, why: w, done: go({ fire: true }), note: 'Broken sleep, but a warm one' });
+  if (fire && isLit(fire.fire)) e.push({ label: 'Sleep, getting up to feed the fire', time: 0, at, reach, why: w, done: go({ fire: true }), note: 'Warm, but broken sleep. It burns the wood stacked by it' });
   const from = e.length - (fire && isLit(fire.fire) ? 1 : 0);
-  e.push({ label: 'Sleep', time: 0, at, reach, why: w, done: go({}), note: 'The night passes quickly' });
+  e.push({ label: 'Sleep', time: 0, at, reach, why: w, done: go({}), note: fire && isLit(fire.fire) ? `The fire is left to itself. ${lastWords(fire.fire)}` : 'Until morning, if nothing wakes me' });
   if (!(place && place.type === 'hut') && (g.has('debris') || g.has('boughs'))) e.push({ label: 'Rake it over me and sleep', time: 0, at, reach, why: w, done: () => { g.lieDown(place || { type: 'ground', x: g.p.x, z: g.p.z }, true); g.sleep({}); }, note: 'Moss, leaves and boughs from beside me, for a rough blanket. More is warmer' });
   e.push({ label: place && place.type === 'hut' ? 'Crawl in and rest' : place ? 'Lie down and rest' : 'Lie down here', time: 0, at, reach, why, done: () => { g.lieDown(place || { type: 'ground', x: g.p.x, z: g.p.z }); } });
   if (group) for (const q of e.slice(from)) q.in = group;

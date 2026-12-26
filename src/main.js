@@ -51,7 +51,8 @@ function begin(n, opts) {
   if (window.__test) window.game = game;
   game.on((type, d) => {
     if (type === 'say') { showSay(d); if (d.tone === 'bad' && speed) setSpeed(1); }           // trouble brings time back to normal
-    if (type === 'sleep') { setSpeed(1); if (d) { closePanel(); closeMenu(); } $('night').hidden = !d; $('night').firstElementChild.textContent = 'Sleeping…'; }
+    if (type === 'sleep') { setSpeed(1); if (d) { closePanel(); closeMenu(); } $('night').hidden = !d; $('nightword').textContent = 'Sleeping…'; $('heard').textContent = ''; }
+    if (type === 'heard') { const p = $('heard'); p.textContent = d; p.style.animation = 'none'; p.offsetWidth; p.style.animation = ''; }      // a sound that reaches him without waking him
     if (type === 'pack' || type === 'queue') { if (panel === 'pack' || panel === 'craft') drawPanel(); }
     if (type === 'thing' || type === 'unthing') stale = true;
     if (type === 'showmap') openMap(d); if (type === 'map' && panel === 'map') { $('panel').dataset.sig = ''; drawPanel(); }
@@ -149,7 +150,7 @@ function pause() {
 // One day on paper, in his hand.
 const sheet = q => el('article', { className: 'sheet' }, el('header', {}, el('h3', { textContent: `Day ${q.day}` }), el('span', { textContent: q.date })), ...(q.text.length ? q.text : ['Nothing written yet.']).map(t => el('p', { textContent: t })));
 let unread = 0, leaf = 0;                        // the day whose page is ready to be read, and the page the journal is open on (0 is the newest)
-function dawn(day) { unread = day; if (day > 2) game.say(`Day ${day}. Still here.`, 'good'); if (!game.asleep) morning(); }
+function dawn(day) { unread = day; if (day > 2 && !game.asleep) game.say(`Day ${day}. Still here.`, 'good'); if (!game.asleep) morning(); }
 // The page he has just written. It waits until he is awake.
 function morning() {
   const day = unread; unread = 0; game.stats.read = day; playing = false; closeMenu(); closePanel(); $('day').textContent = `Day ${day}`;
@@ -361,6 +362,8 @@ function bindView(c) {
 }
 $('day').onclick = () => toggle('log'); $('bPack').onclick = () => toggle('pack'); $('bCraft').onclick = () => toggle('craft'); $('bMenu').onclick = pause;
 $('jobstop').onclick = () => game && game.stop();
+$('resleep').onclick = e => { if (game && game.lying && !game.asleep) game.sleep(game.night.mode); e.currentTarget.blur(); };
+$('rise').onclick = e => { if (game && game.lying && !game.asleep) game.stop(); e.currentTarget.blur(); };
 $('pace').onclick = e => e.target.dataset.p && setPace(e.target.dataset.p);
 $('speed').onclick = e => { if (e.target.dataset.x && game && !game.asleep) setSpeed(+e.target.dataset.x); if (e.detail) e.target.blur(); };
 addEventListener('visibilitychange', () => { sound.hush(document.hidden); if (document.hidden) { save(); keys.clear(); if (playing) pause(); } });
@@ -403,6 +406,7 @@ function hud(now) {
   const a = g.current, show = a && (a.time > 0 || g.queue.length);
   $('job').hidden = !show;
   if (show) { $('jobname').textContent = a.phase === 'walk' && a.time && a.at ? `Going to: ${a.label.toLowerCase()}` : a.label; $('jobnext').textContent = g.queue.length ? `Then: ${g.queue.map(q => q.label.toLowerCase()).join(', ')}` : ''; $('jobbar').style.width = (a.phase === 'work' ? a.spent * 100 : 0) + '%'; }
+  $('rouse').hidden = !(g.lying && !g.asleep && g.night && g.night.broke && g.env.dark && !show);
   // Keep an open screen current without pulling it out from under the pointer.
   const at = `${Math.round(g.p.x)},${Math.round(g.p.z)}`;
   if (panel === 'log' && now - drawnAt > 1500) { drawnAt = now; drawPanel(); }

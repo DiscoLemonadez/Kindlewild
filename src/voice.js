@@ -29,7 +29,6 @@ export const THINK = {
   out: ['Damn. It’s out.', 'And there it goes. Cold and dark.', 'No, no... out. Start again.', 'Well. That’s that, then.', 'Ash. I turned my back for one minute.', 'Out. All that work, and out.', 'And it got quiet. I hate that kind of quiet.'],
   gust: ['Damn wind nearly had it.', 'That gust flattened it. It needs a wall.', 'Hey! No. Leave it alone.', 'One more like that and I’m starting over.', 'The wind found it.'],
   outAsleep: ['So cold. The fire’s out.', 'Can’t feel my toes. The fire died on me.', 'Something’s wrong. Cold. It’s the fire.', 'Black and cold. How long has it been out?'],
-  lowAsleep: ['Fire’s nearly gone. Up. Feed it.', 'Getting chilly. It wants more wood.', 'Only coals left. Get up, just for a minute.', 'Sleep later. Fire first.'],
   allWood: ['That’s all the wood I’ve got.', 'And that’s the last of it.', 'Woodpile’s gone.', 'Nothing left but bark dust.', 'That’s everything. I need to go get more.'],
   // the pack
   full: ['No room. It can stay on the ground for now.', 'Can’t fit it. Something has to come out first.', 'Pack’s stuffed. I’ll leave it here.', 'Nope. Not without leaving something behind.', 'It won’t go. I’ve tried it three ways.', 'Leave it. It’s not going anywhere.'],
@@ -204,6 +203,19 @@ export const THINK = {
   noise: ['A branch snapped out there. Then nothing.', 'What was that? ...Nothing. Probably nothing.', 'Something small ran over the leaves. Small, I hope.', 'I’m awake. Why am I awake?', 'Hold still. Listen. ...Just the trees.', 'I dreamed someone was calling me.'],
   coldSleep: ['Too cold to sleep. Get up. If I stay here I won’t wake up.', 'No. Get up. Move, get a fire going, anything.'],
   coldWake: ['Shivered myself awake. The cold’s getting in somewhere.', 'The ground’s eating my heat. More under me next time.'],
+  // the night, and what breaks it
+  bigWake: ['Something big just went by. I felt it in the ground.', 'Heavy steps. Right there. ...Going away.', 'That was no hare. Something huge, walking past in the dark.', 'Branches breaking. Big feet. Don’t move. ...It’s going.'],
+  gustWake: ['That wind. The whole forest is leaning.', 'Listen to it roar. I hope everything’s tied down.'],
+  dreamWake: ['A dream. Just a dream. I’m still here.', 'I was home. Then I wasn’t.', 'Bad dream. Heart’s going like a drum.'],
+  rainWake: ['Rain on my face. Of course.', 'I’m getting wet. I need something over me.'],
+  woodGone: ['That was the last of the wood by the fire.', 'Reached for another piece. There isn’t one.', 'No more wood in reach. It won’t last long now.'],
+  fireGone: ['Morning. The fire’s dead. I slept right through it.', 'Light out. Cold ash. I’ll have to start it again.'],
+  fedAsleep: ['More wood on. Back down.', 'Half awake. Two sticks on the coals.', 'Up on one elbow. The fire takes another piece.'],
+  halfRain: ['Rain, on something that isn’t me.', 'Dripping, somewhere outside.'],
+  halfSnow: ['It’s gone very quiet out there. Snow.', 'A soft hiss. Snow coming down.'],
+  halfWind: ['Wind, high up in the trees.', 'The treetops, moving.'],
+  halfFire: ['The fire settles.', 'A pop from the fire. Warm.'],
+  halfQuiet: ['Nothing. Just the trees.', 'Turned over. Gone again.', 'My own breathing.', 'Quiet.'],
   longNight: ['I’ve slept all I can. Still dark out there.', 'Wide awake, and no sign of morning.', 'Slept out. These nights just keep going.'],
   // the year turning. The first few come once in a run
   firstFrost: ['Everything’s white and crunchy. First frost.', 'Frost. The moss snaps when I step on it.', 'White grass this morning. So it’s starting.', 'Ice on every blade. That’s the end of summer, right there.', 'Frost already. How much wood have I got?'],
