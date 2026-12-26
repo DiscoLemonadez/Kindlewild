@@ -43,13 +43,15 @@ export class Walling extends Placing {
     const was = this.open, list = (this.placed || []).filter(t => !t.gone && !t.done), g = this.game; super.close(); this.placed = []; if (!was || !list.length || g.over || g.asleep) return;
     const brush = [...new Set(list.flatMap(t => brushIn(g, { x: t.x, z: t.z, w: halfOf(t), d: 0.25, rot: t.rot })))], t = list.sort((a, b) => Math.hypot(a.x - g.p.x, a.z - g.p.z) - Math.hypot(b.x - g.p.x, b.z - g.p.z))[0];
     g.order({ label: 'Mark out the walls', time: 0.2 + list.length * 0.08 + brushTime(brush), met: 3, at: { x: t.x, z: t.z }, reach: 1.3, pose: 'kneel', sound: 'wood', done: () => {
-      pullBrush(g, brush); const j = !g.queue.length && !t.gone && buildJob(g, t.b); if (j && !j.why) g.queue.push(j); else if (j) g.say(`${j.why.replace('Needs', 'I need')}.`);
+      pullBrush(g, brush); if (g.queue.length) return;
+      // Pieces that do not touch, like the two ends of a tarp, are put up one after the other.
+      for (const b of new Set(list.filter(q => !q.gone).map(q => q.b))) { const j = buildJob(g, b); if (j && !j.why) g.queue.push(j); else if (j) { g.say(`${j.why.replace('Needs', 'I need')}.`); break; } }
     } });
   }
   breaks() { return [{ ...this.piece, done: 9 }]; }
   model() { this.group.add(this.pale({ ...this.piece, done: stepsOf(this.piece).length, x: this.aim.x, z: this.aim.z, rot: 0 })); }
   glide(dt) {
-    const p = this.piece, key = [p.len, p.grip, p.tall, p.door, p.gap, p.ends, (p.base - this.game.world.height(p.x, p.z)).toFixed(2)].join(); if (key !== this.drawn) { this.drawn = key; this.empty(); if (this.now) this.model(); }
+    const p = this.piece, key = [p.len, p.grip, p.tall, p.tops, p.door, p.gap, p.ends, (p.base - this.game.world.height(p.x, p.z)).toFixed(2)].join(); if (key !== this.drawn) { this.drawn = key; this.empty(); if (this.now) this.model(); }
     if (this.now) p.rot = this.now.rot + (mod(p.rot - this.now.rot + Q, Math.PI) - Q);          // the short way round
     const at = p, w = this.game.world, u = this.floor.material.uniforms, k = 1 - Math.exp(-dt * 26); if (!this.now) { this.now = { x: at.x, z: at.z, rot: at.rot }; this.model(); }
     const n = this.now, far = Math.hypot(at.x - n.x, at.z - n.z) > 6; n.x += (at.x - n.x) * (far ? 1 : k); n.z += (at.z - n.z) * (far ? 1 : k); n.rot += (at.rot - n.rot) * k;

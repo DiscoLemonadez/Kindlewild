@@ -45,7 +45,7 @@ export function windowEntries(g, t, at, job) {
   }
   if (!isUp(t)) return;
   if (!t.gap) {
-    if ((t.len || 1) < 0.96 || (t.tall ?? TALL) < LINTEL + 0.06) return;
+    if (t.tops || (t.len || 1) < 0.96 || (t.tall ?? TALL) < LINTEL + 0.06) return;
     const brush = t.style === 'brush', tool = chops(g), fast = tool === 'saw' ? 0.8 : tool === 'hatchet' ? 1.6 : 1;
     job('Cut a window here', CUT[t.style] * (brush ? 1 : fast), brush ? 3 : 4.8, () => { if (!brush) { if (!fetch(g, t, 'sticks')) return; } t.gap = 1; if (t.style === 'log' || t.style === 'stack') g.drop('split', 2, 0.25, undefined, g.p.x, g.p.z); if (!brush) t.done = stepsOf(t).length; g.gain('shelter', 0.05); g.touch(t); g.say(THINK.windowCut, 'good'); },
       { ...by, pose: tool === 'saw' ? 'saw' : 'chop', sound: brush ? 'rustle' : tool === 'saw' ? 'saw' : 'chop', why: brush ? (g.edge() ? null : 'Needs something with an edge') : !tool ? 'Needs an axe, a saw or a stone hatchet' : onSite(g, t, 'sticks') ? null : 'Needs a bundle of sticks for the frame', note: brush ? 'Light and a view. It lets in the wind too' : 'Light and a view, and wind too. Sticks frame it, so the cut ends stay put', can: () => (brush || onSite(g, t, 'sticks') ? null : 'I need sticks to frame it.') });
