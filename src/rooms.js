@@ -231,7 +231,7 @@ function plain(g, b) {
   if (up && walls.every(t => t.low)) return up < walls.length ? 'Low, and not done yet.' : 'Low enough to see over. It’ll break the wind for a fire, or for me if I sit.';
   if (up < walls.length) return up ? 'Some of the walls are up. The rest are still on the ground.' : 'The first courses are down. A long way to go.';
   if (roofs.some(r => roofShare(r) < 1)) return 'Walls all round. Now it needs a roof.';
-  return S === STYLES.log ? (walls.some(t => t.style === 'log' && !t.chink && !t.door) ? 'Solid. But I can feel the wind between the logs.' : 'Tight as a drum. I could stay the winter in this.') : S === STYLES.pole ? 'Poles all round, set close. Food would be safe in here.' : 'It’s only brush, but the wind has to work to get in.';
+  return S === STYLES.log ? (walls.some(t => t.style === 'log' && !t.chink && !t.door) ? 'Solid. But I can feel the wind between the logs.' : 'Tight as a drum. I could stay the winter in this.') : S === STYLES.stack ? 'Logs laid close. The wind goes round it, not through.' : S === STYLES.pole ? 'Poles all round, set close. Food would be safe in here.' : 'It’s only brush, but the wind has to work to get in.';
 }
 // Solid pieces, as circles to walk around. Doorways stay open.
 export function wallCircles(t, out, x, z, r) {
