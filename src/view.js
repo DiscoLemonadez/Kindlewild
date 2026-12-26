@@ -670,7 +670,7 @@ export class View {
   lineOn(dt) {
     const q = this.g.glance, made = q && this.beasts.shown.get(q.a.id);
     const faint = !this.pointed && q && made && made.show.value > 0.5;      // before that its shape is not there to draw round
-    if (q && ((faint && (q.left -= dt) <= 0) || (q.wait -= dt) <= 0)) this.g.glance = null;
+    if (q && !(this.g.moment && this.g.moment.a === q.a && this.g.moment.scene) && ((faint && (q.left -= dt) <= 0) || (q.wait -= dt) <= 0)) this.g.glance = null;
     const want = faint ? 0.38 * smooth(0, 0.6, Math.min(q.left, q.wait)) : 1;
     this.select.set(this.pointed || (faint ? { id: q.a.id, group: made.group } : null));
     if (this.pointed || faint) this.select.strength = this.select.seen > 0.05 ? this.select.strength + (want - this.select.strength) * (1 - Math.exp(-dt * 14)) : want;
