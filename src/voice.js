@@ -215,7 +215,7 @@ export const THINK = {
   halfSnow: ['It’s gone very quiet out there. Snow.', 'A soft hiss. Snow coming down.'],
   halfWind: ['Wind, high up in the trees.', 'The treetops, moving.'],
   halfFire: ['The fire settles.', 'A pop from the fire. Warm.'],
-  halfQuiet: ['Nothing. Just the dark.', 'Turned over. Gone again.', 'My own breathing.', 'Quiet.'],
+  halfQuiet: ['Nothing. Just the trees.', 'Turned over. Gone again.', 'My own breathing.', 'Quiet.'],
   longNight: ['I’ve slept all I can. Still dark out there.', 'Wide awake, and no sign of morning.', 'Slept out. These nights just keep going.'],
   // the year turning. The first few come once in a run
   firstFrost: ['Everything’s white and crunchy. First frost.', 'Frost. The moss snaps when I step on it.', 'White grass this morning. So it’s starting.', 'Ice on every blade. That’s the end of summer, right there.', 'Frost already. How much wood have I got?'],

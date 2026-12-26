@@ -31,7 +31,7 @@ import { lodgeCircles, stepLodges } from './lodges.js';
 import { stepRoots } from './hollow.js';
 import { wadeOn, logUnder, stepPlight } from './ford.js';
 import { onSlope } from './steep.js';
-import { bedtime, stepSleep } from './sleep.js';
+import { bedtime, stepSleep, upAgain } from './sleep.js';
 import { stepBlaze, homecoming } from './blaze.js';
 import { stepCanvas, weaken, dropWeights, wornOf } from './canvas.js';
 import { remember, built, fromOld, slim, stepJournal } from './journal.js';
@@ -509,18 +509,18 @@ export class Game {
     this.emit('pose');
   }
   sleep(mode = {}) {
-    this.asleep = true; this.sleepMode = mode; this.sleptFrom = this.t; this.warned = 0; bedtime(this, mode);
+    this.asleep = true; this.sleepMode = mode; this.sleptFrom = this.t; bedtime(this, mode);
     this.emit('sleep', true);
   }
   wake(text, tone) {
     if (!this.asleep) return;
-    this.asleep = false; if (this.night && this.night.mode === this.sleepMode) this.night.broke = true;
+    this.asleep = false; if (this.night && this.night.mode === this.sleepMode) this.night.broke = this.env.dark;
     this.emit('sleep', false);
     if (text) this.say(text, tone);
   }
   getUp() {
     if (this.back) { this.p.x = this.back.x; this.p.z = this.back.z; this.back = null; }
-    this.lying = false; this.heaped = false; this.inside = null; this.asleep = false; if (this.night) this.night.broke = false;
+    this.lying = false; this.heaped = false; this.inside = null; this.asleep = false; upAgain(this);
     this.emit('sleep', false); this.emit('pose');
   }
 
@@ -675,7 +675,7 @@ export class Game {
     stepHurts(this, dt); stepMind(this, dt); stepEvening(this, dt); if (this.over) return;
 
     if (this.asleep) stepSleep(this, dt);
-    if (this.day !== wasDay) this.dawn();
+    if (this.day !== wasDay) { this.lastDay = this.day; this.dawn(); }
     this.lastDay = this.day;
     if (env.dark && wasDark === false && !this.asleep) this.say(env.lit ? THINK.darkFire : THINK.dark);
     this.wasDark = env.dark; stepNav(this, dt);

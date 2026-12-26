@@ -150,7 +150,7 @@ function pause() {
 // One day on paper, in his hand.
 const sheet = q => el('article', { className: 'sheet' }, el('header', {}, el('h3', { textContent: `Day ${q.day}` }), el('span', { textContent: q.date })), ...(q.text.length ? q.text : ['Nothing written yet.']).map(t => el('p', { textContent: t })));
 let unread = 0, leaf = 0;                        // the day whose page is ready to be read, and the page the journal is open on (0 is the newest)
-function dawn(day) { unread = day; if (day > 2) game.say(`Day ${day}. Still here.`, 'good'); if (!game.asleep) morning(); }
+function dawn(day) { unread = day; if (day > 2 && !game.asleep) game.say(`Day ${day}. Still here.`, 'good'); if (!game.asleep) morning(); }
 // The page he has just written. It waits until he is awake.
 function morning() {
   const day = unread; unread = 0; game.stats.read = day; playing = false; closeMenu(); closePanel(); $('day').textContent = `Day ${day}`;

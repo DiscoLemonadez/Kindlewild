@@ -107,6 +107,7 @@ label { color: var(--soft); font-size: 15px; } input { display: block; font: inh
 .volumes input::-webkit-slider-thumb { -webkit-appearance: none; width: 20px; height: 20px; margin-top: -7px; border-radius: 50%; background: var(--ink); } .volumes input::-moz-range-thumb { width: 20px; height: 20px; border: 0; border-radius: 50%; background: var(--ink); }
 kbd { font: inherit; font-weight: 700; color: #f2c5de; }
 @media (max-width: 720px) { .two, #panel.kit .three { grid-template-columns: minmax(0, 1fr); } #panel.kit { --cell: calc((100vw - 70px) / 10); } .me { max-height: none; } #panel header { flex-wrap: wrap; } .cols { grid-template-columns: 1fr; gap: 6px; } nav button { padding: 9px 10px; } #says { bottom: 220px; } #job { bottom: 150px; min-width: 260px; } #front { background: rgba(12, 18, 13, .8); } }
+@media (max-width: 720px) { #rouse { bottom: 150px; flex-wrap: wrap; justify-content: center; max-width: 86vw; } #rouse b { width: 100%; text-align: center; margin: 0; } }
 @media (prefers-reduced-motion: reduce) { #says p, #says, #job { transition: none; } }
 
 /* choosing what to carry in */
