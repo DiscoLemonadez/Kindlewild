@@ -12,7 +12,7 @@ await page.addInitScript(() => { window.__test = 1; if (!localStorage.getItem('b
 await open(); ok(/BETA/.test(await text('.beta')), 'BETA banner: ' + (await text('.beta')).replace(/\n/g, ' ')); ok(!await has('.item:has-text("Resume")'), 'nobody has played, so no Resume'); await sizes('first');
 await page.keyboard.press('ArrowDown'); ok(await run(() => /Start Game/.test(document.activeElement.innerText)), 'the arrow keys walk the menu');
 await item('Load Game'); ok(await page.locator('.slots li').count() === 5 && await page.locator('.slots li.none').count() === 5, 'five empty slots'); await page.keyboard.press('Escape'); ok(await has('.menu'), 'Esc goes back');
-await item('Settings'); ok(await page.locator('.volumes input').count() === 4, 'settings open'); await page.click('text=Back');
+await item('Settings'); ok(await page.locator('.volumes input').count() === 4, 'settings open'); await page.click('#front >> text=Back');
 
 await item('Start Game'); ok(await page.locator('.people button:not(:disabled)').count() === 1 && await page.locator('.people button').count() === 5, 'five people, one of them ready'); ok(/Fall/.test(await text('.times [aria-pressed=true]')), 'fall unless he says otherwise'); await sizes('setup');
 const first = { Spring: ['May 1', 259], Summer: ['June 15', 304], Fall: ['August 15', 0], Winter: ['November 15', 92] }; let n = 0;
