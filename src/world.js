@@ -37,6 +37,8 @@ export const KINDS = {
   bunk:     { name: 'Broken bunk', solid: 0.3, tall: 0.6, wide: 0.9 },
   shelf:    { name: 'Fallen shelf', solid: 0, tall: 0.5, wide: 0.7 },
   overhang: { name: 'Rock overhang', solid: 0, tall: 3, wide: 3, blocks: [[-2.5, 0, 0.75], [2.5, 0, 0.75], [-2.5, -1.2, 0.8], [2.5, -1.2, 0.8], [-1.4, -2, 0.7], [0, -2, 0.7], [1.4, -2, 0.7]] },
+  crag:     { name: 'Outcrop', solid: 1.7, tall: [4.4, 3.4, 5.2], wide: [2.3, 2.5, 2.1] },          // bare rock the frost has split into standing slabs, high up where nothing else breaks the wind
+  spire:    { name: 'Rock spire', solid: 2.7, tall: 18, wide: 3.4 },
   seam:     { name: 'Split rock', solid: 0.7, tall: 1.2, wide: 1.1 },
 };
 
@@ -69,11 +71,15 @@ export class World {
     const M = this.range; if (!M || z > M.foot + 90 || z < M.back - 90) return 0;
     const t = M.foot + (noise(x / 260, 7.3, this.seed + 51) - 0.5) * 170 - z, wall = smooth(0, 470, t) * (1 - smooth(640, 1150, t)); if (wall <= 0) return 0;
     const ridge = 1 - Math.abs(2 * fbm(x / 210, z / 170, this.seed + 52, 3) - 1) * 1.6, pass = 0.6 + 0.4 * smooth(0.28, 0.5, noise(x / 420, 2.1, this.seed + 53));          // here and there a lower way over
-    return M.high * wall * pass * (0.42 + 0.58 * clamp(ridge, 0, 1)) + wall * (fbm(x / 26, z / 26, this.seed + 54, 3) - 0.5) * 17;
+    const h = M.high * wall * pass * (0.42 + 0.58 * clamp(ridge, 0, 1)) + wall * (fbm(x / 26, z / 26, this.seed + 54, 3) - 0.5) * 17;
+    // The slopes go up in steps: a shelf he can walk, then a rock face. The faces come and go, so there is always a way round.
+    const bare = 0.8 * smooth(0.40, 0.58, noise(x / 58, z / 58, this.seed + 59)) * smooth(16, 40, h); if (!bare) return h;
+    const off = 24 * noise(x / 90, z / 90, this.seed + 60), q = (h + off) / 24, n = Math.floor(q); return (n + lerp(q - n, smooth(0.56, 0.80, q - n), bare)) * 24 - off;
   }
   // How far from flowing stream k is on this row: 0 where it runs, more where its valley fades out, 160 where there is none.
   gap(k, z) {
-    const M = this.range; if (M && z < M.foot) { const head = k === this.lake.k ? M.head : M.foot - 70 * hash2(k, 5, this.seed + 55), dry = 160 * Math.min(smooth(head, head - 110, z), smooth(M.back - 200, M.back, z)); if (dry) return dry; }
+    const M = this.range; if (M && z < M.foot) { if (k === this.lake.k) return z < M.head ? 160 : 0;          // it comes down over the rocks, already a river
+      const head = M.foot - 70 * hash2(k, 5, this.seed + 55), dry = 160 * Math.min(smooth(head, head - 110, z), smooth(M.back - 200, M.back, z)); if (dry) return dry; }
     const L = this.lake; if (!L || Math.abs(k - L.k) !== 1) return 0;
     const end = k - L.k === L.side ? L.joins : L.z; if (z <= end) return 0;
     return 160 * Math.min(smooth(end, end + 110, z), 1 - smooth(L.springs[k] - 260, L.springs[k], z));
@@ -233,6 +239,8 @@ export class World {
     // Large boulders first, so that the trees keep clear of them. Every third square or so has one, on ground level enough to camp beside it.
     if (this.land >= 5) for (let i = 0; i < 2; i++) { const x = X(), z = Z(), roll = r(); if (roll < 0.22 && this.bank(x, z) > 7 && this.slope(x, z) < 0.35) add('boulder', x, z, 3.1, { scale: 0.85 + r() * 0.35 }); }
 
+    if (high) for (let i = 0; i < 5; i++) { const x = X(), z = Z(), roll = r(), y = this.height(x, z); if (y > TIMBER - 18 && roll < 0.16 + 0.24 * smooth(TIMBER, TIMBER + 40, y) && this.slope(x, z) < 0.8) add('crag', x, z, 3.6, { scale: 0.7 + r() * 0.5 }); }          // outcrops on the bare slopes
+
     if (this.land >= 6) { const x = X(), z = Z(), roll = r(); if (roll < 0.3 && this.bank(x, z) > 6 && this.slope(x, z) < 0.35 && this.open(x, z) < 0.75) add('roots', x, z, 3, { scale: 0.9 + r() * 0.25 }); }
 
     for (let i = 0; i < 74; i++) {
@@ -322,7 +330,7 @@ export class World {
   windShelter(x, z) {
     let cover = 0;
     for (const o of this.near(x, z, 11)) {
-      const w = { spruce: 1, birch: 0.35, sapling: 0.5, snag: 0.12, char: 0.08, cabin: 3.2, overhang: 3, seam: 0.3, rock: 0.25, willow: 0.4, dwarf: 0.12 }[o.kind];
+      const w = { spruce: 1, birch: 0.35, sapling: 0.5, snag: 0.12, char: 0.08, cabin: 3.2, overhang: 3, crag: 3, spire: 3, seam: 0.3, rock: 0.25, willow: 0.4, dwarf: 0.12 }[o.kind];
       if (w) cover += w * (o.kind === 'spruce' ? 1 - 0.09 * (o.left.boughs || 0) : 1) * (1 - Math.hypot(o.x - x, o.z - z) / 13);
     }
     return clamp(1 - Math.exp(-cover / 5.5), 0, 0.92);
