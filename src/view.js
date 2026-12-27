@@ -599,7 +599,7 @@ export class View {
           float deep = smoothstep(0.03, 0.42, vD), far = smoothstep(0.7, 2.6, vD) * calm;
           vec3 c = mix(vec3(0.062, 0.082, 0.058), vec3(0.008, 0.036, 0.040), deep); c = mix(c, mix(vec3(0.040, 0.034, 0.020), vec3(0.010, 0.017, 0.016), smoothstep(0.05, 0.75, vD)), pond); c = mix(c, mix(vec3(0.046, 0.066, 0.052), vec3(0.007, 0.040, 0.050), smoothstep(0.05, 1.1, vD)), clear); c = mix(c, mix(vec3(0.006, 0.020, 0.026), vec3(0.005, 0.024, 0.040), clear), far);
           float foam = smoothstep(0.60, 0.70, rip + (0.09 - vD) * 1.3) * smoothstep(0.24, 0.02, vD) * (1.0 - calm);
-          c = mix(c + uSky * (0.030 + 0.16 * smoothstep(0.54, 0.70, rip)), vec3(0.62, 0.68, 0.66), foam * 0.6);
+          c = mix(c + uSky * (0.030 + 0.16 * (1.0 - 0.68 * clear) * smoothstep(0.54, 0.70, rip)), vec3(0.62, 0.68, 0.66), foam * 0.6);
           gIce = 0.0; float clearness = mix(mix(0.58, 0.95, deep), mix(0.72, 0.97, smoothstep(0.05, 0.6, vD)), calm) * smoothstep(0.0, 0.05, vD);
           // Ice grows out from the shallows. A dark lead stays open over the deepest water until it is thick.
           if (uIce > 0.0002) { vec4 slow = texture2D(uNoise, vW.xz * 0.09), quick = texture2D(uNoise, vW.xz * 0.41); float reach = uIce * 3.6 + smoothstep(0.03, 0.09, uIce) + calm * smoothstep(0.004, 0.03, uIce) * (4.0 + 7.0 * clear), over = reach - vD - 0.012 + ((slow.r - 0.5) * 0.55 + (quick.g - 0.5) * 0.22) * min(1.0, reach * 2.2);
