@@ -49,8 +49,8 @@ export class Grade {
         c *= mix(vec3(1.0), vec3(0.60, 0.65, 0.74), uClouds * smoothstep(0.50, 0.64, n));
         // Mist fills the low ground and leaves the tops of the trees clear.
         float drift = texture2D(tNoise, w.xz * 0.016 + uDrift * 1.7 + vec2(uTime * 0.0016, 0.0)).b * 0.6 + texture2D(tNoise, w.xz * 0.043 - uDrift + vec2(0.0, uTime * 0.0021)).a * 0.4;
-        float mist = uMist * exp(-max(0.0, w.y - uLow) * 0.42) * (0.30 + 1.25 * smoothstep(0.36, 0.66, drift));
-        float away = distance(w.xz, uMan.xz); mist *= 1.0 - uFog * mix(0.78, 0.30, smoothstep(4.0, 20.0, away));          // in fog he always sees his own few steps
+        float mist = uMist * exp(-max(0.0, max(w.y, -0.1) - uLow) * 0.42) * (0.30 + 1.25 * smoothstep(0.36, 0.66, drift));
+        float away = distance(w.xz, uMan.xz); mist *= mix(0.25, 1.0, smoothstep(-0.35, 0.25, w.y)); mist *= 1.0 - uFog * mix(0.78, 0.30, smoothstep(4.0, 20.0, away));          // in fog he always sees his own few steps
         c = mix(c, uMistC, clamp(mist, 0.0, 0.85));
         // Fog closes in with distance from him. It thins toward the treetops and never hides the land.
         if (uFog > 0.003) { float veil = smoothstep(6.0, 30.0, away + (drift - 0.5) * 16.0) * (0.24 + 0.20 * smoothstep(0.36, 0.66, drift)) + 0.07; veil *= mix(1.0, 0.72, smoothstep(2.0, 9.0, w.y - uLow)); c = mix(c, mix(uMistC, vec3(dot(uMistC, vec3(0.333))), 0.35), clamp(veil * uFog, 0.0, 0.54)); }

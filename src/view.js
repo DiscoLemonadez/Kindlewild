@@ -18,6 +18,8 @@ import { lightFigure, outlineThing, thingLine } from './figure.js';
 import { look as lookOf, blend } from './looks.js';
 import { Grade } from './grade.js';
 import { painted, season, LAND, SNOW, whiten } from './paint.js';
+import { auroraAt, aurora, makeSky, CURTAINS } from './aurora.js';
+import { Steam, steamAt, breakup, spring, FLOES, ICE_OUT } from './steam.js';
 import { Sight } from './sight.js';
 import { Alive } from './alive.js';
 import { Beasts } from './beasts.js';
@@ -43,6 +45,7 @@ const above = (alt, floor) => floor + Math.log(1 + Math.exp((alt - floor) * 14))
 export const ZOOM = { near: 15, start: 25, far: 54 };  // metres across the screen
 const CELLS = 56;
 
+const MIST = new THREE.Color(), GLOW = new THREE.Color(), CURTAIN = new THREE.Color(0x7fdca4), GREEN = new THREE.Color(0x3fd88a), ROSE = new THREE.Color(0xe08ac0), UNDER = new THREE.Color(0x1d5a48);
 const SPOT = new THREE.Vector3(), PALE = new THREE.Color(0xffffff);
 const FLAT = { cLeaf: 1, cMoss: 1, cPebble: 1, cTwig: 1, cShroom: 1 }, WILTS = { cWeed: 1, cCotton: 1, cFern: 1, cShroom: 1, cLily: 1, cLilyB: 1 }, c1 = o => o.fallen !== undefined;
 
@@ -107,7 +110,7 @@ export class View {
     for (const name in M) this.pools[name] = this.makePool(M[name], 64);
     this.noiseTex = T.softNoise(); this.puff = T.puff();
     this.marks = new MarkMap(); this.sunAt = { value: new THREE.Vector2(1, 0) };
-    this.groundMat = this.makeGround(); this.waterMat = this.makeWater();
+    this.eyeAt = { value: new THREE.Vector3() }; this.fromAt = { value: new THREE.Vector2(1, 1) }; this.steam = new Steam(this.scene, this.noiseTex); this.groundMat = this.makeGround(); this.waterMat = this.makeWater();
     this.tiles = new Map();
     this.props = makeProps(this);
     this.thingMeshes = new Map();
@@ -115,6 +118,7 @@ export class View {
     this.makeRain(); this.makeSnowfall(); this.makeSmoke(); this.makeHighlight();
     this.select = new Select(); this.grading = Grade.works(this.r) ? new Grade(this.r, this.noiseTex) : null; if (this.grading) this.grading.pick = this.select;      // without it, the plain picture is shown
     this.sight = new Sight(); this.alive = new Alive(this); this.beasts = new Beasts(this); this.time = 0;
+    this.dome = makeSky(); this.scene.add(this.dome); this.eye = new THREE.PerspectiveCamera(62, 1, 0.3, 400); this.gaze = null;          // gaze: { yaw, pitch } while he is looking up at the sky
     this.falling = [];
     this.lastFill = null;
     this.size();
@@ -240,9 +244,11 @@ export class View {
     if (widx.length) {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(wpos, 3)); g.setAttribute('aDepth', new THREE.Float32BufferAttribute(wet, 1)); g.setAttribute('aCalm', new THREE.Float32BufferAttribute(calm, 1));
+      // How far across its stream each spot is, so that floes follow the bends, and how big a floe that stream can carry.
+      const run = []; for (let i = 0; i < wpos.length; i += 3) { const X = wpos[i], Z = wpos[i + 2], k = calm[i / 3] ? null : w.nearest(X, Z); run.push(k === null ? 0 : X - w.riverCentre(k, Z), k !== null && w.isRiver(k, Z) ? 2.9 : 1.15); } g.setAttribute('aRun', new THREE.Float32BufferAttribute(run, 2));
       g.setAttribute('normal', new THREE.Float32BufferAttribute(wpos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3)); g.setIndex(widx);
       tile.water = new THREE.Mesh(g, this.waterMat); tile.water.receiveShadow = true; tile.water.renderOrder = 2;
-      this.scene.add(tile.water);
+      this.scene.add(tile.water); tile.steam = this.steam.over(g);
     }
     return tile;
   }
@@ -256,7 +262,7 @@ export class View {
     }
     return out;
   }
-  dropTile(t) { this.scene.remove(t.mesh); t.mesh.geometry.dispose(); if (t.water) { this.scene.remove(t.water); t.water.geometry.dispose(); } }
+  dropTile(t) { this.scene.remove(t.mesh); t.mesh.geometry.dispose(); if (t.water) { this.scene.remove(t.water); this.steam.drop(t.steam); t.water.geometry.dispose(); } }
 
   groundCover(cx, cz) {
     const w = this.g.world, r = rng(Math.floor(hash2(cx, cz, w.seed + 4242) * 4294967296)), out = [];
@@ -603,22 +609,22 @@ export class View {
   makeWater() {
     const m = new THREE.MeshPhysicalMaterial({ roughness: 0.4, specularIntensity: 0.3, transparent: true, depthWrite: false });
     m.onBeforeCompile = s => {
-      Object.assign(s.uniforms, shared, { uNoise: { value: this.noiseTex },  });
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aDepth, aCalm; varying float vD, vCalm; varying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvD = aDepth; vCalm = aCalm; vW = position;');
+      Object.assign(s.uniforms, shared, aurora, spring, { uFrom: this.fromAt, uNoise: { value: this.noiseTex }, uEye: this.eyeAt });
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aDepth, aCalm; attribute vec2 aRun; varying float vD, vCalm; varying vec2 vRun; varying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvD = aDepth; vCalm = aCalm; vRun = aRun; vW = position;');
       s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying float vD, vCalm; varying vec3 vW; uniform sampler2D uNoise; uniform float uTime, uIce, uSnow; uniform vec3 uSky; float rip, gIce, gSnow = 0.0;')
+        .replace('#include <common>', '#include <common>\nvarying float vD, vCalm; varying vec3 vW; uniform sampler2D uNoise; uniform float uTime, uIce, uSnow; uniform vec3 uSky; float rip, gIce, calm0, gSnow = 0.0; uniform vec3 uAur, uEye; uniform vec4 uBreak; uniform vec2 uFrom; varying vec2 vRun;' + FLOES + CURTAINS(26))
         .replace('#include <color_fragment>', `
           vec2 flow = vec2(0.02, -0.11) * uTime;
           float a = texture2D(uNoise, vW.xz * vec2(0.50, 0.21) + flow).r, b = texture2D(uNoise, vW.xz * vec2(1.15, 0.52) + flow * 1.7 + 0.4).g;
           rip = a * 0.6 + b * 0.4;
           // A pond has no current: slow, faint breaths of wind on dark water.
-          float calm = smoothstep(0.0, 0.9, abs(vCalm)), clear = smoothstep(0.0, 0.9, vCalm), pond = calm - clear; rip = mix(rip, 0.5 + 0.30 * (texture2D(uNoise, vW.xz * 0.16 + vec2(0.010, 0.007) * uTime).b * 0.6 + texture2D(uNoise, vW.zx * 0.37 - vec2(0.009, 0.012) * uTime).r * 0.4 - 0.5) + clear * 0.34 * (a * 0.35 + b * 0.65 - 0.5), calm);          // a lake has room for small waves
+          float calm = calm0 = smoothstep(0.0, 0.9, abs(vCalm)), clear = smoothstep(0.0, 0.9, vCalm), pond = calm - clear; rip = mix(rip, 0.5 + 0.30 * (texture2D(uNoise, vW.xz * 0.16 + vec2(0.010, 0.007) * uTime).b * 0.6 + texture2D(uNoise, vW.zx * 0.37 - vec2(0.009, 0.012) * uTime).r * 0.4 - 0.5) + clear * 0.34 * (a * 0.35 + b * 0.65 - 0.5), calm);          // a lake has room for small waves
           if (vD < 0.005) discard;
           float deep = smoothstep(0.03, 0.42, vD), far = smoothstep(0.7, 2.6, vD) * calm;
           vec3 c = mix(vec3(0.062, 0.082, 0.058), vec3(0.008, 0.036, 0.040), deep); c = mix(c, mix(vec3(0.040, 0.034, 0.020), vec3(0.010, 0.017, 0.016), smoothstep(0.05, 0.75, vD)), pond); c = mix(c, mix(vec3(0.046, 0.066, 0.052), vec3(0.007, 0.040, 0.050), smoothstep(0.05, 1.1, vD)), clear); c = mix(c, mix(vec3(0.006, 0.020, 0.026), vec3(0.005, 0.024, 0.040), clear), far);
           float foam = smoothstep(0.60, 0.70, rip + (0.09 - vD) * 1.3) * smoothstep(0.24, 0.02, vD) * (1.0 - calm);
           c = mix(c + uSky * (0.030 + 0.16 * (1.0 - 0.68 * clear) * smoothstep(0.54, 0.70, rip)), vec3(0.62, 0.68, 0.66), foam * 0.6);
-          gIce = 0.0; float clearness = mix(mix(0.58, 0.95, deep), mix(0.72, 0.97, smoothstep(0.05, 0.6, vD)), calm) * smoothstep(0.0, 0.05, vD);
+          vec3 wet = c; gIce = 0.0; float clearness = mix(mix(0.58, 0.95, deep), mix(0.72, 0.97, smoothstep(0.05, 0.6, vD)), calm) * smoothstep(0.0, 0.05, vD);
           // Ice grows out from the shallows. A dark lead stays open over the deepest water until it is thick.
           if (uIce > 0.0002) { vec4 slow = texture2D(uNoise, vW.xz * 0.09), quick = texture2D(uNoise, vW.xz * 0.41); float reach = uIce * 3.6 + smoothstep(0.03, 0.09, uIce) + calm * smoothstep(0.004, 0.03, uIce) * (4.0 + 7.0 * clear), over = reach - vD - 0.012 + ((slow.r - 0.5) * 0.55 + (quick.g - 0.5) * 0.22) * min(1.0, reach * 2.2);
             gIce = smoothstep(0.0, 0.022, over);
@@ -627,9 +633,14 @@ export class View {
             float crack = 1.0 - smoothstep(0.004, 0.013, abs(texture2D(uNoise, vW.zx * 0.055 + 0.21).g - 0.5)); sheet = mix(sheet, vec3(0.46, 0.53, 0.57), crack * 0.45 * smoothstep(0.05, 0.3, over));
             float drift = smoothstep(0.30, 0.70, slow.g * 0.55 + quick.b * 0.45); gSnow = smoothstep(drift * 0.07, drift * 0.07 + 0.03, uSnow) * smoothstep(0.05, 0.22, over) * 0.96;
             c = mix(c, sheet, gIce); clearness = mix(clearness, 0.97, gIce); rip *= 1.0 - gIce; }
+          if (uBreak.w > 0.001) ${ICE_OUT}
           diffuseColor.rgb = c; diffuseColor.a = clearness;`)
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.62, gIce);')
-        .replace('#include <opaque_fragment>', `${whiten('gSnow')}\n#include <opaque_fragment>`)
+        .replace('#include <opaque_fragment>', `
+          // Still water and bare ice are a mirror for the lights. Each spot shows the part of the sky that an eye above the shore would see in it, broken by the ripples.
+          if (uAur.x > 0.004 && gSnow < 0.98) { vec3 to = normalize(vW - uEye); vec2 n = (vec2(texture2D(uNoise, vW.xz * 0.31 + uTime * 0.013).r, texture2D(uNoise, vW.zx * 0.27 - uTime * 0.011).g) - 0.5) * mix(0.16, 0.05, max(gIce, calm0)) + (rip - 0.5) * 0.10 * (1.0 - gIce);
+            vec3 up = normalize(vec3(to.x + n.x, -to.y, to.z + n.y)); outgoingLight = outgoingLight * (1.0 - 0.62 * min(1.0, uAur.x * 1.4) * (1.0 - gIce)) + curtains(up, uAur) * mix(mix(0.12, 0.27, calm0), 0.11, gIce) * smoothstep(0.02, 0.25, vD) * (1.0 - gSnow); }
+          ${whiten('gSnow')}\n#include <opaque_fragment>`)
         .replace('#include <normal_fragment_maps>', `
           { float h = rip * 0.5; vec2 e = vec2(dFdx(h), dFdy(h)); vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition);
             vec3 r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1);
@@ -812,19 +823,23 @@ export class View {
     const dark = look('dark'); dark.ambient *= 1.7;         // eyes get used to the dark
     const night = blend(dark, look('moon'), moon), sunPower = q.power * smooth(-0.06, 0.06, s.alt), moonPower = night.power * (1 - smooth(-0.17, -0.07, s.alt));
     blend(q, night, 1 - day);
-    q.direct = s.alt > -0.06 ? sunPower : moonPower;
+    q.direct = s.alt > -0.06 ? sunPower : moonPower; const byMoon = moonPower * moon;
+    // The northern lights are a lamp as wide as the sky. They come from high in the north, greener than anything else at night, and the strong ones throw soft shadows.
+    const sheen = this.northern(dt), lit = sheen.level * sheen.level * 0.6 + sheen.level * 0.4, byLights = s.alt < -0.17 && lit * 3 > byMoon;
+    if (byLights) q.direct = lerp(moonPower, lerp(1.5, 0.85, white) * (0.92 + 0.08 * Math.sin(aurora.uAur.value.z * 0.7)), lit);
+    if (lit > 0.002) { const over = lit * (1 - 0.45 * moon); q.sky.lerp(GREEN.clone().lerp(ROSE, 0.15 * sheen.hot), 0.24 * over); q.bounce.lerp(UNDER, 0.35 * over); q.ambient += lerp(-0.4, -1.6, white) * over * over; q.saturation += 0.16 * over; q.contrast += 0.06 * over; q.mist *= 1 - 0.6 * over; q.mistC.lerp(UNDER, 0.5 * over); q.haze.lerp(UNDER, 0.4 * over); }
     // Clouds, rain and nightfall all arrive gently.
     const last = this.look, skip = !last || Math.abs(g.t - this.lookAt) > 20;
     this.lookAt = g.t; this.look = skip ? q : blend(last, q, 1 - Math.exp(-dt * 1.2));
     const aim = (alt, az) => new THREE.Vector3(-Math.sin(az) * Math.cos(alt), Math.sin(alt), Math.cos(az) * Math.cos(alt)).normalize();
     const bySun = s.alt > -0.06;
     // The true direction, so shadows tell the time and which way is north. Small jumps of the clock are eased over.
-    const aimed = bySun ? aim(above(s.alt, 0.18), s.az) : aim(above(m.alt, 0.2), m.az);
+    const aimed = bySun ? aim(above(s.alt, 0.18), s.az) : byLights ? aim(0.95, Math.PI - 0.6 + 0.5 * Math.sin(aurora.uAur.value.z * 0.021)) : aim(above(m.alt, 0.2), m.az);
     if (skip || !this.sunAim || this.sunAim.bySun !== bySun) this.sunAim = { bySun, d: aimed };
     else this.sunAim.d.lerp(aimed, 1 - Math.exp(-dt * 5)).normalize();
     this.sunDir = this.sunAim.d.clone();
     const now = this.look;
-    this.sun.color.copy(bySun ? q.sun : night.sun); this.sun.intensity = now.direct;
+    this.sun.color.copy(bySun ? q.sun : night.sun); if (byLights) this.sun.color.lerp(CURTAIN, Math.min(1, lit * 2.2)); this.sun.intensity = now.direct;
     this.sky.color.copy(now.sky); this.sky.groundColor.copy(now.bounce); this.sky.intensity = now.ambient;
     this.r.toneMappingExposure = now.exposure;
     this.scene.fog.color.copy(now.haze); this.scene.fog.near = now.near; this.scene.fog.far = now.far;
@@ -844,10 +859,17 @@ export class View {
     this.rainU.uL.value.copy(this.sky.color).multiplyScalar(0.12 + 1.1 * day); this.falls.update(this.g.p, innerHeight / (this.zoom / this.aspect), this.rainU.uL.value);
   }
 
+  // How strong the northern lights are now, and where their curtains have got to. They come and go gently, whatever the clock does.
+  northern(dt) {
+    const g = this.g, to = this.lights || auroraAt(g.weather, g.t), u = aurora.uAur.value, jump = this.lights || Math.abs(g.t - (this.auroraAt ?? -1e9)) > 20, k = jump ? 1 : 1 - Math.exp(-dt * 0.9);
+    this.auroraAt = g.t; u.x = lerp(u.x, to.level, k); u.y = lerp(u.y, to.hot, k); u.z = (u.z + dt * (0.5 + 0.9 * u.x)) % 4096; return { level: u.x, hot: u.y };
+  }
+
   // The season as it is shown follows the season as it is, gently, so nothing jumps when time runs fast.
   seasons(dt) {
     const s = { ...newSeason(), ...(this.g.season || {}) }, y = this.year, k = y ? 1 - Math.exp(-dt * 1.6) : 1; if (!y) this.year = { ...s }; else for (const n in s) if (Number.isFinite(s[n])) y[n] = Math.abs(s[n] - y[n]) < 1e-5 ? s[n] : lerp(y[n] ?? s[n], s[n], k);
     const now = this.year, was = this.filledAt; season.uSnow.value = now.snow; season.uFrost.value = now.frost; season.uLeaves.value = now.leaves; season.uBloom.value = now.bloom; season.uGreen.value = greenBy(this.g.t); season.uIce.value = now.ice;
+    { const b = breakup(this.g), u = spring.uBreak.value; u.set(lerp(u.x, b.run, k), lerp(u.y, b.still, k), u.z + dt * (0.35 + 0.35 * b.run), lerp(u.w, b.rot, k)); this.fromAt.value.set(this.back.x, this.back.z); }
     if (was && (Math.abs(was.leaves - now.leaves) > 0.02 || Math.abs(was.bloom - now.bloom) > 0.02 || Math.abs(was.berries - now.berries) > 0.05 || (was.snow !== now.snow && Math.abs(Math.min(0.15, was.snow) - Math.min(0.15, now.snow)) > 0.004))) this.lastFill = null;
   }
   snowing(dt, w, day) {
@@ -890,6 +912,7 @@ export class View {
     Object.assign(this.cam, { left: -hw, right: hw, top: hh, bottom: -hh });
     this.cam.position.copy(this.focus).addScaledVector(this.back, 110); this.cam.lookAt(this.focus); this.cam.updateProjectionMatrix();
 
+    this.eyeAt.value.copy(this.focus).addScaledVector(this.back, Math.max(14, this.zoom * 0.5));
     this.light(dt);
     // Shadows follow the view in whole-texel steps so they do not shimmer.
     const S = this.sun.shadow.camera, ext = this.shadowReach(Math.max(hw * 1.15, hh * 1.65) + 7), tex = 2 * ext / this.sun.shadow.mapSize.x, q = this.sunDir;
@@ -914,6 +937,7 @@ export class View {
     for (const { group } of this.thingMeshes.values()) for (const l of group.userData.lines || []) { if (l.userData.middle && l.userData.wide !== heavy) { l.userData.wide = heavy; l.scale.setScalar(1 + heavy); l.position.copy(l.userData.middle).multiplyScalar(-heavy); } l.visible = !(l.parent.material.transparent && l.parent.material.opacity < 0.95); }
     this.moveSpot(dt);
     this.updateFires(dt);
+    { const w = g.env.weather, d = this.look, sun = g.weather.sun(g.t), jump = Math.abs(g.t - (this.steamAt ?? -1e9)) > 20, from = shared.uGust.value; this.steamAt = g.t; this.steam.step(dt, steamAt(g), { x: from.x * (0.4 + w.wind * 0.35), y: from.y * (0.4 + w.wind * 0.35) }, smooth(0.02, 0.22, sun.alt), MIST.copy(d.mistC).multiplyScalar(lerp(0.75, 1.15, sun.light)), GLOW.copy(this.sun.color).multiplyScalar(1.5), sun.alt > -0.05 ? 1 - smooth(0.12, 0.4, sun.alt) : 0, jump); }
     { const u = shared.uGust.value; this.alive.frame(dt, u.x, u.y, this.gust || 0); }
     this.beasts.frame(dt);
     this.marks.update(g.marks, p.x, p.z);
@@ -928,7 +952,17 @@ export class View {
     this.falling = this.falling.filter(f => !f.done);
     this.rainU.uC.value.set(this.focus.x, this.focus.y - 4, this.focus.z); this.rainU.uS.value = this.zoom * 1.5 + 8; this.flakeU.uC.value.copy(this.rainU.uC.value); this.flakeU.uS.value = 72;
     this.lightPeople(dt); thingLine(this.person.light, innerWidth, innerHeight, 1.3 * (STYLE.line || 1));
-    if (this.grading) { this.air(dt); this.see(dt); this.lineOn(dt); this.select.step(dt || 0.016); this.grading.u.uLine.value = 1.5 * this.r.getPixelRatio(); this.grading.render(this.scene, this.cam); } else this.r.render(this.scene, this.cam);
+    if (this.grading) { this.air(dt); this.see(dt); this.lineOn(dt); this.select.step(dt || 0.016); this.grading.u.uLine.value = 1.5 * this.r.getPixelRatio(); if (this.gaze) this.lookUp(); else this.grading.render(this.scene, this.cam); } else this.r.render(this.scene, this.cam);
+  }
+
+  // What he sees when he lifts his head: the camp and the trees from low behind him, and the whole sky over them.
+  lookUp() {
+    const e = this.eye, z = this.gaze, u = this.grading.u, p = this.g.p, x = p.x - Math.sin(z.yaw) * z.off, zz = p.z - Math.cos(z.yaw) * z.off, open = shared.uOpenSize.value, kept = open.map(o => o.clone());
+    e.fov = z.fov || 62; e.aspect = this.aspect; e.position.set(x, Math.max(this.groundAt(x, zz), this.groundAt(p.x, p.z)) + z.high, zz); e.lookAt(e.position.x + Math.sin(z.yaw) * Math.cos(z.pitch), e.position.y + Math.sin(z.pitch), e.position.z + Math.cos(z.yaw) * Math.cos(z.pitch)); e.near = z.off * 0.62; e.updateProjectionMatrix();
+    this.eyeAt.value.copy(e.position); for (const o of open) o.set(0, 0); this.dome.visible = true; const pick = this.grading.pick; this.grading.pick = null;
+    const was = { uMist: u.uMist.value, uFog: u.uFog.value, uClouds: u.uClouds.value, uAO: u.uAO.value, uShaft: u.uShaft.value, uPick: u.uPick.value }, see = u.uSee.value.z; for (const n in was) u[n].value = 0; u.uSee.value.z = 0;
+    this.grading.render(this.scene, e);
+    for (const n in was) u[n].value = was[n]; u.uSee.value.z = see; this.grading.pick = pick; this.dome.visible = false; open.forEach((o, i) => o.copy(kept[i]));
   }
 
   // Where his feet are: the ground, or the ice once it bears over that depth of water. The same reach as in the water's picture.
@@ -954,8 +988,8 @@ export class View {
     const g = this.g, u = this.grading.u, on = this.backdrop !== g, lights = [];
     for (const { t, group } of this.thingMeshes.values()) if (t.type === 'fire' && group.userData.glow > 0.05) lights.push([t.x, t.z, 4 + 7 * Math.min(1.4, Math.sqrt((group.userData.heat || 0) / 9))]);
     if (this.lamp.intensity > 0.5) lights.push([this.lamp.position.x, this.lamp.position.z, 13 * Math.min(1, this.lamp.intensity / 15)]);
-    if (on) this.sight.update(g, dt, { look: this.lookWay(dt), ground: (x, z) => this.groundAt(x, z), mist: Math.min(1.5, u.uMist.value + u.uFog.value * 1.1), lights });
-    u.tSee.value = this.sight.tex; u.uSee.value.set(this.sight.scale, this.sight.px * 0.8, on ? 1 : 0); u.uVeilC.value.copy(this.look.cool); u.uDim.value.set(0.83, 0.90);
+    this.sight.sheen = aurora.uAur.value.x; if (on) this.sight.update(g, dt, { look: this.lookWay(dt), ground: (x, z) => this.groundAt(x, z), mist: Math.min(1.5, u.uMist.value + u.uFog.value * 1.1), lights });
+    u.tSee.value = this.sight.tex; u.uSee.value.set(this.sight.scale, this.sight.px * 0.8, on ? 1 - 0.7 * aurora.uAur.value.x : 0); u.uVeilC.value.copy(this.look.cool); u.uDim.value.set(0.83, 0.90);
   }
   // From a ridge, a meadow or a lake shore the view slowly widens a little, and closes in again under the trees.
   reachOut(dt) {
