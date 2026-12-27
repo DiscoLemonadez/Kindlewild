@@ -142,7 +142,7 @@ function stepIll(g, h) {
 }
 
 // ---------- looking after himself ----------
-const cleanWater = g => g.goods().find(s => s.clean && s.water >= 0.2), rawWater = g => g.goods().find(s => !s.clean && s.water >= 0.2);
+const cleanWater = g => g.goods().find(s => s.clean && !s.brew && s.water >= 0.2), rawWater = g => g.goods().find(s => !s.clean && s.water >= 0.2);
 export const AID_USES = 8;
 function useAid(g) {
   const s = g.stack('aid'); if (!s) return false;

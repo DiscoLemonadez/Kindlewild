@@ -151,7 +151,7 @@ export default [
     ] },
 
   { id: 'last-bite', w: 4, when: c => home(c) && treat(c),
-    title: 'The last of it', text: c => ({ pemmican: 'That’s the last of the pemmican.', trailmix: 'One handful of trail mix left. I can see a raisin.', cooked: 'One piece of roasted meat left, the one with the crisp edge.', cookfish: 'One piece of roasted fish left, with the skin still on.', drymeat: 'One strip of dried meat left.' })[treat(c)] + ' I’ve been walking around it all day.',
+    title: 'The last of it', text: c => ({ pemmican: 'That’s the last of the pemmican.', trailmix: 'One handful of trail mix left. I can see a raisin.', cooked: 'One piece of cooked meat left, the one with the crisp edge.', cookfish: 'One piece of cooked fish left, with the skin still on.', drymeat: 'One strip of dried meat left.' })[treat(c)] + ' I’ve been walking around it all day.',
     choices: c => { const id = treat(c); return [
       { label: 'Eat it now, slowly', min: 15, met: 1.2, pose: 'stand', note: 'Then it’s gone',
         then: { text: 'I made it last. I chewed until there was nothing left to chew, and then a bit more. It was very good.', do: c => { meal(c, id); c.lift(9); }, log: 'Ate the last of something good, slowly' } },
