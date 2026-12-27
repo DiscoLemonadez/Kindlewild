@@ -3,7 +3,7 @@ import { ITEMS, waterWord, wetWord, foodWord, describe } from './items.js';
 import { POCKETS, spanOf, sizeOf, allowed, fits, inPack, lashed } from './carry.js';
 import { WEAR, wearEntries } from './hurts.js';
 import { CLOTHES, LOADS, WARMTH, bodyParts, heatWords, loadStep, vitals } from './body.js';
-import { RECIPES, missing, where, stepOf } from './recipes.js';
+import { RECIPES, GROUPS, find, standing, where } from './recipes.js';
 import { selfMenu, itemMenu, thingMenu, emptyArms, packDown } from './actions.js';
 import { boxes, keyOf, layOut, moveJob, refuses, roomAtSquare, seat } from './loot.js';
 import { dressEntry } from './drying.js';
@@ -284,16 +284,19 @@ export class Panels {
 
   // ---------- crafting ----------
   craft(p, g) {
-    const why_ = new Map(RECIPES.map(q => [q, missing(g, q)])), can = q => !why_.get(q);
-    // It opens on the last thing made, if that can be made again, or else on something that can be made now.
-    if (p.dataset.shows !== 'craft') { this.recipe = (this.used && can(this.used) && this.used) || RECIPES.find(q => can(q) && Object.keys(q.needs).length) || RECIPES.find(can) || this.used || RECIPES[0]; this.ask = null; }
-    const r = this.recipe, step = r.then && stepOf(g, r), begun = step && r.then.includes(step.label);
-    const sig = JSON.stringify(['craft', r.name, begun && step.label, this.ask, [...why_.values()], Object.keys({ ...r.needs, ...r.later }).map(k => g.count(k)), g.edge()]);
+    const all = standing(g), by = new Map(all.map(q => [q.r, q])), can = q => !by.get(q).why, ready = q => by.get(q).ready;
+    // It opens on what was asked for, or the last thing made, if that can be made again, or else on something that can be finished now.
+    if (p.dataset.shows !== 'craft') { this.recipe = (this.used && can(this.used) && this.used) || RECIPES.find(q => ready(q) && Object.keys(q.needs).length) || RECIPES.find(ready) || RECIPES.find(can) || this.used || RECIPES[0]; this.ask = null; this.sought = ''; }
+    if (this.want) { this.recipe = this.want; this.want = null; this.ask = null; this.sought = ''; this.reveal = true; }
+    const r = this.recipe, { why, short, step, begun } = by.get(r);
+    const sig = JSON.stringify(['craft', r.name, begun && step.label, this.ask, this.sought, all.map(q => [q.why, q.ready]), Object.keys({ ...r.needs, ...r.later }).map(k => g.count(k)), g.edge()]);
     if (sig === this.sig && p.dataset.shows === 'craft') return;
-    const was = p.dataset.shows === 'craft' && p.querySelector('.recipes'), top = was ? was.scrollTop : 0, focus = was && document.activeElement && document.activeElement.dataset.recipe;
-    this.sig = sig; p.dataset.shows = 'craft'; p.className = 'wide craft';
-    const list = el('div', { className: 'recipes' });
-    const now = RECIPES.filter(can), groups = [...(now.length ? [['With what I have', now]] : []), ...[...new Set(RECIPES.map(q => q.group))].map(k => [k, RECIPES.filter(q => q.group === k && !can(q))])];
+    const was = p.dataset.shows === 'craft' && p.querySelector('.recipes'), top = was ? was.scrollTop : 0, focus = was && document.activeElement && document.activeElement.dataset.recipe, typing = was && document.activeElement === p.querySelector('.seek') ? document.activeElement.selectionStart : null, same = was && p.dataset.sought === this.sought;
+    this.sig = sig; p.dataset.shows = 'craft'; p.className = 'wide craft'; p.dataset.sought = this.sought;
+    const list = el('div', { className: 'recipes' }), seek = el('input', { type: 'search', className: 'seek', placeholder: 'Search everything I can make', ariaLabel: 'Search everything I can make', autocomplete: 'off', spellcheck: false, value: this.sought });
+    seek.oninput = () => { this.sought = seek.value; this.craft(p, g); };
+    const now = RECIPES.filter(ready), groups = this.sought.trim() ? [['What I found', find(this.sought)]] : [['What I can finish now', now], ...GROUPS.map(k => [k, RECIPES.filter(q => q.group === k && !ready(q))])];
+    if (!groups.some(q => q[1].length)) list.append(el('p', { textContent: 'Nothing I know how to make.' }));
     for (const [name, some] of groups) if (some.length) list.append(el('h3', { textContent: name }), el('div', { className: 'cards' }, ...some.map(q => {
       const b = el('button', { className: can(q) ? '' : 'no', onclick: () => { this.recipe = q; this.ask = null; this.craft(p, g); } }, svg(icon(q.icon, sizeOf(q.icon).h > sizeOf(q.icon).w)), el('span', { textContent: q.name }));
       b.setAttribute('aria-pressed', q === r); b.dataset.recipe = q.name; return b;
@@ -304,16 +307,18 @@ export class Panels {
       const open = this.ask === id, b = el('button', { className: 'need short', title: 'Where to find it', onclick: () => { this.ask = open ? null : id; this.craft(p, g); } }, ...inside); b.dataset.need = id; b.setAttribute('aria-expanded', open);
       return el('div', {}, b, ...(open ? [el('p', { className: 'where', textContent: where(id) })] : []));
     };
-    const why = why_.get(r), have = (id, n) => { const got = g.count(id), alt = got < n && (r.or || []).some(k => g.count(k) >= n); return need(id, id, ITEMS[id].name + (alt ? ', or sticks' : ''), got >= n || alt, alt ? 'have it' : `${Math.min(got, 99)} of ${n}`); };
-    const go = button(begun ? step.label : r.make ? 'Make it' : r.tie ? 'Choose the two ends' : 'Choose a place', () => { this.used = r; if (r.make) g.order(stepOf(g, r)); else this.ui.build(r); }, why);
+    const have = (id, n) => { const got = g.count(id), alt = got < n && (r.or || []).some(k => g.count(k) >= n); return need(id, id, ITEMS[id].name + (alt ? ', or sticks' : ''), got >= n || alt, alt ? 'have it' : `${Math.min(got, 99)} of ${n}`); };
+    const go = button(begun ? step.label : r.make ? 'Make it' : r.tie ? 'Choose the two ends' : 'Choose a place', () => { this.used = r; if (r.make) g.order({ ...step }); else this.ui.build(r); }, why);
     go.classList.add('main');
-    p.replaceChildren(this.screens('craft'), el('div', { className: 'two' }, list, el('section', { className: 'recipe' },
+    p.replaceChildren(this.screens('craft'), el('div', { className: 'two' }, el('div', {}, seek, list), el('section', { className: 'recipe' },
       el('h2', { textContent: r.name }), el('p', { textContent: r.text }),
       ...(begun ? [el('h3', { textContent: 'Already begun' }), el('p', { textContent: step.note })] : Object.keys(r.needs).length || r.edge ? [el('h3', { textContent: 'To start' }), ...Object.keys(r.needs).map(k => have(k, r.needs[k])), ...(r.edge ? [need('edge', 'knife', 'Something sharp', g.edge(), g.edge() ? 'have it' : 'missing')] : [])] : [el('h3', { textContent: 'Needs nothing but time' })]),
       ...(r.later ? [el('h3', { textContent: 'To finish it' }), ...Object.keys(r.later).map(k => have(k, r.later[k]))] : []),
-      el('div', { className: 'acts' }, go), ...(why ? [el('p', { className: 'soft', textContent: /^Needs /.test(why) ? 'Click what is missing to see where it is found.' : why + '.' })] : []),
+      el('div', { className: 'acts' }, go), ...(short.length ? [el('p', { className: 'soft', textContent: 'I can start it now, but there isn’t enough here to finish it.' })] : []), ...(why ? [el('p', { className: 'soft', textContent: /^Needs /.test(why) ? 'Click what is missing to see where it is found.' : why + '.' })] : []),
       el('p', { className: 'soft', textContent: 'What lies on the ground beside me counts too.' }))));
-    p.querySelector('.recipes').scrollTop = top; if (focus) p.querySelector(`[data-recipe="${focus}"]`)?.focus({ preventScroll: true });
+    list.scrollTop = same || !was ? top : 0; if (typing !== null) { seek.focus({ preventScroll: true }); seek.setSelectionRange(typing, typing); }
+    if (this.reveal) { this.reveal = false; list.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'center' }); }
+    if (focus) p.querySelector(`[data-recipe="${focus}"]`)?.focus({ preventScroll: true });
   }
 }
 

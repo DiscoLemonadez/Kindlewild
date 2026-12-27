@@ -707,7 +707,17 @@ function groundMenu(g, spot, near) {
   viewEntries(g, put, at);
   if (!g.bag) e.push({ label: 'Set my pack down here', time: 0.4, met: 2.4, at, reach: 0.9, pose: 'kneel', sound: 'rustle', note: 'Lighter without it, but what is inside stays here', done: () => g.setPackDown(at.x, at.z) });
   e.push({ label: 'Walk here', time: 0, at, reach: 0.3, done: () => {} });
+  shelve(e);
   return { title: 'Ground', entries: rounds(e, () => groundMenu(g, { x: at.x, z: at.z }, near)), target: null };
+}
+// The ground offers a great deal, so it is kept on a few shelves, always in the same order.
+const SHELVES = ['Gather', 'Fire and camp', 'Shelter', 'Walls and roofs', 'Hunt and trap', 'Clear and dig', 'Snow', 'Look around', 'Rest'];
+const SHELF = { Build: 'Fire and camp', 'A wall, piece by piece': 'Walls and roofs', 'A roof, square by square': 'Walls and roofs', 'Walls and a roof': 'Shelter', Trap: 'Hunt and trap', Hunt: 'Hunt and trap', Clear: 'Clear and dig', Dig: 'Clear and dig', Look: 'Look around' };
+const POSTS = new Set(['post', 'forkpost']), ROOFED = /^String up the tarp|ridgepole/;
+function shelve(e) {
+  for (const q of e) q.in = POSTS.has(q.key) ? 'Walls and roofs' : ROOFED.test(q.label) ? 'Shelter' : /^(Look over this spot|Feel the wind|Check the sky)$/.test(q.label) ? 'Look around' : /^Set my pack down/.test(q.label) ? 'Rest' : SHELF[q.in] || q.in;
+  const at = q => { const i = SHELVES.indexOf(q.in); return i < 0 ? SHELVES.length : i; };
+  e.sort((a, b) => at(a) - at(b));
 }
 // After the first of several layers, carry straight on with the next.
 function layMore(g, t) { const m = thingMenu(g, t), n = m && m.entries.find(q => (q.rep === 'bed' || q.rep === 'slats') && !q.why); if (n) g.queue.unshift(n); }
@@ -850,5 +860,5 @@ export function selfMenu(g) {
   if (!g.sitting && !g.lying) e.push({ label: 'Which way is camp?', time: 0.1, met: 1.3, at: null, pose: 'look', done: () => askHome(g) });
   e.push(...spotEntries(g)); e.push(...makeEntries(g));
   if (!g.asleep && !g.plight) e.push({ label: 'Fire my flare and go home', time: 0, instant: true, done: () => g.emit('flare') });
-  return { title: 'Me', entries: e, target: null };
+  return { title: 'Me', self: true, entries: e, target: null };
 }
