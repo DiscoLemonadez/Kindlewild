@@ -115,10 +115,9 @@ const letGo = to => { game = null; to(); };                                    /
 function help(to) {
   const tip = (name, text) => `<section><h3>${name}</h3><p>${text}</p></section>`;
   front(game ? 'wide' : 'wide home', el('h2', { textContent: 'How to play' }), html(`<div class="tips">
+    <section class="first"><svg viewBox="0 0 40 56" aria-hidden="true"><path class="lit" d="M20 2 A18 18 0 0 1 38 20 V24 H20 Z"/><rect x="2" y="2" width="36" height="52" rx="18"/><path d="M2 24 H38 M20 2 V24"/></svg><div><h3><kbd>Right-click</kbd> to do anything</h3><p>Right-click a tree, the ground, water, a fire or yourself, and pick from what can be done there. Work goes on until it is done. <kbd>Esc</kbd> stops it, and <kbd>Shift</kbd> lines up the next job.</p></div></section>
     ${tip('Moving', '<kbd>W A S D</kbd>, or click the ground. <kbd>X</kbd> changes pace. <kbd>Q</kbd> <kbd>E</kbd> turn the view, and the wheel zooms.')}
-    ${tip('Doing things', '<kbd>Right-click</kbd> anything: a tree, the ground, water, yourself. Work goes on until it is done. <kbd>Esc</kbd> stops it, and <kbd>Shift</kbd> lines up the next job.')}
-    ${tip('Me and my bag', '<kbd>Tab</kbd> opens both. Drag things around or out onto the ground, <kbd>R</kbd> turns one, and a click shows what it is good for.')}
-    ${tip('Crafting', '<kbd>C</kbd> shows everything that can be made or built, and where to find what is missing.')}
+    ${tip('Bag and crafting', '<kbd>Tab</kbd> opens my bag. Drag things to move them, <kbd>R</kbd> turns one, and a click shows its uses. <kbd>C</kbd> shows all that can be made, and where to find what is missing.')}
     ${tip('Finding the way', 'Cut blazes on trees and stack stones, or draw a map on birch bark with charcoal. <kbd>M</kbd> opens it. In the dark or in fog he can lose his way.')}
     ${tip('Choices', 'Now and then something happens, and time waits while you decide. Click an answer or press its number. No answer is the right one.')}
     ${tip('Time', '<kbd>1</kbd> pauses, <kbd>2</kbd> is normal, <kbd>3</kbd> and <kbd>4</kbd> run faster. The body burns faster too.')}
