@@ -18,6 +18,7 @@ import { STYLES } from './rooms.js';
 import { Walling } from './walling.js';
 import { Roofing, COVERS } from './roofing.js';
 import { RECIPES } from './recipes.js';
+import { makeMenu } from './making.js';
 import { statueName } from './evening.js';
 import { Saves } from './saves.js';
 import { home } from './home.js';
@@ -192,41 +193,53 @@ function openMenu(groups, x, y, at) {
     for (const k in by) by[k].sub.sort((a, b) => !!a.why - !!b.why);
     return fold(out);
   };
-  groups = groups.filter(g => g.entries.length).map(g => ({ ...g, entries: g.entries.map(e => (e.lay ? { ...e, why: e.lacks } : e)) }));          // where it fits is found with the pointer
+  // What he can make has a place of its own, next to him.
+  groups = groups.flatMap((q, i) => { if (!q.self) return [q]; const me = { ...q, entries: q.entries.filter(e => e.in !== 'Make') }, make = { ...makeMenu(game), entries: [] }; return i || groups.length === 1 ? [make, me] : [me, make]; });
+  groups = groups.filter(g => g.rows || g.entries.length).map(g => ({ ...g, entries: g.entries.map(e => (e.lay ? { ...e, why: e.lacks } : e)) }));          // where it fits is found with the pointer
   const box = $('ctx'); box.hidden = false; $('tag').hidden = true;
   // Columns always open to the right, so the first one starts far enough left for the rest to fit.
   const plain = groups.length === 1 && !groups[0].entries.some(e => e.in && e.in !== 'Make');
-  const rows = groups.map(g => (plain ? fold(g.entries) : nest(g.entries))), deep = rows.some(r => r.some(e => e.sub));
+  const rows = groups.map(g => (g.rows ? g.rows : plain ? fold(g.entries) : nest(g.entries))), deep = rows.some(r => r.some(e => e.sub));
   const wide = (groups.length > 1 ? 189 : 0) + 289 * (deep ? 2 : 1), left = Math.max(8, Math.min(x + 4, innerWidth - 8 - wide));
   if (groups.length === 1) column(0, { ...groups[0], rows: rows[0] }, left, y + 4);
   else {
-    const first = column(0, { rows: groups.map((g, i) => ({ label: g.title, note: g.note, sub: rows[i] })) }, left, y + 4);
+    const first = column(0, { rows: groups.map((g, i) => ({ label: g.title, note: g.note, sub: rows[i], search: g.search })) }, left, y + 4);
     first.querySelector('button').open();                                      // the nearest thing is open from the start
   }
   if (at) view.mark(at, 1);
 }
-function column(level, { title, note, rows }, x, y) {
+function column(level, { title, note, rows, search }, x, y) {
   const box = $('ctx'); while (box.children.length > level) box.lastChild.remove();
   const info = el('p', { className: 'info' }), col = el('div', { className: 'col' + (level || title ? '' : ' first') });
   col.setAttribute('role', 'menu');
   if (title) col.append(el('h3', { textContent: title })); if (note) col.append(el('p', { textContent: note }));
-  const list = el('div', { className: 'rows' }); col.append(list);
-  for (const e of rows) {
-    const b = el('button', { className: (e.minor ? 'minor' : '') + (e.sub ? ' sub' : '') + (e.later ? ' later' : '') }, e.label);
+  const list = el('div', { className: 'rows' });
+  if (search) {                                                                // typing puts what was found in place of the list, which keeps its size
+    const box_ = el('input', { type: 'search', placeholder: 'Search everything I can make', ariaLabel: 'Search everything I can make', autocomplete: 'off', spellcheck: false });
+    box_.oninput = () => { while (box.children.length > level + 1) box.lastChild.remove(); list.style.height ||= list.offsetHeight + 'px'; const t = box_.value.trim(), hits = t && search(t); info.textContent = ''; list.scrollTop = 0; fill(hits || rows); if (hits && !hits.length) list.append(el('p', { textContent: 'Nothing I know how to make.' })); };
+    box_.onkeydown = ev => { if (ev.key !== 'ArrowDown' && ev.key !== 'Enter') return; ev.preventDefault(); const b = list.querySelector('button'); if (b) { if (ev.key === 'Enter' && box_.value.trim()) b.click(); else b.focus(); } };
+    col.append(box_);
+  }
+  col.append(list);
+  const fill = rows => { list.replaceChildren(); for (const e of rows) {
+    if (e.text) { list.append(el('p', { className: 'now', textContent: e.text })); continue; }
+    const b = el('button', { className: (e.minor ? 'minor' : '') + (e.sub ? ' sub' : '') + (e.later || e.rule ? ' later' : '') + (e.rule ? ' kinds' : '') + (e.lack ? ' lack' : '') }, e.label);
     b.setAttribute('role', 'menuitem');
     if (e.why) { b.setAttribute('aria-disabled', 'true'); b.append(el('small', { textContent: e.why + (/[.?!]$/.test(e.why) ? '' : '.') })); }
+    else if (e.lack || e.still) b.append(el('small', { textContent: (e.lack || e.still) + (/[.?!]$/.test(e.lack || e.still) ? '' : '.') }));
     const tell = () => { const t = e.sub ? e.note || '' : e.why ? '' : [price(game, e), e.note].filter(Boolean).join('. '); info.textContent = t && t + (/[.?!]$/.test(t) ? '' : '.'); };
     const mark = () => { for (const q of list.children) q.classList.toggle('on', q === b); };
     if (e.sub) {
       b.setAttribute('aria-haspopup', 'menu');
-      b.open = () => { clearTimeout(hoverWait); if (b.classList.contains('on') && box.children.length > level + 1) return; mark(); const r = b.getBoundingClientRect(), c = col.getBoundingClientRect(); return column(level + 1, { rows: e.sub, note: e.note }, c.right + 3, r.top - 5); };
+      b.open = () => { clearTimeout(hoverWait); if (b.classList.contains('on') && box.children.length > level + 1) return; mark(); const r = b.getBoundingClientRect(), c = col.getBoundingClientRect(); return column(level + 1, { rows: e.sub, note: e.note, search: e.search }, c.right + 3, r.top - 5); };
       b.onclick = b.open;
-    } else b.onclick = ev => { if (e.why) return; closeMenu(); if (e.lay) return placeIt({ key: e.key, name: thingName(e) }, e.at); if (e.instant) { e.done(); refresh(); } else game.order({ ...e }, !ev.shiftKey); };
+    } else b.onclick = ev => { if (e.why) return; closeMenu(); if (e.lack) return showRecipe(e.recipe); if (e.recipe) panels.used = e.recipe; if (e.job) return game.order({ ...e.job }, !ev.shiftKey); if (e.lay) return placeIt({ key: e.key, name: thingName(e) }, e.at); if (e.instant) { e.done(); refresh(); } else game.order({ ...e }, !ev.shiftKey); };
     b.onfocus = tell;
     b.onpointerenter = ev => { tell(); if (ev.pointerType === 'touch') return; clearTimeout(hoverWait); hoverWait = setTimeout(() => { if (e.sub) b.open(); else { mark(); while (box.children.length > level + 1) box.lastChild.remove(); } }, e.sub ? 70 : 220); };
     list.append(b);
-  }
-  if (rows.some(e => !e.sub && !e.why)) col.append(info);
+  } };
+  fill(rows);
+  if (rows.some(e => !e.sub && !e.why && !e.text)) col.append(info);
   box.append(col);
   const r = col.getBoundingClientRect();
   col.style.left = Math.max(8, Math.min(x, innerWidth - r.width - 8)) + 'px';
@@ -264,6 +277,7 @@ function arrange() {
   hud.style.setProperty('--mid', (tight ? innerWidth : free) / 2 + 'px'); hud.style.setProperty('--room', (tight ? innerWidth : free) - 28 + 'px'); hud.style.setProperty('--edge', innerWidth - free + 'px'); hud.classList.toggle('tight', tight);
   if (view) view.slideTo = tight ? 0 : 0.5 - free / 2 / innerWidth;
 }
+function showRecipe(r) { panels.want = r; if (panel === 'craft') drawPanel(); else toggle('craft'); }
 function toggle(name) { if (panel === name) closePanel(); else { panel = name; drawPanel(); $('panel').scrollTop = 0; } }
 function refresh() { if (panel) drawPanel(); }
 function drawPanel() {

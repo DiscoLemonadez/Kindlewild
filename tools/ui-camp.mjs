@@ -12,7 +12,7 @@ if(!part||part==='1'){
   const first=await rows(0);console.log('    ',first.join(' | '));ok(first.includes('Spruce')&&first.includes('Ground')&&first.at(-1)==='Me','lists the tree, the ground and me');
   ok(await page.locator('#ctx .col').count()===2,'the nearest one is already open');
   await page.locator('#ctx .col').nth(0).locator('button',{hasText:'Ground'}).hover();await page.waitForTimeout(250);console.log('    ',(await rows(1)).join(' | '));
-  await page.locator('#ctx .col').nth(1).locator('button',{hasText:'Build'}).hover();await page.waitForTimeout(250);ok(await page.locator('#ctx .col').count()===3,'Ground, then Build, opens a third column');await snap('cm2');
+  await page.locator('#ctx .col').nth(1).locator('button',{hasText:'Fire and camp'}).hover();await page.waitForTimeout(250);ok(await page.locator('#ctx .col').count()===3,'Ground, then Fire and camp, opens a third column');await snap('cm2');
   await page.keyboard.press('ArrowDown');await page.keyboard.press('Escape');ok(await page.locator('#ctx').isHidden(),'Esc closes it');
   await page.keyboard.press('Tab');await page.waitForTimeout(300);ok(await page.locator('#panel').getAttribute('data-shows')==='pack','Tab opens the pack');await snap('cm3');
   ok(await page.locator('.state').count()>=6,'the body in words, beside the bag');ok(!/\d/.test(await page.locator('.me').innerText()),'no body numbers');await snap('cm4');
