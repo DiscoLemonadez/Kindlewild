@@ -42,10 +42,11 @@ export const sweepRisk = (g, x, z, pace) => 0.32 * smooth(0, 0.9, push(depthAt(g
 
 // For choosing a way on foot: a walk to somewhere on the other side goes round by a shallower place when there is one close by.
 // Null when the straight way is safe, or when he was told to go straight in.
-export function shun(g, from, to) {
+export function shun(g, from, to, dry = !!(g.current && g.current.dry)) {
   if (g.current && (g.current.straight || g.current.onLog)) return null;
-  const seen = new Map(), bad = (x, z) => { const k = Math.round(x) + ',' + Math.round(z); let v = seen.get(k); if (v === undefined) { const at = [Math.round(x), Math.round(z)]; v = g.world.bank(...at) < -0.3 && iceAt(g, ...at) < 0.02 && sweepRisk(g, ...at) > 0.01; seen.set(k, v); } return v; };
-  const L = Math.hypot(to.x - from.x, to.z - from.z), n = Math.ceil(L); for (let i = 1; i <= n; i++) if (bad(lerp(from.x, to.x, i / n), lerp(from.z, to.z, i / n))) return bad;
+  // dry: the job is done from the bank, so he keeps to the bank on the way there as well, if there is a way.
+  const seen = new Map(), bad = (x, z) => { const k = Math.round(x) + ',' + Math.round(z); let v = seen.get(k); if (v === undefined) { const at = [Math.round(x), Math.round(z)]; v = g.world.bank(...at) < -0.3 && iceAt(g, ...at) < 0.02 && (dry || sweepRisk(g, ...at) > 0.01); seen.set(k, v); } return v; };
+  const L = Math.hypot(to.x - from.x, to.z - from.z), n = Math.ceil(L); for (let i = 1; i <= n; i++) if (bad(lerp(from.x, to.x, i / n), lerp(from.z, to.z, i / n))) return Object.assign(bad, { dry });
   return null;
 }
 
@@ -57,15 +58,18 @@ export function edgeOf(g, at) {
   return at;
 }
 
-/** Where he works something left in the water from: the nearest bank to him, so a net never costs him dry feet. On ice that holds, right beside it. */
+/** Where he works something left in the water from: the bank he is on, so a net never costs him dry feet. On ice that holds, right beside it. */
 export function bankBy(g, at) {
   if (iceAt(g, at.x, at.z) >= 0.1) return at;
-  const p = g.p, L = Math.hypot(p.x - at.x, p.z - at.z);
-  for (let d = 0; d < Math.min(L, 9); d += 0.3) { const x = lerp(at.x, p.x, d / L), z = lerp(at.z, p.z, d / L); if (g.world.bank(x, z) > -0.2) return { x, z }; }
+  const w = g.world, p = g.p, side = (x, z) => Math.sign(x - w.riverCentre(nearK(w, at.x, at.z), z)), close = Math.hypot(p.x - at.x, p.z - at.z) < 12, mine = close || still(g, at.x, at.z) ? 0 : side(p.x, p.z);
+  // Close by, what counts is the water between here and there, gravel bars and all. From further off it is the side of the stream.
+  const wade = (x, z) => { const n = Math.ceil(Math.hypot(x - p.x, z - p.z) / 0.4); let k = 0; for (let i = 1; i < n; i++) if (w.bank(lerp(p.x, x, i / n), lerp(p.z, z, i / n)) < -0.2) k++; return k; };
   let best = null, least = 1e9;
-  for (let r = 0.6; r < 7; r += 0.4) for (let a = 0; a < 6.28; a += 0.4) {
-    const x = at.x + Math.sin(a) * r, z = at.z + Math.cos(a) * r, d = Math.hypot(x - p.x, z - p.z) + r * 0.5;
-    if (d < least && g.world.bank(x, z) > -0.2) { least = d; best = { x, z }; }
+  for (let r = 0; r < 8; r += 0.4) for (let a = 0; a < 6.28; a += 0.4) {
+    const x = at.x + Math.sin(a) * r, z = at.z + Math.cos(a) * r, far = mine && side(x, z) !== mine;
+    const d = r + Math.hypot(x - p.x, z - p.z) * 0.3 + (far ? 100 : 0);          // the other bank only when there is no other way
+    if (d >= least || w.bank(x, z) <= -0.2) continue;
+    const all = d + (close ? wade(x, z) * 2 : 0); if (all < least) { least = all; best = { x, z }; }
   }
   return best || at;
 }

@@ -111,7 +111,7 @@ export function trapEntries(g, put, at, inWater) {
       if (inWater && kind !== 'weir' && bank !== at) t.tie = { x: bank.x, z: bank.z };
       g.addThing(t); g.gain('knots', 0.1); g.say(T.done);
       if (inWater && q.pool < 0.3 && kind !== 'weir') g.mull('shallow', 3, THINK.shallow);
-    }, { key: kind, ...(inWater && kind !== 'weir' ? { at: bank } : {}), note: T.note, can: () => (needWhy(g, T.needs) || (kind === 'line' && !bait(g)) || (kind === 'squirrelpole' && !leanOn(g, at)) ? 'I don’t have what it takes any more.' : null), sound: kind === 'weir' ? 'stone' : inWater ? 'water' : 'carve', uses: Object.keys(T.needs) });
+    }, { key: kind, ...(inWater && kind !== 'weir' ? { at: bank, dry: true, reach: 0.9 } : {}), note: T.note, can: () => (needWhy(g, T.needs) || (kind === 'line' && !bait(g)) || (kind === 'squirrelpole' && !leanOn(g, at)) ? 'I don’t have what it takes any more.' : null), sound: kind === 'weir' ? 'stone' : inWater ? 'water' : 'carve', uses: Object.keys(T.needs) });
   }
   if (inWater) fishEntries(g, put, at, q, frozen, open, bank);
 }
@@ -122,7 +122,7 @@ const streamDir = (g, x, z) => { const w = g.world, k = Math.round((x) / 420); l
 function gotOne(g, q, n, how) { fishOut(g, q.key, TAKEN * n); landFish(g, n, 0.6); g.first('catch', ''); g.cheer('catch', 8); g.gain('knots', 0.05); g.say(n > 1 ? THINK.haul : how, 'good'); }
 function fishEntries(g, put, at, q, frozen, open, bank) {
   const b = g.body, light = g.env.light, shut = frozen ? 'The stream has frozen over' : null;
-  put('Fish', 'Watch the water for fish', 1.5, 1.3, null, () => g.say(waterWords(g, q)), { pose: 'look', key: 'watch', at: bank, note: 'Pools hold fish. Riffles don’t' });
+  put('Fish', 'Watch the water for fish', 1.5, 1.3, null, () => g.say(waterWords(g, q)), { pose: 'look', key: 'watch', at: bank, dry: true, note: 'Pools hold fish. Riffles don’t' });
   // A hand line: patience, and a bite now and then. It goes on until something takes it, or the bait is gone.
   const hand = () => {
     const why = !g.has('hooks') ? 'Needs hooks and line' : hooksIn(g) < 1 ? 'All my hooks are out already' : !bait(g) ? NOBAIT : frozen && !open && !breaker(g) ? 'Needs an axe or a stone to open the ice' : null; let bit = false;
@@ -133,7 +133,7 @@ function fishEntries(g, put, at, q, frozen, open, bank) {
       if (Math.random() < 0.3) { g.take(id); if (!bait(g)) { bit = true; g.say(THINK.baitGone); return; } }
       if (Math.random() < 0.012) { hookOut(g); bit = true; g.say(THINK.snagged, 'bad'); return; }
       g.mull('noBite', 1, THINK.noBite);
-    }, { key: 'hand', at: bank, sound: 'water', uses: ['hooks'], note: 'Slow. Best in a pool, with the light low', again: () => { if (bit) return null; const [, label, time, met, w, done, more] = hand(); return w ? null : { label, time, met, at, reach: 1.5, pose: 'kneel', why: w, done, ...more }; } }];
+    }, { key: 'hand', at: bank, dry: true, sound: 'water', uses: ['hooks'], note: 'Slow. Best in a pool, with the light low', again: () => { if (bit) return null; const [, label, time, met, w, done, more] = hand(); return w ? null : { label, time, met, at, reach: 1.5, pose: 'kneel', why: w, done, ...more }; } }];
   };
   put(...hand());
   const swing = (id, label, time, met, why, odds, miss, note, wet) => { const one = () => { let hit = false; const w = !g.has(id) ? `Needs a ${ITEMS[id].name.toLowerCase()}` : shut || why(); return ['Fish', label, time, met, w, () => {
@@ -190,7 +190,7 @@ function stepWater(g, t, min, days, w) {
 // ---------- the menu of one ----------
 const collect = (g, t) => { if (!t.n) return 0; const T = TRAPS[t.trap], n = t.n; t.n = 0; t.caught = null; g.touch(t); if (T.water) landFish(g, n, 0.6, t.age ? { age: t.age } : undefined); else g.give(T.prey, n, 0, t.age ? { age: t.age } : undefined); t.age = 0; return n; };
 export function trapMenu(g, t, at, e, job) {
-  const T = TRAPS[t.trap], from = T.water && t.trap !== 'weir' ? bankBy(g, t) : at, by = { pose: 'kneel', sound: T.water ? 'water' : 'rustle', at: from, reach: 1.4 }, stuck = t.iced ? (breaker(g) ? null : 'It’s frozen in. An axe or a stone would break the ice') : null, slow = t.iced ? 6 : 0;
+  const T = TRAPS[t.trap], from = T.water && t.trap !== 'weir' ? bankBy(g, t) : at, by = { pose: 'kneel', sound: T.water ? 'water' : 'rustle', at: from, dry: from !== at, reach: from === at ? 1.4 : 0.9 }, stuck = t.iced ? (breaker(g) ? null : 'It’s frozen in. An axe or a stone would break the ice') : null, slow = t.iced ? 6 : 0;
   const building = t.trap === 'weir' && (t.work || 0) < 4;
   if (!building) job('Check it', 0.8 + slow, 2.2, () => {
     const n = collect(g, t);
@@ -199,7 +199,7 @@ export function trapMenu(g, t, at, e, job) {
     if (T.mesh && (t.wear || 0) > 0.45) g.mull('netTorn', 4, THINK.netTorn); else if (T.mesh && (t.weed || 0) > 0.4) g.mull('netWeed', 4, THINK.netWeed);
   }, { ...by, why: stuck });
   if (!T.water) e.push({ label: 'Look for tracks', time: 0.6, met: 1.5, at, reach: 1.4, pose: 'look', done: () => g.say((WORDS[T.prey] && T.day ? WORDS[T.prey] : [0, 1, 2].map(signWords))[t.sign]) });
-  else e.push({ label: 'Look at the water', time: 1, met: 1.3, at: from, reach: 1.8, pose: 'look', done: () => g.say(waterWords(g, t.q ||= water(g, t.x, t.z))) });
+  else e.push({ label: 'Look at the water', time: 1, met: 1.3, at: from, dry: from !== at, reach: 1.8, pose: 'look', done: () => g.say(waterWords(g, t.q ||= water(g, t.x, t.z))) });
   if (building) job(`Carry on with the weir (${t.work} of 4)`, 20, 4.4, () => {
     if (g.count('stone') >= 6) g.take('stone', 6); else g.take('sticks', 2);
     t.work++; g.body.feet = 1; g.touch(t); if (t.work >= 4) g.say(THINK.weirDone, 'good');
