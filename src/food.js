@@ -16,7 +16,7 @@ import { wholeFire } from './whole.js';
 import { isCloth, clothSpace, clothLines, hangEntries, clothWords } from './drying.js';
 
 // How fast each kind goes off, as a share of its life lost in a day at 70 F. Dried food hardly moves while it is dry.
-const SPOIL = { meat: 1, marrow: 0.5, hide: 0.3, cooked: 0.6, hare: 0.7, squirrel: 0.8, grouse: 0.7, fillet: 1.3, cookfish: 0.8, fish: 1.1, grayling: 1.1, bigfish: 1.1, guts: 2, berries: 0.5, cranberries: 0.05, hips: 0.06, innerbark: 0.1, grubs: 0.4, fat: 0.25, tallow: 0.006, drymeat: 0.006, dryfish: 0.006, pemmican: 0.004, trailmix: 0.005 };
+const SPOIL = { meat: 1, marrow: 0.5, hide: 0.3, cooked: 0.6, hare: 0.7, squirrel: 0.8, grouse: 0.7, duck: 0.7, fillet: 1.3, cookfish: 0.8, fish: 1.1, grayling: 1.1, bigfish: 1.1, guts: 2, berries: 0.5, cranberries: 0.05, hips: 0.06, innerbark: 0.1, grubs: 0.4, fat: 0.25, tallow: 0.006, drymeat: 0.006, dryfish: 0.006, pemmican: 0.004, trailmix: 0.005 };
 export const isFood = id => id in SPOIL && id !== 'hide';
 const HANGS = { meat: 'drymeat', fillet: 'dryfish' };
 // Cold slows it down: twice as slow for every 13 degrees, and almost stopped once it is frozen.

@@ -133,9 +133,11 @@ export const wade = (g, x, z) => snowAt(g, x, z) * (1 - packedAt(g, x, z) * 0.88
 // ---------- ice ----------
 export const HOLDS = 0.1;                          // a hand's breadth bears a man
 // Ice grows out from the banks. The middle, where the water runs fastest, is the last to close and always the thinnest.
+// Still water has no such middle. It closes first, all over, and its ice grows half as thick again.
 export function iceAt(g, x, z) {
   const ice = g.season.ice || 0; if (ice < 0.002) return 0;
-  return Math.max(0, ice - 0.06 * smooth(0.1, 1.9, -g.world.bank(x, z)));
+  const w = g.world, at = w.stream(x, z), calm = at.d < 0 && at.still ? smooth(0.004, 0.03, ice) : 0;
+  return Math.max(0, ice * (1 + 0.45 * calm) - 0.06 * smooth(0.1, 1.9, -at.d) * (1 - calm));
 }
 export const closed = g => (g.season.ice || 0) > 0.07;
 // The skin that has grown back over a hole since it was last open.

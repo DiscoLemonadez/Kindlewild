@@ -1,10 +1,11 @@
 // What there is to do, find and fear at the places in places.js. The menus of the things that stand there, the ground underfoot,
 // what a pond does to a stomach and what the wind does to a burnt forest. No drawing happens here.
-import { Places } from './places.js';
+import { Places, WATER } from './places.js';
 import { compass } from './shelter.js';
 import { hurt } from './hurts.js';
 import { INJURY, ifHurts } from './injuries.js';
-import { frozenGround } from './season.js';
+import { frozenGround, iceAt } from './season.js';
+import { depthAt } from './ford.js';
 import { felled } from './yields.js';
 import { clamp, hash2, smooth } from './rng.js';
 import { THINK } from './voice.js';
@@ -94,16 +95,21 @@ export function mats(g, o) { const r = lot(g, o, 4); return Math.round((r < 0.25
 /** Where the water at a spot has no current: 'pond', 'bog', or null. */
 export function stillAt(g, x, z) {
   if (!g.world.places) return null; const at = g.world.stream(x, z); if (at.d > 0.5 || !at.still) return null;
-  const p = g.world.places.at(x, z, 6); return p && (p.kind === 'pond' || p.kind === 'bog') ? p.kind : null;
+  const p = waterPlace(g, x, z); return p && p.kind;
 }
+const waterPlace = (g, x, z) => g.world.places.near(x, z).find(p => WATER[p.kind] && g.world.places.edge(p, x, z) < 6);
+/** The pond he stands at, or null. */
+export const pondAt = (g, x, z, slack = 6) => (g.world.places && g.world.places.near(x, z).find(p => p.kind === 'tarn' && g.world.places.edge(p, x, z) < slack)) || null;
 export const WATERS = {
   pond: { name: 'Beaver pond', drink: 'Drink from the pond', risk: 0.16, note: 'Still, brown, and beavers live in it. Not boiled', say: () => THINK.pondDrink },
+  tarn: { name: 'Pond', drink: 'Drink from the pond', risk: 0.08, note: 'Still, and green at the edges. Not boiled', say: () => THINK.tarnDrink },
   bog: { name: 'Bog pool', drink: 'Drink from the pool', risk: 0.03, note: 'Brown as tea. Not boiled', say: () => THINK.bogDrink },
 };
-/** What the traps need to know about standing water. A pond holds more fish than any pool in the stream, and a bog holds none. */
+/** What the traps need to know about standing water. A beaver pond or a deep pond holds more fish than any pool in the stream. A bog and a shallow pond hold none, since they lose their air under the ice. */
 export function stillWater(g, x, z) {
   const kind = stillAt(g, x, z); if (!kind) return null;
-  const p = g.world.places.at(x, z, 6), here = -g.world.height(x, z), cell = Math.floor((x - p.x) / 14) + ':' + Math.floor((z - p.z) / 14);
+  const p = waterPlace(g, x, z), here = -g.world.height(x, z), cell = Math.floor((x - p.x) / 14) + ':' + Math.floor((z - p.z) / 14);
+  if (kind === 'tarn') { const some = [0, 0, 0.42, 0.95][p.sort]; return { width: 30, deep: p.deep, here, pool: some && clamp(0.35 + here, 0.4, 1), rich: some && some * (0.8 + 0.4 * hash2(Math.round(p.x), Math.round(p.z), g.seed + 733)), key: `${p.id}:${cell}`, still: true, bare: p.sort === 1 }; }
   return kind === 'pond' ? { width: 30, deep: 1.1, here, pool: clamp(0.35 + here, 0.4, 1), rich: 0.95 + 0.3 * hash2(Math.round(p.x), Math.floor(z / 14), g.seed + 733), key: `${p.id}:${cell}`, still: true } : { width: 12, deep: 0.4, here, pool: 0, rich: 0, key: `${p.id}:0`, still: true };
 }
 
@@ -121,6 +127,13 @@ export function shelterAt(g, x, z) {
 // ---------- the ground underfoot ----------
 /** How fast he goes here. A bog drags at every step until it freezes. */
 export function going(g) { const p = placeAt(g, -2); return p && p.kind === 'bog' ? 0.66 + 0.34 * frozenGround(g) : 1; }
+const DEEP = 1.35;          // chest deep on him, and cold. Farther out he would have to swim
+/** Still water over his depth stops him, as long as no ice lies on it. Returns the step to take. */
+export function deepStep(g, x, z, nx, nz) {
+  const w = g.world; if (!w.places || w.bank(nx, nz) > -2 || !w.still(nx, nz) || iceAt(g, nx, nz) > 0.015) return [nx, nz];
+  const to = depthAt(g, nx, nz); if (to < DEEP || to <= depthAt(g, x, z)) return [nx, nz];
+  g.mull('overhead', 2, THINK.overHead); if (g.current && g.current.phase === 'walk') g.stop(true); return [x, z];
+}
 /** A rock face is no path. Bends a step along it, and stops one straight at it. Returns the step to take. */
 export function faceStep(g, x, z, nx, nz) {
   const w = g.world; if (!w.places || !w.places.near(x, z).some(p => p.kind === 'cliff')) return [nx, nz];
@@ -181,7 +194,7 @@ export function viewEntries(g, put, at) {
   const fog = g.env.weather.fog || 0, dark = g.env.light < 0.3;
   put('Look', 'Look out over the country', 3, 1.3, dark ? 'Too dark to see anything' : fog > 0.4 ? 'Nothing but fog down there' : null, () => {
     const n = g.nav, far = q => Math.hypot(q.x - p.x, q.z - p.z), fresh = w.places.around(p.x, p.z, 620).filter(q => q.kind !== 'ruin' && q !== p && !n.places[q.id]).sort((a, b) => far(a) - far(b));          // a cabin under the trees is only found on foot
-    for (const q of fresh) n.places[q.id] = { kind: q.kind, x: Math.round(q.x), z: Math.round(q.z) };
+    for (const q of fresh) n.places[q.id] = { kind: q.kind, x: Math.round(q.x), z: Math.round(q.z), ...(q.kind === 'tarn' ? { r: Math.round(q.r) } : {}) };
     n.sure = 1; n.err[0] = n.err[1] = 0; g.cheer('view', 8);
     const q = fresh[0]; g.say(q ? THINK['view' + q.kind] : THINK.view, 'good'); if (q) g.say(`It lies to the ${compass(q.x - p.x, q.z - p.z)}.`);
   }, { pose: 'look', note: 'From up here I might see where to go next' });

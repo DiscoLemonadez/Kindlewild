@@ -131,7 +131,7 @@ export function eveningItem(g, s, e) {
 }
 
 // ---------- the big carving ----------
-const SUBJECT = { moose: 'A moose', hare: 'A hare', squirrel: 'A squirrel', grouse: 'A grouse', jay: 'A gray jay', fox: 'A fox', marten: 'A marten', wolverine: 'A wolverine', fish: 'A whitefish' };
+const SUBJECT = { moose: 'A moose', hare: 'A hare', squirrel: 'A squirrel', grouse: 'A grouse', duck: 'A duck', jay: 'A gray jay', fox: 'A fox', marten: 'A marten', wolverine: 'A wolverine', fish: 'A whitefish' };
 // Only what he has really seen out here.
 export function known(g) {
   const said = g.said || {}, caught = {}; for (const d of Object.values(g.journal || {})) for (const q of d.e) if (q[1] === 'caught') caught[q[2]] = 1;

@@ -69,6 +69,7 @@ export class Sound {
   beast(d) {
     if (!this.on) return; const far = d.d || 0, v = Math.max(0.12, 1 - far / 45), to = far > 14 ? this.far : this.out, r = Math.random;
     if (d.what === 'flush') { for (let i = 0; i < 20; i++) this.burst({ type: 'lowpass', freq: 420 + r() * 260, q: 0.9, len: 0.05, vol: 0.42 * v * (1 - i / 24), delay: i * 0.041, soft: 0.006, to }); this.burst({ freq: 2600, q: 0.6, len: 0.5, vol: 0.09 * v, slide: 0.6, to }); }
+    else if (d.what === 'ducks') { for (let i = 0; i < 26; i++) this.burst({ type: 'lowpass', freq: 520 + r() * 300, q: 0.8, len: 0.06, vol: 0.3 * v * (1 - i / 30), delay: i * 0.055 + r() * 0.02, soft: 0.006, to }); this.burst({ freq: 1500, q: 0.5, len: 0.8, vol: 0.16 * v, slide: 0.6, soft: 0.03, to }); for (let i = 0; i < 6; i++) this.tone({ from: 430 + r() * 60, to: 330, len: 0.13, vol: 0.045 * v, delay: 0.15 + i * 0.21 + r() * 0.06, type: 'sawtooth', out: to }); }
     else if (d.what === 'scold') { const n = 9 + Math.floor(r() * 12); for (let i = 0; i < n; i++) this.burst({ freq: 3300 + r() * 500 - i * 35, q: 7, len: 0.032, vol: 0.3 * v * (0.6 + r() * 0.4), delay: i * 0.068, to }); }
     else if (d.what === 'jay') { const n = r() < 0.5 ? 1 : 3; for (let i = 0; i < n; i++) this.tone({ from: 1500 + r() * 200, to: 1050, len: 0.2, vol: 0.05 * v, delay: i * 0.26, type: 'triangle', out: to }); }
     else if (d.what === 'thump') { this.burst({ type: 'lowpass', freq: 190, len: 0.09, vol: 0.4 * v, to }); this.burst({ freq: 1900, q: 0.6, len: 0.35, vol: 0.09 * v, slide: 0.6, delay: 0.05, soft: 0.03, to }); }

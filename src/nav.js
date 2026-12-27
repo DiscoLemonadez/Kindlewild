@@ -86,7 +86,7 @@ function walked(g) {
   }
   if (w.places) for (const q of w.places.around(p.x, p.z, 0, q => q.r + 26 * view)) {
     const old = n.places[q.id], close = far(q, p) < q.r + 12;
-    if (!old) n.places[q.id] = { kind: q.kind, x: Math.round(q.x + n.err[0]), z: Math.round(q.z + n.err[1]) };
+    if (!old) n.places[q.id] = { kind: q.kind, x: Math.round(q.x + n.err[0]), z: Math.round(q.z + n.err[1]), ...(q.kind === 'tarn' ? { r: Math.round(q.r) } : {}) };
     else { if (!close) old.left = 1; else if (old.left) old.again = 1; if (close && !isUnsure(g)) { old.x = Math.round(q.x); old.z = Math.round(q.z); } }
   }
 }

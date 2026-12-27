@@ -80,6 +80,7 @@ const hooksIn = g => { const s = g.stack('hooks'); return s ? 8 - Math.round((s.
 const hookOut = (g, n = 1) => { const s = g.goods().find(q => q.id === 'hooks' && (q.used || 0) < 0.99) || g.stack('hooks'); if (s) { s.used = clamp((s.used || 0) + n / 8, 0, 1); g.emit('pack'); } else if (n < 0) g.give('hooks', 1, 0, { used: 1 + n / 8 }); };
 
 function waterWords(g, q) {
+  if (q.bare) return 'I can see the bottom nearly all the way out. This freezes solid in winter, or close to it. Bugs, not fish. A deeper pond, maybe.';
   if (q.still && !q.rich) return 'Black water over black muck. Nothing swims in this.';
   const s = stock(g, q.key), out = [q.still ? 'Deep, brown and still. Something is making rings out there.' : q.pool > 0.62 ? 'Deep and slow. If I were a fish, I’d live here.' : q.pool > 0.35 ? 'Knee deep, with some slack water. A few fish might rest here.' : 'Quick and shallow. Fish go through here, but they don’t stay.'];
   if (!q.still && fishRun(g) > 0.4) out.push('They’re on the move. Dark backs, one after another, all going downstream.');

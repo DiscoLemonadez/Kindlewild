@@ -45,7 +45,8 @@ export const sweepRisk = (g, x, z, pace) => 0.32 * smooth(0, 0.9, push(depthAt(g
 export function shun(g, from, to, dry = !!(g.current && g.current.dry)) {
   if (g.current && (g.current.straight || g.current.onLog)) return null;
   // dry: the job is done from the bank, so he keeps to the bank on the way there as well, if there is a way.
-  const seen = new Map(), bad = (x, z) => { const k = Math.round(x) + ',' + Math.round(z); let v = seen.get(k); if (v === undefined) { const at = [Math.round(x), Math.round(z)]; v = g.world.bank(...at) < -0.3 && iceAt(g, ...at) < 0.02 && (dry || sweepRisk(g, ...at) > 0.01); seen.set(k, v); } return v; };
+  // After ducks he does so to the very edge.
+  const edge = dry && g.current && g.current.stalk ? 0 : -0.3, seen = new Map(), bad = (x, z) => { const k = Math.round(x) + ',' + Math.round(z); let v = seen.get(k); if (v === undefined) { const at = [Math.round(x), Math.round(z)]; v = g.world.bank(...at) < edge && iceAt(g, ...at) < 0.02 && (dry || sweepRisk(g, ...at) > 0.01 || (still(g, ...at) && depthAt(g, ...at) > 1.2)); seen.set(k, v); } return v; };
   const L = Math.hypot(to.x - from.x, to.z - from.z), n = Math.ceil(L); for (let i = 1; i <= n; i++) if (bad(lerp(from.x, to.x, i / n), lerp(from.z, to.z, i / n))) return Object.assign(bad, { dry });
   return null;
 }
@@ -149,7 +150,7 @@ function fallIn(g, x, z) {
 }
 // The nearest dry ground.
 export function out(g, x, z) {
-  for (let r = 0.4; r < 16; r += 0.4) for (let a = 0; a < 6.28; a += 0.4) { const q = { x: x + Math.sin(a) * r, z: z + Math.cos(a) * r }; if (g.world.bank(q.x, q.z) > 0.35 && !g.obstacles(q.x, q.z, 0.3).length) return q; }
+  for (let r = 0.4; r < 70; r += r < 16 ? 0.4 : 1.2) for (let a = 0; a < 6.28; a += 0.4) { const q = { x: x + Math.sin(a) * r, z: z + Math.cos(a) * r }; if (g.world.bank(q.x, q.z) > 0.35 && !g.obstacles(q.x, q.z, 0.3).length) return q; }
   return { x, z };
 }
 // Now and then the land simply wins. The chance that an accident as bad as it gets is the last one.

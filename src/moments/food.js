@@ -5,7 +5,7 @@ const LIGHT = c => c.light > 0.35;
 const LAST = { pemmican: 'a piece of pemmican', trailmix: 'a handful of trail mix', drymeat: 'a strip of dried meat', dryfish: 'a piece of dried fish', cooked: 'a piece of cooked meat', cookfish: 'a piece of cooked fish' };
 const KCAL = { pemmican: 350, trailmix: 210, drymeat: 240, dryfish: 235, cooked: 250, cookfish: 245 };
 const ready = c => c.any(...Object.keys(LAST));
-const OTHER = ['meat', 'fillet', 'hare', 'squirrel', 'grouse', 'fish', 'grayling', 'bigfish', 'fat', 'tallow', 'marrow', 'berries', 'cranberries', 'hips', 'innerbark', 'grubs'];
+const OTHER = ['meat', 'fillet', 'hare', 'squirrel', 'grouse', 'duck', 'fish', 'grayling', 'bigfish', 'fat', 'tallow', 'marrow', 'berries', 'cranberries', 'hips', 'innerbark', 'grubs'];
 const down = c => Object.keys(LAST).reduce((n, id) => n + c.count(id), 0) === 1 && !c.any(...OTHER);      // one thing left to eat, and only one
 const roasted = c => c.any('cooked', 'cookfish');
 const age = c => { const s = c.g.stack(roasted(c)); return (s && s.age) || 0; };

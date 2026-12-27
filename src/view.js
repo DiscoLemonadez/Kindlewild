@@ -43,11 +43,17 @@ export const ZOOM = { near: 15, start: 25, far: 54 };  // metres across the scre
 const CELLS = 56;
 
 const SPOT = new THREE.Vector3(), PALE = new THREE.Color(0xffffff);
-const FLAT = { cLeaf: 1, cMoss: 1, cPebble: 1, cTwig: 1, cShroom: 1 }, WILTS = { cWeed: 1, cCotton: 1, cFern: 1, cShroom: 1 }, c1 = o => o.fallen !== undefined;
+const FLAT = { cLeaf: 1, cMoss: 1, cPebble: 1, cTwig: 1, cShroom: 1 }, WILTS = { cWeed: 1, cCotton: 1, cFern: 1, cShroom: 1, cLily: 1, cLilyB: 1 }, c1 = o => o.fallen !== undefined;
 
 // What covers the ground in one of the places: null leaves it to the ordinary forest, no kind means bare.
-function placeCover(w, { burn, bog, rock, floor }, x, z, b, roll, size, N) {
+function placeCover(w, { burn, bog, rock, floor, reeds }, x, z, b, roll, size, N) {
   if (floor) return {};
+  if (reeds && b < 1.6) {                  // lilies float in rafts off the shore, rushes stand in the shallows, and sedge crowds the edge
+    const raft = N(7, 316), stand = N(6, 317);
+    if (b < -1 && b > -5.5 && raft > 0.5) return roll < smooth(0.5, 0.62, raft) * 0.13 ? { kind: size > 0.8 ? 'cLilyB' : 'cLily', scale: 0.75 + size * 0.55, y: 0.015 } : {};
+    if (b < 0.2) return b > -1.7 && stand > 0.5 && roll < smooth(0.5, 0.6, stand) * 0.30 ? { kind: 'cReed', scale: 0.75 + size * 0.45, y: 0 } : b > -0.35 && roll < 0.2 ? { kind: 'cSedge', scale: 0.7 + size * 0.5 } : {};
+    return roll < 0.34 ? { kind: 'cSedge', scale: 0.65 + size * 0.55 } : {};
+  }
   if (rock > 0.3) {
     const steep = w.slope(x, z); if (steep > 1.15) return roll < 0.09 ? { kind: ['cLedge', 'cLedgeB', 'cLedgeC'][Math.floor(roll * 33.3)], scale: 0.65 + size * 1.15, rot: Math.atan2(w.height(x - 1, z) - w.height(x + 1, z), w.height(x, z - 1) - w.height(x, z + 1)) + (roll * 11 - 0.5) * 0.9 } : {};
     if (roll > 0.955 && steep > 0.35) return { kind: 'cScree', scale: 0.8 + size * 0.8 };
@@ -257,7 +263,7 @@ export class View {
     for (let i = 0; i < 5600; i++) {
       const x = (cx + r()) * CHUNK, z = (cz + r()) * CHUNK, roll = r(), rot = r() * 6.28, size = r(), tint = r();
       const { d: b, inside } = w.stream(x, z);
-      if (b < -0.35) continue;
+      if (b < -0.35 && !(b > -5.5 && w.places && w.places.near(x, z).length && w.places.ground(x, z).reeds)) continue;
       const wide = b < 8 ? w.gravel(x, z, inside) : 0;
       const open = w.open(x, z), trail = w.trail(x, z), N = (f, k) => noise(x / f, z / f, w.seed + k);
       const heath = N(5.5, 301), sedge = N(4, 302), berry = N(6.5, 303), fern = N(7, 304), bare = N(9, 305);
@@ -354,11 +360,11 @@ export class View {
         else if (o.kind === 'cRed') { const y = clamp(o.tint * 0.8 * old + autumn, 0, 1); r = k * lerp(0.92, 1.3, y); g = k * lerp(0.86, 0.60, y); b = k * 0.66; }
         else if (o.kind === 'dwarf') { const y = o.tint; const deep = old; r = lerp(1, lerp(1.05, 2.4, y * y), deep); g = lerp(1, lerp(1.05, 0.62, y), deep); b = lerp(1, 0.6, deep); }
         else if (o.kind === 'blueberry') { r = k * (0.85 + autumn); }
-        else if (o.kind === 'cGrass' || o.kind === 'cSedge') { r = k * lerp(0.85, 1.12, o.tint); g = k; b = k * 0.75; }
+        else if (o.kind === 'cGrass' || o.kind === 'cSedge' || o.kind === 'cReed') { r = k * lerp(0.85, 1.12, o.tint); g = k; b = k * 0.75; }
         let here = this.shownAs(name);
         // The year turns: birches go gold before they drop, bushes yellow, grass to straw, and flowers and ferns brown and are gone.
         if (turned > 0) { if (o.kind === 'willow' || o.kind === 'blueberry' || o.kind === 'cBush') { const y = Math.min(1, turned * 2.2) * (0.6 + 0.4 * o.tint); r = lerp(r, k * 2.2, y); g = lerp(g, k * 1.2, y); b = lerp(b, k * 0.5, y); } else if (o.kind === 'cLow' || o.kind === 'cRed' || o.kind === 'dwarf') { r = lerp(r, k * 1.05, turned); g = lerp(g, k * 0.72, turned); b = lerp(b, k * 0.62, turned); } }
-        if (dead > 0) { if (o.kind === 'cGrass' || o.kind === 'cSedge') { r = lerp(r, k * 1.75, dead); g = lerp(g, k * 1.08, dead); b = lerp(b, k * 0.95, dead); } else if (WILTS[o.kind]) { const y = Math.min(1, dead * 1.8); r = lerp(r, k * 1.7, y); g = lerp(g, k * 0.85, y); b = lerp(b, k * 0.6, y); here *= clamp((1 - dead) * 1.6 - o.tint * 0.6, 0, 1); } }
+        if (dead > 0) { if (o.kind === 'cGrass' || o.kind === 'cSedge' || o.kind === 'cReed') { r = lerp(r, k * 1.75, dead); g = lerp(g, k * 1.08, dead); b = lerp(b, k * 0.95, dead); } else if (WILTS[o.kind]) { const y = Math.min(1, dead * 1.8); r = lerp(r, k * 1.7, y); g = lerp(g, k * 0.85, y); b = lerp(b, k * 0.6, y); here *= clamp((1 - dead) * 1.6 - o.tint * 0.6, 0, 1); } }
         if (under > 0 && FLAT[o.kind]) here *= 1 - under;                    // flat things go under the snow
         if (c1(o)) here *= clamp((bare - o.fallen) / 0.08, 0, 1);
         p.color.setXYZ(i, r, g, b);
@@ -590,13 +596,13 @@ export class View {
           // A pond has no current: slow, faint breaths of wind on dark water.
           float calm = smoothstep(0.2, 0.8, vCalm); rip = mix(rip, 0.5 + 0.30 * (texture2D(uNoise, vW.xz * 0.16 + vec2(0.010, 0.007) * uTime).b * 0.6 + texture2D(uNoise, vW.zx * 0.37 - vec2(0.009, 0.012) * uTime).r * 0.4 - 0.5), calm);
           if (vD < 0.005) discard;
-          float deep = smoothstep(0.03, 0.42, vD);
-          vec3 c = mix(vec3(0.062, 0.082, 0.058), vec3(0.008, 0.036, 0.040), deep); c = mix(c, mix(vec3(0.040, 0.034, 0.020), vec3(0.010, 0.017, 0.016), smoothstep(0.05, 0.75, vD)), calm);
+          float deep = smoothstep(0.03, 0.42, vD), far = smoothstep(0.7, 2.6, vD) * calm;
+          vec3 c = mix(vec3(0.062, 0.082, 0.058), vec3(0.008, 0.036, 0.040), deep); c = mix(c, mix(vec3(0.040, 0.034, 0.020), vec3(0.010, 0.017, 0.016), smoothstep(0.05, 0.75, vD)), calm); c = mix(c, vec3(0.006, 0.020, 0.026), far);
           float foam = smoothstep(0.60, 0.70, rip + (0.09 - vD) * 1.3) * smoothstep(0.24, 0.02, vD) * (1.0 - calm);
           c = mix(c + uSky * (0.030 + 0.16 * smoothstep(0.54, 0.70, rip)), vec3(0.62, 0.68, 0.66), foam * 0.6);
           gIce = 0.0; float clearness = mix(mix(0.58, 0.95, deep), mix(0.72, 0.97, smoothstep(0.05, 0.6, vD)), calm) * smoothstep(0.0, 0.05, vD);
           // Ice grows out from the shallows. A dark lead stays open over the deepest water until it is thick.
-          if (uIce > 0.0002) { vec4 slow = texture2D(uNoise, vW.xz * 0.09), quick = texture2D(uNoise, vW.xz * 0.41); float reach = uIce * 3.6 + smoothstep(0.03, 0.09, uIce), over = reach - vD - 0.012 + ((slow.r - 0.5) * 0.55 + (quick.g - 0.5) * 0.22) * min(1.0, reach * 2.2);
+          if (uIce > 0.0002) { vec4 slow = texture2D(uNoise, vW.xz * 0.09), quick = texture2D(uNoise, vW.xz * 0.41); float reach = uIce * 3.6 + smoothstep(0.03, 0.09, uIce) + calm * smoothstep(0.004, 0.03, uIce) * 4.0, over = reach - vD - 0.012 + ((slow.r - 0.5) * 0.55 + (quick.g - 0.5) * 0.22) * min(1.0, reach * 2.2);
             gIce = smoothstep(0.0, 0.022, over);
             vec3 sheet = mix(vec3(0.115, 0.185, 0.215), vec3(0.245, 0.320, 0.350), smoothstep(0.40, 0.62, slow.b * 0.6 + quick.r * 0.4));
             sheet = mix(sheet, vec3(0.36, 0.44, 0.48), 0.6 * (1.0 - smoothstep(0.02, 0.10, over)));                                       // new ice is white at its lip

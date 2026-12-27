@@ -100,6 +100,15 @@ export function addPlaces(M, surface) {
     for (let j = 0; j < 7; j++) { const a = j * 2.4, d = 0.05 + r() * 0.16, h = 0.34 + r() * 0.2, f = V(Math.cos(a) * d, 0, Math.sin(a) * d), t = V(f.x * 1.9, h, f.z * 1.9); tube(stem, [f, t], [0.006, 0.005], 3, [0.8, 1]); bead(tuft, t.clone().add(V(0, 0.02, 0)), 0.036 + r() * 0.012, 1.15, 0.9 + r() * 0.2); bead(tuft, t.clone().add(V(0.018, -0.012, 0.012)), 0.026, 1.1, 0.8); }
     M.cCotton = [{ geo: stem.build(), mat: surface('stalk', [0.13, 0.13, 0.05], 0.05, false, 0.8), trunk: true }, { geo: tuft.build(), mat: surface('cotton', [0.52, 0.50, 0.44], 0.05, false, 0.8), trunk: true }]; }
 
+  // ---------- ponds ----------
+  // Yellow pond lily: round leaves with a notch, lying on the water, and a flower or two held just above it. Then a stand of thin green rushes.
+  { const r = rng(791), pad = new Builder(), bloom = new Builder();
+    for (let j = 0; j < 7; j++) { const a = j * 2.4, d = 0.09 + 0.15 * Math.sqrt(j), R = 0.12 + r() * 0.07, x = Math.cos(a) * d, z = Math.sin(a) * d, turn = r() * 6.28, y = 0.004 + j * 0.0025, sh = 0.8 + r() * 0.4, mid = pad.vert(V(x, y, z), V(0, 1, 0), [0, 0], sh * 0.85), rim = Array.from({ length: 11 }, (_, i) => { const q = turn + 0.22 + i / 10 * 5.84, k = R * (i === 0 || i === 10 ? 0.92 : 1); return pad.vert(V(x + Math.cos(q) * k * 1.12, y + 0.004, z + Math.sin(q) * k), V(0, 1, 0), [0, 0], sh); }); for (let i = 0; i < 10; i++) pad.i.push(mid, rim[i + 1], rim[i]); }
+    bead(bloom, V(0.05, 0.055, -0.02), 0.034, 0.85); tube(pad, [V(0.05, -0.02, -0.02), V(0.05, 0.05, -0.02)], [0.007, 0.007], 4, [0.8, 0.9]);
+    M.cLily = [{ geo: pad.build(), mat: surface('lilypad', [0.046, 0.072, 0.028], 0, false, 0), shadow: false, trunk: true }]; M.cLilyB = [...M.cLily, { geo: bloom.build(), mat: surface('lilybloom', [0.42, 0.30, 0.04], 0, false, 0), shadow: false, trunk: true }];
+    const reed = new Builder(); for (let j = 0; j < 15; j++) { const a = j * 2.4, d = 0.02 + r() * 0.17, h = 0.5 + r() * 0.42, f = V(Math.cos(a) * d, -0.3, Math.sin(a) * d), lean = r() * 0.14; tube(reed, [f, V(f.x * 1.2, h * 0.6, f.z * 1.2), V(f.x * 1.2 + Math.cos(a) * lean, h, f.z * 1.2 + Math.sin(a) * lean)], [0.009, 0.008, 0.002], 3, [0.7, 1.15]); }
+    M.cReed = [{ geo: reed.build(), mat: surface('reed', [0.088, 0.112, 0.036], 0.05, false, 0), shadow: true }]; }
+
   // ---------- trapper's cabin ----------
   { const r = rng(800), k = kit(), R = 0.125, up = 0.225, log = (b, x0, y, z0, x1, z1, y1 = y, thick = R) => { const a = V(x0, y, z0), z = V(x1, y1, z1), m = a.clone().lerp(z, 0.5).add(V(0, -0.02 - r() * 0.02, 0)); tube(b, [a, m, z], [thick * (0.95 + r() * 0.1), thick, thick * (0.86 + r() * 0.1)], 7, [0.86 + r() * 0.14, 0.9 + r() * 0.12], 0.5); for (const [p, q] of [[a, z], [z, a]]) { const d = p.clone().sub(q).normalize(); const g = new THREE.CircleGeometry(thick * 0.93, 7), t = new THREE.Matrix4().compose(p.clone().addScaledVector(d, 0.004), new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), d), V(1, 1, 1)); join(k.old, g, t); } };
     const row = j => 0.1 + j * up, X = 2.6, Z = 2.1, O = 0.24;
