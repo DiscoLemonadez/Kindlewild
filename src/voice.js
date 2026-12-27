@@ -461,7 +461,6 @@ export const THINK = {
   cliffEdge: ['That’s a long way down. Back up.', 'Careful. One wrong step here is the last one.'],
   peatWound: ['Packed in moss. People did this in wars, and it worked.', 'Soft, clean and thirsty. Better than a dirty shirt.'],
   view: ['I can see the lay of all of it now.', 'All those trees. Now I know which way things lie.'],
-  viewspire: ['One finger of rock, standing up out of the trees. I could find that from anywhere.', 'A stone tower, all on its own out there.'],
   viewfalls: ['White water, coming down off the rocks. So that’s where the river starts.', 'There’s the river, falling out of the mountain.'],
   treeline: ['That’s the last of the trees. No wood from here on, and nothing between me and the wind.', 'The trees just stop. That should tell me something.'],
   ridge: ['The whole country, right down there. It goes on and on.', 'I can see everything. I can see how small I am, too.'],

@@ -5,7 +5,6 @@ import { hash2, noise, fbm, rng, clamp, lerp, smooth } from './rng.js';
 
 const SQUARE = 340, FILLED = 0.62, STRAY = 210;          // metres across a square, how many hold a place, and how far a place may lie about in it
 const SORTS = ['pond', 'pond', 'burn', 'burn', 'bog', 'bog', 'cliff', 'cliff', 'ruin'];          // a cabin is the rare find
-const LATER = [...SORTS, 'spire'];          // once there are mountains, a lone spire of rock as well, and it is as rare as a cabin
 // r: about how far out it reaches, in metres. room: how far from a stream it has to be.
 export const PLACES = {
   pond:  { name: 'Beaver pond', r: 27 },
@@ -15,7 +14,6 @@ export const PLACES = {
   cliff: { name: 'Stone cliff', r: 44, room: 70 },
   tarn:  { name: 'Pond', r: 22 },
   lake:  { name: 'Lake', r: 220 },
-  spire: { name: 'Rock spire', r: 11, room: 30 },
   falls: { name: 'Waterfall', r: 16 },
   peaks: { name: 'Mountains', r: 260 },          // only a name for the map: they shape themselves, in world.js
 };
@@ -29,7 +27,7 @@ export class Places {
   /** What one big square holds: a kind, or null for plain forest. A pond needs a stream in its square, or it is a bog instead. */
   kindOf(i, j) {
     if (hash2(i, j, this.seed + 8101) > FILLED) return null;
-    const list = this.w.land >= 9 ? LATER : SORTS, kind = list[Math.floor(hash2(i, j, this.seed + 8102) * list.length)]; if (kind !== 'pond') return kind;
+    const kind = SORTS[Math.floor(hash2(i, j, this.seed + 8102) * SORTS.length)]; if (kind !== 'pond') return kind;
     const at = this.onStream(i, j), L = this.w.lake;
     if (L && (at.k === L.k || this.w.gap(at.k, at.z - 30) || this.w.gap(at.k, at.z + 30) || this.shore(at.x, at.z) < 60)) return 'bog';          // no beaver dams a river
     return Math.abs(at.x - at.mx) < STRAY / 2 ? kind : 'bog';
@@ -148,8 +146,7 @@ export class Places {
         h += p.tall * (1 - smooth(p.long * 0.5, p.long, Math.abs(t))) * (0.62 * smooth(0, 1.2, s) + 0.38 * smooth(ledge, ledge + 1.1, s)) * (1 - smooth(16, 78, s));
       } else if (p.kind === 'bog') {
         const k = smooth(5, -6, this.edge(p, x, z)); if (k > 0) h = lerp(h, Math.min(0.16, d * 0.14) + 0.12 * smooth(0.5, 0.75, noise(x / 1.7, z / 1.7, this.seed + 8307)) * Math.min(1, d), k);
-      } else if (p.kind === 'spire') h += 3.2 * smooth(24, 3, Math.hypot(x - p.x, z - p.z));
-      else if (p.kind === 'falls') {
+      } else if (p.kind === 'falls') {
         const t = Math.abs(x - p.x), s = p.z - z + (fbm(x / 9, 3, this.seed + 8322, 2) - 0.5) * 9 * smooth(5, 14, t); if (s < 0 || s > 130 || t > 46) continue;
         const ledge = 2.2 + 3 * noise(x / 6, 9, this.seed + 8323), tall = p.tall * (1 - smooth(16, 46, t)) - 1.1 * smooth(3.2, 1.4, t);          // worn down where the water goes over
         h += tall * (0.6 * smooth(0, 1.3, s) + 0.4 * smooth(ledge, ledge + 1.2, s)) * (1 - smooth(30, 130, s));
@@ -181,7 +178,6 @@ export class Places {
       else if (p.kind === 'burn' && e < -2) { if (kind === 'spruce' || kind === 'birch' || kind === 'snag') return roll < 0.62 ? 'char' : null; if (kind === 'sapling' || kind === 'willow') return roll < 0.3 ? kind : null; if (kind === 'blueberry' && roll < 0.5) return null; }
       else if (p.kind === 'ruin' && e < 2.5) return null;
       else if (p.kind === 'cliff') { const { s, t } = Places.on(p, x, z); if (Math.abs(t) < p.long && s > -4.5 && s < 9 && kind !== 'stones') return null; if (Math.abs(t) < p.long * 0.8 && s <= -4.5 && s > -9 && KEEP[kind]) return null; }
-      else if (p.kind === 'spire') { if (KEEP[kind] ? e < 0 : e < -6.5) return null; }          // room round it, so that it stands alone
       else if (p.kind === 'falls') { const t = Math.abs(x - p.x), s = p.z - z; if (t < 3.5 && s > -2 && s < 24) return null; if (KEEP[kind] && t < 17 && s > -13 && s < 9) return null; }
       else if (p.kind === 'tarn') { if (e < 2.5 && (kind === 'stones' || kind === 'rock') && roll < 0.85) return null; if (KEEP[kind] && e < 7 && roll < smooth(7, 2, e) * 0.7) return null; }          // mud, not gravel, and wet feet for a tree
       else if (p.kind === 'lake') { if (KEEP[kind] && e < 6 && roll < smooth(6, 2, e) * 0.75) return null; }          // ice shoves the shore clear
@@ -207,8 +203,6 @@ export class Places {
         put('cabin', p.x, p.z, 0, { rot: p.rot, scale: 1, variant: 0 });
         const c = Math.cos(p.rot), s = Math.sin(p.rot), spot = (kind, x, z, more) => put(kind, p.x + x * c + z * s, p.z - x * s + z * c, 0, { rot: p.rot, scale: 1, variant: 0, ...more });
         spot('stove', -1.85, 0.9); spot('bunk', 1.7, 0.75); spot('shelf', 0.1, 1.55); spot('gnawed', 4.6, -3.4, { variant: 1, old: true });
-      } else if (p.kind === 'spire') {
-        put('spire', p.x, p.z, 0, { scale: 0.95 + r() * 0.2 }); for (let i = 0; i < 13; i++) { const a = r() * 6.283, d = 3.8 + r() * 5, big = r(); put(big < 0.55 ? 'rock' : 'stones', p.x + Math.sin(a) * d, p.z + Math.cos(a) * d, 1.4, { scale: 0.5 + big * 0.9 }); }
       } else if (p.kind === 'falls') {
         for (let i = 0; i < 26; i++) { const side = i % 2 ? 1 : -1, t = 2.2 + r() * 9, q = r(); put(q < 0.7 ? 'rock' : 'stones', p.x + side * t, p.z + 0.6 + r() * 3.6 * (1 - t / 16), 1.1, { scale: 0.5 + r() * 0.8 }); }
       } else if (p.kind === 'cliff') {

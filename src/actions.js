@@ -205,8 +205,8 @@ function objectMenu(g, o) {
     e.push(...roofEntries(g, { x: o.x + (at.x - o.x) * 1.2, z: o.z + (at.z - o.z) * 1.2 }, 'Rest a roof on it'));
     e.push({ label: 'Sit with my back to it', time: 0, at, reach: KINDS.boulder.solid * o.scale + 0.45, done: () => sit(g) });
   }
-  if (o.kind === 'crag' || o.kind === 'spire') {
-    inspect(o.kind === 'spire' ? 'One finger of rock, higher than the tallest spruce. Everything round it wore away, and it didn’t. Anybody could find his way back to this.' : 'Bare rock, split into slabs by the frost and leaning on itself. The lee side of it is the only calm air up here.');
+  if (o.kind === 'crag') {
+    inspect('Bare rock, split into slabs by the frost and leaning on itself. The lee side of it is the only calm air up here.');
     e.push({ label: 'Sit with my back to it', time: 0, at, reach: KINDS[o.kind].solid * o.scale + 0.45, done: () => sit(g) });
   }
   if (o.kind === 'roots') { inspect(() => (o.smoke > 40 ? 'It’s smoking down in there. That fire is too close.' : 'A big spruce went over here, years back. The roots stand taller than my chest, and there’s a hole where they came out.')); e.push({ label: 'Sit with my back to it', time: 0, at, reach: 1.3, done: () => sit(g) }); }

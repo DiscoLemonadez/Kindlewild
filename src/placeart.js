@@ -217,19 +217,12 @@ export function addPlaces(M, surface) {
     }
   };
   const fallen = (k, r, n, near, far, most) => { for (let j = 0; j < n; j++) { const a = r() * 6.28, d = near + r() * (far - near), s = 0.25 + r() * r() * most; slab(k.rock, r, Math.cos(a) * d, -0.12, Math.sin(a) * d, s, s * (0.4 + r() * 0.4), s * 0.8, { turn: r() * 6, n: 6, rough: 0.3, lean: (r() - 0.5) * 0.5, shade: 0.82 + r() * 0.25 }); } };
-  // Bare rock the frost has split into a few standing blocks, with the pieces it has let go of round the foot.
+  // Bare rock the frost has split into a few low blocks, with the pieces it has let go of round the foot.
   for (let i = 0; i < 3; i++) {
-    const r = rng(890 + i), k = kit(), H = [4.4, 3.4, 5.2][i], turn = [0.5, -0.4, 1.1][i], c = Math.cos(turn), s = Math.sin(turn), at = (u, v) => [u * c + v * s, v * c - u * s];
-    pillar(k, r, ...at(0, 0), 1.15, H, 0.95, { turn, lean: 0.10 * c, tip: -0.10 * s, taper: 0.42, sod: 2 }); pillar(k, r, ...at(1.25, 0.25), 0.95, H * (0.52 + r() * 0.15), 0.85, { turn: turn + 0.4, lean: 0.16 * c, tip: -0.16 * s, taper: 0.35, sod: 2 });
-    pillar(k, r, ...at(-1.2, 0.15), 0.9, H * (0.6 + r() * 0.12), 0.8, { turn: turn - 0.3, lean: 0.05 * c, tip: -0.05 * s, taper: 0.45, sod: 2 }); if (i !== 2) pillar(k, r, ...at(0.3, 1.0), 0.8, H * 0.34, 0.7, { turn: r() * 6, taper: 0.25, sod: 2 });
+    const r = rng(890 + i), k = kit(), H = [2.5, 2.0, 2.8][i], turn = [0.5, -0.4, 1.1][i], c = Math.cos(turn), s = Math.sin(turn), at = (u, v) => [u * c + v * s, v * c - u * s];
+    pillar(k, r, ...at(0, 0), 1.55, H, 1.3, { turn, lean: 0.10 * c, tip: -0.10 * s, taper: 0.28, sod: 2 }); pillar(k, r, ...at(1.35, 0.3), 1.25, H * (0.52 + r() * 0.15), 1.1, { turn: turn + 0.4, lean: 0.16 * c, tip: -0.16 * s, taper: 0.35, sod: 2 });
+    pillar(k, r, ...at(-1.3, 0.2), 1.2, H * (0.6 + r() * 0.12), 1.05, { turn: turn - 0.3, lean: 0.05 * c, tip: -0.05 * s, taper: 0.30, sod: 2 }); if (i !== 2) pillar(k, r, ...at(0.3, 1.0), 0.8, H * 0.34, 0.7, { turn: r() * 6, taper: 0.25, sod: 2 });
     fallen(k, r, 15, 1.5, 2.8, 0.8); make('crag' + i, k);
-  }
-  // A lone finger of rock, taller than any spruce, with lesser ones standing against it.
-  for (let i = 0; i < 3; i++) {
-    const r = rng(910 + i), k = kit(), lean = [0.025, -0.035, 0.015][i];
-    pillar(k, r, 0, 0, 2.5, 17.2, 2.2, { turn: r() * 6, lean, taper: 0.50, sides: 7 }); pillar(k, r, 1.55, 0.75, 1.6, 9.5 + r() * 2, 1.35, { turn: r() * 6, lean: lean - 0.03, taper: 0.42 });
-    pillar(k, r, -1.6, 0.6, 1.4, 6 + r() * 2.2, 1.3, { turn: r() * 6, lean: 0.03, taper: 0.5 }); pillar(k, r, 0.35, 2.0, 1.2, 3.4 + r() * 1.4, 1.05, { turn: r() * 6, taper: 0.4 });
-    fallen(k, r, 22, 2.8, 4.4, 1.0); make('spire' + i, k);
   }
   // Ledges and blocks that break up the face of a cliff. Scenery only.
   [['cLedge', 3], ['cLedgeB', 1], ['cLedgeC', 2]].forEach(([name, n], i) => {

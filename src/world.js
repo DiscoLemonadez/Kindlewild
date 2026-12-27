@@ -37,8 +37,7 @@ export const KINDS = {
   bunk:     { name: 'Broken bunk', solid: 0.3, tall: 0.6, wide: 0.9 },
   shelf:    { name: 'Fallen shelf', solid: 0, tall: 0.5, wide: 0.7 },
   overhang: { name: 'Rock overhang', solid: 0, tall: 3, wide: 3, blocks: [[-2.5, 0, 0.75], [2.5, 0, 0.75], [-2.5, -1.2, 0.8], [2.5, -1.2, 0.8], [-1.4, -2, 0.7], [0, -2, 0.7], [1.4, -2, 0.7]] },
-  crag:     { name: 'Outcrop', solid: 1.7, tall: [4.4, 3.4, 5.2], wide: [2.3, 2.5, 2.1] },          // bare rock the frost has split into standing slabs, high up where nothing else breaks the wind
-  spire:    { name: 'Rock spire', solid: 2.7, tall: 18, wide: 3.4 },
+  crag:     { name: 'Outcrop', solid: 1.9, tall: [2.5, 2.0, 2.8], wide: [2.6, 2.7, 2.5] },          // bare rock the frost has split into low blocks, high up where nothing else breaks the wind
   seam:     { name: 'Split rock', solid: 0.7, tall: 1.2, wide: 1.1 },
 };
 
@@ -302,11 +301,11 @@ export class World {
 
   // The large boulders near a spot. Asked for often, so each square keeps its own list.
   boulders(x, z, radius) { return this.large(x, z, radius).filter(o => o.kind === 'boulder'); }
-  // Those, the upturned stumps, and the outcrops and spires.
+  // Those, the upturned stumps, and the outcrops.
   large(x, z, radius) {
     const out = []; if (this.land < 5) return out;
     for (let cx = Math.floor((x - radius) / CHUNK); cx <= Math.floor((x + radius) / CHUNK); cx++) for (let cz = Math.floor((z - radius) / CHUNK); cz <= Math.floor((z + radius) / CHUNK); cz++) {
-      const c = this.chunk(cx, cz); for (const o of c.big ||= c.objects.filter(o => o.kind === 'boulder' || o.kind === 'roots' || o.kind === 'crag' || o.kind === 'spire')) if (!o.gone && Math.hypot(o.x - x, o.z - z) < radius) out.push(o);
+      const c = this.chunk(cx, cz); for (const o of c.big ||= c.objects.filter(o => o.kind === 'boulder' || o.kind === 'roots' || o.kind === 'crag')) if (!o.gone && Math.hypot(o.x - x, o.z - z) < radius) out.push(o);
     }
     return out;
   }
@@ -330,7 +329,7 @@ export class World {
   windShelter(x, z) {
     let cover = 0;
     for (const o of this.near(x, z, 11)) {
-      const w = { spruce: 1, birch: 0.35, sapling: 0.5, snag: 0.12, char: 0.08, cabin: 3.2, overhang: 3, crag: 3, spire: 3, seam: 0.3, rock: 0.25, willow: 0.4, dwarf: 0.12 }[o.kind];
+      const w = { spruce: 1, birch: 0.35, sapling: 0.5, snag: 0.12, char: 0.08, cabin: 3.2, overhang: 3, crag: 3, seam: 0.3, rock: 0.25, willow: 0.4, dwarf: 0.12 }[o.kind];
       if (w) cover += w * (o.kind === 'spruce' ? 1 - 0.09 * (o.left.boughs || 0) : 1) * (1 - Math.hypot(o.x - x, o.z - z) / 13);
     }
     return clamp(1 - Math.exp(-cover / 5.5), 0, 0.92);
