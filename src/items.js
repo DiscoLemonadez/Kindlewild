@@ -101,6 +101,7 @@ export const ITEMS = {
   // from animals and the store
   spear:   { name: 'Wooden spear', lb: 2.2, tool: true, info: 'A straight pole with a point hardened in the fire. For fish, and for keeping something at a distance.' },
   grouse:  { name: 'Spruce grouse', lb: 1.2, kill: ['meat', 2], also: { bone: 0.6, fat: 0.4, guts: 1 }, info: 'Has to be plucked and cleaned before it’s food.' },
+  duck:    { name: 'Mallard', lb: 2.4, kill: ['meat', 2], also: { bone: 0.6, fat: 0.6, guts: 1 }, info: 'Fat under the skin, the way ducks are. Has to be plucked and cleaned before it’s food.' },
   hide:    { name: 'Raw hide', lb: 0.6, info: 'Scraped and dried it is stiff and strong. Scraped, greased and worked, it is soft.' },
   scraped: { name: 'Scraped hide', lb: 0.45, info: 'Clean of fat and flesh. Once it’s dry it can be greased and worked soft.' },
   pebble:  { name: 'Round pebbles', lb: 0.12, info: 'Smooth, and heavy for their size. They fly straight.' },

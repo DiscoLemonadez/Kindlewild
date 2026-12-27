@@ -2,10 +2,10 @@
 // streams first, then banks and hills, then what grows where.
 // Only what the player changes is saved.
 import { hash2, noise, fbm, rng, clamp, lerp, smooth } from './rng.js';
-import { Places } from './places.js';
+import { Places, WATER } from './places.js';
 
 export const CHUNK = 32;            // metres along one side of a map square
-export const LAND = 6;              // goes up when the way land grows changes; a saved run keeps the land it began with. 3 was tried and taken out. 4 has the places in places.js. 5 has large boulders, 6 upturned stumps. The next is 7
+export const LAND = 7;              // goes up when the way land grows changes; a saved run keeps the land it began with. 3 was tried and taken out. 4 has the places in places.js. 5 has large boulders, 6 upturned stumps, 7 ponds. The next is 8
 const RIVER_SPACING = 420;          // rough distance between streams
 
 // The walls of the trapper's cabin that still stand, with the gap where the door was.
@@ -100,7 +100,7 @@ export class World {
   // How wide the bare gravel is here: a bar on the inside of a bend, almost nothing under a cut bank.
   gravel(x, z, inside = this.stream(x, z).inside) {
     if (this.land < 2) return 1.4;
-    if (this.places) for (const p of this.places.near(x, z)) if ((p.kind === 'pond' || p.kind === 'bog') && this.places.edge(p, x, z) < 5) return 0.4;          // mud and moss to the water's edge
+    if (this.places) for (const p of this.places.near(x, z)) if (WATER[p.kind] && this.places.edge(p, x, z) < 5) return 0.4;          // mud and moss to the water's edge
     return this.bar(x, z, inside);
   }
   bar(x, z, inside) {
@@ -285,9 +285,9 @@ export class World {
     let best = null;
     for (let i = 0; i < 260 || (!best && i < 3000); i++) {
       const x = (r() - 0.5) * 2400, z = (r() - 0.5) * 2400;
-      const d = this.bank(x, z);
-      if (d < 16 || d > 70 || this.slope(x, z) > 0.16 || this.open(x, z) < 0.15 || this.open(x, z) > 0.7) continue;
-      if (this.places) { const near = this.places.around(x, z, 520).map(p => Math.hypot(p.x - x, p.z - z)); if (!near.length || Math.min(...near) < 130 || near.filter(d => d < 300).length > 1) continue; }          // somewhere to go, but not all of it on the doorstep
+      const d = this.land >= 7 ? this.river(x, z).d : this.bank(x, z);          // running water, whatever else lies near
+      if (d < 16 || (this.land >= 7 && this.bank(x, z) < 40) || d > 70 || this.slope(x, z) > 0.16 || this.open(x, z) < 0.15 || this.open(x, z) > 0.7) continue;
+      if (this.places) { const near = this.places.around(x, z, 520, undefined, true).map(p => Math.hypot(p.x - x, p.z - z)); if (!near.length || Math.min(...near) < 130 || near.filter(d => d < 300).length > 1) continue; }          // somewhere to go, but not all of it on the doorstep
       const n = {};
       for (const o of this.near(x, z, 45)) n[o.kind] = (n[o.kind] || 0) + 1;
       let crowd = 0;

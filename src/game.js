@@ -13,7 +13,7 @@ import { clamp, lerp } from './rng.js';
 import { findPath } from './path.js';
 import { POCKETS, PACK_LB, inPack, sizeOf, findRoom, fits, allowed, tryOrder, spanOf, bare, shuffle, stowed, gather } from './carry.js';
 import { TRAPS, stepTraps } from './traps.js';
-import { faceStep, going, shelterAt, stepVisits, treadPlace } from './visits.js';
+import { deepStep, faceStep, going, shelterAt, stepVisits, treadPlace } from './visits.js';
 import { newSeason, stepSeason, seasonHints, newcomer, dayOf, greenBy, footing, stepOn, roofSnow, snowOn, clearSnow } from './season.js';
 import { stepFood, comeDown } from './food.js';
 import { stepWhole, lampBy, lampWarm } from './whole.js'; import { handsCovered, hideCover, bootLeak } from './furs.js';
@@ -584,7 +584,7 @@ export class Game {
       }
     };
     for (const o of this.obstacles(nx, nz, 1.6)) push(o.x, o.z, o.r);
-    [nx, nz] = faceStep(this, this.p.x, this.p.z, nx, nz);
+    [nx, nz] = faceStep(this, this.p.x, this.p.z, nx, nz); [nx, nz] = deepStep(this, this.p.x, this.p.z, nx, nz);
     const moved = Math.hypot(nx - this.p.x, nz - this.p.z);
     const want = Math.atan2(dx, dz);
     let turn = want - this.p.dir;
@@ -628,12 +628,13 @@ export class Game {
         } else {
           if (!a.path) a.path = findPath(this, a.at, a.reach || 1.1);
           const wp = a.path[0];
-          if (wp && Math.hypot(wp.x - this.p.x, wp.z - this.p.z) < 0.3) { a.path.shift(); if (!a.path.length && d > 20) a.path = findPath(this, a.at, a.reach || 1.1); }
+          if (wp && Math.hypot(wp.x - this.p.x, wp.z - this.p.z) < 0.3) { a.path.shift(); a.best = undefined; if (!a.path.length && (d > 20 || a.path.more)) a.path = findPath(this, a.at, a.reach || 1.1); }
           const to = a.path[0] || a.at;
           met = this.walk(to.x - this.p.x, to.z - this.p.z, real);
           // If something is in the way after all, look for another way round.
-          if (a.best === undefined || d < a.best - 0.05) { a.best = d; a.stuck = 0; } else a.stuck += real;
-          if (a.stuck > 2 && !(a.tries > 3) && a.stuck > 2 * ((a.tries || 0) + 1)) { a.tries = (a.tries || 0) + 1; a.path = null; }
+          const gap = Math.hypot(to.x - this.p.x, to.z - this.p.z);                     // to the next turn: the way round a lake leads away from it for a while
+          if (a.best === undefined || gap < a.best - 0.05) { a.best = gap; a.stuck = 0; } else a.stuck += real;
+          if (a.stuck > 2 && !(a.tries > 3) && a.stuck > 2 * ((a.tries || 0) + 1)) { a.tries = (a.tries || 0) + 1; a.path = null; a.best = gap; }
           if (a.stuck > 14) { this.say('I can’t get to it from here.'); this.stop(true); }
         }
       }

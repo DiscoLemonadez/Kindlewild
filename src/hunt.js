@@ -29,7 +29,7 @@ function searchOdds(g, at) {
 // Whose tracks these could be. Only what really lives near here, or has passed through.
 function whose(g, at) {
   const b = g.beasts, all = [], M = b.moose;
-  for (const h of homes(g, at.x, at.z, 50)) if (lives(g, h) && !((b.shy || {})[h.id] > g.t)) all.push([{ kind: h.kind, home: h.id, home0: { x: h.x, z: h.z } }, { hare: 1, grouse: 0.6, squirrel: 0.35 }[h.kind] * (1.3 - Math.hypot(h.x - at.x, h.z - at.z) / 60)]);
+  for (const h of homes(g, at.x, at.z, 50)) if (h.kind !== 'duck' && lives(g, h) && !((b.shy || {})[h.id] > g.t)) all.push([{ kind: h.kind, home: h.id, home0: { x: h.x, z: h.z } }, { hare: 1, grouse: 0.6, squirrel: 0.35 }[h.kind] * (1.3 - Math.hypot(h.x - at.x, h.z - at.z) / 60)]);
   if (M && Math.hypot(M.x - at.x, M.z - at.z) < 240) all.push([{ kind: 'moose', id: M.id }, 0.5]);
   else if (g.t - g.came * 1440 > 1440) all.push([{ kind: 'moose', ghost: true }, 0.05]);
   let sum = 0; for (const q of all) sum += q[1]; if (!sum) return null;
@@ -115,13 +115,15 @@ const loose = g => [...g.world.near(g.p.x, g.p.z, 3)].find(o => o.kind === 'ston
 const ready = { stone: g => g.has('stone') || g.has('pebble') || !!loose(g), stick: g => g.has('sticks') || g.has('digstick'), sling: g => g.has('slingshot') && g.has('pebble'), bow: g => g.has('bow') && g.has('arrow'), spear: g => g.has('spear') };
 const reach = (a, k) => ARMS[k].in * (a.kind === 'moose' ? 1.4 : 1);
 // How near the next approach should bring him: into range of the longest reach he has, then of the next.
-function nextRange(g, a, d) { const l = Object.keys(ARMS).filter(k => ready[k](g)).map(k => reach(a, k)).filter(r => r < d - 0.6); return l.length ? Math.max(...l) : d > 3.4 ? 2.6 : 0; }
+function nextRange(g, a, d) { const l = Object.keys(ARMS).filter(k => ready[k](g)).map(k => reach(a, k)).filter(r => r < d - 0.6 && r > off(g, a)); return l.length ? Math.max(...l) : a.kind !== 'duck' && d > 3.4 ? 2.6 : 0; }
+// How far out on the water it swims. He stalks it from the bank, never in to his waist.
+const off = (g, a) => (a.kind === 'duck' ? 0.3 - g.world.bank(a.x, a.z) : 0);
 function stalkOdds(g, a, slow, to) {
   const w = g.env.weather, d = far(a, g.p) || 1, wind = ((a.x - g.p.x) * Math.sin(w.from || 0) + (a.z - g.p.z) * Math.cos(w.from || 0)) / d;
   const scent = (wind > 0.35 ? 1 : wind < -0.35 ? 0 : 0.5) * smooth(0.5, 3, w.wind), loud = g.fuel.fine < 0.15 && w.rain < 0.05 && !(g.season.snow > 0.03), hush = w.rain > 0.08 || w.wind > 5;
-  const p = (slow ? 0.6 : 0.24) + skill(g) * 0.028 + ({ grouse: 0.16, squirrel: 0.05, moose: 0.02 }[a.kind] || 0);
-  const q = clamp(p - scent * 0.16 - (loud ? 0.08 : 0) + (hush ? 0.07 : 0) - (a.nerves || 0) * 0.14 - smooth(8, 2, to) * 0.14 - g.load() / 60 * 0.08, 0.05, 0.93);
-  return { p: q, note: because(q, scent > 0.6 ? 'The wind’s at my back' : hush ? 'The weather covers my noise' : loud ? 'Dry ground, it crackles' : '', a.nerves ? 'It’s nervous now' : '') };
+  const p = (slow ? 0.6 : 0.24) + skill(g) * 0.028 + ({ grouse: 0.16, squirrel: 0.05, moose: 0.02, duck: -0.04 }[a.kind] || 0);
+  const q = clamp(p - scent * (a.kind === 'duck' ? 0 : 0.16) - (loud ? 0.08 : 0) + (hush ? 0.07 : 0) - (a.nerves || 0) * 0.14 - smooth(8, 2, to) * 0.14 - g.load() / 60 * 0.08, 0.05, 0.93);
+  return { p: q, note: because(q, scent > 0.6 && a.kind !== 'duck' ? 'The wind’s at my back' : hush ? 'The weather covers my noise' : loud ? 'Dry ground, it crackles' : '', a.nerves ? 'It’s nervous now' : '') };
 }
 function stalkJob(g, a, slow) {
   const d = far(a, g.p), to = nextRange(g, a, d); if (!to) return null; const o = stalkOdds(g, a, slow, to);
@@ -134,7 +136,7 @@ export function spook(g, a, tell) {
   const b = g.beasts; a.held = 0; a.nerves = (a.nerves || 0) + 1; if (b.hunt && b.hunt.a === a.id) b.hunt.close = false;
   if (a.kind === 'moose') { const M = b.moose, d = far(a, g.p); a.alarm = 1; if (d < 14 && roll(0.3)) charge(a, d); else bolt(g, a); if (M) M.ends = Math.max(M.ends, g.t + 400); if (tell) g.say(THINK.mooseBolt); }
   else { flee(g, a); if (tell) g.say(a.nerves > 1 ? THINK.spookedAgain : THINK.spooked); }
-  if (a.state === 'climb' || a.kind === 'squirrel' || (a.nerves > 2 && !a.bleeds) || CARRY[a.kind]) { if (b.hunt && b.hunt.a === a.id) lose(g); if (a.home && a.kind !== 'squirrel') (b.shy ||= {})[a.home] = g.t + 600; return; }
+  if (a.state === 'climb' || a.kind === 'squirrel' || a.kind === 'duck' || (a.nerves > 2 && !a.bleeds) || CARRY[a.kind]) { if (b.hunt && b.hunt.a === a.id) lose(g); if (a.home && a.kind !== 'squirrel' && a.kind !== 'duck') (b.shy ||= {})[a.home] = g.t + 600; return; }
   trailOf(g, a);
 }
 export const charge = (a, d) => { a.state = 'charge'; a.left = Math.min(4, d / 6.2 + 1.2); a.near = undefined; a.past = false; };
@@ -166,13 +168,13 @@ function shoot(g, a, arm) {
   if (a.kind === 'moose') return struck(g, a, arm, hit, d);
   if (!hit) {
     if (a.state === 'tree') { if (roll(0.5)) a.state = 'hide'; return g.say(THINK.miss); }                  // round the back of the trunk, and up
-    if (roll(a.kind === 'grouse' ? 0.4 : 0.75)) { spook(g, a, false); g.say(arm === 'bow' ? THINK.arrowMiss : THINK.miss); } else { a.held = g.t + 30; g.say(THINK.missGrouse); }
+    if (roll(a.kind === 'grouse' ? 0.4 : a.kind === 'duck' ? 1 : 0.75)) { spook(g, a, false); g.say(arm === 'bow' ? THINK.arrowMiss : THINK.miss); } else { a.held = g.t + 30; g.say(THINK.missGrouse); }
     return;
   }
   cry(g, 'hit', a); a.held = 0; if (arm === 'bow') a.stuck = roll(0.65);
   const clean = roll(A.kill * (0.85 + skill(g) * 0.03)), prize = !!ITEMS[a.kind];
   if (prize && (clean || a.state === 'tree')) { a.up = 0; g.gain('hunt', 0.1); const was = b.down || []; fall(g, a); b.down = was; a.fell = { x: a.x, z: a.z }; remember(g, 'shot', a.kind); if (b.hunt && b.hunt.a === a.id) lose(g); g.first('hunt', ''); g.cheer('catch', 9); g.say(THINK['got_' + a.kind] || THINK.hare, 'good'); return; }
-  a.bleeds = true; if (!prize) { flee(g, a); return g.say(THINK.clipped); }
+  a.bleeds = true; if (!prize || a.kind === 'duck') { flee(g, a); return g.say(THINK.clipped); }
   // Hurt but not down: it runs, and leaves a trail.
   flee(g, a); a.state = 'flee'; a.left = Math.max(a.left || 0, 24); a.up = 0; if (a.kind === 'grouse') { a.top = 0.8; a.span = a.left; a.air = 0; } if (roll(0.72)) a.dies = R(1.4, 5);
   track(g, a, 1); trailOf(g, a); g.say(THINK.wounded);
@@ -190,6 +192,10 @@ export function huntFrame(g) {
   const b = g.beasts, j = g.current, h = b.hunt;
   if (j && j.stalk) {
     const a = j.stalk; if (!b.list.includes(a) || a.state === 'flee' || a.state === 'climb' || a.state === 'charge') { g.stop(true); return; }
+    if (a.kind === 'duck' && j.phase === 'walk') {                                  // a duck drifts while he comes round to it. He looks for the way again, and stops at the water's edge
+      if (g.world.bank(g.p.x, g.p.z) < -0.1) { g.say(THINK.noCloser); g.stop(true); return; }
+      if (j.path && !j.path.length && !(j.again > 6)) { j.again = (j.again || 0) + 1; j.path = null; }
+    }
     a.held = Math.max(a.held || 0, g.t + 3); if (j.phase === 'walk' && !j.rolled && far(a, g.p) < (j.from0 + j.to) / 2 && !hear(g, () => tryStalk(g, j))) g.stop(true);
   } else if (j && j.trail && h && h.a) { const a = alive(g, h); if (a && a.state !== 'flee' && a.state !== 'charge' && a.state !== 'climb' && a.state !== 'warn') a.held = g.t + 3; }
   else if (g.moving) for (const a of b.list) if (a.held > g.t && far(a, g.p) < 14) a.held = 0;            // he just walks at it
@@ -228,7 +234,7 @@ export function beastMenu(g, a) {
   g.from = from; return { title: big ? 'Moose' : BEASTS[a.kind].name, entries: e, target: a };
 }
 const when = (h, k) => (k < 3 ? (h < 5 ? 'Not long ago' : h < 30 ? 'A while ago, today or last night' : 'Old, and going soft') : h < 0.7 ? 'Minutes old, the edges still sharp' : h < 3 ? 'An hour or two old' : h < 9 ? 'Some hours old' : h < 20 ? 'From last night or so' : h < 40 ? 'A day old' : 'Two days old or more');
-const WHO = { hare: ['Something small, hopping', 'Two long feet in front, two small ones behind. Snowshoe hare'], squirrel: ['Something very small', 'Tiny paired prints, from trunk to trunk. Red squirrel'], grouse: ['A bird of some kind, walking', 'Three toes, one foot before the other. Grouse'], jay: ['A small bird', 'A jay’s feet'], fox: ['Like a small dog', 'One neat line, each foot in the last one’s place. Red fox'], marten: ['Something small with claws', 'Paired prints, furry at the edges. Marten'], wolverine: ['Something heavy with claws', 'Five toes, wide as my palm. Wolverine'], moose: ['Something huge, with hooves', 'Hooves as long as my hand. Moose'] };
+const WHO = { hare: ['Something small, hopping', 'Two long feet in front, two small ones behind. Snowshoe hare'], squirrel: ['Something very small', 'Tiny paired prints, from trunk to trunk. Red squirrel'], grouse: ['A bird of some kind, walking', 'Three toes, one foot before the other. Grouse'], jay: ['A small bird', 'A jay’s feet'], fox: ['Like a small dog', 'One neat line, each foot in the last one’s place. Red fox'], marten: ['Something small with claws', 'Paired prints, furry at the edges. Marten'], wolverine: ['Something heavy with claws', 'Five toes, wide as my palm. Wolverine'], duck: ['A bird of some kind, walking', 'Three toes with a web between. Duck'], moose: ['Something huge, with hooves', 'Hooves as long as my hand. Moose'] };
 export function readTrack(g, q) {
   const k = g.body.skills.hunt || 1, h = (g.t - q[4]) / 60, kind = SORTS[q[0]], c = clear(g, q);
   if (q[7] === 2) return h < 6 ? 'Blood and scraps. Something was cleaned or torn up here today.' : 'Dried blood, and the smell of it still. Every nose out here knows.';

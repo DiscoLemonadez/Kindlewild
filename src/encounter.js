@@ -8,7 +8,7 @@ import { THINK } from './voice.js';
 import { clamp } from './rng.js';
 
 const rnd = Math.random, one = l => l[Math.floor(rnd() * l.length)], far = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), way = (a, b) => Math.atan2(b.x - a.x, b.z - a.z);
-const NAME = { hare: 'hare', squirrel: 'squirrel', grouse: 'grouse', moose: 'moose', fox: 'fox', marten: 'marten', wolverine: 'wolverine', jay: 'jay' };
+const NAME = { hare: 'hare', squirrel: 'squirrel', grouse: 'grouse', moose: 'moose', fox: 'fox', marten: 'marten', wolverine: 'wolverine', jay: 'jay', duck: 'duck' };
 const here = (g, a) => g.beasts.list.includes(a), runs = a => ['flee', 'climb', 'hide'].includes(a.state);
 
 // ---------- what he sees ----------
@@ -20,6 +20,7 @@ const SEEN = {
   fox: ['A fox, half behind a trunk. It’s here for the food, and it knows I know.', 'Red coat, black socks. The fox keeps one paw up, ready to go.'],
   marten: ['A marten. It pours over the log like water, straight for my food.', 'Long, brown and quick. It’s smelled what I’ve got.'],
   wolverine: ['Low, wide, and not in any hurry. A wolverine. It wants what I have.', 'It looks like a small bear with a grudge. Wolverine.'],
+  duck: ['Mallards, tipping up in the weeds with their tails in the air. Nobody’s keeping watch.', 'Ducks, close in to the bank. They talk the whole time, low and pleased with themselves.', 'A few ducks on the still water. If one goes up, they all go.'],
   jay: ['A gray jay lands an arm’s length off and looks from me to the food.', 'The camp robber’s back. It tips its head at my supper.'],
 };
 const TREE = ['It’s up on a branch, out of reach, telling everyone about me.', 'Halfway up the trunk, tail going, swearing at me.'];
@@ -28,6 +29,7 @@ const NEAR = {
   grouse: ['It stretches its neck and looks at me with one eye.', 'I could nearly touch it. It only shuffles.', 'It clucks to itself. Still here.'],
   squirrel: ['It’s stopped chewing. One eye on me.', 'Tail flicking. It’s about to make up its mind.'],
   moose: ['It’s enormous from here. I can hear it breathing.', 'Its ears swing round, past me, and back.'],
+  duck: ['They’ve bunched up. One neck goes straight, then another.', 'Close enough to hear the water run off their bills.'],
   other: ['It’s still here, watching what I do.'],
 };
 // Halfway there, something goes wrong. Each is a small choice of its own.
@@ -40,7 +42,7 @@ const TWISTS = [
 ];
 
 // ---------- what he can do ----------
-const leave = (g, a, label = 'Leave it, and remember the spot') => ({ label, note: 'I could come back, or set a trap here', then: c => { keep(g, a); return { say: ['Not today. But I know where you live.', 'Go on, then. I’ll remember this place.', 'I’ll be back here with a snare.'], log: `Saw a ${NAME[a.kind]} and let it be` }; } });
+const leave = (g, a, label = 'Leave it, and remember the spot') => ({ label, note: a.kind === 'duck' ? 'They like this water. They’ll be back' : 'I could come back, or set a trap here', then: c => { keep(g, a); return { say: ['Not today. But I know where you live.', 'Go on, then. I’ll remember this place.', a.kind === 'duck' ? 'Eat up, all of you.' : 'I’ll be back here with a snare.'], log: `Saw a ${NAME[a.kind]} and let it be` }; } });
 const keep = (g, a) => note(g, a.kind, `Where I saw the ${NAME[a.kind]}`, a.home0 || a);
 const shots = (g, a) => hunting(g, a).filter(q => !q.why && q.shotAt && !(a.kind === 'moose' && /stone|stick|slingshot/i.test(q.label))).slice(0, 2);
 const as = (g, a, q, more) => ({ label: q.label, note: q.note, job: q, then: c => after(g, a), broke: c => after(g, a), ...more });
@@ -52,7 +54,7 @@ function options(g, a, stage) {
 }
 // Waiting is a gamble too: it settles and comes on feeding, or it wanders off.
 const still = (g, a, up) => ({ label: up ? 'Sit still until it comes down' : 'Keep still, and see what it does', min: up ? 9 : 4, met: 1.2, pose: up ? 'kneel' : 'stand', p: () => clamp(0.68 - 0.12 * (a.nerves || 0) - (g.env.weather.wind > 6 ? 0.08 : 0), 0.2, 0.8), broke: () => after(g, a),
-  yes: () => { if (!here(g, a) || runs(a)) return after(g, a); a.nerves = Math.max(0, (a.nerves || 0) - 1); a.alarm = 0; if (up) { a.up = 0; a.state = 'feed'; } const d = far(a, g.p), k = way(a, g.p), n = Math.min(4, Math.max(0, d - 4.5)); if (a.kind !== 'moose' && g.world.bank(a.x + Math.sin(k) * n, a.z + Math.cos(k) * n) > 0.5) a.stroll = { x: a.x + Math.sin(k) * n, z: a.z + Math.cos(k) * n }; g.gain('hunt', 0.02); return scene(g, a, 'near', up ? ['Down it comes, tail first, as if I’d never been here.'] : ['It forgets about me, and comes a few steps this way.', 'It goes back to eating. Closer now, if anything.', 'It settles. I haven’t breathed in a while.']); },
+  yes: () => { if (!here(g, a) || runs(a)) return after(g, a); a.nerves = Math.max(0, (a.nerves || 0) - 1); a.alarm = 0; if (up) { a.up = 0; a.state = 'feed'; } const d = far(a, g.p), k = way(a, g.p), n = Math.min(4, Math.max(0, d - 4.5)); if (a.kind !== 'moose' && a.kind !== 'duck' && g.world.bank(a.x + Math.sin(k) * n, a.z + Math.cos(k) * n) > 0.5) a.stroll = { x: a.x + Math.sin(k) * n, z: a.z + Math.cos(k) * n }; g.gain('hunt', 0.02); return scene(g, a, 'near', up ? ['Down it comes, tail first, as if I’d never been here.'] : ['It forgets about me, and comes a few steps this way.', 'It goes back to eating. Closer now, if anything.', 'It settles. I haven’t breathed in a while.']); },
   no: () => { if (!here(g, a) || runs(a)) return after(g, a); hear(g, () => spook(g, a, false)); return after(g, a, ['It made up its mind before I did.', 'It didn’t like something, and went.']); } });
 
 // ---------- one thing after another ----------
@@ -128,7 +130,7 @@ export function meet(g, a, free) {
   if (g.moment || !here(g, a) || runs(a) && !free) return false; g.sighting = null; a.asked = g.t; const h = g.beasts.hunt, near = h && h.close && h.a === a.id;
   open(g, near && a.kind !== 'moose' ? scene(g, a, 'near') : first(g, a), { a, free, food: !!PREY[a.kind] || a.kind === 'moose' }); return true;
 }
-const ASK = { grouse: 0.2, hare: 0.12, squirrel: 0.04, moose: 0.7, fox: 0.35, marten: 0.35, wolverine: 0.7, jay: 0.12 };          // most animals he sees are only seen. The right-click list is always there
+const ASK = { grouse: 0.2, hare: 0.12, squirrel: 0.04, moose: 0.7, fox: 0.35, marten: 0.35, wolverine: 0.7, jay: 0.12, duck: 0.12 };          // most animals he sees are only seen. The right-click list is always there
 /** He has just noticed an animal, or come to the end of its tracks. True if that is what happens now. */
 export function sighted(g) {
   const q = g.sighting; if (!q) return false; const a = q.a, wild = q.trail || q.warn;

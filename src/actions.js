@@ -643,7 +643,7 @@ function groundMenu(g, spot, near) {
     if (ice > 0.022) {                                     // thinner than that breaks under a hand
       e.push({ ...chopJob(g, at, ice), at });
       if (!holeAt(g, at.x, at.z)) e.push(iceEntry(g, at), { label: 'Look at the ice', time: 0.4, met: 1.4, at, reach: 2.2, pose: 'look', done: () => g.say(ice < 0.05 ? THINK.iceThin : ice < 0.1 ? THINK.iceMaybe : THINK.iceSolid) }, { label: 'Walk here', time: 0, at, reach: 0.3, done: () => {} });
-      return { title: calm ? 'Ice' : g.season.ice > 0.07 ? 'Frozen stream' : 'Ice along the bank', entries: e, target: null };
+      return { title: calm ? `Ice on the ${calm.name.toLowerCase()}` : g.season.ice > 0.07 ? 'Frozen stream' : 'Ice along the bank', entries: e, target: null };
     }
     const wide = { ...at }; Object.assign(at, edgeOf(g, at));           // these are done from the edge
     e.push({ label: calm ? calm.drink : 'Drink from the stream', time: 1, met: 1.5, at, reach: 1.3, pose: 'kneel', sound: 'water', note: calm ? calm.note : 'Cold and clear. Not boiled', done: () => {

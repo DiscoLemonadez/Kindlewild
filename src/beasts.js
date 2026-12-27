@@ -71,6 +71,22 @@ const MAKE = {
     for (const s of [-1, 1]) { const u = s < 0 ? 'L' : 'R'; B.joint('w' + u, 'body', s * 0.08, 0.045, 0.02).loft('w' + u, [[0, 0, 0.01, 0.07, 0.014], [s * 0.12, 0.012, -0.005, 0.085, 0.011], [s * 0.24, 0.006, -0.035, 0.07, 0.008], [s * 0.31, 0, -0.07, 0.025, 0.004]], (t, up, c) => (Math.floor(t * 7 + c) % 2 ? back : bar), 7, V(0, 0, 1)).joint('f' + u, 'body', s * 0.04, -0.06, 0.01).loft('f' + u, [[0, 0.02, 0, 0.03, 0.034], [0, -0.05, 0.004, 0.012, 0.013], [0, -0.1, 0.004, 0.009, 0.009], [0, -0.108, 0.04, 0.018, 0.006]], t => (t > 0.3 ? leg : back), 6); }
     return B;
   },
+  duck() {
+    const B = new Body(), brown = hex(0x4c3a27), buff = hex(0x7d6547), pale = hex(0x9a8c74), dark = hex(0x211a14), head = hex(0x5e4a33), breast = hex(0x5a4430), bill = hex(0xa8893a), patch = hex(0x2f4a78), coat = (t, up) => (up < -0.5 ? pale : Math.floor(t * 9 + up * 1.5) % 2 ? brown : buff);
+    B.joint('body', null, 0, 0.05, 0).loft('body', [[0, 0.05, -0.23, 0.012, 0.01], [0, 0.035, -0.18, 0.05, 0.035], [0, 0.02, -0.1, 0.088, 0.066], [0, 0.015, 0.0, 0.1, 0.078], [0, 0.018, 0.09, 0.085, 0.07], [0, 0.03, 0.15, 0.045, 0.045]], coat, 9);
+    B.joint('head', 'body', 0, 0.05, 0.12).loft('head', [[0, -0.03, 0, 0.036, 0.04], [0, 0.04, 0.012, 0.026, 0.028], [0, 0.085, 0.02, 0.035, 0.036], [0, 0.098, 0.05, 0.032, 0.032], [0, 0.088, 0.078, 0.018, 0.018]], (t, up) => (t < 0.28 && false ? pale : t < 0.2 ? brown : head), 7).loft('head', [[0, 0.088, 0.074, 0.016, 0.013], [0, 0.079, 0.105, 0.019, 0.008], [0, 0.076, 0.13, 0.014, 0.004]], bill, 6); eyes(B, 0.03, 0.1, 0.05, 0.007);
+    B.joint('tail', 'body', 0, 0.045, -0.2).loft('tail', [[0, 0, 0.02, 0.03, 0.012], [0, 0.014, -0.04, 0.036, 0.008], [0, 0.02, -0.075, 0.012, 0.004]], buff, 6);
+    for (const s of [-1, 1]) { const u = s < 0 ? 'L' : 'R'; B.joint('w' + u, 'body', s * 0.075, 0.055, 0.02).loft('w' + u, [[0, 0, 0, 0.07, 0.013], [s * 0.14, 0.012, 0, 0.072, 0.01], [s * 0.27, 0.006, -0.03, 0.05, 0.007], [s * 0.36, 0, -0.075, 0.012, 0.004]], (t, up, c) => (c < -0.4 && t < 0.6 ? patch : t > 0.6 ? dark : brown), 7, V(0, 0, 1)); }
+    return B;
+  },
+  drake() {
+    const B = new Body(), brown = hex(0x4c3a27), buff = hex(0x7d6547), pale = hex(0x9a8c74), dark = hex(0x211a14), head = hex(0x1f4a34), breast = hex(0x4a2a1c), bill = hex(0xa8893a), patch = hex(0x2f4a78), coat = (t, up) => (t > 0.72 ? breast : t < 0.18 ? dark : up > 0.72 ? brown : pale);
+    B.joint('body', null, 0, 0.05, 0).loft('body', [[0, 0.05, -0.23, 0.012, 0.01], [0, 0.035, -0.18, 0.05, 0.035], [0, 0.02, -0.1, 0.088, 0.066], [0, 0.015, 0.0, 0.1, 0.078], [0, 0.018, 0.09, 0.085, 0.07], [0, 0.03, 0.15, 0.045, 0.045]], coat, 9);
+    B.joint('head', 'body', 0, 0.05, 0.12).loft('head', [[0, -0.03, 0, 0.036, 0.04], [0, 0.04, 0.012, 0.026, 0.028], [0, 0.085, 0.02, 0.035, 0.036], [0, 0.098, 0.05, 0.032, 0.032], [0, 0.088, 0.078, 0.018, 0.018]], (t, up) => (t < 0.28 && true ? pale : t < 0.2 ? brown : head), 7).loft('head', [[0, 0.088, 0.074, 0.016, 0.013], [0, 0.079, 0.105, 0.019, 0.008], [0, 0.076, 0.13, 0.014, 0.004]], bill, 6); eyes(B, 0.03, 0.1, 0.05, 0.007);
+    B.joint('tail', 'body', 0, 0.045, -0.2).loft('tail', [[0, 0, 0.02, 0.03, 0.012], [0, 0.014, -0.04, 0.036, 0.008], [0, 0.02, -0.075, 0.012, 0.004]], dark, 6);
+    for (const s of [-1, 1]) { const u = s < 0 ? 'L' : 'R'; B.joint('w' + u, 'body', s * 0.075, 0.055, 0.02).loft('w' + u, [[0, 0, 0, 0.07, 0.013], [s * 0.14, 0.012, 0, 0.072, 0.01], [s * 0.27, 0.006, -0.03, 0.05, 0.007], [s * 0.36, 0, -0.075, 0.012, 0.004]], (t, up, c) => (c < -0.4 && t < 0.6 ? patch : t > 0.6 ? dark : brown), 7, V(0, 0, 1)); }
+    return B;
+  },
   jay() {
     const B = new Body(), gray = hex(0x5d5f60), pale = hex(0xa5a399), dark = hex(0x25272a);
     B.joint('body', null, 0, 0.09, 0).loft('body', [[0, -0.01, -0.09, 0.016, 0.014], [0, 0, -0.05, 0.036, 0.034], [0, 0.01, 0.0, 0.045, 0.046], [0, 0.03, 0.045, 0.033, 0.036]], (t, up) => (up < -0.1 ? pale : gray), 8);
@@ -118,7 +134,7 @@ const MAKE = {
   },
 };
 // Small animals are drawn a little larger than life, or they would be specks.
-const DRAWN = { hare: 1.4, squirrel: 1.65, grouse: 1.4, jay: 1.7, fox: 1.12, marten: 1.4, wolverine: 1.05, moose: 1.04 }, models = {};
+const DRAWN = { hare: 1.4, squirrel: 1.65, grouse: 1.4, jay: 1.7, fox: 1.12, marten: 1.4, wolverine: 1.05, moose: 1.04, duck: 1.35 }, models = {};
 const model = kind => models[kind] || (models[kind] = (() => { const B = MAKE[kind](); return { B, geo: B.geometry() }; })());
 function fur(show) {
   const m = brushed(new THREE.MeshLambertMaterial({ vertexColors: true }), 1.4), was = m.onBeforeCompile;
@@ -133,6 +149,7 @@ const POSE = {
     return { lift: moving ? h * lerp(0.07, 0.24, run) : -0.035 * sit, body: moving ? Math.cos(u) * -0.42 * k : -0.12 - 0.2 * look + 0.12 * sit, bL: Math.cos(u) * 1.15 * k + (moving ? 0 : -0.05), bR: Math.cos(u - 0.15) * 1.15 * k + (moving ? 0 : -0.05), fL: -Math.cos(u - 0.5) * 1.0 * k + 0.12 + 0.2 * look, fR: -Math.cos(u - 0.75) * 1.0 * k + 0.12 + 0.2 * look, head: (moving ? 0.35 * Math.cos(u) * k : 0) + (!moving && a.state === 'feed' ? 0.62 + 0.05 * Math.sin(t * 9) : 0.05 - 0.05 * look), ears: a.state === 'flee' || sit ? -0.95 : look ? 0.12 : -0.2 + 0.06 * Math.sin(t * 1.3) }; },
   squirrel(a, q, t) { const s = a.speed, u = q.ph, m = s > 0.2, h = Math.max(0, Math.sin(u)), up = a.up > 0.02, sit = !m && !up; return { lift: m && !up ? h * 0.07 : 0, body: up ? 0 : m ? Math.cos(u) * -0.35 : -0.75, bL: m ? Math.cos(u) * 0.9 : sit ? 0.75 : 0.5, bR: m ? Math.cos(u) * 0.9 : sit ? 0.75 : 0.5, fL: m ? -Math.cos(u) * 0.9 : sit ? -0.6 + 0.12 * Math.sin(t * 15) : -0.5, fR: m ? -Math.cos(u) * 0.9 : sit ? -0.6 + 0.12 * Math.sin(t * 15 + 1) : -0.5, head: sit ? 0.7 : 0, tail: m ? -0.75 : 0.1 + (a.state === 'tree' ? 0.35 * Math.sin(t * 17) * (Math.sin(t * 2.3) > 0 ? 1 : 0.1) : 0.05 * Math.sin(t * 2)) }; },
   grouse(a, q, t) { const fly = a.up > 0.05 || a.state === 'flee', u = q.ph, m = a.speed > 0.1 && !fly, sit = a.state === 'still'; return { lift: fly ? 0 : sit ? -0.045 : 0, body: fly ? -0.15 : sit ? -0.12 : 0, fL: fly ? 1.2 : m ? Math.sin(u) * 0.6 : 0, fR: fly ? 1.2 : m ? -Math.sin(u) * 0.6 : 0, head: fly ? 0.75 : m ? 0.12 * Math.sin(u * 2) : a.state === 'feed' ? Math.max(0, Math.sin(t * 1.7)) ** 3 * 1.5 : -0.05, tail: fly ? 0.1 : sit ? 0.1 : -0.25, fold: fly ? 1 : 0, beat: Math.sin(t * 58) * 0.85 }; },
+  duck(a, q, t) { const fly = a.up > 0.05, u = t * 0.35 + a.id * 1.7, tip = a.state === 'feed' && a.speed < 0.1 && Math.sin(u) > 0.35 ? 1 : 0, look = a.state === 'still'; return { lift: fly ? 0 : tip ? 0.0 : -0.012 + 0.006 * Math.sin(t * 1.7), body: fly ? -0.1 : tip ? 1.2 + 0.08 * Math.sin(t * 7) : 0, head: fly ? 0.95 : tip ? 0.6 : look ? -0.22 : a.speed > 0.1 ? 0.08 * Math.sin(t * 6) : 0.1, tail: tip ? 0.25 * Math.sin(t * 15) : 0, fold: fly ? 1 : 0, beat: Math.sin(t * 40) * 0.8 }; },
   jay(a, q, t) { const fly = (a.up > 0.08 && a.state !== 'perch') || a.state === 'flee'; return { body: fly ? 0 : -0.45, head: fly ? 0 : 0.35 + (Math.sin(t * 0.9) > 0.3 ? 0.25 : 0), tail: fly ? 0 : 0.2, fL: fly ? 1.1 : 0.45, fR: fly ? 1.1 : 0.45, fold: fly ? 1 : 0, beat: Math.sin(t * 17) * 0.7 * smooth(-0.4, 0.5, Math.sin(t * 2.4)) + 0.12 }; },
   fox: (a, q, t) => trot(a, q, t, { low: a.state === 'take' ? 0.95 : 0.1, tail: a.speed > 4 ? 0.3 : 0.0 }), marten: (a, q, t) => ({ ...bound(a, q, t), tail: 0.1 }), wolverine: (a, q, t) => ({ ...trot(a, q, t, { low: 0.35, tail: 0.1 }) }),
   moose(a, q, t) { const p = trot(a, q, t, { low: 0, tail: 0.1 }), feed = a.state === 'feed' && a.speed < 0.1, tall = 0.5 + 0.5 * Math.sin(t * 0.21), e = a.ears || 0; p.neck = a.state === 'charge' ? 0.55 : feed ? lerp(0.95, -0.12, tall > 0.72 ? 1 : 0) : a.state === 'warn' ? 0.28 : 0.1; p.head = a.state === 'charge' ? 0.35 : feed ? 0.18 + 0.07 * Math.sin(t * 3.1) : a.state === 'warn' ? 0.3 : 0.05; if (a.state === 'rest' && a.speed < 0.1) { p.neck = 0.2; } p.eL = [0, -e * 0.9, e * 0.55]; p.eR = [0, e * 0.9, -e * 0.55]; return p; },
@@ -143,7 +160,7 @@ function trot(a, q, t, { low, tail }) {
   return { lift: m ? Math.abs(Math.sin(u)) * 0.025 * lerp(1, 3, fast) : 0, body: fast * Math.cos(u) * 0.1, fL: one(fa), fLk: knee(fa), fR: one(fc), fRk: knee(fc), bL: one(fb), bLk: knee(fb) * 0.8, bR: one(fd), bRk: knee(fd) * 0.8, neck: low, head: low * 0.6 + (m ? 0.03 * Math.sin(u * 2) : 0), tail: tail + (m ? 0.05 * Math.sin(u) : 0) };
 }
 const bound = (a, q) => { const u = q.ph, m = a.speed > 0.2, c = m ? Math.cos(u) : 0; return { lift: m ? Math.max(0, Math.sin(u)) * 0.07 : 0, body: -0.3 * c, fL: -c * 0.85, fR: -Math.cos(u - 0.4) * 0.85 * (m ? 1 : 0), bL: c * 0.95, bR: c * 0.95, fLk: 0, fRk: 0, bLk: 0, bRk: 0, head: 0.25 * c + (a.state === 'take' ? 0.5 : 0) }; };
-const STRIDE = { hare: 0.62, squirrel: 0.4, grouse: 0.2, jay: 1, fox: 0.62, marten: 0.5, wolverine: 0.7, moose: 1.9 };
+const STRIDE = { hare: 0.62, squirrel: 0.4, grouse: 0.2, jay: 1, fox: 0.62, marten: 0.5, wolverine: 0.7, moose: 1.9, duck: 1 };
 
 // ---------- prints ----------
 const CELLS = 4;
@@ -181,7 +198,7 @@ export class Beasts {
   forget() { for (const o of this.shown.values()) this.v.scene.remove(o.group); this.shown.clear(); for (const s of this.air) this.v.scene.remove(s.mesh); this.air = []; this.list = []; this.marks.count = 0; this.wait = 0; this.lostAs = null; }
 
   make(a) {
-    const { B, geo } = model(a.kind), show = { value: 0 }, bones = B.skeleton(), mesh = new THREE.SkinnedMesh(geo, fur(show)), group = new THREE.Group();
+    const { B, geo } = model(a.kind === 'duck' && a.id % 2 ? 'drake' : a.kind), show = { value: 0 }, bones = B.skeleton(), mesh = new THREE.SkinnedMesh(geo, fur(show)), group = new THREE.Group();
     mesh.add(bones[0]); mesh.updateMatrixWorld(true); mesh.bind(new THREE.Skeleton(bones)); mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false; group.add(mesh); const line = outline(mesh, group, this.light); group.scale.setScalar(DRAWN[a.kind]); group.rotation.order = 'YXZ'; this.v.scene.add(group);
     const o = { a, group, mesh, line, show, J: Object.fromEntries(bones.map(b => [b.name, b])), rest: bones[0].position.y, ph: Math.random() * 6, pose: {}, x: a.x, z: a.z, y: undefined, dir: a.dir }; this.shown.set(a.id, o); return o;
   }
@@ -201,10 +218,10 @@ export class Beasts {
   pose(o, a, dt) {
     const g = this.v.g, k = 1 - Math.exp(-dt * 14), w = g.world, wing = 'wL' in o.J, tree = a.state === 'climb' && a.up > 0.02 || a.state === 'tree' || a.state === 'hide';
     o.x += (a.x - o.x) * (1 - Math.exp(-dt * 30)); o.z += (a.z - o.z) * (1 - Math.exp(-dt * 30)); if (Math.hypot(a.x - o.x, a.z - o.z) > 3) { o.x = a.x; o.z = a.z; }
-    const land = Math.max(w.height(o.x, o.z), a.kind === 'moose' ? -0.7 : -0.05) + (g.season.snow || 0) * 0.5, y = land + (a.up || 0); o.y = o.y === undefined ? y : o.y + (y - o.y) * (1 - Math.exp(-dt * (a.up ? 25 : 12)));
+    const land = Math.max(w.height(o.x, o.z), a.kind === 'moose' ? -0.7 : a.kind === 'duck' ? 0 : -0.05) + (g.season.snow || 0) * 0.5, y = land + (a.up || 0); o.y = o.y === undefined ? y : o.y + (y - o.y) * (1 - Math.exp(-dt * (a.up ? 25 : 12)));
     let turn = a.dir - o.dir; turn = Math.atan2(Math.sin(turn), Math.cos(turn)); o.dir += turn * k; const f = POSE[a.kind](a, o, this.time + a.id); o.ph += (a.speed || 0) * dt / (STRIDE[a.kind] * lerp(1, a.kind === 'hare' ? 2.6 : 1.9, smooth(2, 6, a.speed || 0))) * 6.283 * (a.kind === 'moose' ? 0.8 : 1);
     // On a slope the body follows the land.
-    const h = 0.4 * DRAWN[a.kind] * (a.kind === 'moose' ? 2 : 0.6), tilt = a.up > 0.05 ? 0 : -Math.atan2(w.height(o.x + Math.sin(o.dir) * h, o.z + Math.cos(o.dir) * h) - w.height(o.x - Math.sin(o.dir) * h, o.z - Math.cos(o.dir) * h), 2 * h);
+    const h = 0.4 * DRAWN[a.kind] * (a.kind === 'moose' ? 2 : 0.6), tilt = a.up > 0.05 || a.kind === 'duck' ? 0 : -Math.atan2(w.height(o.x + Math.sin(o.dir) * h, o.z + Math.cos(o.dir) * h) - w.height(o.x - Math.sin(o.dir) * h, o.z - Math.cos(o.dir) * h), 2 * h);
     o.tilt = (o.tilt || 0) + ((tree ? -1.45 : clamp(tilt, -0.6, 0.6)) - (o.tilt || 0)) * (1 - Math.exp(-dt * 7)); o.group.position.set(o.x, o.y, o.z); o.group.rotation.set(o.tilt, o.dir, 0);
     const P = o.pose, ease = 1 - Math.exp(-dt * (a.speed > 0.2 ? 24 : 9));
     for (const n in f) { const t = f[n]; if (Array.isArray(t)) { const p = P[n] ||= [0, 0, 0]; t.forEach((q, i) => (p[i] += (q - p[i]) * ease)); o.J[n].rotation.set(...p); } else { P[n] = P[n] === undefined ? t : P[n] + (t - P[n]) * ease; if (o.J[n]) o.J[n].rotation.x = P[n]; } }
