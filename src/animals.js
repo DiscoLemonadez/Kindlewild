@@ -37,7 +37,7 @@ export function home(g, kind, cx, cz) {
   const w = g.world, n = kind.charCodeAt(0) * 13; let best = null;
   if (hash2(cx, cz, w.seed + 6100 + n) < PREY[kind]) {
     const r = rng(Math.floor(hash2(cx, cz, w.seed + 6200 + n) * 4294967296)), list = w.chunk(cx, cz).objects, near = (x, z, d, ...k) => list.reduce((s, o) => s + (k.includes(o.kind) && Math.hypot(o.x - x, o.z - z) < d ? 1 : 0), 0);
-    const wet = kind === 'duck'; if (wet && !(w.places && w.places.around((cx + 0.5) * CHUNK, (cz + 0.5) * CHUNK, 24, p => p.r).some(p => p.kind === 'tarn' || p.kind === 'pond'))) { all.set(id, null); return null; }
+    const wet = kind === 'duck'; if (wet && !(w.places && w.places.around((cx + 0.5) * CHUNK, (cz + 0.5) * CHUNK, 24, p => p.r).some(p => p.kind === 'tarn' || p.kind === 'pond' || (p.kind === 'lake' && w.places.reedy((cx + 0.5) * CHUNK, (cz + 0.5) * CHUNK))))) { all.set(id, null); return null; }
     for (let i = 0; i < (wet ? 40 : 9); i++) {
       let x = (cx + 0.1 + 0.8 * r()) * CHUNK, z = (cz + 0.1 + 0.8 * r()) * CHUNK, fit;
       if (wet) { if (paddles(w, x, z) && (!best || r() < 0.3)) best = { id, kind, x, z, fit: 1 }; continue; }

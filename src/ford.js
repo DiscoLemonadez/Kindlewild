@@ -13,8 +13,8 @@ import { clamp, lerp, smooth } from './rng.js';
 import { KINDS } from './world.js';
 import { whole } from './yields.js';
 
-const rnd = () => Math.random(), SPACING = 420;
-const nearK = (w, x, z) => { const k0 = Math.round(x / SPACING); let k = k0, best = 1e9; for (let i = k0 - 1; i <= k0 + 1; i++) { const d = Math.abs(w.riverCentre(i, z) - x); if (d < best) { best = d; k = i; } } return k; };
+const rnd = () => Math.random();
+const nearK = (w, x, z) => w.nearest(x, z);
 const still = (g, x, z) => !!(g.world.still && g.world.still(x, z));
 export const staff = g => (g.has('pole') || g.has('spear') ? 1 : g.has('digstick') ? 0.5 : 0);           // something to lean on
 
@@ -29,7 +29,7 @@ export function depthAt(g, x, z) {
 export function currentAt(g, x, z) {
   if (still(g, x, z)) return 0;
   const w = g.world, wide = w.riverWidth(nearK(w, x, z), z), cold = smooth(0.02, 0.1, g.season.ice || 0);
-  return lerp(1.25, 0.62, smooth(2, 3.9, wide)) * (1 + 0.55 * (g.season.high || 0)) * (1 - 0.6 * cold);
+  return (w.isRiver(nearK(w, x, z), z) ? lerp(1.35, 0.85, smooth(0.6, 1.7, -w.height(x, z))) : lerp(1.25, 0.62, smooth(2, 3.9, wide))) * (1 + 0.55 * (g.season.high || 0)) * (1 - 0.6 * cold);
 }
 const push = (deep, fast) => Math.pow(deep, 1.5) * fast;
 // What he can stand up to.
@@ -204,8 +204,8 @@ export function stepPlight(g, real) {
 // The two banks at this row of a stream, seen from where he stands. Null at a pond, or if he is in the water.
 export function banks(g, x, z) {
   const w = g.world; if (still(g, x, z)) return null;
-  const k = nearK(w, x, z), c = w.riverCentre(k, z), side = Math.sign(g.p.x - w.riverCentre(k, g.p.z)) || 1, edge = s => { let d = 9; while (d > 0 && w.bank(c + s * d, z) > 0) d -= 0.3; for (; d < 11; d += 0.3) if (w.bank(c + s * d, z) > 0.45 && !g.obstacles(c + s * d, z, 0.35).length) return { x: c + s * d, z }; return null; };      // past any gravel bar midstream
-  if (w.bank(g.p.x, g.p.z) < -0.2 || Math.abs(c - x) > 9) return null;
+  const k = nearK(w, x, z), c = w.riverCentre(k, z), side = Math.sign(g.p.x - w.riverCentre(k, g.p.z)) || 1, most = 6 + Math.max(3, w.riverWidth(k, z) * 1.25), edge = s => { let d = most; while (d > 0 && w.bank(c + s * d, z) > 0) d -= 0.3; for (; d < most + 2; d += 0.3) if (w.bank(c + s * d, z) > 0.45 && !g.obstacles(c + s * d, z, 0.35).length) return { x: c + s * d, z }; return null; };      // past any gravel bar midstream
+  if (w.bank(g.p.x, g.p.z) < -0.2 || Math.abs(c - x) > most) return null;
   const from = edge(side), to = edge(-side); return from && to ? { from, to } : null;
 }
 // The nearest place to wade where no boulder stands in the way.

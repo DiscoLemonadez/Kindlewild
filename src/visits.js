@@ -1,6 +1,6 @@
 // What there is to do, find and fear at the places in places.js. The menus of the things that stand there, the ground underfoot,
 // what a pond does to a stomach and what the wind does to a burnt forest. No drawing happens here.
-import { Places, WATER } from './places.js';
+import { Places, WATER, drawn } from './places.js';
 import { compass } from './shelter.js';
 import { hurt } from './hurts.js';
 import { INJURY, ifHurts } from './injuries.js';
@@ -103,6 +103,7 @@ export const pondAt = (g, x, z, slack = 6) => (g.world.places && g.world.places.
 export const WATERS = {
   pond: { name: 'Beaver pond', drink: 'Drink from the pond', risk: 0.16, note: 'Still, brown, and beavers live in it. Not boiled', say: () => THINK.pondDrink },
   tarn: { name: 'Pond', drink: 'Drink from the pond', risk: 0.08, note: 'Still, and green at the edges. Not boiled', say: () => THINK.tarnDrink },
+  lake: { name: 'Lake', drink: 'Drink from the lake', risk: 0.03, note: 'Clear and cold, and a long way across. Not boiled', say: () => THINK.lakeDrink },
   bog: { name: 'Bog pool', drink: 'Drink from the pool', risk: 0.03, note: 'Brown as tea. Not boiled', say: () => THINK.bogDrink },
 };
 /** What the traps need to know about standing water. A beaver pond or a deep pond holds more fish than any pool in the stream. A bog and a shallow pond hold none, since they lose their air under the ice. */
@@ -110,6 +111,7 @@ export function stillWater(g, x, z) {
   const kind = stillAt(g, x, z); if (!kind) return null;
   const p = waterPlace(g, x, z), here = -g.world.height(x, z), cell = Math.floor((x - p.x) / 14) + ':' + Math.floor((z - p.z) / 14);
   if (kind === 'tarn') { const some = [0, 0, 0.42, 0.95][p.sort]; return { width: 30, deep: p.deep, here, pool: some && clamp(0.35 + here, 0.4, 1), rich: some && some * (0.8 + 0.4 * hash2(Math.round(p.x), Math.round(p.z), g.seed + 733)), key: `${p.id}:${cell}`, still: true, bare: p.sort === 1 }; }
+  if (kind === 'lake') return { width: 30, deep: p.deep, here, pool: clamp(0.3 + here * 0.8, 0.3, 1), rich: 0.75 + 0.6 * hash2(Math.round(x / 28), Math.round(z / 28), g.seed + 733), key: `lake:${cell}`, still: true, lake: true };
   return kind === 'pond' ? { width: 30, deep: 1.1, here, pool: clamp(0.35 + here, 0.4, 1), rich: 0.95 + 0.3 * hash2(Math.round(p.x), Math.floor(z / 14), g.seed + 733), key: `${p.id}:${cell}`, still: true } : { width: 12, deep: 0.4, here, pool: 0, rich: 0, key: `${p.id}:0`, still: true };
 }
 
@@ -194,7 +196,7 @@ export function viewEntries(g, put, at) {
   const fog = g.env.weather.fog || 0, dark = g.env.light < 0.3;
   put('Look', 'Look out over the country', 3, 1.3, dark ? 'Too dark to see anything' : fog > 0.4 ? 'Nothing but fog down there' : null, () => {
     const n = g.nav, far = q => Math.hypot(q.x - p.x, q.z - p.z), fresh = w.places.around(p.x, p.z, 620).filter(q => q.kind !== 'ruin' && q !== p && !n.places[q.id]).sort((a, b) => far(a) - far(b));          // a cabin under the trees is only found on foot
-    for (const q of fresh) n.places[q.id] = { kind: q.kind, x: Math.round(q.x), z: Math.round(q.z), ...(q.kind === 'tarn' ? { r: Math.round(q.r) } : {}) };
+    for (const q of fresh) n.places[q.id] = { kind: q.kind, x: Math.round(q.x), z: Math.round(q.z), ...drawn(w, q) };
     n.sure = 1; n.err[0] = n.err[1] = 0; g.cheer('view', 8);
     const q = fresh[0]; g.say(q ? THINK['view' + q.kind] : THINK.view, 'good'); if (q) g.say(`It lies to the ${compass(q.x - p.x, q.z - p.z)}.`);
   }, { pose: 'look', note: 'From up here I might see where to go next' });

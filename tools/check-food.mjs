@@ -8,7 +8,7 @@ const pass = (g, hours, step = 0.5) => { for (let m = 0; m < hours * 60; m += st
 const idle = g => { let i = 0; while ((g.current || g.queue.length) && i++ < 60000 && !g.over) g.update(0.1); };
 const lines = (g, at, o = [], t = []) => menuFor(g, at, o, t, true).flatMap(m => m.entries), find = (g, re, at, o, t) => lines(g, at, o, t).find(e => re.test(e.label));
 const doIt = (g, re, at, o, t) => { const e = find(g, re, at, o, t); if (!e || e.why || !e.done) return console.log('    ', String(re), e ? e.why : 'missing') || false; g.order(e); idle(g); return true; };
-const spot = (g, best, r = 110) => { let b = null, m = -1e9; for (let z = g.p.z - r; z < g.p.z + r; z += 2) for (let x = g.p.x - 90; x < g.p.x + 90; x += 2) if (g.world.bank(x, z) < -0.5) { const q = water(g, x, z), v = best(q); if (v > m) { m = v; b = { x, z, q }; } } return b; };
+const spot = (g, best, r = 330) => { let b = null, m = -1e9; for (let z = g.p.z - r; z < g.p.z + r; z += 2) for (let x = g.p.x - 250; x < g.p.x + 250; x += 2) if (g.world.bank(x, z) < -0.5 && !g.world.still(x, z) && !g.world.isRiver(g.world.nearest(x, z), z)) { const q = water(g, x, z), v = best(q); if (v > m) { m = v; b = { x, z, q }; } } return b; };
 const stand = (g, s) => { for (let a = 0; a < 6.3; a += 0.3) for (let d = 1; d < 7; d += 0.5) { const x = s.x + Math.sin(a) * d, z = s.z + Math.cos(a) * d, b = g.world.bank(x, z); if (b > 0.2 && b < 1.6) { g.p.x = x; g.p.z = z; g._cover = null; g.updateEnv(0); return; } } };
 
 // ---- spoiling ----
