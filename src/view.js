@@ -8,7 +8,7 @@ import { STYLE } from './style.js';
 import { noBerries } from './food.js';
 import { CHUNK, KINDS, World, tall, wide } from './world.js';
 import { rakedSpots, pulledSpots } from './clearing.js';
-import { makeModels, shared, OPENINGS } from './models.js';
+import { makeModels, shared, OPENINGS, TRODDEN } from './models.js';
 import { axisOf, layTree, lies } from './fallen.js';
 import { makeProps } from './props.js';
 import { Person } from './person.js';
@@ -33,7 +33,9 @@ import { lodgeKind } from './lodges.js';
 import { rng, hash2, noise, clamp, lerp, smooth } from './rng.js';
 
 // Half the width and height of the opening for each thing in camp, in metres, and how high its middle is.
-const OPEN = { fire: [1.3, 1.1, 0.5], bed: [1.5, 1.1, 0.3], hut: [1.7, 1.4, 0.7], leanto: [1.7, 1.4, 0.8], tarp: [1.7, 1.4, 1], lodge: [2.2, 1.7, 0.9] };
+const OPEN = { fire: [1.9, 1.6, 0.5], bed: [1.6, 1.2, 0.3], hut: [2.5, 2.0, 0.7], leanto: [2.6, 2.1, 0.8], tarp: [2.6, 2.0, 1], lodge: [3.0, 2.4, 0.9] };
+// How far the snow is trampled round each part of a camp, in metres.
+const TROD = { fire: 3.4, hut: 3.0, leanto: 3.0, tarp: 2.8, lodge: 3.8 };
 const TILT = Math.PI / 4, YAW = Math.PI / 4;          // 45 degrees down, looking northwest to begin with
 // A light near the horizon would throw endless shadows, so its height eases towards a floor instead of stopping at one.
 const above = (alt, floor) => floor + Math.log(1 + Math.exp((alt - floor) * 14)) / 14;
@@ -385,7 +387,9 @@ export class View {
     const g = this.g, p = this.person.group.position, ground = (x, z) => g.world.height(x, z), want = [['him', p.x, p.y + 0.9, p.z, 1.25, 1.45]];
     const a = (g.glance && g.glance.a) || quarry(g); if (a) want.push(['beast', a.x, ground(a.x, a.z) + (a.up || 0) + 0.4, a.z, 1.1, 0.9]);
     const on = this.pointed && this.pointed.group && this.pointed.group.position; if (on) want.push([this.pointed.id, on.x, on.y + 0.4, on.z, 1.2, 1.1]);
-    const made = g.things.filter(m => m.id !== (on && this.pointed.id) && OPEN[m.type] && Math.hypot(m.x - p.x, m.z - p.z) < 16).sort((m, n) => Math.hypot(m.x - p.x, m.z - p.z) - Math.hypot(n.x - p.x, n.z - p.z));
+    const made = g.things.filter(m => m.id !== (on && this.pointed.id) && OPEN[m.type] && Math.hypot(m.x - p.x, m.z - p.z) < 20).sort((m, n) => Math.hypot(m.x - p.x, m.z - p.z) - Math.hypot(n.x - p.x, n.z - p.z));
+    // A built room is one opening, wide enough for its walls and roof.
+    for (const r of rooms(g)) if (!r.lodge && r.tiles && Math.hypot(r.x - p.x, r.z - p.z) < 20) { const big = Math.max(r.w, r.d); want.push([`room${r.x0},${r.z0}`, r.x, ground(r.x, r.z) + 1.1, r.z, big * 0.7 + 0.8, big * 0.5 + 1.3]); }
     for (const m of made) want.push([m.id, m.x, m.y + OPEN[m.type][2], m.z, OPEN[m.type][0], OPEN[m.type][1]]);
     const spots = this.openings ||= Array.from({ length: OPENINGS }, () => ({ id: null, size: 0 })), wanted = new Set(want.slice(0, OPENINGS).map(k => k[0]));
     for (const k of want.slice(0, OPENINGS)) {
@@ -457,7 +461,7 @@ export class View {
       Object.assign(s.uniforms, shared, { uMoss: { value: this.art.tex.moss }, uDuff: { value: this.art.tex.duff }, uGravel: { value: this.art.tex.gravel }, uNoise: { value: this.noiseTex }, uMarks: { value: this.marks.tex }, uSunAt: this.sunAt });
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aMix; attribute vec4 aLie; varying vec4 vLie; varying float vSteep; attribute float aLid; varying vec4 vMix; varying vec3 vW; varying float vLid;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvMix = aMix; vLie = aLie; vSteep = length(normal.xz) / max(normal.y, 0.05); vW = position; vLid = aLid; vLand = vec4(position, 0.0);').replace('void main() {', 'varying vec4 vLand;\nvoid main() {');
       s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', `#include <common>\n#define MARKS ${this.marks.scale.toFixed(8)}\nvarying vec4 vMix, vLie; varying vec3 vW; uniform sampler2D uMoss, uDuff, uGravel, uNoise, uMarks; uniform float uWet, uRain, uTime; uniform vec3 uSky; float gRough, gPool; varying float vLid, vSteep; uniform float uLeaves, uBloom; uniform vec2 uSunAt; ${LAND}
+        .replace('#include <common>', `#include <common>\n#define MARKS ${this.marks.scale.toFixed(8)}\nvarying vec4 vMix, vLie; varying vec3 vW; uniform sampler2D uMoss, uDuff, uGravel, uNoise, uMarks; uniform vec4 uTrod[${TRODDEN}]; uniform float uWet, uRain, uTime; uniform vec3 uSky; float gRough, gPool; varying float vLid, vSteep; uniform float uLeaves, uBloom; uniform vec2 uSunAt; ${LAND}
           vec2 hash22(vec2 p){ return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5); }
           // One brush stroke in each cell of a grid: x is how much of it covers this point, y a number of its own.
           vec2 stroke(vec2 w, float turn, float grid, vec2 half_, float swing, float way){ vec2 p = mat2(cos(turn), -sin(turn), sin(turn), cos(turn)) * w * grid, at = floor(p), h = hash22(at), f = fract(p) - 0.5 - (h - 0.5) * 0.44; float a = (h.x - 0.5) * swing + way, aa = length(fwidth(p)) * 0.6;
@@ -561,7 +565,11 @@ export class View {
             // Snow: first a dusting in the hollows of the open, then soft cover. The spruces keep the ground under them thin.
             float deep = uSnow * (1.0 - 0.62 * clamp(vLid + (fine.g - 0.5) * 0.5, 0.0, 1.0) * step(0.001, vLid)) * mix(0.85, 1.12, open), lies = max(smoothstep(rough * 0.045, rough * 0.045 + 0.022, deep), 0.45 * smoothstep(0.0, 0.012, deep) * smoothstep(0.42, 0.58, fine.a * 0.5 + dab.g * 0.5));
             // His tracks: a pressed, blue trough at first, and where he goes often the earth comes through.
-            vec2 here = vW.xz + (fine.rg - 0.5) * 0.35; float path = texture2D(uMarks, here * MARKS).r, press = smoothstep(0.035, 0.17, path + (dab.r - 0.5) * 0.10), wall = path - texture2D(uMarks, (here + uSunAt * 0.38) * MARKS).r;
+            vec2 here = vW.xz + (fine.rg - 0.5) * 0.35; float path = texture2D(uMarks, here * MARKS).r, camp = 0.0;
+            // Round a camp the snow is trampled flat, with ragged edges, and thin where he comes and goes most.
+            for (int i = 0; i < ${TRODDEN}; i++) if (uTrod[i].z > 0.0) camp = max(camp, 1.0 - smoothstep(uTrod[i].z * 0.70, uTrod[i].z, distance(vW.xz, uTrod[i].xy) + (mid.g - 0.5) * 2.2 + (fine.r - 0.5) * 1.6));
+            path = max(path, camp * (0.52 + 0.46 * smoothstep(0.38, 0.62, fine.b * 0.6 + dab.g * 0.4)));
+            float press = smoothstep(0.035, 0.17, path + (dab.r - 0.5) * 0.10), wall = (texture2D(uMarks, here * MARKS).r - texture2D(uMarks, (here + uSunAt * 0.38) * MARKS).r) * (1.0 - camp);
             lies *= (1.0 - press * mix(0.72, 0.0, smoothstep(0.03, 0.16, deep))) * (1.0 - smoothstep(0.45, 0.95, path + (fine.b - 0.5) * 0.3) * mix(0.95, 0.45, smoothstep(0.1, 0.5, deep)));
             vec2 far = uSunAt * 1.1; float swell = texture2D(uNoise, (vW.xz + far) * 0.047).g - texture2D(uNoise, (vW.xz - far) * 0.047).g + 0.5 * (texture2D(uNoise, (vW.xz + far * 0.3) * 0.13).r - texture2D(uNoise, (vW.xz - far * 0.3) * 0.13).r);
             vec3 white = ${SNOW} * (1.0 + clamp(-swell * 0.9, -0.13, 0.10)) * (1.0 - clamp(wall * 2.2, -0.10, 0.26)) * mix(vec3(1.0), vec3(0.76, 0.82, 0.90), press) * (0.97 + 0.06 * fine.r);
@@ -884,7 +892,8 @@ export class View {
     if (!menuOpen) this.partTrees(dt); this.swapTrees();
     this.props.fadeRoofs && this.props.fadeRoofs(dt);
     // No line on a roof that is being looked through.
-    for (const { group } of this.thingMeshes.values()) for (const l of group.userData.lines || []) l.visible = !(l.parent.material.transparent && l.parent.material.opacity < 0.95);
+    const heavy = 0.035 + 0.045 * smooth(0.02, 0.15, season.uSnow.value);          // in snow the dark rim of a shelter is wider
+    for (const { group } of this.thingMeshes.values()) for (const l of group.userData.lines || []) { if (l.userData.middle && l.userData.wide !== heavy) { l.userData.wide = heavy; l.scale.setScalar(1 + heavy); l.position.copy(l.userData.middle).multiplyScalar(-heavy); } l.visible = !(l.parent.material.transparent && l.parent.material.opacity < 0.95); }
     this.moveSpot(dt);
     this.updateFires(dt);
     { const u = shared.uGust.value; this.alive.frame(dt, u.x, u.y, this.gust || 0); }
@@ -1009,6 +1018,8 @@ export class View {
     for (; k < 2; k++) this.fires[k].intensity = 0;
     const dry = rooms(this.g).filter(r => r.square && roofShare(r.roof) >= 1).sort((a, b) => Math.hypot(a.x - this.focus.x, a.z - this.focus.z) - Math.hypot(b.x - this.focus.x, b.z - this.focus.z)); season.uFloor.value.forEach((v, i) => (dry[i] ? v.set(dry[i].x, dry[i].z, dry[i].w / 2 - (dry[i].round ? 0.12 : 0), dry[i].round ? -1 : dry[i].d / 2) : v.set(0, 0, 0, 0)));
     season.uHearth.value.forEach((h, i) => (warm[i] ? h.set(...warm[i]) : h.set(0, 0, 0, 0)));
+    const camp = [...[...this.thingMeshes.values()].map(m => ({ x: m.t.x, z: m.t.z, r: TROD[m.t.type] })), ...rooms(this.g).filter(r => !r.lodge && r.tiles).map(r => ({ x: r.x, z: r.z, r: Math.hypot(r.w, r.d) / 2 + 1.6 }))].filter(m => m.r && Math.hypot(m.x - this.focus.x, m.z - this.focus.z) < 60).sort((a, b) => Math.hypot(a.x - this.focus.x, a.z - this.focus.z) - Math.hypot(b.x - this.focus.x, b.z - this.focus.z));
+    shared.uTrod.value.forEach((v, i) => (camp[i] ? v.set(camp[i].x, camp[i].z, camp[i].r, 0) : v.set(0, 0, 0, 0)));
     const shade = 0.065 + 0.675 * this.g.env.light;
     for (const s of this.smoke) if (s.life > 0) {
       s.life -= dt; const u = 1 - s.life / s.max;

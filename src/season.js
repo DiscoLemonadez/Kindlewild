@@ -2,6 +2,7 @@
 // frost: white on open ground now, 0 to 1. snow: depth on open ground in metres. ice: thickness on the stream in metres.
 // leaves: share still on the birches and bushes, 1 to 0. bloom: flowers and green plants, 1 to 0. berries: share of fruit still good, 1 to 0.
 // The land is worked out hour by hour, always the same hours, so it comes out the same however fast the clock runs.
+import { holdsFood } from './cooking.js';
 import { isCloth, wornOf } from './canvas.js';
 import { bootLeak, drench } from './furs.js';
 import { remember } from './journal.js';
@@ -269,7 +270,7 @@ export function seasonEntries(g, put, at, inWater) {
   put('Snow', 'Build a snow wall against the wind', 10 / Math.sqrt(dig) + 2, 4.8, s.snow < 0.12 ? 'Not enough snow yet' : g.thingsNear(at.x, at.z, 1.1).length ? 'Something is in the way' : null, () => {
     g.addThing({ type: 'snowwall', x: at.x, z: at.z, rot: g.weather.at(g.t).from, h: 1 }); g.gain('shelter', 0.06); g.say(THINK.snowwall);
   }, { key: 'snowwall', sound: 'dig', note: `Waist high, set across the wind. Shelters what is behind it${hand}` });
-  for (const v of g.goods()) if (ITEMS[v.id].holds) { const room = ITEMS[v.id].holds - v.water - (v.snow || 0) * 1; put('Snow', `Pack snow into the ${ITEMS[v.id].name.toLowerCase()}`, 0.8, 1.8, none || (room < 0.05 ? 'It’s already full' : null), () => { v.snow = (v.snow || 0) + Math.min(room, ITEMS[v.id].holds * 0.3); if (v.water > 0.02) v.clean = false; g.emit('pack'); }, { key: 'gathersnow', sound: 'rustle', note: 'Melts over a fire, or very slowly inside my clothes' }); }
+  for (const v of g.goods()) if (ITEMS[v.id].holds) { const room = ITEMS[v.id].holds - v.water - (v.snow || 0) * 1; put('Snow', `Pack snow into the ${ITEMS[v.id].name.toLowerCase()}`, 0.8, 1.8, none || holdsFood(v) || (room < 0.05 ? 'It’s already full' : null), () => { v.snow = (v.snow || 0) + Math.min(room, ITEMS[v.id].holds * 0.3); if (v.water > 0.02) v.clean = false; g.emit('pack'); }, { key: 'gathersnow', sound: 'rustle', note: 'Melts over a fire, or very slowly inside my clothes' }); }
   put('Snow', 'Eat some snow', 1, 1.3, none, () => { const b = g.body; b.thirst = Math.max(0, b.thirst - 0.08); b.core -= 0.11; g.mull('eatsnow', 0.5, THINK.eatSnow); }, { key: 'eatsnow', sound: 'eat', note: 'A mouthful of water, paid for in body heat' });
   const spare = { key: 'fire', sound: 'dig' };
   if (d > 0.08) {
@@ -289,7 +290,7 @@ export function meltEntries(g, t, job) {
       const n = Math.min(it.holds - v.water, Math.max(0.25, v.snow || 0)); v.water += n; v.snow = 0; v.clean = false;
       if (bark) f.stoneHeat = 0.35; else for (const p of f.pieces) if (p.lit) p.left = Math.max(0.01, p.left - 0.03);    // heat that would have gone into the camp
       g.mull('melt', 6, THINK.melted); g.emit('pack'); g.touch(t);
-    }, { rep: 'melt' + v.id, pose: 'kneel', sound: 'boil', why: v.water + 0.05 > it.holds ? 'It’s full' : bark ? (dry ? 'It needs a little water in the bottom first' : f.stones < 4 ? 'First set four dry stones in the fire to heat' : f.stoneHeat > 0.75 ? null : 'The stones are not hot yet. Keep the fire going') : f.heat > 3 ? null : 'The fire is too small. Add sticks or split wood', note: dry ? 'Slow. A little water in the bottom would make it melt twice as fast, and not scorch' : 'A heap of snow makes a cup of water' });
+    }, { rep: 'melt' + v.id, pose: 'kneel', sound: 'boil', why: holdsFood(v) ? holdsFood(v) : v.water + 0.05 > it.holds ? 'It’s full' : bark ? (dry ? 'It needs a little water in the bottom first' : f.stones < 4 ? 'First set four dry stones in the fire to heat' : f.stoneHeat > 0.75 ? null : 'The stones are not hot yet. Keep the fire going') : f.heat > 3 ? null : 'The fire is too small. Add sticks or split wood', note: dry ? 'Slow. A little water in the bottom would make it melt twice as fast, and not scorch' : 'A heap of snow makes a cup of water' });
   }
 }
 

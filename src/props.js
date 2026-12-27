@@ -64,7 +64,7 @@ export function makeProps(view) {
   const wood = painted(new THREE.MeshLambertMaterial({ map: map.wood_cut }), 'cut'), char = brushed(mat({ color: 0x1d1917 })), stone = painted(mat({ map: map.rock }), 'stone');
   const plain = brushed(mat({})), rope = brushed(mat({ color: 0x83704e })), layered = mat({ map: map.foliage, color: 0xe6d6bc, alphaTest: 0.4, side: THREE.DoubleSide }), bedding = layered.clone(), unit = new THREE.CylinderGeometry(1, 1, 1, 5);
   bedding.depthWrite = false;
-  const cloth = brushed(mat({ color: 0x625a45, side: THREE.DoubleSide }), 0.22, true);
+  const cloth = brushed(mat({ color: 0x625a45, side: THREE.DoubleSide }), 0.22, { hem: true, glow: 0.24, most: 0.74, patch: 0.9 });
   const bough = snowed(new THREE.MeshLambertMaterial({ map: map.foliage, alphaTest: 0.4, side: THREE.DoubleSide })), leafy = snowed(bough.clone());
   leafy.color.setRGB(1.5, 1.0, 0.75);                      // moss and old leaves, browner than what still grows
   const darkPit = new THREE.MeshLambertMaterial({ color: 0x120c08 }), wetPit = new THREE.MeshBasicMaterial({ color: 0x35423f }), rimPit = brushed(mat({ color: 0x3b2c1e }), 0.6), clod = brushed(mat({ color: 0x46362a })), raked = [0x3f3c22, 0x37361e, 0x453521].map(c => brushed(mat({ color: c }), 0.8)), tuft = [0, 1, 2].map(i => rockGeo(40 + i, 0.75, 2));
@@ -154,7 +154,7 @@ export function makeProps(view) {
   const roofs = new Map();                                  // thing id -> { mats, seen }, kept while the thing is rebuilt
   // Cut boughs and raked leaves dry to a warm straw brown, so a shelter never looks like another tree.
   const dry = m => {
-    m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>\n{ float l = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1)); diffuseColor.rgb = mix(diffuseColor.rgb, ${STYLE.calm ? 'vec3(0.250, 0.186, 0.104)' : 'vec3(0.37, 0.262, 0.120)'} * (0.30 + 5.2 * min(l, 0.16)), ${STYLE.calm ? '0.74' : '0.86'}); }`).replace('#include <opaque_fragment>', 'outgoingLight.g = max(outgoingLight.g, outgoingLight.r * 0.50); outgoingLight.b = clamp(outgoingLight.b, outgoingLight.r * 0.15, outgoingLight.g * 0.68);\n#include <opaque_fragment>'); snowOn(s, { patch: 0.5, first: 0.86, hold: 0.25, most: 0.84 }); };        // straw stays straw by firelight, never pink
+    m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>\n{ float l = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1)); diffuseColor.rgb = mix(diffuseColor.rgb, ${STYLE.calm ? 'vec3(0.250, 0.186, 0.104)' : 'vec3(0.37, 0.262, 0.120)'} * (0.30 + 5.2 * min(l, 0.16)), ${STYLE.calm ? '0.74' : '0.86'}); }`).replace('#include <opaque_fragment>', 'outgoingLight.g = max(outgoingLight.g, outgoingLight.r * 0.50); outgoingLight.b = clamp(outgoingLight.b, outgoingLight.r * 0.15, outgoingLight.g * 0.68);\n#include <opaque_fragment>'); snowOn(s, { patch: 0.95, first: 0.90, hold: 0.76, most: 0.78, glow: 0.20 }); };        // straw stays straw by firelight, never pink
     m.customProgramCacheKey = () => 'dry'; return m;
   };
   // Earth trodden bare around a shelter, longer than it is wide.
@@ -266,6 +266,9 @@ export function makeProps(view) {
       }
       for (let i = 0; i < (f.wind - (t.pit ? 2 : 0)) * 3; i++) { const a = (view.g ? 0 : 0) + 2.2 + i * 0.42, s = mesh(pebble[i % 3], stone); s.scale.set(0.15, 0.14 + (i % 2) * 0.03, 0.15); s.position.set(Math.cos(a) * 0.6, 0.05, Math.sin(a) * 0.6); g.add(s); }
       if (f.ring) for (let i = 0; i < 11; i++) { const a = i / 11 * 6.283, s = mesh(pebble[i % 3], stone); s.scale.set(0.12, 0.1 + (i % 3) * 0.015, 0.1); s.rotation.y = i * 1.3; s.position.set(Math.cos(a) * 0.43, 0.04, Math.sin(a) * 0.43); g.add(s); }
+      // Green sticks laid across on four short stakes, and a lump of clay in the coals with dinner in it.
+      if (f.grill) { for (const [x, z] of [[-0.36, -0.3], [0.36, -0.3], [-0.36, 0.3], [0.36, 0.3]]) g.add(pole([x, 0, z], [x, 0.4, z], stick, bark, 0.8)); for (const z of [-0.3, 0.3]) g.add(pole([-0.46, 0.38, z], [0.46, 0.38, z], stick, bark, 0.8)); for (let i = 0; i < 9; i++) { const x = -0.32 + i * 0.08; g.add(pole([x, 0.4, -0.38], [x + (r() - 0.5) * 0.03, 0.4, 0.38], thin, i % 3 && f.grill > 2 ? bark : char)); } }
+      if (f.bake) { const s = mesh(pebble[1], clod); s.scale.set(0.15, 0.1, 0.12); s.position.set(0.17, 0.09, 0.15); g.add(s); }
       for (let i = 0; i < f.stones; i++) { const a = i * 1.5 + 0.6, s = mesh(pebble[i % 3], stone); s.scale.setScalar(0.085); s.position.set(Math.cos(a) * 0.22, 0.09, Math.sin(a) * 0.22); g.add(s); }
       const flame = new THREE.Mesh(card, new THREE.ShaderMaterial({ ...FLAME, uniforms: { uT: { value: 0 }, uH: { value: 1 } }, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }));
       flame.renderOrder = 6; flame.visible = false; g.add(flame); g.userData.flame = flame;

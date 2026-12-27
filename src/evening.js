@@ -30,7 +30,7 @@ const useShoots = (g, n) => { for (const s of shoots(g)) if (n > 0 && s.wet >= S
 export function willowJob(g, o, job, take, used) {
   job('Cut long shoots', 4, 2.4, () => { take('shoots'); g.give('withes', 2, 0.6); g.gain('plants', 0.04); g.mull('withes', 30, THINK.withes); }, { rep: 'shoots', why: !g.edge() ? 'Needs a cutting edge' : (used('shoots') || 0) < 3 ? null : 'Only old, stiff wood is left', pose: 'kneel', sound: 'snap', note: 'Straight and thin, for weaving. Best worked before they dry' });
 }
-const water = g => g.goods().find(s => ITEMS[s.id].holds && s.water > 0.5);
+const water = g => g.goods().find(s => ITEMS[s.id].holds && !s.brew && s.water > 0.5);
 const soak = (g, by) => ({ label: 'Soak the willow shoots', time: 30, met: 1.3, at: null, uses: ['withes'], in: IN, ...SEATED, sound: 'water', note: by ? 'They drink it up and bend again' : 'With half a litre from what I carry, wrapped in wet moss',
   why: !g.has('withes') ? 'Needs willow shoots' : shoots(g).every(s => s.wet > 0.8) ? 'They are soaked through already' : by || water(g) ? null : 'Needs the stream, or half a litre of water',
   done: () => { if (!by) { const w = water(g); if (!w) return; w.water -= 0.5; } for (const s of shoots(g)) s.wet = 1; g.say(THINK.soaked_); g.emit('pack'); } });

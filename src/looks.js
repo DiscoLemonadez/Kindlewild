@@ -35,6 +35,11 @@ if (STYLE.calm) {
   set('golden', { sun: 0xffc07c, power: 8.6, sky: 0xa3b0c8, bounce: 0x665a42, ambient: 2.8, haze: 0xcdb592, mistC: 0xcdb592, exposure: 1.28 });
   set('dusk', { sun: 0xf0a67e, power: 1.8, sky: 0x8297b4, bounce: 0x474a4c, haze: 0x6c7480, mistC: 0x5d6a7a, warm: 0xfff8f0, cool: 0xe8eef6, ambient: 4.4 });
   set('dark', { sky: 0x566c8c, bounce: 0x20262e }); set('moon', { sun: 0xb4c8e8, sky: 0x587098, bounce: 0x28303e, haze: 0x202c3e, mistC: 0x3a4a62 });
+  // Daylight is easy to see by: the sky fills the shade under the trees, and the sun is only a little stronger. Nights and storms keep their dark.
+  set('clear', { power: 9.4, ambient: 4.3, exposure: 1.42, contrast: 0.13, edge: 0.07 }); set('dawn', { ambient: 3.9, exposure: 1.42, edge: 0.12 });
+  set('golden', { power: 10.4, ambient: 4.7, exposure: 1.5, contrast: 0.12, edge: 0.12 }); set('overcast', { ambient: 5.2, exposure: 1.27, edge: 0.12 });
+  Object.assign(WINTER.clear, { exposure: 1.04, fire: 11 }); Object.assign(WINTER.golden, { exposure: 1.06, fire: 13 }); Object.assign(WINTER.dawn, { fire: 12 }); Object.assign(WINTER.overcast, { fire: 11 });
+  WINTER.dusk.fire = 15; WINTER.dark.fire = 16; WINTER.moon.fire = 14;
   // Shade on snow is blue-grey, not bright blue.
   const dull = (c, k) => { const q = new THREE.Color(c), l = 0.3 * q.r + 0.59 * q.g + 0.11 * q.b; return q.lerp(new THREE.Color(l, l, l), k).getHex(); };
   for (const n in WINTER) for (const c of ['sky', 'bounce', 'haze', 'sun']) if (WINTER[n][c]) WINTER[n][c] = dull(WINTER[n][c], c === 'sun' ? 0.12 : 0.42);

@@ -1,4 +1,5 @@
 // Food that keeps and food that does not: spoiling, drying, smoking, and places to store it out of reach.
+import { cookLines, stepBake, stepSoup, sour, whereIs, holdsFood } from './cooking.js';
 import { roomHold, roomAt, roofShare } from './rooms.js';
 import { openings } from './windows.js';          // smoke drifts out by an open window
 import { ITEMS, single, aging, foodWord } from './items.js';
@@ -41,10 +42,11 @@ export function stepFood(g, dt) {
   if (!g.asleep && fishRun(g) > 0.5 && g.env.light > 0.2 && g._cover && g._cover.bank < 8) g.mull('fishRun', 40, THINK.fishRun, 'good');
   for (const s of g.pack) ageStack(s, lerp(air, 60, 0.15), days);
   for (const s of g.goods()) {
-    if (s.brew && (s.water < 0.01 || !s.clean)) delete s.brew;
+    if (s.brew && (s.water < 0.01 || !s.clean)) delete s.brew; stepSoup(g, s);
     if (!g.asleep && isFood(s.id) && SPOIL[s.id] > 0.02 && s.age > 0.6 && s.age < 0.75 && !s.frozen) g.mull('turning', 14, THINK.turning);
   }
   for (const t of g.things) {
+    if (t.type === 'fire') { stepBake(g, t, min); continue; }
     if (t.type === 'rack') stepRack(g, t, min, days);
     else if (t.type === 'store') {
       const T = storeTemp(t, air), w = g.env.weather;
@@ -54,7 +56,7 @@ export function stepFood(g, dt) {
         if (t.kind === 'pit') s.wet = clamp((s.wet || 0) + ((t.lined ? 0.1 : 0.4) - (s.wet || 0)) * days * 0.5, 0, 1);
         if (t.kind === 'stream') s.wet = 1;
       }
-    } else if (t.items) for (const s of t.items) ageStack(s, air, days);
+    } else if (t.items) for (const s of t.items) { ageStack(s, air, days); stepSoup(g, s); }
   }
 }
 
@@ -88,13 +90,15 @@ export function sip(g, s, n) {
   b.gut += got; b.eaten += got; q.kcal -= took;
   if (g.t < q.hot && b.core < 37) b.core = Math.min(37, b.core + 0.3 * n);      // half a litre of hot drink warms a big man about a sixth of a degree
   g.cheer('hot drink', (g.t < q.hot ? 3 : 1) * n * 2);
-  if (q.kind === 'broth' && g.t - q.made > 2 * 1440 * (g.env.weather.temp < 40 ? 3 : 1)) { g.say(THINK.ateBad, 'bad'); if (Math.random() < 0.6) g.infect(0.5, 'food'); }
+  if (sour(g, s)) { g.say(THINK.ateBad, 'bad'); if (Math.random() < 0.6) g.infect(0.5, 'food'); }
   else g.mull('sip' + q.kind, 2, q.kind === 'tea' ? THINK.tea : THINK.broth, 'good');
 }
 export function pourBrew(from, to, n) {
   const q = from.brew; if (!q) { return; }
   const k = Math.min(1, n / from.water), kcal = q.kcal * k; q.kcal -= kcal;
-  to.brew = to.brew ? { ...to.brew, kcal: to.brew.kcal + kcal } : { ...q, kcal };
+  if (!to.brew) { to.brew = { ...q, kcal, ...(q.parts ? { parts: [...q.parts] } : {}) }; return; }
+  const all = to.brew.kcal + kcal, lean = all > 0 ? ((to.brew.lean || 0) * to.brew.kcal + (q.lean || 0) * kcal) / all : 0;
+  to.brew = { ...to.brew, kcal: all, lean, made: Math.min(to.brew.made, q.made), sour: to.brew.sour || q.sour };
 }
 
 // ---------- berries ----------
@@ -110,20 +114,17 @@ export function berriesOn(g, o) {
 export const noBerries = (g, o) => ((o.left && o.left.berries) || 0) >= berriesOn(g, o);
 
 // ---------- at the fire ----------
-export function cookEntries(g, t, f, job) {
+export function cookEntries(g, t, f, job, eat) {
+  const hotFor = v => (v.id === 'barkpot' ? (f.stones < 4 ? 'First set four dry stones in the fire to heat' : f.stoneHeat > 0.75 ? null : 'The stones are not hot yet. Keep the fire going') : f.heat > 2.6 ? null : 'The fire is too small. Add sticks');
+  cookLines(g, t, f, job, hotFor, eat);
   wholeFire(g, t, f, job);
   const seen = new Set();
   for (const v of g.atHand()) if (ITEMS[v.id].holds && (ITEMS[v.id].metal || v.id === 'barkpot') && !seen.has(v.id)) {
-    seen.add(v.id); const it = ITEMS[v.id], what = it.name.toLowerCase(), bark = v.id === 'barkpot';
-    const hot = bark ? (f.stones < 4 ? 'First set four dry stones in the fire to heat' : f.stoneHeat > 0.75 ? null : 'The stones are not hot yet. Keep the fire going') : f.heat > 2.6 ? null : 'The fire is too small. Add sticks';
-    const water = v.water < 0.4 ? 'It needs water in it first' : v.brew ? `There’s ${v.brew.name} in it already` : hot;
-    const brew = (kind, name, kcal) => { v.clean = true; v.brew = { kind, name, kcal, made: g.t, hot: g.t + 60 }; if (bark) f.stoneHeat = 0.35; g.gain('fire', 0.03); g.first('water', ''); g.say(kind === 'tea' ? THINK.teaMade : THINK.brothMade, 'good'); g.emit('pack'); };
-    if (v.id !== 'steel') for (const [id, n, kcal, name] of [['fillet', 1, 280, 'fish broth'], ['meat', 1, 285, 'meat broth'], ['bone', 2, 130, 'bone broth'], ['guts', 1, 110, 'thin gut soup']]) if (g.count(id) >= n) {
-      const with_ = id === 'fillet' || id === 'meat' ? (g.has('bone') ? 'bone' : g.has('guts') ? 'guts' : null) : null;
-      job(`Simmer ${name} in the ${what}`, 22, 1.5, () => { const x = g.take(id, n); let more = 0; if (with_) { g.take(with_); more = 70; } brew('broth', name, kcal + more); if (x.age > 0.75) v.brew.made = -1e6; if (id === 'meat') v.brew.lean = 0.75; }, { why: water, uses: [id, v.id], pose: 'kneel', sound: 'boil', note: with_ ? `With the ${ITEMS[with_].name.toLowerCase()} in it too. Hot food and water in one` : 'Hot food and water in one' });
-    }
-    if (g.has('boughs')) job(`Steep spruce needles in the ${what}`, 7, 1.5, () => { g.take('boughs'); brew('tea', 'spruce tea', 4); }, { why: water, uses: ['boughs', v.id], pose: 'kneel', sound: 'boil', note: 'Warm and green, and good for the teeth' });
-    if (v.id === 'pot' && g.has('fat')) job(`Render the fat in the ${what} (${g.count('fat')})`, 7, 1.6, () => { const x = g.take('fat'); g.give('tallow', 1, 0, { age: (x.age || 0) * 0.5 }); g.mull('render', 3, THINK.rendered); }, { rep: 'render', uses: ['fat', 'pot'], why: v.water > 0.05 ? 'The pot has to be empty first' : hot, pose: 'kneel', sound: 'boil', note: 'Melted, strained and set hard, it keeps for months' });
+    seen.add(v.id); const what = ITEMS[v.id].name.toLowerCase(), at = whereIs(g, v), here = () => (g.atHand().includes(v) ? null : `The ${what} isn’t here any more.`);
+    if (g.has('boughs')) job(`Steep spruce needles in the ${what}`, 7, 1.5, () => {
+      if (here() || holdsFood(v)) return; g.take('boughs'); v.clean = true; v.brew = { kind: 'tea', name: 'spruce tea', kcal: 4, made: g.t, hot: g.t + 60 }; if (v.id === 'barkpot') f.stoneHeat = 0.35; g.gain('fire', 0.03); g.first('water', ''); g.say(THINK.teaMade, 'good'); g.emit('pack');
+    }, { in: 'Cook', can: here, why: v.water < 0.4 ? 'It needs water in it first' : v.brew ? `There’s ${v.brew.name} in it already` : hotFor(v), uses: ['boughs', v.id], pose: 'kneel', sound: 'boil', note: `${at ? `It’s ${at}. ` : ''}Warm and green, and good for the teeth` });
+    if (v.id === 'pot' && g.has('fat')) job(`Render the fat in the ${what} (${g.count('fat')})`, 7, 1.6, () => { const x = g.take('fat'); if (!x.n) return; g.give('tallow', 1, 0, { age: (x.age || 0) * 0.5 }); g.mull('render', 3, THINK.rendered); }, { in: 'Cook', rep: 'render', uses: ['fat', 'pot'], can: here, why: v.water > 0.05 ? 'The pot has to be empty first' : hotFor(v), pose: 'kneel', sound: 'boil', note: 'Melted, strained and set hard, it keeps for months' });
   }
 }
 
