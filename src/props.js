@@ -1,14 +1,20 @@
 // Models for what the player makes or moves: fires, huts, beds, wood and piles.
 import * as THREE from 'three';
+import { STYLE } from './style.js';
 import { branchGeo, logGeo, endGeo, rockGeo, shared } from './models.js';
 import { drawPack, newLight } from './figure.js';
 import { packShows } from './person.js';
 import { rng, clamp, lerp } from './rng.js';
 import { brushed, painted, season, snowed, snowOn } from './paint.js';
+import { flapping, clothUv, blow } from './clothart.js';
+import { washShapes, sway } from './washart.js';
+import { bellied, hangs, untied, cornerOf } from './canvas.js';
+import { axisOf, layTree, lengthOf, lies, thickOf } from './fallen.js';
 import { makeSmall } from './small.js';
 import { wholeShapes } from './wholeart.js';
 import { campShapes } from './camp.js';
 import { navShapes } from './navart.js';
+import { roofShapes } from './roofart.js';
 import { roomShapes } from './roomart.js';
 import { roomAt } from './rooms.js';
 import { eveningShapes } from './eveningart.js';
@@ -16,6 +22,7 @@ import { lodgeShapes } from './lodgeart.js';
 import { LODGES } from './lodges.js';
 import { carcass } from './beasts.js';
 import { across, bedSpot, footprint, headroom, lie, ridgeHeight, under } from './shelter.js';
+import { restsOn, restAt } from './drape.js';
 
 export const FLAME = {
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
@@ -34,7 +41,8 @@ export const FLAME = {
       float hot = a * (1.15 - y * 0.95);
       vec3 c = mix(vec3(1.0, 0.16, 0.02), vec3(1.0, 0.52, 0.10), smoothstep(0.15, 0.55, hot));
       c = mix(c, vec3(1.0, 0.88, 0.50), smoothstep(0.55, 0.95, hot));
-      a = smoothstep(0.05, 0.7, a);
+      ${STYLE.calm ? 'a *= 0.55 + 0.75 * smoothstep(0.25, 0.75, n(vec2(p.x * 13.0, y * 7.0 - uT * 6.3)) * (1.0 - y * 0.5) + 0.22 * (1.0 - y)); hot = a * (1.10 - y * 0.95); c = mix(vec3(0.95, 0.24, 0.05), vec3(1.0, 0.56, 0.17), smoothstep(0.10, 0.5, hot)); c = mix(c, vec3(1.0, 0.84, 0.52), smoothstep(0.45, 0.95, hot));' : ''}
+      a = smoothstep(${STYLE.calm ? '0.10, 0.95' : '0.05, 0.7'}, a);
       gl_FragColor = vec4(c * c * vec3(2.6, 1.9, 1.3) * a, a * 0.75); }`,
 };
 
@@ -52,11 +60,11 @@ const EMBERS = {
 
 export function makeProps(view) {
   const map = view.art.tex, mat = o => new THREE.MeshLambertMaterial({ vertexColors: true, ...o });
-  const bark = painted(mat({ map: map.wood_dead }), 'log'), green = painted(mat({ map: map.bark_spruce }), 'green'), birch = painted(mat({ map: map.bark_birch }), 'birch'), burnt = painted(mat({ map: map.wood_dead }), 'char'), end = painted(mat({ map: map.wood_cut }), 'cut');
+  const bark = painted(mat({ map: map.wood_dead }), 'log'), green = painted(mat({ map: map.bark_spruce }), 'green'), birch = painted(mat({ map: map.bark_birch }), 'birch'), burnt = painted(mat({ map: map.wood_dead }), 'char'), dead = painted(mat({ map: map.wood_dead }), 'dead'), end = painted(mat({ map: map.wood_cut }), 'cut');
   const wood = painted(new THREE.MeshLambertMaterial({ map: map.wood_cut }), 'cut'), char = brushed(mat({ color: 0x1d1917 })), stone = painted(mat({ map: map.rock }), 'stone');
   const plain = brushed(mat({})), rope = brushed(mat({ color: 0x83704e })), layered = mat({ map: map.foliage, color: 0xe6d6bc, alphaTest: 0.4, side: THREE.DoubleSide }), bedding = layered.clone(), unit = new THREE.CylinderGeometry(1, 1, 1, 5);
   bedding.depthWrite = false;
-  const cloth = brushed(mat({ color: 0x625a45, side: THREE.DoubleSide }), 0.22, true);
+  const cloth = brushed(mat({ color: 0x625a45, side: THREE.DoubleSide }), 0.22, { hem: true, glow: 0.24, most: 0.74, patch: 0.9 });
   const bough = snowed(new THREE.MeshLambertMaterial({ map: map.foliage, alphaTest: 0.4, side: THREE.DoubleSide })), leafy = snowed(bough.clone());
   leafy.color.setRGB(1.5, 1.0, 0.75);                      // moss and old leaves, browner than what still grows
   const darkPit = new THREE.MeshLambertMaterial({ color: 0x120c08 }), wetPit = new THREE.MeshBasicMaterial({ color: 0x35423f }), rimPit = brushed(mat({ color: 0x3b2c1e }), 0.6), clod = brushed(mat({ color: 0x46362a })), raked = [0x3f3c22, 0x37361e, 0x453521].map(c => brushed(mat({ color: c }), 0.8)), tuft = [0, 1, 2].map(i => rockGeo(40 + i, 0.75, 2));
@@ -64,6 +72,7 @@ export function makeProps(view) {
   const packLights = {}, tones = {};
   const thatch = mat({ map: map.foliage, alphaTest: 0.4 });
   const mound = new THREE.MeshLambertMaterial({ map: map.duff, vertexColors: true });
+  const hideSkin = brushed(mat({ color: 0x8b6a45, side: THREE.DoubleSide }), 0.22, true);
   const birchFlat = painted(new THREE.MeshLambertMaterial({ map: map.bark_birch, side: THREE.DoubleSide }), 'birch');
   const soil = new THREE.MeshLambertMaterial({ map: view.puff, color: 0x2b1e14, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
   // Bare earth goes under the snow. The ground itself stays clear around a burning fire.
@@ -145,7 +154,7 @@ export function makeProps(view) {
   const roofs = new Map();                                  // thing id -> { mats, seen }, kept while the thing is rebuilt
   // Cut boughs and raked leaves dry to a warm straw brown, so a shelter never looks like another tree.
   const dry = m => {
-    m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n{ float l = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.37, 0.262, 0.120) * (0.30 + 5.2 * min(l, 0.16)), 0.86); }').replace('#include <opaque_fragment>', 'outgoingLight.g = max(outgoingLight.g, outgoingLight.r * 0.50); outgoingLight.b = clamp(outgoingLight.b, outgoingLight.r * 0.15, outgoingLight.g * 0.68);\n#include <opaque_fragment>'); snowOn(s, { patch: 0.5, first: 0.86, hold: 0.25, most: 0.84 }); };        // straw stays straw by firelight, never pink
+    m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>\n{ float l = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1)); diffuseColor.rgb = mix(diffuseColor.rgb, ${STYLE.calm ? 'vec3(0.250, 0.186, 0.104)' : 'vec3(0.37, 0.262, 0.120)'} * (0.30 + 5.2 * min(l, 0.16)), ${STYLE.calm ? '0.74' : '0.86'}); }`).replace('#include <opaque_fragment>', 'outgoingLight.g = max(outgoingLight.g, outgoingLight.r * 0.50); outgoingLight.b = clamp(outgoingLight.b, outgoingLight.r * 0.15, outgoingLight.g * 0.68);\n#include <opaque_fragment>'); snowOn(s, { patch: 0.95, first: 0.90, hold: 0.76, most: 0.78, glow: 0.20 }); };        // straw stays straw by firelight, never pink
     m.customProgramCacheKey = () => 'dry'; return m;
   };
   // Earth trodden bare around a shelter, longer than it is wide.
@@ -154,18 +163,22 @@ export function makeProps(view) {
     return o; };
   const roofMats = (t, ...base) => {
     const kept = roofs.get(t.id); if (kept) kept.mats.forEach(m => m.dispose());
-    const mats = base.map(m => { const c = m.clone(); if (m.userData.paint) painted(c, m.userData.paint); if (m.userData.snowed) snowed(c, m.userData.snowed); if (m.userData.brush) brushed(c, m.userData.brush, m.userData.brushSnow); c.userData = { cut: m.alphaTest }; return c; }), roof = { mats, seen: kept ? kept.seen : 1 };
+    const mats = base.map(m => { const c = m.clone(); if (m.userData.paint) painted(c, m.userData.paint); if (m.userData.snowed) snowed(c, m.userData.snowed); if (m.userData.brush) brushed(c, m.userData.brush, m.userData.brushSnow); c.userData = { cut: m.alphaTest }; return c; }), roof = { mats, seen: kept ? kept.seen : 1, flap: kept ? kept.flap : null };
     roofs.set(t.id, roof); showRoof(roof);
     return mats;
   };
-  const showRoof = ({ mats, seen }) => {
+  // The rope round a tree stays when the roof is looked through, because the tree does.
+  const tiedTo = (t, mats) => { const w = view.g.world; roofs.get(t.id).tied = [t.a, t.b].map((a, i) => a.id && w.find && !a.id.startsWith('t') && w.find(a.id) ? mats[i] : null).filter(Boolean); showRoof(roofs.get(t.id)); };
+  const showRoof = ({ mats, seen, tied }) => {
     const clear = seen < 0.995;
     for (const m of mats) { m.transparent = clear; m.depthWrite = !clear; m.opacity = Math.max(seen, m.userData.least || 0); m.alphaTest = m.userData.cut * seen; }
+    for (const m of tied || []) { m.transparent = false; m.depthWrite = true; m.opacity = 1; }
   };
   // Does the roof cover the character, or stand between them and the camera?
   const hides = (t, p, y) => {
     if (t.type === 'hut') return view.g.inside === t;
     if (t.type === 'lodge') { const b = view.back, l = Math.hypot(b.x, b.z), dx = t.x - p.x, dz = t.z - p.z, ahead = (dx * b.x + dz * b.z) / l, aside = Math.abs(dx * b.z - dz * b.x) / l, R = LODGES[t.kind].size[0] / 4; return Math.hypot(dx, dz) < R || (ahead > 0 && ahead < R + 1.6 && aside < R + 0.3); }
+    if (t.type === 'slab') { const b = view.back, l = Math.hypot(b.x, b.z), dx = t.x - p.x, dz = t.z - p.z, ahead = (dx * b.x + dz * b.z) / l, aside = Math.abs(dx * b.z - dz * b.x) / l, r = roomAt(view.g, p.x, p.z); return !!(r && r.roof && r.roof.slabs && r.roof.slabs.includes(t)) || Math.hypot(dx, dz) < 1.1 || (ahead > 0 && ahead < 2.7 && aside < 1.1); }
     // A wall goes when it is the near side of the room he is in, or stands just in front of him. The roof goes when he is under it or behind it.
     if (t.type === 'wall' || t.type === 'roof') {
       const b = view.back, l = Math.hypot(b.x, b.z), bx = b.x / l, bz = b.z / l, dx = t.x - p.x, dz = t.z - p.z, ahead = dx * bx + dz * bz, aside = Math.abs(dx * bz - dz * bx), r = roomAt(view.g, p.x, p.z);
@@ -190,10 +203,12 @@ export function makeProps(view) {
   };
   const fadeRoofs = dt => {
     const g = view.g, y = g.world.height(g.p.x, g.p.z);
+    for (const { group, t } of view.thingMeshes.values()) if (group.userData.swing) sway(group, t, view, dt);
     for (const [id, roof] of roofs) {
       const shown = view.thingMeshes.get(id);
       if (!shown) { roof.mats.forEach(m => m.dispose()); roofs.delete(id); continue; }
-      const t = shown.t, want = Math.hypot(t.x - g.p.x, t.z - g.p.z) < 7 && hides(t, g.p, y) ? ({ tarp: 0.5, leanto: 0.3, wall: 0.16, roof: 0.03, lodge: 0.05 }[t.type] ?? 0.12) : 1;
+      if (roof.flap) blow(roof.flap, g, shown.t, dt, view);
+      const t = shown.t, want = Math.hypot(t.x - g.p.x, t.z - g.p.z) < 7 && hides(t, g.p, y) ? ({ tarp: g.asleep || g.lying ? 0.7 : 0.58, leanto: 0.3, wall: 0.16, roof: 0.03, slab: 0.06, lodge: 0.05 }[t.type] ?? 0.12) : 1;
       if (roof.seen === want) continue;
       roof.seen += (want - roof.seen) * (1 - Math.exp(-dt * 6));
       if (Math.abs(roof.seen - want) < 0.004) roof.seen = want;
@@ -221,13 +236,15 @@ export function makeProps(view) {
   const knot = (e, wraps) => Array.from({ length: wraps }, (_, i) => ({ geo: ring, shade: 0.8 + (i % 2) * 0.2, matrix: new THREE.Matrix4().compose(new THREE.Vector3(0, e.y + (i - (wraps - 1) / 2) * 0.026, e.z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0.05 * (i % 2 ? 1 : -1), i, 0)), new THREE.Vector3(e.thick + 0.005, 0.15, e.thick + 0.005)) }));
 
   const camp = campShapes({ mesh, pole, rod, gather, stick, thin, unit, pebble, bark, rope, plain, stone, cloth, darkPit, bare, view, clump });
+  const mudCoat = painted(new THREE.MeshLambertMaterial({ map: map.duff || map.moss, vertexColors: true, side: THREE.DoubleSide }), 'mud');
   const nav = navShapes({ mesh, view, bark: green, inner: bark, cut: painted(mat({ map: map.wood_dead }), 'fresh') });
-  const mossy = snowed(new THREE.MeshLambertMaterial({ map: map.moss, vertexColors: true, side: THREE.DoubleSide, color: 0xb08f70 })), room = roomShapes({ cloth, mesh, rod, gather, stick, bark, green, wood, end, boughs, layered, mossy, dry, roofMats, view });
+  const mossy = snowed(new THREE.MeshLambertMaterial({ map: map.moss, vertexColors: true, side: THREE.DoubleSide, color: 0xb08f70 })), room = roomShapes({ pebble, stone, roofOf: t => roofs.get(t.id), cloth, skin: hideSkin, birchFlat, mesh, rod, gather, stick, bark, green, wood, end, boughs, layered, mossy, dry, roofMats, view });
   const skins = brushed(mat({ side: THREE.DoubleSide }), 0.7, true), lodges = lodgeShapes({ mesh, rod, gather, stick, bark, green, rope, skins, mossy, layered, snow: snowed(new THREE.MeshLambertMaterial({ vertexColors: true, color: new THREE.Color().setRGB(0.60, 0.64, 0.70), side: THREE.DoubleSide }), { patch: 0, first: -1, hold: -1, most: 1 }), darkPit, bare, dry, roofMats, sprays: room.sprays, lit: room.lit, view });
+  const wash = washShapes({ mesh, rod, gather, unit, stick, rope, bark, plain, ends });
   const B = {
     ...nav,
-    wall: room.wall, roof: room.roof, lodge: lodges.lodge,
-    rack: camp.rack, store: (t, g, r) => (t.kind === 'cache' ? lodges.cache : camp.store)(t, g, r), ...eveningShapes({ mesh, gather, plain, end, bark, stone, pebble, bare, disc, small }), ...wholeShapes({ mesh, gather, plain }),
+    slab: roofShapes({ mesh, rod, gather, stick, bark, birch, layered, mossy, dry, roofMats, sprays: room.sprays, lit: room.lit, darkPit, view }), wall: room.wall, roof: room.roof, lodge: lodges.lodge,
+    ...wash, rack: (t, g, r) => { camp.rack(t, g, r); wash.rack(t, g, r); }, store: (t, g, r) => (t.kind === 'cache' ? lodges.cache : camp.store)(t, g, r), ...eveningShapes({ mesh, gather, plain, end, bark, stone, pebble, bare, disc, small }), ...wholeShapes({ mesh, gather, plain }),
     fire(t, g, r) {
       const f = t.fire;
       g.add(bare(0.85, t));
@@ -249,6 +266,9 @@ export function makeProps(view) {
       }
       for (let i = 0; i < (f.wind - (t.pit ? 2 : 0)) * 3; i++) { const a = (view.g ? 0 : 0) + 2.2 + i * 0.42, s = mesh(pebble[i % 3], stone); s.scale.set(0.15, 0.14 + (i % 2) * 0.03, 0.15); s.position.set(Math.cos(a) * 0.6, 0.05, Math.sin(a) * 0.6); g.add(s); }
       if (f.ring) for (let i = 0; i < 11; i++) { const a = i / 11 * 6.283, s = mesh(pebble[i % 3], stone); s.scale.set(0.12, 0.1 + (i % 3) * 0.015, 0.1); s.rotation.y = i * 1.3; s.position.set(Math.cos(a) * 0.43, 0.04, Math.sin(a) * 0.43); g.add(s); }
+      // Green sticks laid across on four short stakes, and a lump of clay in the coals with dinner in it.
+      if (f.grill) { for (const [x, z] of [[-0.36, -0.3], [0.36, -0.3], [-0.36, 0.3], [0.36, 0.3]]) g.add(pole([x, 0, z], [x, 0.4, z], stick, bark, 0.8)); for (const z of [-0.3, 0.3]) g.add(pole([-0.46, 0.38, z], [0.46, 0.38, z], stick, bark, 0.8)); for (let i = 0; i < 9; i++) { const x = -0.32 + i * 0.08; g.add(pole([x, 0.4, -0.38], [x + (r() - 0.5) * 0.03, 0.4, 0.38], thin, i % 3 && f.grill > 2 ? bark : char)); } }
+      if (f.bake) { const s = mesh(pebble[1], clod); s.scale.set(0.15, 0.1, 0.12); s.position.set(0.17, 0.09, 0.15); g.add(s); }
       for (let i = 0; i < f.stones; i++) { const a = i * 1.5 + 0.6, s = mesh(pebble[i % 3], stone); s.scale.setScalar(0.085); s.position.set(Math.cos(a) * 0.22, 0.09, Math.sin(a) * 0.22); g.add(s); }
       const flame = new THREE.Mesh(card, new THREE.ShaderMaterial({ ...FLAME, uniforms: { uT: { value: 0 }, uH: { value: 1 } }, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }));
       flame.renderOrder = 6; flame.visible = false; g.add(flame); g.userData.flame = flame;
@@ -261,7 +281,7 @@ export function makeProps(view) {
       g.add(trodden(t, 1.7, 2.3));
       const stage = (name, share, shadow = true) => {
         for (const p of view.art.stages[name]) {
-          const geo = p.geo.clone(), n = p.geo.index.count; geo.setDrawRange(0, Math.floor(n / 6 * share) * 6);
+          const geo = p.geo.clone(), n = p.geo.index.count; if (STYLE.calm && name === 'debris') { const uv = geo.attributes.uv, x = geo.index.array, seen = new Set(); for (let i = 0; i < uv.count; i++) if (uv.getY(i) > 0.74) uv.setY(i, uv.getY(i) - 0.75); }       // all of it cut boughs, no round mats geo.setDrawRange(0, Math.floor(n / 6 * share) * 6);
           const o = mesh(geo, p.mat === 'foliage' ? leaves : bark, shadow); o.userData.rim = p.mat === 'foliage'; hut.add(o);
         }
       };
@@ -291,52 +311,55 @@ export function makeProps(view) {
     // The ridge rope runs tree to tree; the cloth hangs over it and is pulled tight by its corners.
     tarp(t, g, r) {
       bedUnder(t, g, r);
-      const inner = inside(t, g), [A, Z] = ends(t, inner), low = land(t), f = footprint(t), s = t.side || 1, [skin, line] = roofMats(t, cloth, rope);
-      const ridge = z => lerp(A.y, Z.y, z / t.span + 0.5) - 0.05 * (1 - Math.min(1, (2 * z / t.span) ** 2));
+      const inner = inside(t, g), [A, Z] = ends(t, inner), low = land(t), f = footprint(t), s = t.side || 1, [skin, line, ...tied] = roofMats(t, cloth, rope, rope, rope); tiedTo(t, tied); const across1 = across(t), under1 = restsOn(view.g, t), hold = (x, z) => restAt(view.g, under1, t.x + across1.x * x + Math.sin(t.rot) * z, t.z + across1.z * x + Math.cos(t.rot) * z) - t.y; flapping(skin, roofs.get(t.id), t, { ridge: t.side ? -f.from / (f.to - f.from) : 0.5, long: f.half, deep: f.to, edge: t.side ? 0 : 1 });
+      const ridge = z => lerp(A.y, Z.y, z / t.span + 0.5) - (0.05 + 0.06 * (t.sag || 0)) * (1 - Math.min(1, (2 * z / t.span) ** 2)), free = untied(t);
       const nu = 20, nv = 16, geo = new THREE.PlaneGeometry(1, 1, nu, nv), p = geo.attributes.position, seed = r() * 9, tints = [];
       const spot = (u, k) => {                                  // u from -1 to 1 along the ridge, k from 0 to 1 across the cloth
         const v = lerp(f.from, f.to, k), z = u * f.half * (1 - 0.035 * Math.sin(k * Math.PI)), out = Math.max(0, v) / f.to;
         let y = t.side ? lerp(ridge(z) - (v < 0 ? -v * 0.5 : 0), low(f.to * s, z) + 0.05, out) : ridge(z) - Math.abs(v) * 0.6;
         const slack = t.side ? Math.sin(out * Math.PI) : Math.sin(Math.min(1, Math.abs(v) / f.to) * Math.PI), edge = t.side ? out : Math.abs(v) / f.to;
-        y -= slack * (0.035 + 0.05 * (1 - u * u));               // belly between the corners
+        y -= slack * (0.035 + 0.05 * (1 - u * u)) + Math.max(0, bellied(t, edge) - (t.side ? 0.08 * (1 - out) : 0.09) * (t.sag || 0)) * (0.55 + 0.45 * (1 - u * u));               // belly between the corners, and far more of it under snow
+        if (free && v > 0) y += t.side ? 0.3 * cornerOf(u, out) : -hangs(t, u, edge);          // the corner that came untied
         y += (t.side ? 0 : edge * edge * 0.09 * (1 - u * u) * -1) + slack * 0.016 * Math.sin(u * 11 + v * 5 + seed) + 0.008 * Math.sin(u * 23 - v * 9 + seed);
-        return [v * s, y, z];
+        return [v * s, under1.length ? Math.max(y, hold(v * s, z)) : y, z];
       };
       for (let i = 0; i < p.count; i++) { const u = (i % (nu + 1)) / nu * 2 - 1, k = Math.floor(i / (nu + 1)) / nv; p.setXYZ(i, ...spot(u, k)); const hem = Math.abs(u) > 0.97 || k < 0.01 || k > 0.99; tints.push(...Array(3).fill(hem ? 0.72 : 0.94 + 0.06 * Math.sin(u * 5 + k * 7 + seed))); }
-      geo.setAttribute('color', new THREE.Float32BufferAttribute(tints, 3)); geo.computeVertexNormals();
+      clothUv(geo, nu, nv); geo.setAttribute('color', new THREE.Float32BufferAttribute(tints, 3)); geo.computeVertexNormals();
       // Light soaks through canvas, so the slope away from the sun is dimmer but never black: its normals lean toward the sky. The outside has to be the front face for that.
       const N = geo.attributes.normal; if (N.getY(Math.floor(N.count / 2)) < 0) { const I = geo.index.array; for (let i = 0; i < I.length; i += 3) [I[i], I[i + 1]] = [I[i + 1], I[i]]; geo.computeVertexNormals(); }
       for (let i = 0; i < N.count; i++) { const x = N.getX(i) * 0.55, y = Math.max(0.2, N.getY(i)) + 0.5, z = N.getZ(i) * 0.55, l = Math.hypot(x, y, z); N.setXYZ(i, x / l, y / l, z / l); }
       inner.add(mesh(geo, skin));
-      const cords = [...knot(A, 4), ...knot(Z, 4)], pegs = [], R = 0.0075;
-      for (const e of [A, Z]) cords.push(rod([0, e.y, e.z - e.s * e.thick], [0, ridge(e.s * f.half), e.s * f.half], unit, R));
+      const cords = [], pegs = [], R = 0.0075;
+      [A, Z].forEach((e, i) => inner.add(mesh(gather([...knot(e, 4), rod([0, e.y, e.z - e.s * e.thick], [0, ridge(e.s * f.half), e.s * f.half], unit, R)]), tied[i])));
       cords.push(rod([0, ridge(-f.half) + 0.008, -f.half], [0, ridge(0) + 0.012, 0], unit, R), rod([0, ridge(0) + 0.012, 0], [0, ridge(f.half) + 0.008, f.half], unit, R));
-      const hem = (a, b) => cords.push(rod(spot(...a), spot(...b), unit, 0.009, 0.28));
+      const hems = [];
+      const hem = (a, b) => { const p = spot(...a), q = spot(...b); hems.push([rod(p, q, unit, 0.009, 0.4), a, b, p, q]); };
       for (let i = 0; i < 10; i++) for (const e of [-1, 1]) { hem([i / 5 - 1, (e + 1) / 2], [(i + 1) / 5 - 1, (e + 1) / 2]); hem([e, i / 10], [e, (i + 1) / 10]); }
       for (const u of [-1, 1]) for (const k of [0, 1]) {
-        if (t.side && !k) continue;
+        if ((t.side && !k) || (free && u > 0 && k)) continue;
         const c = spot(u, k), x = c[0] + (t.side ? 0.07 * s : Math.sign(c[0]) * 0.85), z = c[2] + u * (t.side ? 0.05 : 0.3), y = low(x, z), lean = Math.sign(x) * 0.07;
         cords.push(rod(c, [x, y + 0.09, z], unit, R * 0.85)); pegs.push(rod([x - lean, y - 0.06, z], [x + lean, y + 0.15, z], stick, 0.75));
       }
       if (t.side) { const c = spot(0, 1); pegs.push(rod([c[0] - 0.05 * s, c[1] - 0.12, 0], [c[0] + 0.05 * s, c[1] + 0.13, 0], stick, 0.75)); }
-      inner.add(mesh(gather(cords), line), mesh(gather(pegs), bark));
-      if (t.weights) for (const u of [-0.95, -0.35, 0.35, 0.95]) for (const k of t.side ? [1] : [0, 1]) { const c = spot(u, k), x = c[0] + (t.side ? 0.05 * s : Math.sign(c[0]) * 0.72), z = c[2] + (t.side ? 0 : u * 0.25); if (!t.side && Math.abs(u) < 0.9) continue; const o = mesh(pebble[Math.abs(Math.round(u * 3)) % 3], stone); o.scale.set(0.13, 0.1, 0.12); o.position.set(x, low(x, z) + 0.05, z); inner.add(o); }
+      inner.add(mesh(gather(cords), line), mesh(gather(pegs), bark), mesh(clothUv(gather(hems.map(h => h[0])), hems), skin));
+      if (t.weights && t.weighed === 'round') for (const k of t.side ? [1] : [0, 1]) { const at = q => { const c = spot(q, k), x = c[0] + (t.side ? 0.06 * s : Math.sign(c[0]) * 0.72); return [x, low(x, c[2]) + 0.1, c[2]]; }; inner.add(mesh(gather([rod(at(-0.95), at(0.95), stick, 5, 0.9)]), bark)); }
+      else if (t.weights) for (const u of [-0.95, -0.35, 0.35, 0.95]) for (const k of t.side ? [1] : [0, 1]) { const c = spot(u, k), x = c[0] + (t.side ? 0.05 * s : Math.sign(c[0]) * 0.72), z = c[2] + (t.side ? 0 : u * 0.25); if (!t.side && Math.abs(u) < 0.9) continue; const o = mesh(pebble[Math.abs(Math.round(u * 3)) % 3], stone); o.scale.set(0.13, 0.1, 0.12); o.position.set(x, low(x, z) + 0.05, z); inner.add(o); }
     },
     // A pole lashed between two trees, ribs down one side, and boughs laid like shingles from the ground up.
     leanto(t, g, r) {
       if (t.ribs) g.add(trodden(t, 1.6, t.span * 0.62));
       bedUnder(t, g, r);
-      const inner = inside(t, g), [A, Z] = ends(t, inner), low = land(t), s = t.side || 1, foot = 1.62, H = t.span / 2, [frame, boughMat, line] = roofMats(t, bark, layered, rope);
+      const inner = inside(t, g), [A, Z] = ends(t, inner), low = land(t), s = t.side || 1, foot = 1.62, H = t.span / 2, [frame, boughMat, ropeA, ropeB, mossMat, mudMat] = roofMats(t, bark, layered, rope, rope, mossy, mudCoat), tied = [ropeA, ropeB]; tiedTo(t, tied);
       const front = (A.thick + Z.thick) / 2 + 0.03, ridge = z => lerp(A.y, Z.y, z / t.span + 0.5);      // the pole rests against the open side of the trunks
       const px = t.side ? -front * s * 0.6 : front * 0.6, on = (z, k, lift = 0) => { const y0 = ridge(z), y1 = low(foot * s, z); return [lerp(px, foot * s, k) + s * lift * 0.74, lerp(y0, y1, k) + lift * 0.67, z]; };
       const wood = [rod([px, ridge(-H - 0.3), -H - 0.3], [px, ridge(H + 0.35) + 0.01, H + 0.35], stick, 1.9)];
-      inner.add(mesh(gather([...knot(A, 6), ...knot(Z, 6)]), line));
+      if (!t.a.fork) inner.add(mesh(gather(knot(A, 6)), tied[0])); if (!t.b.fork) inner.add(mesh(gather(knot(Z, 6)), tied[1]));          // in a fork it needs no rope
       if (t.ribs) {
-        const n = Math.max(6, Math.round(t.span / 0.3));
+        const n = Math.max(8, Math.round(t.span / 0.19));
         for (let i = 0; i < n; i++) {
           if (t.ribs < 2 && i % 2) continue;
-          const z = lerp(-H + 0.12, H - 0.12, i / (n - 1)) + (r() - 0.5) * 0.08, up = on(z, -0.08 - r() * 0.07, 0.03), down = on(z + (r() - 0.5) * 0.16, 1.02, 0.03);
-          wood.push(rod([down[0], down[1] - 0.05, down[2]], up, stick, 0.85 + r() * 0.35, 0.8 + r() * 0.3));
+          const z = lerp(-H + 0.12, H - 0.12, i / (n - 1)) + (r() - 0.5) * 0.05, up = on(z, -0.08 - r() * 0.07, 0.03), down = on(z + (r() - 0.5) * 0.12, 1.02, 0.03);
+          wood.push(rod([down[0], down[1] - 0.05, down[2]], up, stick, 1.25 + r() * 0.6, 0.75 + r() * 0.35));
         }
         if (t.ribs > 1) for (const k of [0.25, 0.5, 0.76]) wood.push(rod(on(-H + 0.02, k + (r() - 0.5) * 0.05, 0.065), on(H - 0.02, k + (r() - 0.5) * 0.05, 0.065), stick, 0.7, 0.85));
       }
@@ -359,6 +382,18 @@ export function makeProps(view) {
         for (let i = 0; i < q.count; i++) { n.fromBufferAttribute(q, i).multiplyScalar(0.55); n.y += 0.75; n.normalize(); q.setXYZ(i, n.x, n.y, n.z); }
         const o = mesh(wall, dry(boughMat)); o.userData.rim = true; inner.add(o);
       }
+      // Moss packed on in rows from the ground up, and mud smeared over that, thin and ragged along its upper edge.
+      const coat = (n, lift, lumps, m, ragged, seed, fine) => {
+        if (!n) return; const nu = Math.round(t.span * 9), nv = Math.max(4, Math.round(n * 5)), geo = new THREE.PlaneGeometry(1, 1, nu, nv), p = geo.attributes.position, uv = geo.attributes.uv, col = [], top = n / 4;
+        for (let i = 0; i < p.count; i++) {
+          const u = p.getX(i) * 2, v = 0.5 - p.getY(i), z = u * (H + 0.06), wave = 0.05 * Math.sin(z * 5.1 + seed) + 0.035 * Math.sin(z * 12.7 + seed * 2), k = lerp(Math.max(-0.02, 1 - top + (top < 1 ? wave * ragged : 0)), 1.03, v), edge = Math.min(1, v * 6, (1 - Math.abs(u)) * 7), bump = lumps * (Math.sin(z * 7.3 + seed) * Math.sin(k * 11 + seed) + 0.6 * Math.sin(z * 17 + k * 9)) + (r() - 0.5) * lumps, q = on(z, k, lift * (0.35 + 0.65 * edge) + bump * edge);
+          p.setXYZ(i, q[0], Math.max(q[1], low(q[0], z) + 0.01), z); uv.setXY(i, z * fine, k * 2.2 * fine); const c = 0.82 + r() * 0.3 + bump * 3; col.push(c, c, c);
+        }
+        geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); geo.computeVertexNormals(); const N = geo.attributes.normal; if (N.getY(Math.floor(N.count / 2)) < 0) { const I = geo.index.array; for (let i = 0; i < I.length; i += 3) [I[i], I[i + 1]] = [I[i + 1], I[i]]; geo.computeVertexNormals(); }
+        for (let i = 0; i < N.count; i++) { const a = N.getX(i) * 0.7, b = Math.max(0.1, N.getY(i)) + 0.45, c = N.getZ(i) * 0.7, l = Math.hypot(a, b, c); N.setXYZ(i, a / l, b / l, c / l); }
+        geo.userData.own = true; inner.add(mesh(geo, m));
+      };
+      coat(t.moss, 0.24, 0.02, mossMat, 1, 1.3, 0.55); coat(t.mud, 0.275, 0.012, mudMat, 1.6, 4.1, 0.26);
     },
     // A dark hole with the soil thrown up around it.
     pit(t, g, r) {
@@ -405,26 +440,37 @@ export function makeProps(view) {
     },
     post(t, g, r) {
       const lean = (r() - 0.5) * 0.06;
-      g.add(disc(0.34)); g.add(pole([0, -0.1, 0], [lean, 2.3, lean * 0.5], stick, green, 2.3));
+      g.add(disc(0.34));
+      if (t.fork) {          // cut above a fork: the trunk goes on a little to one side, and an arm to the other. The pole lies between them
+        const i = new THREE.Group(); i.rotation.y = t.turn || 0; g.add(i);
+        i.add(mesh(gather([rod([0, -0.1, 0], [0.05, 1.78, 0], stick, 2.5), rod([0.05, 1.7, 0], [-0.1, 2.2, 0.01], stick, 1.75), rod([0.045, 1.7, 0], [0.27, 2.14, -0.01], stick, 1.6)]), green));
+        for (const [x, y, q] of [[-0.1, 2.2, 0.29], [0.27, 2.14, -0.47]]) { const c = mesh(new THREE.CircleGeometry(0.04, 10).rotateX(-Math.PI / 2), end); c.position.set(x, y + 0.004, 0); c.rotation.z = q; i.add(c); }
+      } else g.add(pole([0, -0.1, 0], [lean, 2.3, lean * 0.5], stick, green, 2.3));
       for (let i = 0; i < 4; i++) { const a = i * 1.6 + r(), q = mesh(pebble[i % 3], stone); q.scale.setScalar(0.07 + r() * 0.03); q.position.set(Math.cos(a) * 0.13, 0.015, Math.sin(a) * 0.13); g.add(q); }
     },
     trunk(t, g, r) {
-      const total = t.kind === 'char' ? 3 : t.kind === 'snag' ? 4 : t.kind === 'birch' ? 4 : 5, L = Math.max(0.5, (t.rounds / total) * 6.4 * t.scale), R = 0.14 * t.scale, m = t.kind === 'char' ? burnt : t.kind === 'snag' ? bark : t.kind === 'birch' ? birch : green;
+      const L = lengthOf(t), R = thickOf(t), tree = layTree(view.M[t.kind + (t.variant || 0)], t), m = t.kind === 'char' ? burnt : t.kind === 'snag' ? dead : t.kind === 'birch' ? birch : green;
+      B.stump(t, g, r);
+      if (tree) { const at = lies(view.g.world, t); tree.quaternion.setFromAxisAngle(axisOf(t), at.over); tree.position.set(Math.sin(t.rot) * at.out, at.up, Math.cos(t.rot) * at.out); g.add(tree); if (tree.userData.whole) return; }
       const inner = new THREE.Group(); inner.rotation.y = t.rot - Math.PI / 2; g.add(inner);
       const on = lie(view.g.world, t, L); inner.rotation.z = on.tilt; inner.position.y = on.lift + 0.02;
-      const o = mesh(logGeo(L, R, 5, t.limbs * 5), m), e = mesh(endGeo(L, R), end); o.position.x = e.position.x = L / 2 + 0.5; inner.add(o, e);
-      for (let i = 0; i < t.boughs * 9; i++) { const c = sprig(i); c.position.set(0.9 + L * (0.25 + r() * 0.8), 0.16 + r() * 0.5, (r() - 0.5) * 0.9); c.rotation.set(-1.2 + r(), r() * 6, r() * 6); c.scale.setScalar(0.9); inner.add(c); }
-      if (t.kind === 'birch') for (let i = 0; i < t.limbs * 6; i++) { const c = mesh(greenLeaf, bough, false); c.position.set(0.9 + L * (0.4 + r() * 0.6), 0.2 + r() * 0.5, (r() - 0.5) * 1.1); c.rotation.set(-1.2 + r(), r() * 6, r() * 6); c.scale.setScalar(0.8); inner.add(c); }
-      B.stump(t, g, r);
+      const o = mesh(logGeo(L, R, 5, tree ? 0 : t.limbs * 5), m), e = mesh(endGeo(L, R), end); o.position.x = e.position.x = L / 2 + 0.5; inner.add(o, e);
     },
     stump(t, g) {
+      if (STYLE.calm) {                      // roots spreading into the ground, a trunk that is not quite round, and a slanting cut with a rim of bark
+        const s = 0.18 * (t.scale || 1), n = 18, k = rng(Math.floor(Math.abs(t.x * 71 + t.z * 37)) + 3), off = k() * 6, R = a => 1 + 0.05 * Math.sin(a * 2 + off) + 0.03 * Math.sin(a * 5 + off * 2), root = a => Math.max(0, Math.sin(a * 2 + off)) ** 2, cut = (x, z) => 0.22 * (x * Math.cos(off) + z * Math.sin(off)) + 0.30 * Math.max(0, x * Math.sin(off) - z * Math.cos(off) - s * 0.25), P = [], U = [], I = [], C = [];
+        [[1.30, -0.05], [1.14, 0.05], [1.03, 0.14], [1.0, 0.24], [0.98, 0.305], [0.90, 0.312]].forEach(([w, y], j) => { for (let i = 0; i <= n; i++) { const a = i / n * 2 * Math.PI, m = s * R(a) * (w + (j < 2 ? root(a) * (j ? 0.22 : 0.62) : 0)), px = Math.cos(a) * m, pz = Math.sin(a) * m; P.push(px, y - (j > 1 ? cut(px, pz) * Math.min(1, (j - 1) / 3) : 0), pz); U.push(i / n * 1.5, y * 1.6); const c = (t.kind === 'birch' ? 0.20 : 0.40) + Math.min(j, 3) * (t.kind === 'birch' ? 0.09 : 0.12); C.push(c, c, c); if (j && i < n) { const q = j * (n + 1) + i, p = q - n - 1; I.push(p, q, p + 1, p + 1, q, q + 1); } } });
+        const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); geo.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); geo.setIndex(I); geo.computeVertexNormals();
+        const top = new THREE.CircleGeometry(s * 0.93, n).rotateX(-Math.PI / 2), p = top.attributes.position; for (let i = 1; i < p.count; i++) { const a = Math.atan2(p.getZ(i), p.getX(i)); p.setX(i, p.getX(i) * R(a)); p.setZ(i, p.getZ(i) * R(a)); p.setY(i, -cut(p.getX(i), p.getZ(i))); } top.computeVertexNormals();
+        const c = mesh(top, end); c.position.y = 0.313; g.add(mesh(geo, t.kind === 'char' ? burnt : t.kind === 'snag' ? bark : t.kind === 'birch' ? birch : green), c); return;
+      }
       const s = 0.17 * (t.scale || 1), o = mesh(new THREE.CylinderGeometry(s, s * 1.25, 0.34, 9), t.kind === 'char' ? burnt : t.kind === 'snag' ? bark : t.kind === 'birch' ? birch : green), c = mesh(new THREE.CircleGeometry(s, 9).rotateX(-Math.PI / 2), end); o.position.y = 0.14; c.position.y = 0.312; g.add(o, c);
     },
     // The pack set down, showing only what is really on it.
     pack(t, g, r, light = packLights[t.id] ||= newLight()) {
       const pack = drawPack(view.art.pack, light); pack.show({ straps_worn: false, straps_loose: true, ...packShows(t.items) });
       pack.group.rotation.y = t.rot || 0; g.add(pack.group); g.userData.light = light;
-      if (t.items.some(s => s.in === 'straps' && s.id === 'axe')) { const a = model('axe'); a.position.set(0.24, 0, -0.03); g.add(a); }
+      if (t.items.some(s => s.id === 'axe')) { const a = model('axe'); a.position.set(0.24, 0, -0.03); g.add(a); }
     },
     carcass(t, g) { g.add(carcass(t)); },
     pile(t, g, r) {
@@ -433,11 +479,12 @@ export function makeProps(view) {
       const toss = (spread, y) => { const a = r() * 6.28, d = spread * Math.sqrt(r()); return new THREE.Matrix4().makeRotationY(r() * 6.28).setPosition(Math.sin(a) * d, y, Math.cos(a) * d); };
       let lift = 0; const bits = [];                             // small things share one mesh
       // A big mixed pile spreads out: moss in the middle, and each other kind of thing beside it.
-      const bulk = t.items.filter(s => ['debris', 'sticks', 'boughs', 'stone', 'pole', 'twigs', 'split', 'round'].includes(s.id)), wideOut = bulk.length > 2 && bulk.some(s => s.id === 'debris'), whole = g; let side = 0;
+      const bulk = t.items.filter(s => ['debris', 'sticks', 'boughs', 'stone', 'pole', 'twigs', 'split', 'round', 'thinlog'].includes(s.id)), wideOut = bulk.length > 2 && bulk.some(s => s.id === 'debris'), whole = g; let side = 0;
       for (const s of t.items) {
         const n = Math.min(s.n, 9);
         if (wideOut) { g = new THREE.Group(); whole.add(g); if (s.id !== 'debris' && bulk.includes(s)) { const a = (t.x * 7 + t.z) % 6.28 + side++ * 1.26; g.position.set(Math.sin(a) * 0.82, 0, Math.cos(a) * 0.82); g.rotation.y = a + 1.57; } }
         if (s.id === 'round') for (let i = 0; i < n; i++) { const w = new THREE.Group(), o = mesh(logGeo(1.15, 0.12, i), bark), e = mesh(endGeo(1.15, 0.12), end); w.add(o, e); const up = Math.floor(i / 3); w.rotation.y = (r() - 0.5) * 0.5 + up * 0.7; w.position.set((r() - 0.5) * 0.25, 0.12 + up * 0.22, ((i % 3) - 1) * (0.36 - up * 0.06)); g.add(w); }
+        else if (s.id === 'thinlog') for (let i = 0; i < n; i++) { const w = new THREE.Group(), up = Math.floor(i / 5); w.add(mesh(logGeo(1.15, 0.065, i), bark), mesh(endGeo(1.15, 0.065), end)); w.rotation.y = (r() - 0.5) * 0.4 + up * 0.6; w.position.set((r() - 0.5) * 0.2, 0.07 + up * 0.12, ((i % 5) - 2) * 0.17); g.add(w); }
         else if (s.id === 'split') for (let i = 0; i < Math.min(s.n, 24); i++) { const o = mesh(wedge, wood), a = i * 2.4, d = 0.62 * Math.sqrt((i % 12 + 0.4) / 12) * (i < 12 ? 1 : 0.6); o.rotation.set((r() - 0.5) * 0.2, r() * 6.28, Math.PI / 2 + (r() - 0.5) * 0.25); o.position.set(Math.sin(a) * d, 0.06 + Math.floor(i / 12) * 0.1 + r() * 0.03, Math.cos(a) * d); g.add(o); }
         else if (s.id === 'pole') for (let i = 0; i < n; i++) { const z = i * 0.13 - n * 0.06, k = (r() - 0.5) * 0.5; g.add(pole([-1.35 + r() * 0.2, 0.05 + i * 0.012, z - k], [1.35 + r() * 0.2, 0.07 + i * 0.012, z + k], stick, green, 1.8)); }
         else if (s.id === 'debris') {
@@ -449,6 +496,7 @@ export function makeProps(view) {
         else if (s.id === 'boughs') for (let i = 0; i < n * 5; i++) { const o = sprig(i); o.position.set((r() - 0.5) * 0.7, 0.05 + i * 0.014, (r() - 0.5) * 0.7); o.rotation.set(-1.4 + r() * 0.4, 0, r() * 6.28); o.scale.setScalar(0.75); g.add(o); }
         else if (s.id === 'sticks' || s.id === 'twigs') { const fine = s.id === 'twigs', list = []; for (let i = 0; i < Math.min(18, 3 + n * 2); i++) { const k = (fine ? 0.35 : 0.55) + r() * 0.45; list.push({ geo: twiggy[i % 6], shade: 1, matrix: toss(0.5 + 0.05 * n, 0.005 + i * 0.004).scale(new THREE.Vector3(k, fine ? 0.45 : 1, fine ? 0.6 : 1)) }); } g.add(mesh(gather(list), sticksMat)); }
         else if (s.id === 'digstick' || s.id === 'shovel') { g.add(pole([-0.5, 0.05, 0.3], [0.5, 0.07, 0.36], stick, wood, 1)); if (s.id === 'shovel') { const o = mesh(new THREE.BoxGeometry(0.34, 0.03, 0.2), wood); o.position.set(0.62, 0.07, 0.37); g.add(o); } }
+        else if (s.id === 'mud') for (let i = 0; i < 2 + n; i++) { const o = mesh(pebble[i % 3], clod), a = i * 2.4, d = i ? 0.14 + 0.03 * i : 0; o.scale.set(0.2 - 0.01 * i, 0.12, 0.18); o.position.set(Math.sin(a) * d, 0.03, Math.cos(a) * d); g.add(o); }
         else if (s.id === 'stone') for (let i = 0; i < n; i++) { const o = mesh(pebble[i % 3], stone); o.scale.setScalar(0.11); o.position.set((r() - 0.5) * 0.5, 0.03, (r() - 0.5) * 0.5); g.add(o); }
         else if (small[s.id]) { const x = (r() - 0.5) * 0.4, z = (r() - 0.5) * 0.4, turn = new THREE.Matrix4().makeRotationY(r() * 3).setPosition(x, lift, z); bits.push(...small[s.id](n, r, s).map(b => ({ ...b, matrix: turn.clone().multiply(b.matrix) }))); lift += 0.02; }
         else { const file = { axe: 'axe', pot: 'pot', bag: 'bedroll' }[s.id], o = file ? model(file) : mesh(new THREE.BoxGeometry(0.3, 0.12, 0.2), s.id === 'bark' || s.id === 'barkpot' ? birchFlat : cloth); if (file === 'axe') o.rotation.z = -1.5; o.position.set((r() - 0.5) * 0.4, 0.07 + lift, (r() - 0.5) * 0.4); o.rotation.y = r() * 3; lift += 0.05; g.add(o); }
@@ -462,9 +510,11 @@ export function makeProps(view) {
     const wood_ = [], Z = 0.56; let y = 0.11;
     for (const x of [-0.36, 0.36]) { wood_.push(rod([x, 0.05, -Z - 0.1], [x, 0.05, Z + 0.1], stick, 2.2, 0.85)); for (const s of [-1, 1]) wood_.push(rod([x, -0.1, s * (Z + 0.05)], [x + (r() - 0.5) * 0.05, 1.0 + r() * 0.08, s * (Z + 0.08)], stick, 1.3, 0.8 + r() * 0.2)); }
     i.add(mesh(gather(wood_), bark));
-    const n = id => t.items.filter(s => s.id === id).reduce((k, s) => k + s.n, 0), rounds = Math.min(16, n('round')), split = Math.min(48, n('split')), bundles = Math.min(6, n('sticks') + n('twigs')), poles = Math.min(6, n('pole'));
+    const n = id => t.items.filter(s => s.id === id).reduce((k, s) => k + s.n, 0), rounds = Math.min(16, n('round')), thins = Math.min(24, n('thinlog')), split = Math.min(48, n('split')), bundles = Math.min(6, n('sticks') + n('twigs')), poles = Math.min(6, n('pole'));
     for (let k = 0; k < rounds; k++) { const w = new THREE.Group(); w.add(mesh(logGeo(1.15, 0.12, k), bark), mesh(endGeo(1.15, 0.12), end)); w.position.set((r() - 0.5) * 0.06, y + 0.12 + Math.floor(k / 4) * 0.225, (k % 4 - 1.5) * 0.262); i.add(w); }
     y += Math.ceil(rounds / 4) * 0.225;
+    for (let k = 0; k < thins; k++) { const w = new THREE.Group(); w.add(mesh(logGeo(1.15, 0.065, k), bark), mesh(endGeo(1.15, 0.065), end)); w.position.set((r() - 0.5) * 0.06, y + 0.065 + Math.floor(k / 8) * 0.125, (k % 8 - 3.5) * 0.134); i.add(w); }
+    y += Math.ceil(thins / 8) * 0.125;
     for (let k = 0; k < split; k++) { const o = mesh(wedge, wood); o.rotation.set(0, 0, Math.PI / 2); o.rotateY(r() * 6); o.position.set((k % 2 ? 0.24 : -0.24) + (r() - 0.5) * 0.03, y + 0.07 + Math.floor(k / 16) * 0.115, ((k >> 1) % 8 - 3.5) * 0.135); i.add(o); }
     y += Math.ceil(split / 16) * 0.115;
     const thinOnes = []; for (let k = 0; k < bundles * 9; k++) { const z = (r() - 0.5) * 0.95, h = y + 0.03 + r() * 0.035 * bundles; thinOnes.push(rod([-0.42 - r() * 0.1, h, z], [0.42 + r() * 0.1, h + 0.01, z + (r() - 0.5) * 0.12], stick, 0.8, 0.8 + r() * 0.35)); }
@@ -476,7 +526,9 @@ export function makeProps(view) {
     build(t, light) {
       const g = new THREE.Group(), r = rng(parseInt(t.id.slice(1), 10) * 7919);
       if (B[t.type]) B[t.type](t, g, r, light);
-      return t.type === 'pack' ? g : join(g);
+      if (t.type !== 'pack') join(g);
+      for (const o of g.userData.hang || []) g.add(o);          // each garment keeps its own mesh, so the wind can move it
+      return g;
     },
   };
 }

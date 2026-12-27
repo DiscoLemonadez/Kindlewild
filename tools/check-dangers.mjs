@@ -9,8 +9,8 @@ const KIT = ['axe', 'ferro', 'tarp', 'pot', 'knife'], make = (seed = 7, day = 0,
 const run = (g, max = 6000) => { let i = 0; while ((g.current || g.queue.length || g.plight) && !g.over && i++ < max) g.update(1 / 30); return i / 30; };
 const put = (g, x, z) => { g.p.x = x; g.p.z = z; g._cover = null; g.incline = null; g.updateEnv(0); };
 const avg = a => a.reduce((s, v) => s + v, 0) / a.length, pct = v => `${(v * 100).toFixed(1)}%`;
-// Places along the nearest streams where both banks can be stood on.
-function fords(g, n = 60) { const out = []; for (let i = 0; out.length < n && i < n * 4; i++) { const k = i % 3 - 1, z = -500 + i * 9.7, c = g.world.riverCentre(k, z); put(g, c - 9, z); const q = banks(g, c, z); if (q) out.push(q); } return out; }
+// Places along the nearest streams (the river has checks of its own, in check-lake) where both banks can be stood on.
+function fords(g, n = 60) { const out = []; for (let i = 0; out.length < n && i < n * 4; i++) { const k = i % 3 - 1, z = -500 + i * 9.7, c = g.world.riverCentre(k, z); if (g.world.isRiver(k, z) || !g.world.runs(k, z)) continue; put(g, c - 9, z); const q = banks(g, c, z); if (q) out.push(q); } return out; }
 
 const REAL = { ...FATAL }; FATAL.fall = FATAL.river = FATAL.ice = 0;      // the rare deaths have a part of their own
 const deepSpot = g => { const q = fords(g, 40).sort((a, b) => reading(g, b).deep - reading(g, a).deep)[0], x = (q.from.x + q.to.x) / 2; put(g, x, q.from.z); return [x, q.from.z]; };
@@ -25,10 +25,10 @@ console.log('--- rivers');
   let i = low.findIndex(q => q.risk < 0.005 && q.deep < 0.5), q = spots[i]; const h = make(); h.season.high = 0; put(h, q.from.x, q.from.z); const mid = { x: (q.from.x + q.to.x) / 2, z: q.from.z }, e = menuFor(h, mid, [], []).flatMap(m => m.entries).find(e => /Take my boots off and wade/.test(e.label)); ok(!!e, 'the stream menu offers it'); h.order(e); const s = run(h);
   ok(Math.hypot(h.p.x - q.to.x, h.p.z - q.to.z) < 1 && h.body.feet < 0.1 && !h.body.off.boots, `crossed barefoot in ${s.toFixed(0)} seconds, boots dry and back on`);
   // swept away, many times
-  const w = spots[flood.map((q, i) => [q.risk, i]).sort((a, b) => b[0] - a[0])[0][1]]; let swept = 0, n = 40, far = [], lost = 0, dead = 0, cold = [];
+  const w = spots[flood.map((q, i) => [q.risk, i]).sort((a, b) => b[0] - a[0])[0][1]]; let swept = 0, n = 40, far = [], lost = 0, dead = 0, cold = [], rods = 0;
   for (let j = 0; j < n; j++) { const g = make(7, 0, [...KIT, 'bag', 'rope']); for (let d = 0; d < 3; d++) g.weather.day(d).spells = []; g.season.high = 1.4; if (g.season.a) g.season.a.high = g.season.b.high = 1.4; put(g, w.from.x, w.from.z); const l = g.pack.length, z = g.p.z; g.p.dir = Math.PI / 2;
-    for (let t = 0; t < 900 && !g.plight; t++) { g.input.x = Math.sign(w.to.x - w.from.x); g.update(1 / 30); if (Math.abs(g.p.x - w.from.x) > Math.abs(w.to.x - w.from.x) + 1) break; } g.input.x = 0; if (g.plight) { swept++; run(g); far.push(g.p.z - z); if (g.pack.length < l) lost++; if (!(g.world.bank(g.p.x, g.p.z) > 0)) ok(false, 'washed up in the water'); cold.push(37 - g.body.core); } if (g.over) dead++; }
-  ok(swept > n * 0.4 && !dead, `worst flood crossing without a pole: swept ${swept} of ${n}, carried ${avg(far).toFixed(0)} m, gear gone ${lost} times, lost ${avg(cold).toFixed(2)} C, nobody drowned`);
+    for (let t = 0; t < 900 && !g.plight; t++) { g.input.x = Math.sign(w.to.x - w.from.x); g.update(1 / 30); if (Math.abs(g.p.x - w.from.x) > Math.abs(w.to.x - w.from.x) + 1) break; } g.input.x = 0; if (g.plight) { swept++; run(g); far.push(g.p.z - z); if (g.pack.length < l) lost++; if (g.has('ferro')) rods++; if (!(g.world.bank(g.p.x, g.p.z) > 0)) ok(false, 'washed up in the water'); cold.push(37 - g.body.core); } if (g.over) dead++; }
+  ok(swept > n * 0.4 && !dead, `worst flood crossing without a pole: swept ${swept} of ${n}, carried ${avg(far).toFixed(0)} m, gear gone ${lost} times, lost ${avg(cold).toFixed(2)} C, nobody drowned`); ok(rods === swept, `the fire rod stays round his neck every time, ${rods} of ${swept}`);
 }
 console.log('--- a tree for a bridge');
 { const g = make(); let can = 0, all = 0, made = 0, tree; for (let cz = -14; cz < 15; cz++) for (let k = -1; k < 2; k++) for (const o of g.world.chunk(Math.floor(g.world.riverCentre(k, cz * 32) / 32), cz).objects) if (['spruce', 'birch', 'snag'].includes(o.kind) && g.world.bank(o.x, o.z) < 5) { all++; const a = fallAcross(g, o, o.kind === 'spruce' ? 5 : 4); if (a !== null) { can++; tree ||= o; for (let i = 0; i < 5; i++) made += spans(g, { type: 'trunk', kind: o.kind, scale: o.scale, x: o.x, z: o.z, rounds: o.kind === 'spruce' ? 5 : 4, rot: a + (Math.random() - 0.5) * 0.08 }) / 5; } }

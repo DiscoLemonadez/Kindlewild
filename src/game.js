@@ -1,18 +1,21 @@
 // The run: one person, one clock, and everything they have changed.
 // No drawing happens here, so it can also be stepped by a test script.
+import { spillBake } from './cooking.js';
 import { Marks } from './marks.js';
 import { THINK, NOTICE, MUSE, pick } from './voice.js';
 import { World, KINDS } from './world.js';
 import { Weather } from './weather.js';
 import { ITEMS, single, aging, alike, mixIn } from './items.js';
-import { BUILDER, CLOTHES, newBody, stepBody, hindrance, coreF, wetness, waterShare, lostShare, legSlow, sprained } from './body.js';
+import { stepDrying, oldClothes, lineDown, dampStep, ownCloth } from './drying.js';
+import { BUILDER, CLOTHES, newBody, stepBody, hindrance, coreF, wetness, waterShare, DRY, lostShare, legSlow, sprained, loadStep, RUNS } from './body.js';
 import { startOf, dayAt } from './starts.js';
 import { newFire, stepFire, fireWatts, isLit, flames, draft, starved, life } from './fire.js';
 import { clamp, lerp } from './rng.js';
 import { findPath } from './path.js';
-import { POCKETS, PACK_LB, inPack, sizeOf, findRoom, fits, allowed, tryOrder, spanOf, bare, shuffle } from './carry.js';
+import { POCKETS, PACK_LB, inPack, sizeOf, findRoom, fits, allowed, tryOrder, spanOf, bare, shuffle, stowed, gather } from './carry.js';
 import { TRAPS, stepTraps } from './traps.js';
-import { faceStep, going, shelterAt, stepVisits, treadPlace } from './visits.js';
+import { stepWater, waterHints, sapRun } from './finding.js';
+import { deepStep, faceStep, going, shelterAt, stepVisits, treadPlace } from './visits.js';
 import { newSeason, stepSeason, seasonHints, newcomer, dayOf, greenBy, footing, stepOn, roofSnow, snowOn, clearSnow } from './season.js';
 import { stepFood, comeDown } from './food.js';
 import { stepWhole, lampBy, lampWarm } from './whole.js'; import { handsCovered, hideCover, bootLeak } from './furs.js';
@@ -22,33 +25,41 @@ import { stepEvening, intoBasket } from './evening.js';
 import { hurt, stepHurts, soothe, takeIn, onFoot, nearFire } from './hurts.js';
 import { INJURY } from './injuries.js';
 import { newNav, stepNav, veer, treeGone } from './nav.js';
-import { isRoof, under, quality, settle, footprint, headroom, bedSpot, across, local } from './shelter.js';
+import { isRoof, under, quality, settle, footprint, headroom, bedSpot, across, local, scraps } from './shelter.js';
+import { settleRoof, slabQuality } from './roofing.js';
 import { roomQuality, roomHeat, sameAir, wallCircles, leaveHole } from './rooms.js';
 import { windAt, closedIn, heatShare, stepRocks, rockWatts } from './lee.js';
 import { lodgeCircles, stepLodges } from './lodges.js';
+import { stepRoots } from './hollow.js';
 import { wadeOn, logUnder, stepPlight } from './ford.js';
-import { onSlope } from './steep.js';
+import { onSlope, heights } from './steep.js';
+import { haul } from './yields.js';
+import { bedtime, stepSleep, upAgain } from './sleep.js';
 import { stepBlaze, homecoming } from './blaze.js';
+import { stepCanvas, weaken, dropWeights, wornOf } from './canvas.js';
+import { newTales, stepMoments } from './moments.js';
 import { remember, built, fromOld, slim, stepJournal } from './journal.js';
 
 export const MINUTES_PER_SECOND = 16 / 60;      // one real minute is sixteen in the game
 export const START_TIME = 13 * 60;              // early afternoon
+// Meters per real second. Noise (animals.js), the candle (gear.js), birds and breath (alive.js) and his gait (person.js) go by these speeds too.
 export const PACES = {
-  walk: { name: 'Walk', speed: 1.55, met: 3.7 },
-  hike: { name: 'Hike', speed: 2.4, met: 6 },
+  walk: { name: 'Walk', speed: 2.2, met: 3.7 },
+  hike: { name: 'Hike', speed: 3.2, met: 6 },
   run:  { name: 'Run', speed: 4.1, met: 9 },
 };
+const CREEP = 0.78;                              // stalking stays slow, however quick his walk is
 // How many real seconds a job of so many game minutes takes to play. Small jobs are over in a moment and long ones never drag:
 // the clock runs ahead while the hands are busy, so the day still pays for the work.
-export const playSeconds = min => Math.min(min / MINUTES_PER_SECOND, 1.1 + 2 * Math.sqrt(min));
+export const playSeconds = min => Math.min(min / MINUTES_PER_SECOND, 0.8 + 1.5 * Math.sqrt(min));
 const FAST = 45;                                 // only sleep passes this quickly
 const KIT_STACK = id => (ITEMS[id].pack ? { id, n: ITEMS[id].pack, wet: 0 } : ITEMS[id].holds ? { id, n: 1, wet: 0, water: 0, clean: false } : { id, n: 1, wet: 0 });
 
 // Something long, as a row of circles.
 const blocksOf = o => { const c = Math.cos(o.rot), s = Math.sin(o.rot); return KINDS[o.kind].blocks.map(([x, z, r]) => ({ x: o.x + x * c + z * s, z: o.z - x * s + z * c, r: r + 0.22 })); };
-const digOf = s => (s.in ? POCKETS[s.in].dig : 0);          // things on the ground are right there
+const digOf = s => (s.in ? stowed(s).dig : 0);          // things on the ground are right there
 
-export const isWood = id => ['round', 'split', 'sticks', 'pole', 'twigs'].includes(id);
+export const isWood = id => ['round', 'thinlog', 'split', 'sticks', 'pole', 'twigs'].includes(id);
 export class Game {
   constructor({ seed, kit, save, start }) {
     this.listeners = [];
@@ -64,7 +75,8 @@ export class Game {
         const x = Math.sin(t.rot) * 1.6, z = Math.cos(t.rot) * 1.6;
         Object.assign(t, { span: 3.2, side: 0, a: { kind: 'stick', x: t.x - x, z: t.z - z }, b: { kind: 'stick', x: t.x + x, z: t.z + z } });
       }
-      if (this.pack.some(s => !s.in)) this.repack();         // saved before the pack had pockets
+      if (this.pack.some(s => !s.in)) this.repack();         // saved before things had a place
+      for (const [list, at] of [[this.pack, this.p], ...this.things.filter(t => t.type === 'pack').map(t => [t.items, t])]) for (const s of gather(list)) this.drop(s.id, s.n, s.wet || 0, single(s.id) ? bare(s) : aging(s), at.x, at.z);          // saved when the bag had pockets
       if (!this.bag) this.stow();                            // saved when wood was carried in the arms
     } else {
       this.seed = seed;
@@ -76,6 +88,7 @@ export class Game {
       this.t = this.began;
       this.p = { x: s.x, z: s.z, dir: 2.4, pace: 'walk' };
       this.body = newBody(this.who);
+      this.body.wear = Object.fromEntries((startOf(start).wears || []).map(id => [id, { wet: 0 }]));
       this.pack = kit.map(KIT_STACK); if (kit.includes('bow')) this.pack.push({ id: 'arrow', n: 9, wet: 0 });
       this.things = [];
       this.nextId = 1;
@@ -85,10 +98,11 @@ export class Game {
       this.log = [];
       this.over = null;
     }
-    this.season ||= newSeason(); this.beasts ||= newBeasts();       // runs saved before these existed begin with them now
+    this.season ||= newSeason(); this.beasts ||= newBeasts(); this.tales = { ...newTales(), ...this.tales };       // runs saved before these existed begin with them now
     this.nav = { ...newNav(this.p), ...this.nav };
     if (!this.journal) { this.journal = {}; fromOld(this); }
     this.marks = new Marks(save && save.marks);
+    if (save) oldClothes(this);
     this.queue = [];
     this.current = null;
     this.asleep = false;
@@ -106,6 +120,7 @@ export class Game {
   say(text, tone = '') {
     text = pick(text, this.heard || (this.heard = {}));
     this.quiet = 0;
+    if (this.hearing) { this.hearing.push(text); this.log.push({ t: this.t, text, tone }); return; }                 // it goes on the card that comes up next
     this.log.push({ t: this.t, text, tone });
     if (this.log.length > 60) this.log.shift();
     this.emit('say', { text, tone });
@@ -128,7 +143,7 @@ export class Game {
   get hour() { return (this.t % 1440) / 60; }
 
   // ---- carrying ----
-  // this.pack is everything on the character, each with its pocket. A pack set down is a thing in the world with its own list.
+  // this.pack is everything on the character, each with its place. A pack set down is a thing in the world with its own list.
   get bag() { return this.things.find(t => t.type === 'pack') || null; }
   // The set-down pack, if it is close enough to reach into. A menu asks for the spot where the job would be done.
   bagNear() { const b = this.bag, at = this.from || this.p; return b && Math.hypot(b.x - at.x, b.z - at.z) < (this.from ? 3 : 4.5) ? b : null; }
@@ -156,14 +171,17 @@ export class Game {
   // Give items, dropping whatever is too heavy at the character's feet.
   give(id, n, wet = 0, extra) {
     if (ITEMS[id].kill) remember(this, 'caught', id, n);
+    const tally = this.hauling; this.hauled(id, n); this.hauling = null;          // what falls beside him is already counted
     let kept = 0;
     for (let i = 0; i < n; i++) {
       if (!this.put(id, wet, extra)) break;
       kept++;
     }
     if (kept < n) { this.full = true; const full = this.load() + ITEMS[id].lb <= this.who.maxLb; this.drop(id, n - kept, wet, extra); this.say(full ? THINK.full : THINK.heavy); }
-    this.emit('pack');
+    this.hauling = tally; this.emit('pack');
   }
+  // Counts what the job in hand brings in, so that he knows how much he got.
+  hauled(id, n) { if (this.hauling && n > 0) this.hauling[id] = (this.hauling[id] || 0) + n; }
   // Everything in the arms goes into the pack. What finds no room is left on the ground. Returns the names of those things.
   stow() {
     const held = this.pack.filter(s => s.in === 'arms'), left = [];
@@ -174,7 +192,7 @@ export class Game {
     this.emit('pack');
     return [...new Set(left)];
   }
-  // Stow one of something: with others of its kind, or in the first pocket with room. False if there is none.
+  // Stow one of something: with others of its kind, or in the first place with room. False if there is none.
   put(id, wet = 0, extra, out) {
     if (!out && intoBasket(this, id, wet, extra)) return true;
     const near = this.bagNear(), lists = [[this.pack, k => (this.bag ? POCKETS[k].body && (k !== 'arms' || !near) : k !== 'arms')]];
@@ -189,20 +207,20 @@ export class Game {
         if (at) { list.push({ id, n: 1, wet, ...(ITEMS[id].holds ? { water: 0, clean: false } : {}), ...extra, ...at }); return true; }
       }
     }
-    // Full as it lies. Pack the big places tighter before giving up.
+    // Full as it lies. Pack it tighter before giving up.
     for (const [list, open] of lists) {
       if (list === this.pack && this.load() + this.weigh([{ id, n: 1, wet, water: extra && extra.water }]) > this.who.maxLb) continue;
-      for (const k of ['main', 'straps', 'arms']) if (open(k)) { const at = shuffle(list, k, id); if (at) { list.push({ id, n: 1, wet, ...(ITEMS[id].holds ? { water: 0, clean: false } : {}), ...extra, ...at }); return true; } }
+      for (const k of ['bag', 'arms']) if (open(k)) { const at = shuffle(list, k, id); if (at) { list.push({ id, n: 1, wet, ...(ITEMS[id].holds ? { water: 0, clean: false } : {}), ...extra, ...at }); return true; } }
     }
     return false;
   }
-  // Move a stack to a pocket, at a square or wherever it fits. Returns null, or why not.
+  // Move a stack to another place, at a square or wherever it fits. Returns null, or why not.
   move(s, pocket, x, y, turn = s.turn) {
     const bag = this.bagNear(), from = this.pack.includes(s) ? this.pack : bag && bag.items.includes(s) ? bag.items : null;
     if (!from) return 'It’s out of reach';
     if (inPack(pocket) && this.bag && !bag) return 'My pack isn’t here';
     const to = inPack(pocket) && bag ? bag.items : this.pack;
-    if (!allowed(pocket, s.id)) return 'Too big for that pocket';
+    if (!allowed(pocket, s.id)) return 'That belongs in the bag';
     if (pocket === 'arms' && !this.bag) return 'It goes in my pack';
     if (to === this.pack && from !== to && this.load() + this.weigh([s]) > this.who.maxLb) return 'Too heavy to carry as well';
     const cap = sizeOf(s.id).cap, [w, h] = spanOf({ ...s, turn });
@@ -227,7 +245,7 @@ export class Game {
     if (b) { b.items = b.items.filter(s => s.n > 0); this.touch(b); }
     this.emit('pack');
   }
-  // Sort everything carried into pockets afresh. What finds no room goes on the ground.
+  // Sort everything carried afresh. What finds no room goes on the ground.
   repack() {
     const all = this.pack.sort((a, b) => sizeOf(b.id).w * sizeOf(b.id).h - sizeOf(a.id).w * sizeOf(a.id).h), left = [];
     this.pack = [];
@@ -272,6 +290,7 @@ export class Game {
   }
   drop(id, n, wet, extra, x = this.p.x + Math.sin(this.p.dir) * 0.7, z = this.p.z + Math.cos(this.p.dir) * 0.7) {
     if (n <= 0) return null;
+    this.hauled(id, n);
     const p = this.pileAt(x, z, true, id);
     Game.merge(p.items, id, n, wet, extra);
     this.touch(p);
@@ -286,8 +305,8 @@ export class Game {
     this.emit('thing', t);
     return t;
   }
-  touch(t) { t.v++; this.built = (this.built || 0) + 1; if (t.type === 'wall' || t.type === 'roof' || t.type === 'lodge') this._rooms = null; this.emit('thing', t); }
-  removeThing(t) { this.things = this.things.filter(o => o !== t); t.gone = true; this._rooms = null; this.built = (this.built || 0) + 1; this.emit('unthing', t); }
+  touch(t) { t.v++; this.built = (this.built || 0) + 1; if (t.type === 'wall' || t.type === 'roof' || t.type === 'slab' || t.type === 'lodge') this._rooms = null; this.emit('thing', t); }
+  removeThing(t) { dropWeights(this, t); spillBake(this, t); this.things = this.things.filter(o => o !== t); t.gone = true; this._rooms = null; this.built = (this.built || 0) + 1; this.emit('unthing', t); if (t.type === 'wall' || t.type === 'post' || t.type === 'slab') settleRoof(this); }
   thingsNear(x, z, r, type) { return this.things.filter(t => (!type || t.type === type) && Math.hypot(t.x - x, t.z - z) <= r); }
   nearestFire(x, z, r) {
     return this.thingsNear(x, z, r, 'fire').sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0];
@@ -296,15 +315,17 @@ export class Game {
   // ---- surroundings ----
   // The best roof over a spot, and what it stops. Its name is empty in the open.
   roofAt(x, z) {
-    const inn = roomQuality(this, x, z); if (inn && inn.rain > 0.3) return inn;
+    const inn = roomQuality(this, x, z); if (inn && inn.thing && inn.thing.skin === 'tarp' && inn.head < 9) { weaken(inn, inn.thing); inn.head -= 0.25 * (inn.thing.sag || 0); }          // cloth over walls
+    if (inn && inn.rain > 0.3) return inn;
     let best = shelterAt(this, x, z) || inn || { rain: 0, wind: 0, warm: 0, back: 0, head: 9, name: '', thing: null };
+    if (!inn) { const q = slabQuality(this, x, z); if (q && q.rain > best.rain) best = q; }
     const from = this.weather.at(this.t).from;
     for (const t of this.things) if (isRoof(t) && (t.type === 'tarp' || t.ribs) && Math.hypot(t.x - x, t.z - z) < 4 && under(t, x, z)) {
       const q = quality(t, this.body.skills.shelter, Math.sin(from), Math.cos(from));
       if (t.holes) { q.rain *= 1 - 0.5 * t.holes; q.wind *= 1 - 0.2 * t.holes; }                // burnt by sparks
-      if (t.sag) { q.rain *= 1 - 0.35 * t.sag; q.wind *= 1 - 0.4 * t.sag; }                       // bellied down under snow
+      if (t.type === 'tarp') weaken(q, t);                                                        // sagging, slack or torn
       if (t.type === 'leanto' && this.season.snow > 0.02) { const k = roofSnow(this, t); q.wind += (0.92 - q.wind) * k * 0.5; q.warm += 3 * k * (t.thatch || 0) / 8; }
-      if (!(best.thing && best.head < 9) || q.rain > best.rain) best = { ...q, head: headroom(t, x, z) * (1 - 0.35 * (t.sag || 0)), name: t.type === 'tarp' ? 'Under the tarp' : 'Under the bough lean-to', thing: t };
+      if (!(best.thing && best.head < 9) || q.rain > best.rain) best = { ...q, head: headroom(t, x, z) * (1 - 0.35 * (t.sag || 0)), name: t.type === 'tarp' ? 'Under the tarp' : 'Under the sloped wall', thing: t };
     }
     return best;
   }
@@ -312,11 +333,12 @@ export class Game {
   untie(id) {
     for (const t of [...this.things]) if (isRoof(t) && (t.a.id === id || t.b.id === id)) {
       this.strike(t);
-      if (t.type === 'leanto') { this.drop('pole', 1, 0.2, undefined, t.x, t.z); if (t.thatch) this.drop('boughs', t.thatch, t.thatchWet, undefined, t.x, t.z); }
-      else this.drop('tarp', 1, 0, undefined, t.x, t.z);
+      if (t.type === 'leanto') scraps(this, t);
+      else this.drop('tarp', 1, 0, wornOf(t), t.x, t.z);
       this.say('What I had tied to it comes down too.', 'bad');
     }
-    comeDown(this, id); treeGone(this, id);
+    for (const t of [...this.things]) if (t.trap === 'squirrelpole' && t.tree === id) { this.removeThing(t); this.drop('pole', 1, 0.3, undefined, t.x, t.z); this.drop('cord', 2, 0.3, undefined, t.x, t.z); if (t.n) { this.drop('squirrel', t.n, 0, undefined, t.x, t.z); remember(this, 'caught', 'squirrel', t.n); } }
+    lineDown(this, id); comeDown(this, id); treeGone(this, id);
   }
   // Take a roof away, leaving the bed that was under it.
   strike(t) {
@@ -325,16 +347,18 @@ export class Game {
     if (t.bed) this.addThing({ type: 'bed', ...at, rot: t.rot, bed: t.bed, bedWet: t.bedWet }, true);
   }
   updateEnv(dt) {
-    const w = this.weather.at(this.t), sun = this.weather.sun(this.t), p = this.p, b = this.body;
+    let w = this.weather.at(this.t); const sun = this.weather.sun(this.t), p = this.p, b = this.body;
     // Trees move slowly, so only look around now and then.
     if (!this._cover || Math.hypot(this._cover.x - p.x, this._cover.z - p.z) > 1.5) {
-      this._cover = { x: p.x, z: p.z, wind: this.world.windShelter(p.x, p.z), rain: this.world.canopy(p.x, p.z), open: this.world.open(p.x, p.z), bank: this.world.bank(p.x, p.z) };
+      this._cover = { x: p.x, z: p.z, wind: this.world.windShelter(p.x, p.z), rain: this.world.canopy(p.x, p.z), open: this.world.open(p.x, p.z), bank: this.world.bank(p.x, p.z), high: heights(this.world, p.x, p.z) };
     }
     const c = this._cover, roof = this.roofAt(p.x, p.z), inn = this.inside;
     this.lull = windAt(this, p.x, p.z, { thing: roof.thing || inn, room: roof.room }, this.lying ? 0.5 : this.sitting ? 0.9 : 1.5, 'him');          // what stands between him and the wind
-    let wind = w.wind * (1 - c.wind) * (1 - roof.wind) * this.lull, rain = w.rain * (1 - c.rain) * (1 - roof.rain), snow = (w.snow || 0) * (1 - c.rain) * (1 - roof.rain);
-    let temp = w.temp - (c.bank < 12 && !sun.up ? 2 : 0) + c.wind * (sun.up ? 0 : 1.5) + roof.warm * (sun.up ? 0.35 : 1) + roomHeat(this, roof);
-    const nook = roof.thing && isRoof(roof.thing) ? closedIn(this, p.x, p.z) : 0; if (nook) temp += 6 * nook * nook * roof.rain * (sun.up ? 0.35 : 1);          // walls round a tarp hold some warmth in
+    const up = c.high; if (w.rain && up > 0.2 && w.temp - 19 * up < 33) w = { ...w, rain: 0, snow: Math.max(w.snow || 0, w.rain) };          // what is rain in the forest is snow up there
+    // 0 in the forest, 1 on the ridge: far colder, and the wind has nothing to stop it
+    let wind = (w.wind * (1 + 1.1 * up) + 5 * up) * (1 - c.wind) * (1 - roof.wind) * this.lull, rain = w.rain * (1 - c.rain) * (1 - roof.rain), snow = (w.snow || 0) * (1 - c.rain) * (1 - roof.rain);
+    let temp = w.temp - 19 * up - (c.bank < 12 && !sun.up ? 2 : 0) + c.wind * (sun.up ? 0 : 1.5) + roof.warm * (sun.up ? 0.35 : 1) + roomHeat(this, roof);
+    const nook = roof.thing && (isRoof(roof.thing) || roof.thing.type === 'slab') ? closedIn(this, p.x, p.z) : 0; if (nook) temp += 6 * nook * nook * roof.rain * (sun.up ? 0.35 : 1);          // walls round a tarp hold some warmth in
     if (roof.least !== undefined) temp = Math.max(temp, roof.least);          // earth and snow never let it get colder than this
     if (!(inn && inn.type === 'hut')) temp += lampWarm(this);
     let bed = 0, cover = 0, fire = 0, fireThing = null;
@@ -406,7 +430,7 @@ export class Game {
       const heat = f ? fireWatts(f.fire, Math.max(0.9, Math.hypot(f.x - t.x, f.z - t.z))) : 0;
       if (!t.canopy) t.canopy = this.world.canopy(t.x, t.z) + 0.001;
       const rain = w.rain * (1 - roof.rain) * (1 - t.canopy);
-      const inside = s => (t.type === 'pack' ? POCKETS[s.in].rain : 1);
+      const inside = s => (t.type === 'pack' ? stowed(s).rain : 1);
       for (const s of t.items) this.wetItem(s, rain * inside(s), heat * (t.type === 'pack' ? 0.5 : 1), dt);
     } else if (t.type === 'hut' || t.type === 'bed' || isRoof(t)) {
       if (t.hot > 0 && (t.hot -= dt / 420) <= 0) { t.hot = 0; this.drop('stone', 4, 0, undefined, t.x, t.z); this.touch(t); }      // cold by morning
@@ -417,10 +441,11 @@ export class Game {
       if (t.type === 'leanto') soak('thatchWet', r * 0.14, 0.03);
       soak('bedWet', r * (1 - (t.type === 'hut' ? this.hutQuality(t) : this.roofAt(at.x, at.z)).rain) * 0.35, 0.03);
     }
-    for (const s of this.pack) this.wetItem(s, this.env.rain * POCKETS[s.in].rain, this.env.fire * (inPack(s.in) ? 0.5 : 1), dt);
-    stepWhole(this, dt);
+    for (const s of this.pack) this.wetItem(s, this.env.rain * stowed(s).rain, this.env.fire * (inPack(s.in) ? 0.5 : 1), dt);
+    stepWhole(this, dt); stepDrying(this, dt);
   }
   wetItem(s, rain, heat, dt) {
+    if (ownCloth(s.id)) return dampStep(s, rain, heat, dt);
     const hours = { tinder: 1.5, twigs: 1.5, sticks: 8, split: 22, round: 200 }[ITEMS[s.id].fuel] || 8;
     s.wet = clamp((s.wet || 0) + (rain * 0.9 / hours * 1.6 - (rain < 0.03 ? Math.max(0, s.wet - 0.09) * 0.5 / hours : 0) - (s.wet > 0.03 ? heat / 100 * 0.9 / hours : 0)) * dt / 60, 0, 1);
   }
@@ -460,10 +485,13 @@ export class Game {
     if (a.store && a.store.part) delete a.store.part[a.label];
     this.current = null;
     this.full = false;
+    const got = this.hauling = a.haul || {}, had = Object.values(got).reduce((n, k) => n + k, 0);
     a.done && a.done();
+    this.hauling = null; const more = Object.values(got).reduce((n, k) => n + k, 0) > had;
     this.litter(a); nearFire(this, a);
     // Work that comes in rounds goes on until it is done, the hands are full, or the player stops it.
-    if (a.again && !this.current && !this.lying && !this.over && !this.full && this.body.breath > 6) { const next = a.again(); if (next) this.queue.unshift(next); }
+    if (a.again && !this.current && !this.lying && !this.over && !this.full && this.body.breath > 6) { const next = a.again(); if (next) { next.haul = got; this.queue.unshift(next); } }
+    if (more && haul(got)) this.emit('haul', haul(got));
     if (!this.current && !this.lying) this.nextAction();
     this.emit('queue');
   }
@@ -498,18 +526,18 @@ export class Game {
     this.emit('pose');
   }
   sleep(mode = {}) {
-    this.asleep = true; this.sleepMode = mode; this.sleptFrom = this.t; this.warned = 0;
+    this.asleep = true; this.sleepMode = mode; this.sleptFrom = this.t; bedtime(this, mode);
     this.emit('sleep', true);
   }
   wake(text, tone) {
     if (!this.asleep) return;
-    this.asleep = false;
+    this.asleep = false; if (this.night && this.night.mode === this.sleepMode) this.night.broke = this.env.dark;
     this.emit('sleep', false);
     if (text) this.say(text, tone);
   }
   getUp() {
     if (this.back) { this.p.x = this.back.x; this.p.z = this.back.z; this.back = null; }
-    this.lying = false; this.heaped = false; this.inside = null; this.asleep = false;
+    this.lying = false; this.heaped = false; this.inside = null; this.asleep = false; upAgain(this);
     this.emit('sleep', false); this.emit('pose');
   }
 
@@ -517,24 +545,24 @@ export class Game {
   speedNow() {
     const b = this.body, lb = this.load(), w = this.who;
     let pace = this.p.pace;
-    if (pace === 'run' && (b.breath < 4 || lb > 40 || this.winded)) pace = b.breath < 4 || this.winded ? 'walk' : 'hike';
+    if (pace === 'run' && (b.breath < 4 || lb > RUNS || this.winded)) pace = b.breath < 4 || this.winded ? 'walk' : 'hike';
     if (pace !== 'walk' && (lb > w.workLb || footing(this).slow)) pace = 'walk';
     if (sprained(b) || b.fever > 0.5) pace = 'walk'; else if (pace === 'run' && legSlow(b) > 0.12) pace = 'hike';
     this.winded = pace !== this.p.pace && b.breath < 30 ? true : b.breath < 4;
     const P = PACES[pace], bank = this._cover ? this._cover.bank : 9;
     let k = 1 / (1 + Math.max(0, hindrance(b) - 1) * 0.55);
     k *= 1 - legSlow(b);
-    if (lb > w.workLb) k *= lerp(1, 0.55, clamp((lb - w.workLb) / (w.maxLb - w.workLb), 0, 1));
+    k *= lerp(1, 0.55, clamp((lb - RUNS) / (w.maxLb - RUNS), 0, 1));
     const foot = footing(this), wading = bank < -0.2 && !foot.iced && !this.onLog;      // deep snow and slick ice
     k *= foot.speed * going(this); if (wading) k *= 0.5;
-    if (this.current && this.current.creep && !this.input.x && !this.input.z) k *= 0.5 * PACES.walk.speed / P.speed;      // slow and quiet
+    if (this.current && this.current.creep && !this.input.x && !this.input.z) k *= CREEP / P.speed;      // slow and quiet
     if (this.env.dark && !this.lampOn && !this.candleOn) k *= 0.75;
     return { pace, speed: P.speed * k, met: P.met * (1 + lb * 0.005) * (wading ? 1.3 : 1) * foot.met };
   }
   // Everything solid nearby, as circles.
   obstacles(x, z, r) {
     const out = [];
-    for (const o of this.world.near(x, z, r)) if (KINDS[o.kind].solid) out.push({ x: o.x, z: o.z, r: KINDS[o.kind].solid * o.scale + 0.24 }); else if (KINDS[o.kind].blocks) out.push(...blocksOf(o));
+    for (const o of this.world.near(x, z, r)) { if (KINDS[o.kind].solid) out.push({ x: o.x, z: o.z, r: KINDS[o.kind].solid * o.scale + 0.24 }); if (KINDS[o.kind].blocks) out.push(...blocksOf(o)); }
     for (const t of this.things) {
       if (t.type === 'wall') { wallCircles(t, out, x, z, r); continue; }
       if (t.type === 'lodge' || t.kind === 'cache') { lodgeCircles(t, out, x, z, r); continue; }
@@ -561,7 +589,7 @@ export class Game {
       }
     };
     for (const o of this.obstacles(nx, nz, 1.6)) push(o.x, o.z, o.r);
-    [nx, nz] = faceStep(this, this.p.x, this.p.z, nx, nz);
+    [nx, nz] = faceStep(this, this.p.x, this.p.z, nx, nz); [nx, nz] = deepStep(this, this.p.x, this.p.z, nx, nz);
     const moved = Math.hypot(nx - this.p.x, nz - this.p.z);
     const want = Math.atan2(dx, dz);
     let turn = want - this.p.dir;
@@ -578,7 +606,7 @@ export class Game {
 
   // ---- one frame ----
   update(real) {
-    if (this.over) return;
+    if (this.over) return; if (this.moment && this.moment.scene) { if (!this._cover) this.updateEnv(0); return; }          // time waits while he makes up his mind, but the picture and the sound still ask where he is
     real = Math.min(real, 0.25);
     this.quiet = (this.quiet || 0) + real / (this.speed || 1); this.sinceMuse = (this.sinceMuse || 0) + real / (this.speed || 1);
     const slept = this.asleep, job = this.current, busy = !slept && job && job.phase === 'work' && job.time > 0 && !this.input.x && !this.input.z;
@@ -605,12 +633,13 @@ export class Game {
         } else {
           if (!a.path) a.path = findPath(this, a.at, a.reach || 1.1);
           const wp = a.path[0];
-          if (wp && Math.hypot(wp.x - this.p.x, wp.z - this.p.z) < 0.3) { a.path.shift(); if (!a.path.length && d > 20) a.path = findPath(this, a.at, a.reach || 1.1); }
+          if (wp && Math.hypot(wp.x - this.p.x, wp.z - this.p.z) < 0.3) { a.path.shift(); a.best = undefined; if (!a.path.length && (d > 20 || a.path.more)) a.path = findPath(this, a.at, a.reach || 1.1); }
           const to = a.path[0] || a.at;
           met = this.walk(to.x - this.p.x, to.z - this.p.z, real);
           // If something is in the way after all, look for another way round.
-          if (a.best === undefined || d < a.best - 0.05) { a.best = d; a.stuck = 0; } else a.stuck += real;
-          if (a.stuck > 2 && !(a.tries > 3) && a.stuck > 2 * ((a.tries || 0) + 1)) { a.tries = (a.tries || 0) + 1; a.path = null; }
+          const gap = Math.hypot(to.x - this.p.x, to.z - this.p.z);                     // to the next turn: the way round a lake leads away from it for a while
+          if (a.best === undefined || gap < a.best - 0.05) { a.best = gap; a.stuck = 0; } else a.stuck += real;
+          if (a.stuck > 2 && !(a.tries > 3) && a.stuck > 2 * ((a.tries || 0) + 1)) { a.tries = (a.tries || 0) + 1; a.path = null; a.best = gap; }
           if (a.stuck > 14) { this.say('I can’t get to it from here.'); this.stop(true); }
         }
       }
@@ -633,11 +662,12 @@ export class Game {
       if (slept && !this.asleep) break;
     }
     if (!this.over) moveBeasts(this, real);
+    if (!this.over && this.asks) stepMoments(this);
   }
 
   simulate(dt, met) {
     const b = this.body, env = this.updateEnv(dt);
-    this.weatherWood(dt); stepRocks(this, dt, env.weather.rain); stepSeason(this, dt); stepFood(this, dt); stepLodges(this, dt); stepTraps(this, dt); stepBeasts(this, dt); stepVisits(this, dt); stepBlaze(this, dt); homecoming(this);
+    this.weatherWood(dt); stepRocks(this, dt, env.weather.rain); stepRoots(this, dt); stepSeason(this, dt); stepFood(this, dt); stepLodges(this, dt); stepTraps(this, dt); stepBeasts(this, dt); stepVisits(this, dt); stepBlaze(this, dt); stepCanvas(this, dt); stepWater(this, dt); homecoming(this);
     for (const t of this.things) if (t.type === 'fire') {
       if (t.fire.heat > 1) this.marks.ash(t.x, t.z, dt / 150);
       if (t.canopy === undefined) { t.canopy = this.world.canopy(t.x, t.z); t.still = this.world.windShelter(t.x, t.z); }
@@ -646,7 +676,7 @@ export class Game {
       const hot = t.fire.stones >= 4 && t.fire.stoneHeat > 0.75; if (!hot && t.fire.stoneHeat < 0.5) t.fire.ticking = false;
       const far = Math.hypot(t.x - this.p.x, t.z - this.p.z), near = far < 12, seen = far < 30;     // the glow and the crackle carry
       for (const e of ev) {
-        if (e === 'out') { this.touch(t); if (seen && !this.asleep) this.say(w.rain * (1 - t.canopy) * (1 - roof.rain) > 0.2 ? THINK.rainedOut : THINK.out, 'bad'); if (this.asleep && this.sleepMode.fire && near) this.wake(THINK.outAsleep, 'bad'); }
+        if (e === 'out') { this.touch(t); if (seen && !this.asleep) this.say(w.rain * (1 - t.canopy) * (1 - roof.rain) > 0.2 ? THINK.rainedOut : THINK.out, 'bad'); }
         if (e === 'embers') { this.touch(t); if (seen && !this.asleep && !t.fire.banked) this.say(THINK.embers, 'bad'); }
         if (e === 'gust' && near && !this.asleep) this.say(THINK.gust, 'bad');
         if (e === 'caught') this.touch(t);
@@ -655,7 +685,6 @@ export class Game {
       if (hot && near && !this.asleep && !t.fire.ticking) { t.fire.ticking = true; this.say(THINK.stonesHot, 'good'); }
       if (near && !this.asleep && t.fire.heat > 1.2 && starved(t.fire)) { if (!t.fire.starved) { t.fire.starved = true; this.say(THINK.starved, 'bad'); } } else if (t.fire.heat > 3.5) t.fire.starved = false;
       if (!this.asleep && seen && t.fire.everLit && !t.fire.banked) { const l = life(t.fire); if (l >= 1 && t.fire.heat > 3.2) t.fire.low = false; else if (flames(t.fire) && l < 0.9 && t.fire.low === false) { t.fire.low = true; this.mull('firelow', 0.4, THINK.low, 'bad'); } }
-      if (this.asleep && this.sleepMode.fire && near && t.fire.everLit && t.fire.heat < 2.6 && t.fire.heat > 0.4) this.wake(THINK.lowAsleep);
     }
     if (this.lampOn) { const l = this.stack('lamp'); if (!l) this.lampOn = false; else { l.used = (l.used || 0) + dt / 60; if (l.used > 40) { this.lampOn = false; this.say('And there goes the headlamp.', 'bad'); } } }
 
@@ -664,24 +693,19 @@ export class Game {
     if (b.dead) { this.end(b.dead); return; }
     stepHurts(this, dt); stepMind(this, dt); stepEvening(this, dt); if (this.over) return;
 
-    if (this.asleep) {
-      if (b.core < 35.4 && this.warned < 2) { this.warned = 2; this.wake(THINK.coldSleep, 'bad'); }
-      else if (b.shiver > 120 && this.warned < 1 && this.t - this.sleptFrom > 95) { this.warned = 1; this.wake(THINK.coldWake, 'bad'); }
-      else if (waterShare(b) > 0.05 && this.warned < 1) { this.warned = 1; this.wake(THINK.dryWake, 'bad'); }
-      else if (env.light > 0.4 && ((b.tired <= 1 && !(b.sick > 0.15 || b.fever > 0.15)) || (this.t - this.sleptFrom > 420 && b.tired < 45) || this.t - this.sleptFrom > 640)) this.wake(b.tired < 15 ? THINK.rested : THINK.sleptOk);
-      else if (b.tired <= 1 && this.t - this.sleptFrom > 600) this.wake(THINK.longNight);      // winter nights outlast any sleep
-      else if (env.dark && this.t - this.sleptFrom > 30 && Math.random() < dt * 0.0011 * (1 + b.fear / 35)) {
-        this.wake(THINK.noise);
-        this.emit('noise'); b.fear = Math.min(100, b.fear + 8);
-      }
-    }
-    if (this.day !== wasDay) this.dawn();
+    if (this.asleep) stepSleep(this, dt);
+    if (this.day !== wasDay) { this.lastDay = this.day; this.dawn(); }
     this.lastDay = this.day;
     if (env.dark && wasDark === false && !this.asleep) this.say(env.lit ? THINK.darkFire : THINK.dark);
     this.wasDark = env.dark; stepNav(this, dt);
     this.hints(env, b);
   }
 
+  // Whether there is any way left to have a fire: something to strike or drill with, wherever he left it, or a flame or live coal to take it from.
+  sparks() {
+    const makes = s => s.id === 'ferro' || s.id === 'bowdrill';
+    return this.lampOn || this.candleOn || !!this.glow || this.pack.some(makes) || this.things.some(t => (t.items && t.items.some(makes)) || (t.type === 'fire' && (isLit(t.fire) || t.fire.coals > 0.3)));
+  }
   // Remarks the character makes once, when the world changes. Never an alarm.
   mull(k, hours, text, tone) {
     const s = this.said || (this.said = {});
@@ -698,9 +722,11 @@ export class Game {
     if (env.weather.rain + env.weather.snow <= 0.12 && env.weather.coming > 0.5) once('coming', 7, env.weather.temp < 31 ? THINK.skySnow : THINK.sky);
     if (this.hour > 12 && !env.dark && this.weather.sun(this.t + 70).light < 0.25) once('dusk', 12, THINK.dusk);
     seasonHints(this, env);
+    const load = loadStep(this.who, env.load || 0); if (this.moving && load > 1) load > 2 ? once('crushed', 0.7, THINK.crushed, 'bad') : once('laden', 3, THINK.laden);
+    if (this.t - this.began > 40 && !this.sparks()) once('noSpark', 10, THINK.noSpark);
     if (b.shiver > 45) once('shiver', 3, THINK.shiver, 'bad');
     if (wetness(b) > 0.35 && env.weather.rain < 0.05 && this.met > 4 && this.t - ((this.said || {}).soaked ?? -1e9) > 240) once('sweat', 4, THINK.sweat);
-    if (waterShare(b) > 0.02) once('thirst', 6, THINK.thirst);
+    if (waterShare(b) > DRY.ache) once('dryhead', 6, THINK.dryHead, 'bad'); else if (waterShare(b) > 0.02) once('thirst', 6, THINK.thirst);
     if (b.quick < 450) once('hunger', 5, THINK.hunger);
     if (b.numb > 0.4) once('numb', 3, THINK.numbed, 'bad');
     if (wetness(b) > 0.55 && env.weather.rain < 0.05) once('soaked', 4, THINK.soaked, 'bad');
@@ -710,6 +736,7 @@ export class Game {
     if (this.lull < 0.45 && env.weather.wind * (1 - this._cover.wind) > 3.5 && !env.roof.name) once('lee', 60, THINK.behindWall);
     if (env.rock.watts > 10 && env.fire - env.rock.watts < 8) once('rockwarm', 30, THINK.rockNight, 'good'); else if (env.rock.rock && this.rocks[env.rock.rock.id].w > 0.12 && env.fire > 20) once('rockfire', 90, THINK.rockFire);
     if (this._cover.bank < 7 && !(this.season.ice > 0.03)) once('stream', 72, THINK.stream);
+    waterHints(this, once);
     this.muse(env, b);
   }
 
@@ -721,12 +748,13 @@ export class Game {
     if (this.quiet > 22 && env.lit && !this.current) {
       const seen = {};
       for (const o of this.world.near(this.p.x, this.p.z, 4.5)) seen[o.kind] = 1;
+      if (this.world.bogmoss(this.p.x, this.p.z) > 0.5) seen.bogmoss = 1; if (seen.birch && sapRun(this) > 0.3) seen.sap = 1;
       if (c.open > 0.85) seen.open = 1; else if (c.wind > 0.8) seen.still = 1;
-      const y = this.season, off = { blueberry: y.berries < 0.5 || y.snow > 0.1, dwarf: y.leaves < 0.2 || greenBy(this.t) > 0.3, litter: y.snow > 0.04, stones: y.snow > 0.04, log: y.snow > 0.15 };      // not in this season
+      const y = this.season, off = { blueberry: y.berries < 0.5 || y.snow > 0.1, dwarf: y.leaves < 0.2 || greenBy(this.t) > 0.3, litter: y.snow > 0.04, bogmoss: y.snow > 0.04, stones: y.snow > 0.04, log: y.snow > 0.15 };      // not in this season
       for (const k in seen) if (NOTICE[k] && !off[k] && !(this.said || {})['see ' + k]) { this.mull('see ' + k, 1, NOTICE[k]); this.sinceMuse = Math.min(this.sinceMuse, 30); return; }
     }
     if (this.sinceMuse < (this.museGap || 28)) return;
-    this.museGap = this.t - this.began < 240 ? 45 + Math.random() * 25 : 60 + Math.random() * 50; this.sinceMuse = 0;      // more on his mind in the first hours
+    this.museGap = this.t - this.began < 240 ? 45 + Math.random() * 25 : 75 + Math.random() * 55; this.sinceMuse = 0;      // more on his mind in the first hours
     const m = this.mind(env, b), said = this.said || {}, heard = this.heard || {}, ways = [];
     for (const [k, v] of Object.entries(MUSE)) {
       const since = this.t - (said['muse ' + k] ?? -1e9), done = (heard['muse ' + k] || []).length >= v.lines.length;
@@ -747,10 +775,10 @@ export class Game {
       sure: this.nav.sure, fog: w.fog || 0, marks: this.things.some(t => t.type === 'blaze' || t.type === 'cairn'), away: roofs.length > 0 && !roofs.some(t => close(t, 140)),
       hour: this.hour, day: this.day, late: dayOf(this), dark: env.dark, rain: w.rain, cloud: w.cloud, wind: env.wind, temp: env.temp, sun: env.sun, moon: this.weather.moon(this.t).light,
       roof: env.roof.rain || 0, fire: env.fire, bank: this._cover.bank, everFire: this.things.some(t => t.type === 'fire' && t.fire.everLit), camp: roofs.length > 0, nearCamp: roofs.some(t => close(t, 8)),
-      bed: near.some(t => t.bed > 0) || own.some(s => s.id === 'bag'), wood: own.reduce((n, s) => n + (s.id === 'round' || s.id === 'split' ? s.n : s.id === 'sticks' ? s.n * 0.5 : 0), 0),
+      bed: near.some(t => t.bed > 0) || own.some(s => s.id === 'bag'), wood: own.reduce((n, s) => n + (s.id === 'round' || s.id === 'split' || s.id === 'thinlog' ? s.n : s.id === 'sticks' ? s.n * 0.5 : 0), 0),
       dry: waterShare(b), vessel: vessels.length > 0, rawWater: vessels.some(s => s.water > 0.05 && !s.clean), traps: traps.length > 0, edge: own.some(s => ITEMS[s.id].edge),
       load: env.load, walking: this.moving > 0, pace: this.p.pace, pose: job && job.pose, sound: job && job.sound, busy: !!job, sitting: !!this.sitting,
-      trouble: b.shiver > 25 || b.quick < 250 || waterShare(b) > 0.04 || b.sick > 0.3, mood: b.mood, fear: b.fear, tired: b.tired, quick: b.quick, hand: b.hand, bound: b.bound, sick: b.sick, fever: b.fever || 0, lame: legSlow(b) > 0.15, thin: roofs.some(t => t.stood && close(t, 20) && (t.debris ?? t.thatch) < 7),
+      trouble: b.shiver > 25 || b.quick < 250 || waterShare(b) > 0.05 || b.sick > 0.3, mood: b.mood, fear: b.fear, tired: b.tired, quick: b.quick, hand: b.hand, bound: b.bound, sick: b.sick, fever: b.fever || 0, lame: legSlow(b) > 0.15, thin: roofs.some(t => t.stood && close(t, 20) && (t.debris ?? t.thatch) < 7),
     };
   }
 
@@ -760,15 +788,14 @@ export class Game {
       this.cheer('dawn', 12);
       this.stats.night = { core: coreF(b), burned: Math.round(b.burned) };
     }
-    if (this.asleep && b.tired < 25 && !(b.sick > 0.15 || b.fever > 0.15)) this.wake('');
+    this.emit('save');                                     // first, because his page stops the game until it is read
     this.emit('dawn', this.day);
-    this.emit('save');
   }
   end(cause) { this.over = { cause, day: this.day, t: this.t }; this.asleep = false; this.current = null; this.queue = []; this.emit('over', this.over); }
 
   serialize() {
-    const { seed, came, t, p, body, pack, things, nextId, fuel, stats, log, over, said, heard, lampOn, candleOn, lastDay, season, beasts, journal, clearings, pulled, heap, nav, lostCamp, rocks } = this;
+    const { seed, came, t, p, body, pack, things, nextId, fuel, stats, log, over, said, heard, lampOn, candleOn, lastDay, season, beasts, tales, journal, clearings, pulled, heap, nav, lostCamp, rocks } = this;
     const here = this.back ? { ...p, x: this.back.x, z: this.back.z } : p;
-    return JSON.parse(JSON.stringify({ v: 1, land: this.world.land, state: { seed, came, t, p: here, body, pack, things, nextId, fuel, stats, log, over, said, heard, lampOn, candleOn, lastDay, season, beasts, journal: slim(journal), clearings, pulled, heap, lostCamp, rocks, nav: { ...nav, sure: Math.round(nav.sure * 1000) / 1000, err: nav.err.map(Math.round) } }, changes: this.world.changes, marks: this.marks.save(), weather: this.weather.days }));
+    return JSON.parse(JSON.stringify({ v: 1, land: this.world.land, state: { seed, came, t, p: here, body, pack, things, nextId, fuel, stats, log, over, said, heard, lampOn, candleOn, lastDay, season, beasts, tales, journal: slim(journal), clearings, pulled, heap, lostCamp, rocks, nav: { ...nav, sure: Math.round(nav.sure * 1000) / 1000, err: nav.err.map(Math.round) } }, changes: this.world.changes, marks: this.marks.save(), weather: this.weather.days }));
   }
 }

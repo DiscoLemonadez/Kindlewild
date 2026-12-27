@@ -4,7 +4,7 @@
 // No drawing happens here.
 import { compass, isRoof } from './shelter.js';
 import { hash2, noise, clamp, lerp, smooth } from './rng.js';
-import { PLACES } from './places.js';
+import { PLACES, drawn } from './places.js';
 import { THINK } from './voice.js';
 
 const SQUARE = 16, UNSURE = 0.6, LOST = 0.34, MOST = 9000;
@@ -82,11 +82,12 @@ function walked(g) {
   const view = (g.env.lit ? 1 : 0.35) * (1 - 0.6 * (g.env.weather.fog || 0)), reach = 38 * view;
   if (w.riverCentre && g._cover.bank < reach) {                       // the stream, row by row
     const i = Math.round(p.x / 420), j = Math.round(p.z / 14);
-    for (let a = -1; a <= 1; a++) for (let b = -4; b <= 4; b++) { const id = `${i + a},${j + b}`, z = (j + b) * 14; if (n.water[id]) continue; const x = w.riverCentre(i + a, z); if (Math.hypot(x - p.x, z - p.z) < reach + 14) n.water[id] = [Math.round(x + n.err[0]), Math.round(z + n.err[1])]; }
+    for (let a = -1; a <= 1; a++) for (let b = -4; b <= 4; b++) { const id = `${i + a},${j + b}`, z = (j + b) * 14; if (n.water[id] || !w.runs(i + a, z)) continue; const x = w.riverCentre(i + a, z); if (Math.hypot(x - p.x, z - p.z) < reach + 14) n.water[id] = [Math.round(x + n.err[0]), Math.round(z + n.err[1]), ...(w.isRiver(i + a, z) ? [Math.round(w.riverWidth(i + a, z))] : [])]; }
   }
   if (w.places) for (const q of w.places.around(p.x, p.z, 0, q => q.r + 26 * view)) {
+    if (q.kind === 'lake' && w.places.edge(q, p.x, p.z) > 40 * view) continue;                          // it reaches much farther one way than the other
     const old = n.places[q.id], close = far(q, p) < q.r + 12;
-    if (!old) n.places[q.id] = { kind: q.kind, x: Math.round(q.x + n.err[0]), z: Math.round(q.z + n.err[1]) };
+    if (!old) n.places[q.id] = { kind: q.kind, x: Math.round(q.x + n.err[0]), z: Math.round(q.z + n.err[1]), ...drawn(w, q) };
     else { if (!close) old.left = 1; else if (old.left) old.again = 1; if (close && !isUnsure(g)) { old.x = Math.round(q.x); old.z = Math.round(q.z); } }
   }
 }

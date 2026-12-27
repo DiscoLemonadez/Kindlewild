@@ -1,5 +1,6 @@
 // Shapes of what keeps and catches food: drying rack, hung bundle, cold cache, nets, lines and weirs. Drawn with the same paint and pieces as everything in props.js.
 import * as THREE from 'three';
+import { isCloth } from './drying.js';
 
 export function campShapes({ mesh, pole, rod, gather, stick, thin, unit, pebble, bark, rope, plain, stone, cloth, darkPit, bare, view, clump }) {
   const ball = new THREE.SphereGeometry(1, 9, 6), box = new THREE.BoxGeometry(1, 1, 1);
@@ -24,7 +25,7 @@ export function campShapes({ mesh, pole, rod, gather, stick, thin, unit, pebble,
       if (t.loft) {          // poles across, up under the roof, with the strips folded over them
         const i = turned(t, g), wood = [], strips = [], bars = 4, L = (t.wide || 1.8) / 2, H = t.high || 1.62, gap = (t.deep || 1.4) / bars; let n = 0;
         for (let k = 0; k < bars; k++) wood.push(rod([-L, H, (k - 1.5) * gap], [L, H + 0.02, (k - 1.5) * gap], stick, 1, 0.9));
-        for (const s of t.items) for (let k = 0; k < s.n && n < 36; k++, n++) { const z = (n % bars - 1.5) * gap, x = -L + 0.15 + Math.floor(n / bars) * ((L * 2 - 0.3) / 8), long = 0.2 + r() * 0.08, raw = RAW[s.id], tone = raw ? mix(raw, DRY[s.id === 'meat' ? 'drymeat' : 'dryfish'], (s.dry || 0) * 0.85) : DRY[s.id] || SACK, w = raw ? 0.05 - 0.014 * (s.dry || 0) : 0.034; for (const q of [-1, 1]) strips.push(at(ball, tone.map(c => c * (0.9 + r() * 0.25)), [x, H - long * 0.45, z + q * 0.027], [w, long * 0.56, 0.011], [q * 0.06, (r() - 0.5) * 0.5, 0])); }
+        for (const s of t.items) if (!isCloth(s.id)) for (let k = 0; k < s.n && n < 36; k++, n++) { const z = (n % bars - 1.5) * gap, x = -L + 0.15 + Math.floor(n / bars) * ((L * 2 - 0.3) / 8), long = 0.2 + r() * 0.08, raw = RAW[s.id], tone = raw ? mix(raw, DRY[s.id === 'meat' ? 'drymeat' : 'dryfish'], (s.dry || 0) * 0.85) : DRY[s.id] || SACK, w = raw ? 0.05 - 0.014 * (s.dry || 0) : 0.034; for (const q of [-1, 1]) strips.push(at(ball, tone.map(c => c * (0.9 + r() * 0.25)), [x, H - long * 0.45, z + q * 0.027], [w, long * 0.56, 0.011], [q * 0.06, (r() - 0.5) * 0.5, 0])); }
         i.add(mesh(gather(wood), bark)); if (strips.length) i.add(mesh(gather(strips), plain)); return;
       }
       g.add(bare(0.6, t)); const i = turned(t, g), wood = [], ties = [], strips = [], L = 0.78, H = 1.12;
@@ -33,7 +34,7 @@ export function campShapes({ mesh, pole, rod, gather, stick, thin, unit, pebble,
       for (const [y, z] of bars) wood.push(rod([-L - 0.16, y + r() * 0.02, z], [L + 0.16, y + r() * 0.02, z], stick, 0.8, 0.95));
       for (const s of [-1, 1]) for (const [y, z] of bars) for (let k = 0; k < 3; k++) ties.push(at(box, 0.8 + k * 0.1, [s * (L - 0.015) + (k - 1) * 0.016, y, z], [0.013, 0.062, 0.062], [0.3 * k, 0, 0]));
       let n = 0;
-      for (const s of t.items) for (let k = 0; k < s.n && n < 18; k++, n++) {
+      for (const s of t.items) if (!isCloth(s.id)) for (let k = 0; k < s.n && n < 18; k++, n++) {
         const [y, z] = bars[n % 3], x = -L + 0.13 + Math.floor(n / 3) * ((L * 2 - 0.26) / 5) + (n % 3) * 0.045, long = 0.2 + r() * 0.08, raw = RAW[s.id], tone = raw ? mix(raw, DRY[s.id === 'meat' ? 'drymeat' : 'dryfish'], (s.dry || 0) * 0.85) : DRY[s.id] || SACK, w = raw ? 0.05 - 0.014 * (s.dry || 0) : 0.034;
         for (const q of [-1, 1]) strips.push(at(ball, tone.map(c => c * (0.9 + r() * 0.25)), [x + (r() - 0.5) * 0.02, y - long * 0.45, z + q * 0.027], [w, long * 0.56, 0.011], [q * 0.06, (r() - 0.5) * 0.5, (r() - 0.5) * 0.1]));
         strips.push(at(ball, tone, [x, y + 0.018, z], [w, 0.014, 0.036]));
@@ -68,6 +69,11 @@ export function campShapes({ mesh, pole, rod, gather, stick, thin, unit, pebble,
     // Everything set to catch something. False for the kinds props.js draws itself.
     trap(t, g, r) {
       const up = -t.y;
+      if (t.tie) {          // the cord he hauls it in by, from its near end to a stake on the bank
+        const i = turned(t, g), c = Math.cos(t.rot || 0), s = Math.sin(t.rot || 0), dx = t.tie.x - t.x, dz = t.tie.z - t.z, x = dx * c - dz * s, z = dx * s + dz * c, land = view.g.world.height(t.tie.x, t.tie.z) - t.y, low = Math.max(land, up);
+        const net = t.trap === 'net' || t.trap === 'gillnet', from = net ? [Math.sign(x) * Math.max(1.1, t.wide || 1.1), up + 0.42, 0] : t.trap === 'line' ? [0.03, up + 0.7, 0.31] : [0, up + 0.05, -0.4], to = [x, low + 0.24, z], mid = [(from[0] + to[0]) / 2, Math.max(up + 0.03, (from[1] + to[1]) / 2 - 0.12), (from[2] + to[2]) / 2];
+        i.add(pole([x, land - 0.15, z], [x + 0.03, low + 0.34, z], stick, bark, 0.8), mesh(gather([rod(from, mid, unit, 0.012), rod(mid, to, unit, 0.012)]), rope));
+      }
       if (t.trap === 'net' || t.trap === 'gillnet') {
         const i = turned(t, g), half = Math.max(1.1, t.wide || 1.1), fine = t.trap === 'gillnet', line = x => up + 0.1 - 0.05 * Math.cos(x / half * 1.4), lines = [], floats = [];
         for (const s of [-1, 1]) i.add(pole([s * half, Math.min(-0.2, up - 0.5), 0], [s * half + s * 0.04, up + 0.62, 0], stick, bark, 1.1));
@@ -86,10 +92,25 @@ export function campShapes({ mesh, pole, rod, gather, stick, thin, unit, pebble,
         const i = turned(t, g), w = (t.wide || 2.4) + 0.4, n = Math.round(w * 2 / 0.2), done = (t.work || 1) / 4, world = view.g.world, c = Math.cos(t.rot || 0), s = Math.sin(t.rot || 0);
         const land = (x, z) => world.height(t.x + x * c + z * s, t.z - x * s + z * c) - t.y;
         for (let k = 0; k < n * done; k++) for (let row = 0; row < 2; row++) { const x = -w + (k + row * 0.5) / n * w * 2, z = Math.abs(x) * 0.42 - 0.3; if (Math.abs(x) < 0.2) continue; const base = land(x, z), o = mesh(pebble[(k + row) % 3], stone); if (base > up + 0.2) continue; o.scale.set(0.15 + r() * 0.05, 0.14 + r() * 0.04, 0.14 + r() * 0.05); o.rotation.y = r() * 6; o.position.set(x + (r() - 0.5) * 0.05, row ? Math.max(base + 0.16, up + 0.0) : Math.max(base + 0.03, up - 0.16), z + (r() - 0.5) * 0.08); i.add(o); }
-        if (done >= 1) { const sticks = []; for (let k = 0; k < 15; k++) { const b = -0.45 + k / 14 * 7.18 + Math.PI / 2 + 0.45 - 0.45, x = Math.cos(b) * 0.5, z = -0.95 + Math.sin(b) * 0.5; if (z > -0.52 && Math.abs(x) < 0.16) continue; sticks.push(rod([x, up - 0.4, z], [x * 1.05 + (r() - 0.5) * 0.04, up + 0.26 + r() * 0.1, z], stick, 0.62, 0.85 + r() * 0.3)); } i.add(mesh(gather(sticks), bark)); const f = []; for (let k = 0; k < Math.min(4, t.n || 0); k++) f.push(at(ball, HEAP.fish, [(r() - 0.5) * 0.4, up - 0.02, -0.95 + (r() - 0.5) * 0.4], [0.16, 0.035, 0.045], [0, r() * 6, 0])); if (f.length) i.add(mesh(gather(f), plain)); }
+        if (done >= 1) { 
+          // Stakes in a ring, open where the wall leads in, and thin sticks woven in and out between them, close enough to hold a fish.
+          const sticks = [], N = 17, ring = k => Math.PI / 2 + 0.36 + k / N * 5.563, spot = (k, d) => [Math.cos(ring(k)) * d, -0.95 + Math.sin(ring(k)) * d], foot = Array.from({ length: N + 1 }, (_, k) => Math.max(up - 0.3, land(...spot(k, 0.5))));
+          for (let k = 0; k <= N; k++) { const [x, z] = spot(k, 0.5); sticks.push(rod([x, up - 0.4, z], [x * 1.03 + (r() - 0.5) * 0.03, up + 0.27 + r() * 0.1, z + (r() - 0.5) * 0.03], stick, 0.62, 0.85 + r() * 0.3)); }
+          const bent = (k, row) => { const [x, z] = spot(k, (k + row) % 2 ? 0.522 : 0.478), low = foot[k] + 0.02; return [x, low + (up + 0.2 - low) * row / 8 + Math.sin(k * 1.7 + row * 2.3) * 0.008, z]; };
+          for (let row = 0; row < 9; row++) { const shade = 0.75 + r() * 0.5; for (let k = 0; k < N; k++) sticks.push(rod(bent(k, row), bent(k + 1, row), stick, 0.5, shade)); }
+          i.add(mesh(gather(sticks), bark)); const f = []; for (let k = 0; k < Math.min(4, t.n || 0); k++) f.push(at(ball, HEAP.fish, [(r() - 0.5) * 0.4, up - 0.02, -0.95 + (r() - 0.5) * 0.4], [0.16, 0.035, 0.045], [0, r() * 6, 0])); if (f.length) i.add(mesh(gather(f), plain)); }
         return true;
       }
       if (t.trap === 'mesh') { const i = turned(t, g); for (const s of [-1, 1]) i.add(pole([s * 0.55, -0.08, 0], [s * 0.53, 0.62, 0], stick, bark, 0.8)); i.add(mesh(gather([rod([-0.54, 0.56, 0], [0.54, 0.56, 0], unit, 0.007), ...webbing(0.53, x => 0.56 - 0.05 * Math.cos(x * 2.4), () => 0.02, r, 0, 0.1)]), rope)); return true; }
+      if (t.trap === 'birdsnare') {                             // a low fence of brush, with the loop hung in its one gap
+        const i = turned(t, g), bits = []; for (const s of [-1, 1]) { bits.push(rod([s * 0.13, -0.05, 0], [s * 0.12, 0.42, 0], stick, 0.7)); for (let k = 0; k < 9; k++) { const x = s * (0.2 + k * 0.085); bits.push(rod([x, -0.04, (r() - 0.5) * 0.08], [x + (r() - 0.5) * 0.14, 0.24 + r() * 0.12, (r() - 0.5) * 0.12], stick, 0.4, 0.75 + r() * 0.5)); } bits.push(rod([s * 0.14, 0.17, 0.03], [s * 0.95, 0.13 + r() * 0.05, -0.03], stick, 0.5)); }
+        bits.push(rod([-0.17, 0.39, 0], [0.17, 0.4, 0], stick, 0.6)); i.add(mesh(gather(bits), bark), mesh(gather([at(new THREE.TorusGeometry(0.085, 0.008, 5, 16), 1, [0, t.n ? 0.1 : 0.19, 0], t.n ? [0.6, 0.7, 1] : [1, 1, 1]), rod([0, 0.27, 0], [0, 0.39, 0], unit, 0.007)]), rope)); return true;
+      }
+      if (t.trap === 'squirrelpole') {                          // it leans the way it is turned, on to the trunk
+        const i = turned(t, g), A = [0, -0.05, -0.55], B = [0, 2.15, 1.1], on = k => A.map((v, j) => v + (B[j] - v) * k), loops = []; i.add(mesh(gather([rod(A, B, stick, 2.1)]), bark));
+        for (let k = 0; k < 5; k++) { const [, y, z] = on(0.3 + k * 0.14), s = k % 2 ? 1 : -1; loops.push(at(new THREE.TorusGeometry(0.055, 0.0075, 5, 14), 1, [s * 0.02, y + 0.095, z], [1, 1, 1], [0.6, 0, 0]), rod([s * 0.05, y, z], [s * 0.04, y + 0.06, z], unit, 0.0075)); }
+        i.add(mesh(gather(loops), rope)); return true;
+      }
       if (t.trap === 'wiresnare') { const i = turned(t, g), brass = 0.95; i.add(pole([0.16, -0.05, 0], [0.13, 0.4, 0], stick, bark, 0.75), mesh(gather([at(new THREE.TorusGeometry(0.095, 0.0055, 5, 18), hex(0x9a7a3a).map(c => c * brass * 2.2), [0, 0.2, 0], [1, 1, 1]), rod([0.09, 0.23, 0], [0.14, 0.34, 0], unit, 0.0055, hex(0x9a7a3a).map(c => c * 2.2))]), plain)); return true; }
       return false;
     },

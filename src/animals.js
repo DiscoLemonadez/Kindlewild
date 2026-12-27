@@ -25,9 +25,10 @@ export const BEASTS = {
   marten:    { name: 'Marten', ear: 12, keen: 0.5, tight: 4, go: 1.8, run: 6, step: 0.9, size: 0.5 },
   wolverine: { name: 'Wolverine', ear: 12, keen: 0.35, tight: 5, go: 1.6, run: 5.5, step: 1.1, size: 1 },
   moose:     { name: 'Bull moose', ear: 26, keen: 0.2, tight: 9, go: 0.85, run: 7, step: 1.7, size: 2.4 },
+  duck:      { name: 'Mallard', ear: 17, keen: 0.42, tight: 5, go: 0.45, run: 13, step: 9, size: 1 },
 };
 export const SORTS = Object.keys(BEASTS);         // a set of prints is kept as [sort, x, z, way, time, rain so far, whose, blood]
-export const PREY = { hare: 0.36, squirrel: 0.36, grouse: 0.11 }, MOST_TRACKS = 700, DAY = 1440;
+export const PREY = { hare: 0.36, squirrel: 0.36, grouse: 0.11, duck: 0.6 }, MOST_TRACKS = 700, DAY = 1440;
 
 // ---------- where small game lives ----------
 // One square of land holds at most one home of each kind. Where it is follows from the seed and from what grows there.
@@ -36,8 +37,10 @@ export function home(g, kind, cx, cz) {
   const w = g.world, n = kind.charCodeAt(0) * 13; let best = null;
   if (hash2(cx, cz, w.seed + 6100 + n) < PREY[kind]) {
     const r = rng(Math.floor(hash2(cx, cz, w.seed + 6200 + n) * 4294967296)), list = w.chunk(cx, cz).objects, near = (x, z, d, ...k) => list.reduce((s, o) => s + (k.includes(o.kind) && Math.hypot(o.x - x, o.z - z) < d ? 1 : 0), 0);
-    for (let i = 0; i < 9; i++) {
+    const wet = kind === 'duck'; if (wet && !(w.places && w.places.around((cx + 0.5) * CHUNK, (cz + 0.5) * CHUNK, 24, p => p.r).some(p => p.kind === 'tarn' || p.kind === 'pond' || (p.kind === 'lake' && w.places.reedy((cx + 0.5) * CHUNK, (cz + 0.5) * CHUNK))))) { all.set(id, null); return null; }
+    for (let i = 0; i < (wet ? 40 : 9); i++) {
       let x = (cx + 0.1 + 0.8 * r()) * CHUNK, z = (cz + 0.1 + 0.8 * r()) * CHUNK, fit;
+      if (wet) { if (paddles(w, x, z) && (!best || r() < 0.3)) best = { id, kind, x, z, fit: 1 }; continue; }
       if (w.bank(x, z) < 3) continue;
       if (kind === 'hare') fit = near(x, z, 6, 'blueberry', 'dwarf', 'willow', 'sapling') * 0.13 + w.trail(x, z) * 0.5 - w.open(x, z) * 0.35;
       else if (kind === 'squirrel') fit = near(x, z, 7, 'spruce') * 0.13;
@@ -48,10 +51,15 @@ export function home(g, kind, cx, cz) {
   if (all.size > 4000) all.clear();
   all.set(id, best); return best;
 }
+// Ducks keep to the weedy edge of still water, within reach of the bottom. They come with the thaw and leave before the ponds close.
+const paddles = (w, x, z) => { const at = w.stream(x, z); return !!at.still && at.d < -1 && at.d > -3.4; };
+const yearDay = g => (g.t / DAY + 226) % 365;
+export const ducksHere = g => (g.season.ice || 0) < 0.004 && yearDay(g) > 118 && yearDay(g) < 279;
 export function* homes(g, x, z, r, kind) { for (let cx = Math.floor((x - r) / CHUNK); cx <= Math.floor((x + r) / CHUNK); cx++) for (let cz = Math.floor((z - r) / CHUNK); cz <= Math.floor((z + r) / CHUNK); cz++) for (const k of kind ? [kind] : Object.keys(PREY)) { const h = home(g, k, cx, cz); if (h && Math.hypot(h.x - x, h.z - z) < r) yield h; } }
 export const lives = (g, h) => !((g.beasts.gone || {})[h.id] > g.t);
 // How much hares use a place, 0 to 1. Hunted out, it falls to nothing and stays there for about two weeks.
-export function hareUse(g, x, z) { let u = 0; for (const h of homes(g, x, z, 20, 'hare')) if (lives(g, h)) u = Math.max(u, 1 - smooth(8, 20, Math.hypot(h.x - x, h.z - z))); return u; }
+export const hareUse = (g, x, z) => useOf(g, 'hare', x, z);
+export function useOf(g, kind, x, z) { let u = 0; for (const h of homes(g, x, z, 20, kind)) if (lives(g, h)) u = Math.max(u, 1 - smooth(8, 20, Math.hypot(h.x - x, h.z - z))); return u; }
 function thin(g, id) { (g.beasts.gone || (g.beasts.gone = {}))[id] = g.t + R(10, 17) * DAY; }
 // A snare can only catch what lives nearby, and catching it empties the place.
 function caught(g, t) {
@@ -86,6 +94,7 @@ export function lay(g, a, from, to, t0, t1, gap = BEASTS[a.kind].step) {
 }
 // What the animals of one home did in the last night and day, written on the ground the first time he comes that way.
 function runs(g, h) {
+  if (h.kind === 'duck') return;                                  // water keeps no prints
   const b = g.beasts, laid = b.laid || (b.laid = {}), day = Math.floor((g.t - 345) / DAY); if (laid[h.id] === day) return; laid[h.id] = day;
   const r = R(6.3), me = { kind: h.kind, id: b.next++ }, out = { x: h.x + Math.sin(r) * R(6, 12), z: h.z + Math.cos(r) * R(6, 12) }, t = g.t - R(0.5, h.kind === 'hare' ? 13 : 7) * 60;
   if (h.kind === 'squirrel') lay(g, me, h, { x: h.x + Math.sin(r) * 5, z: h.z + Math.cos(r) * 5 }, t, t + 1);
@@ -105,14 +114,19 @@ export const cry = (g, what, a) => g.emit('beast', { what, kind: a.kind, x: a.x,
 export function noise(g) {
   if (g.asleep || g.lying) return 0.02;
   const job = g.current && g.current.phase === 'work' && g.current;
-  const n = g.moving ? (g.current && g.current.creep ? 0.22 : g.moving < 1.9 ? 0.85 : g.moving < 3 ? 1.5 : 2.6) : job ? { strum: 1.8, whistle: 3, chop: 2.6, saw: 1.6, stone: 1.6, wood: 1.2, snap: 1.2 }[job.sound] || 0.4 : 0.05;
+  const n = g.moving ? (g.current && g.current.creep ? 0.22 : g.movePace === 'run' && g.moving > 3 ? 2.6 : g.moving < 2.7 ? 0.85 : 1.5) : job ? { strum: 1.8, whistle: 3, chop: 2.6, saw: 1.6, stone: 1.6, wood: 1.2, snap: 1.2 }[job.sound] || 0.4 : 0.05;
   const w = g.env.weather;
   return n * (1 - 0.45 * smooth(0, 0.6, w.rain) - 0.25 * smooth(3, 10, w.wind)) * (g.moving && g.fuel.fine < 0.2 ? 1.15 : 1);
 }
 // His scent goes with the wind.
 function scent(g, a, d) { const w = g.env.weather, k = ((a.x - g.p.x) * Math.sin(w.from || 0) + (a.z - g.p.z) * Math.cos(w.from || 0)) / (d || 1); return Math.max(0, k) * smooth(0.5, 4, w.wind); }
-const lines = { hare: 'sawHare', squirrel: 'sawSquirrel', grouse: 'sawGrouse', jay: 'sawJay', fox: 'sawFox', marten: 'sawMarten', wolverine: 'sawWolverine' };
-function spot(g, a) { if (a.spotted) return; a.spotted = true; if (lines[a.kind] && !g.asleep) g.mull('saw ' + a.kind, a.kind === 'hare' || a.kind === 'grouse' ? 3 : 8, THINK[lines[a.kind]]); }
+const lines = { hare: 'sawHare', squirrel: 'sawSquirrel', grouse: 'sawGrouse', jay: 'sawJay', fox: 'sawFox', marten: 'sawMarten', wolverine: 'sawWolverine', duck: 'sawDuck' };
+// Whether this place is inside the picture. He only speaks of what the player can look at too. Without a picture, everything is.
+export const shown = (g, x, z) => !g.shows || g.shows(x, z);
+// His head turns to it, and a faint line shows round it for a moment. g.glance is never saved.
+export const GLANCE = 3;
+export function glance(g, a) { if (!g.asleep) g.glance = { a, left: GLANCE, wait: 8 }; }
+function spot(g, a) { if (a.spotted || !shown(g, a.x, a.z)) return; a.spotted = true; glance(g, a); if (!g.asleep && !g.moment) g.sighting = { a, t: g.t }; if (lines[a.kind] && !g.asleep) g.mull('saw ' + a.kind, a.kind === 'hare' || a.kind === 'grouse' || a.kind === 'duck' ? 3 : 8, THINK[lines[a.kind]]); }
 
 // ---------- moving about, in real seconds, so that a hare runs at a hare's speed whatever the clock is doing ----------
 export function newOne(g, kind, x, z, more = {}) { const a = { id: g.beasts.next++, kind, x, z, dir: R(6.3), up: 0, state: 'feed', wait: R(1, 4), alarm: 0, gone: 0, speed: 0, ...more }; g.beasts.list.push(a); return a; }
@@ -123,15 +137,20 @@ function step(g, a, dir, speed, dt) {
   let x = a.x + Math.sin(a.dir) * speed * dt, z = a.z + Math.cos(a.dir) * speed * dt;
   if (!fly) {
     for (const o of w.near(x, z, 1.4)) { const s = KINDS[o.kind].solid; if (!s) continue; const r = s * o.scale + (a.kind === 'moose' ? 0.45 : 0.12), dx = x - o.x, dz = z - o.z, d = Math.hypot(dx, dz) || 1; if (d < r) { x = o.x + dx / d * r; z = o.z + dz / d * r; a.dir += dt * 5 * (dx * Math.cos(a.dir) - dz * Math.sin(a.dir) > 0 ? 1 : -1); } }
-    if (w.bank(x, z) < (a.kind === 'moose' ? -1.6 : -0.1)) { a.to = null; a.dir += dt * 9; a.bounce = (a.bounce || 0) + dt; if (a.bounce < 2) return; } else a.bounce = 0;      // stuck on a gravel bar, it swims
+    if (a.kind === 'duck' ? !paddles(w, x, z) : w.bank(x, z) < (a.kind === 'moose' ? -1.6 : -0.1)) { a.to = null; a.dir += dt * 9; a.bounce = (a.bounce || 0) + dt; if (a.bounce < 2) return; } else a.bounce = 0;      // stuck on a gravel bar, it swims
   }
   a.x = x; a.z = z; a.trod = (a.trod || 0) + speed * dt;
   const every = K.step * (speed > 3 && a.kind !== 'moose' ? 2 : 1);
-  if (a.trod > every && !fly) { a.trod = 0; if (a.kind !== 'jay') track(g, a, a.bleeds ? 1 : 0); }
+  if (a.trod > every && !fly) { a.trod = 0; if (a.kind !== 'jay' && a.kind !== 'duck') track(g, a, a.bleeds ? 1 : 0); }
 }
 export function flee(g, a, from = g.p) {
   const K = BEASTS[a.kind]; a.to = null; a.stay = 0;
   if (a.kind === 'squirrel') { let t = null; for (const o of g.world.near(a.x, a.z, 9)) if (KINDS[o.kind].tree && o.kind !== 'sapling' && (!t || far(o, a) + (far(o, from) < far(a, from) ? 4 : 0) < far(t, a))) t = o; if (t) { a.tree = { x: t.x, z: t.z, r: KINDS[t.kind].solid * t.scale * 0.8 }; a.state = 'climb'; return; } }
+  if (a.kind === 'duck') {                                     // one goes up, and they all go up. They're not back for hours
+    if (a.state === 'flee') return; const all = g.beasts.list.filter(o => o.home === a.home && o.state !== 'flee'), dir = way(from, a) + R(-0.4, 0.4); if (far(a, g.p) < 24 && !g.asleep) spot(g, a);
+    for (const o of all) { o.state = 'flee'; o.held = 0; o.to = null; o.stroll = null; o.gone++; o.dir = dir + R(-0.25, 0.25); o.left = R(75, 100); o.wake = o === a ? 0 : R(0.05, 0.5); if (a.spotted && far(o, g.p) < 34) o.spotted = true; }
+    (g.beasts.shy ||= {})[a.home] = g.t + R(180, 420); cry(g, 'ducks', a); if (far(a, g.p) < 20 && !g.asleep) g.mull('ducksup', 6, THINK.ducksUp); return;
+  }
   a.state = 'flee'; a.gone++; a.dir = way(from, a) + R(-0.5, 0.5); a.left = { hare: R(20, 38), grouse: R(16, 32), jay: R(18, 26) }[a.kind] || R(35, 50); a.weave = R(6);
   if (K.ear && far(a, g.p) < 20 && !g.asleep) { spot(g, a); }
   if (a.kind === 'grouse' || a.kind === 'jay') { a.air = 0; a.span = a.left; a.top = a.kind === 'jay' ? R(4, 6) : R(1.8, 3.4); }
@@ -146,11 +165,14 @@ function frighten(g, a, dt, d) {
 function prey(g, a, dt, d) {
   const K = BEASTS[a.kind], h = a.home0;
   if (a.dies !== undefined && (a.dies -= dt) <= 0) return fall(g, a);
+  if (a.kind === 'duck' && a.state === 'flee') {
+    if ((a.wake -= dt) > 0) return; a.up = Math.min(10, a.up + 4.2 * dt); a.left -= K.run * dt; step(g, a, a.dir, lerp(5, K.run, smooth(0, 2.5, a.up)), dt); if (a.left < 0) drop(g, a); return;
+  }
   if (a.state === 'flee') {
     a.left -= K.run * dt; const zig = a.kind === 'hare' ? Math.sin(a.weave += dt * 4.4) * 0.75 : Math.sin(a.weave += dt) * 0.2, on = a.kind === 'hare' ? K.run * (a.bleeds ? 0.75 : 1) : K.run;
     if (a.kind === 'grouse') { a.air += on * dt; const u = clamp(a.air / a.span, 0, 1); a.up = a.top * Math.sin(Math.PI * Math.min(1, Math.pow(u, 0.6))) + 0.01; }
     a.heading ??= a.dir; step(g, a, a.heading + zig * 0.6, on, dt);
-    if (a.left <= 0) { a.heading = undefined; a.up = 0; a.state = 'still'; a.alarm = 0.55; a.wait = R(6, 14); a.speed = 0; if (a.kind === 'grouse') a.spotted = false; else if (d > 24) a.spotted = sees(g, a.x, a.z) > 0.5; }
+    if (a.left <= 0) { a.heading = undefined; a.up = 0; a.state = 'still'; a.alarm = 0.55; a.wait = R(6, 14); a.speed = 0; if (a.kind === 'grouse') { a.spotted = a.spotted && d < 30 && shown(g, a.x, a.z) && sees(g, a.x, a.z) > 0.35; if (a.spotted) glance(g, a); } else if (d > 24) a.spotted = a.spotted && shown(g, a.x, a.z) && sees(g, a.x, a.z) > 0.5; }
     return;
   }
   if (a.state === 'climb') {
@@ -161,6 +183,7 @@ function prey(g, a, dt, d) {
   }
   if (a.state === 'hide') { a.up += 2.6 * dt; a.speed = 2.6; if (a.up > 7) { (g.beasts.shy ||= {})[a.home] = g.t + R(120, 300); drop(g, a); } return; }
   if (isHeld(g, a)) { a.speed = 0; if (a.state !== 'tree' && a.state !== 'sit') a.state = 'still'; a.to = null; return; }
+  if (a.stroll) { if (far(a, a.stroll) < 0.4 || a.alarm > 0.9 || d < 4) { a.stroll = null; a.held = g.t + 8; } else { a.state = 'feed'; step(g, a, way(a, a.stroll), K.go, dt); return; } }
   frighten(g, a, dt, d);
   if (a.state === 'tree') {                                    // out of reach, and telling the whole wood about him
     a.speed = 0; if (d < 16 && (a.scold = (a.scold ?? 0.4) - dt) < 0) { a.scold = R(2.5, 7); cry(g, 'scold', a); if (!g.asleep) { spot(g, a); g.mull('scold', 9, THINK.scold); } for (const o of g.beasts.list) if (o !== a && far(o, a) < 22 && PREY[o.kind]) o.alarm = Math.min(0.8, (o.alarm || 0) + 0.12); }
@@ -173,6 +196,7 @@ function prey(g, a, dt, d) {
   const hour = g.hour, rests = a.kind === 'hare' && hour > 8.5 && hour < 18.5 && !(g.season.snow > 0.05 && a.alarm);
   if (rests && a.state === 'feed' && far(a, h) < 1.2) { a.state = 'sit'; return; } if (a.state === 'sit') { if (!rests) a.state = 'feed'; return; }
   if ((a.wait -= dt) > 0) return;
+  if (a.kind === 'duck' && !a.to) { for (let i = 0; i < 9 && !a.to; i++) { const w = R(6.3), r = R(0.5, 6), q = { x: h.x + Math.sin(w) * r, z: h.z + Math.cos(w) * r }; if (paddles(g.world, q.x, q.z)) a.to = q; } if (!a.to) { a.wait = 2; return; } }
   if (!a.to) { const w = R(6.3), r = rests ? 0 : R(1, a.kind === 'grouse' ? 5 : 8); a.to = { x: h.x + Math.sin(w) * r, z: h.z + Math.cos(w) * r }; }
   if (far(a, a.to) < 0.5) { a.to = null; a.wait = a.kind === 'squirrel' ? R(0.5, 3) : R(2.5, 9); return; }
   step(g, a, way(a, a.to), K.go, dt); if ((a.walked = (a.walked || 0) + dt) > (a.kind === 'grouse' ? 4 : 1.3)) { a.walked = 0; a.wait = R(0.5, 2.6); }
@@ -181,15 +205,18 @@ function prey(g, a, dt, d) {
 // Something killed lies where it fell.
 export function fall(g, a) {
   drop(g, a); if (a.home) thin(g, a.home); if (!ITEMS[a.kind]) return;
+  if (a.kind === 'duck') Object.assign(a, ashore(g, a));          // a duck floats, and the wind brings it in
   g.drop(a.kind, 1, 0, undefined, a.x, a.z); if (a.stuck) g.drop('arrow', 1, 0, undefined, a.x, a.z);
   g.beasts.down = [...(g.beasts.down || []).slice(-4), { x: a.x, z: a.z, t: g.t, kind: a.kind }];
   const h = g.beasts.hunt; if (h && h.a === a.id) { h.spot = { x: a.x, z: a.z }; h.dead = true; }
 }
 
+function ashore(g, a) { let best = a, d = 1e9; for (let r = 0.4; r < 9 && d > 8; r += 0.4) for (let k = 0; k < 6.28; k += 0.35) { const q = { x: a.x + Math.sin(k) * r, z: a.z + Math.cos(k) * r }, b = g.world.bank(q.x, q.z), n = far(q, g.p); if (b > 0.15 && b < 1.2 && n < d + 8 && (d > 8 || n < d)) { best = q; d = Math.min(8, n); } } return { x: best.x, z: best.z }; }
+
 // ---------- thieves ----------
-const SMELL = { guts: 2, hare: 1, squirrel: 0.5, grouse: 0.8, fish: 1.2, grayling: 0.7, bigfish: 1.4, meat: 1, fillet: 1, fat: 0.7, marrow: 0.6, legbone: 0.4, pelt: 0.15, cooked: 0.6, cookfish: 0.7, hide: 0.3, scraped: 0.2, bone: 0.1, drymeat: 0.15, dryfish: 0.2, pemmican: 0.12, trailmix: 0.08, berries: 0.04, cranberries: 0.02, hips: 0.02, innerbark: 0.02 };
+const SMELL = { guts: 2, hare: 1, squirrel: 0.5, grouse: 0.8, duck: 0.9, fish: 1.2, grayling: 0.7, bigfish: 1.4, meat: 1, fillet: 1, fat: 0.7, marrow: 0.6, legbone: 0.4, pelt: 0.15, cooked: 0.6, cookfish: 0.7, hide: 0.3, scraped: 0.2, bone: 0.1, drymeat: 0.15, dryfish: 0.2, pemmican: 0.12, trailmix: 0.08, berries: 0.04, cranberries: 0.02, hips: 0.02, innerbark: 0.02 };
 export const CARRY = { jay: 1, fox: 3, marten: 2, wolverine: 9 };
-const WHOLE = ['hare', 'fish', 'grayling', 'bigfish', 'grouse', 'hide'];
+const WHOLE = ['hare', 'fish', 'grayling', 'bigfish', 'grouse', 'duck', 'hide'];
 const reeks = id => SMELL[id] ?? (ITEMS[id] && ITEMS[id].kcal ? 0.15 : 0);
 // How strongly one place smells of food, and how much of it a thief could get at.
 export function smell(g, t, climbs = false) {
@@ -229,7 +256,7 @@ function thief(g, a, dt, d) {
     if (q < (bird ? 0.35 : 0.9)) { a.state = 'take'; a.wait = bird ? 1.4 : R(3, 6); a.speed = 0; a.up = 0; return; }
     if (bird) a.up = clamp(a.up + (Math.min(4, q * 0.45) - a.up) * dt * 2.2, 0, 6); step(g, a, way(a, t), bird ? K.go * smooth(0, 3, q + 0.4) + 0.4 : q < 6 ? K.go * 0.6 : K.go, dt); return;
   }
-  if (a.state === 'take') { a.speed = 0; if ((a.wait -= dt) > 0) return; const got = rob(g, t, a.kind); if (got && !g.asleep && sees(g, a.x, a.z) > 0.4) { spot(g, a); g.mull('stole ' + a.kind, 1, bird ? THINK.jayStole : THINK.stole); const r = g.beasts.raids; if (r && r.length && !bird) r.at(-1).told = true; } flee(g, a, t); }
+  if (a.state === 'take') { a.speed = 0; if ((a.wait -= dt) > 0) return; const got = rob(g, t, a.kind); if (got && !g.asleep && shown(g, a.x, a.z) && sees(g, a.x, a.z) > 0.4) { spot(g, a); g.mull('stole ' + a.kind, 1, bird ? THINK.jayStole : THINK.stole); const r = g.beasts.raids; if (r && r.length && !bird) r.at(-1).told = true; } flee(g, a, t); }
 }
 // One look round every five minutes of game time: who smells what, and does it dare.
 function prowl(g) {
@@ -238,7 +265,7 @@ function prowl(g) {
   for (const t of g.things) { const s = smell(g, t), up = t.items ? smell(g, t, true) : s; if (up > 0.1) places.push([t, s + spots.reduce((k, q) => k + (far(q, t) < 25 ? 0.8 : 0), 0), up]); }
   for (const [t, s, up] of places) {
     const S = 1 - Math.exp(-s / 4), U = 1 - Math.exp(-up / 4), warm = g.things.some(o => o.type === 'fire' && o.fire.heat > 1 && far(o, t) < 9), d = far(g.p, t), guard = (warm ? 0.2 : 1) * (d < 9 ? (g.asleep ? 0.75 : 0.25) : d < 25 && !g.asleep ? 0.6 : 1);
-    const rate = { fox: S * (dark ? 0.14 : dusk ? 0.06 : 0.01) * guard, marten: U * (dark ? 0.055 : 0.006) * guard, wolverine: s > 30 ? (dark ? 0.03 : 0.008) * guard : 0, jay: L > 0.35 && g.env.weather.rain < 0.3 && t.type !== 'trap' && s > 0.4 ? S * 0.3 : 0 };
+    const rate = { fox: (1 + 0.5 * ((g.tales && g.tales.flags.fox) || 0)) * S * (dark ? 0.14 : dusk ? 0.06 : 0.01) * guard, marten: U * (dark ? 0.055 : 0.006) * guard, wolverine: s > 30 ? (dark ? 0.03 : 0.008) * guard : 0, jay: L > 0.35 && g.env.weather.rain < 0.3 && t.type !== 'trap' && s > 0.4 ? S * 0.3 : 0 };
     for (const k in rate) {
       if (Math.random() > rate[k] * h || near > 1 || t.gone || (room(g) <= 0 && t.type !== 'carcass')) continue;
       if (k === 'jay' && (b.jays = b.jays && b.jays.day === g.day ? b.jays : { day: g.day, n: 0 }).n++ > 3) continue;
@@ -257,11 +284,15 @@ export function spill(g, x, z) { const b = g.beasts; b.spots = [...(b.spots || [
 // ---------- the moose ----------
 // b.moose: where it is, how many days it stays, and what he has done to it. It keeps its place while he is far away.
 function shore(g, x, z, lo, hi) { let best = null; for (let i = 0; i < 60; i++) { const w = R(6.3), r = R(lo, hi), q = { x: x + Math.sin(w) * r, z: z + Math.cos(w) * r }, d = g.world.bank(q.x, q.z); if (d > 0.5 && d < 7) return q; if (d > 0 && (!best || d < best.d)) best = { ...q, d }; } return best; }
+// From June until the frosts a moose wades in after pond weed. It is the only salt it gets all year.
+const weedy = g => yearDay(g) > 150 && yearDay(g) < 275 && (g.season.ice || 0) < 0.004;
+const pondNear = (g, x, z, r) => (g.world.places ? g.world.places.around(x, z, r).filter(p => p.kind === 'pond' || (p.kind === 'tarn' && p.sort > 1)).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0] : null);
+function wadeIn(g, x, z) { if (!weedy(g) || Math.random() < 0.35) return null; for (let i = 0; i < 24; i++) { const w = R(6.3), r = R(2, 13), q = { x: x + Math.sin(w) * r, z: z + Math.cos(w) * r }, at = g.world.stream(q.x, q.z); if (at.still && at.d < -0.5 && at.d > -1.5) return q; } return null; }
 function mooseDay(g, dt) {
   const b = g.beasts, M = b.moose;
   if (!M) {
-    if (g.t < (g.came + 3.2) * DAY || g.t < (b.noMoose || 0) || Math.random() > dt / DAY * 0.09) return;
-    const at = shore(g, g.p.x, g.p.z, 60, 130); if (!at || g.world.bank(at.x, at.z) > 60) return;
+    if (g.t < (g.came + 3.2) * DAY || g.t < (b.noMoose || 0) || Math.random() > dt / DAY * (weedy(g) && pondNear(g, g.p.x, g.p.z, 260) ? 0.13 : 0.09)) return;
+    const pool = weedy(g) && pondNear(g, g.p.x, g.p.z, 260), at = pool && Math.random() < 0.7 ? shore(g, pool.x, pool.z, pool.r * 0.4, pool.r + 6) : shore(g, g.p.x, g.p.z, 60, 130); if (!at || g.world.bank(at.x, at.z) > 60) return;
     b.moose = { id: b.next++, x: at.x, z: at.z, since: g.t, ends: g.t + R(3, 5) * DAY, wound: 0, blood: 1, next: g.t + R(30, 300) }; return;
   }
   if (M.wound) {                                               // hurt: it bleeds, or it closes up
@@ -278,7 +309,7 @@ function mooseDay(g, dt) {
     if (to && (close || Math.hypot(to.x - g.p.x, to.z - g.p.z) > 40)) { if (sees(g, to.x, to.z) < 0.15) { lay(g, { kind: 'moose', id: M.id }, M, to, g.t - 40, g.t); M.x = to.x; M.z = to.z; } }
     for (const o of g.world.near(M.x, M.z, 6)) if (o.kind === 'willow' && !o.browsed && Math.random() < 0.7) g.world.change(o, { browsed: true });
   }
-  if (!g.asleep && (evening || hour < 8) && d < 220 && !M.wound) { cry(g, 'moose', { kind: 'moose', x: M.x, z: M.z }); g.mull('moosefar', 18, THINK.mooseFar); }
+  if (!g.asleep && (evening || hour < 8) && d < 220 && !M.wound) { cry(g, 'moose', { kind: 'moose', x: M.x, z: M.z }); g.called = { t: g.t, x: M.x, z: M.z }; g.mull('moosefar', 18, THINK.mooseFar); }
 }
 function moose(g, a, dt, d) {
   const K = BEASTS.moose, M = g.beasts.moose; if (!M) return drop(g, a);
@@ -289,18 +320,18 @@ function moose(g, a, dt, d) {
     if (d < 1.3 && !a.past) { a.past = true; trample(g, a); } if (d > a.near + 1.5) a.past = true; a.near = Math.min(a.near ?? 99, d);       // a tree between them, or a step aside, and it goes by
     if (a.left < 0) { a.past = false; a.near = undefined; a.state = 'flee'; a.left = R(45, 70); a.dir = way(g.p, a); a.heading = undefined; } return;
   }
-  const seen = sees(g, a.x, a.z) > 0.4; if (seen && !g.asleep) { a.spotted = true; if (!M.seen) { M.seen = 1; g.cheer('awe', 9); g.first('moose', ''); g.say(THINK.sawMoose, 'good'); } }
+  const seen = sees(g, a.x, a.z) > 0.4 && shown(g, a.x, a.z); if (seen && !g.asleep) { if (!a.spotted) { glance(g, a); if (!g.moment) g.sighting = { a, t: g.t }; } a.spotted = true; if (!M.seen) { M.seen = 1; g.cheer('awe', 9); g.first('moose', ''); g.say(THINK.sawMoose, 'good'); } }
   if (isHeld(g, a)) { a.speed = 0; return; }
   if (a.state === 'rest') { if (d < 24 && !g.asleep && noise(g) > 0.1) { a.state = 'flee'; a.dir = way(g.p, a) + R(-0.5, 0.5); a.left = R(45, 90) * clamp(M.blood * 1.3, 0.3, 1); cry(g, 'crash', a); if (seen) g.mull('mooseup', 2, THINK.mooseUp); } return; }
   const crowd = g.asleep ? 0 : smooth(17, 9, d) * (0.5 + noise(g)); a.alarm = clamp((a.alarm || 0) + (crowd * 0.35 + scent(g, a, d) * 0.03 * smooth(40, 10, d) + (d < 7 ? 1 : 0) - 0.05) * dt, 0, 1.4);
   if (a.alarm > 0.35) {
     a.dir += bend(way(a, g.p) - a.dir) * Math.min(1, dt * 2.2);
-    if (a.alarm > 0.6 && a.state !== 'warn') { a.state = 'warn'; a.warned = 0; cry(g, 'snort', a); if (!g.asleep) g.mull('moosewarn', 0.2, THINK.mooseWarn, 'bad'); }
+    if (a.alarm > 0.6 && a.state !== 'warn') { a.state = 'warn'; a.warned = 0; cry(g, 'snort', a); if (!g.asleep && !g.moment) g.sighting = { a, t: g.t, warn: true }; if (!g.asleep) g.mull('moosewarn', 0.2, THINK.mooseWarn, 'bad'); }
     if (a.state === 'warn') { a.warned += dt; if (a.warned > 5 && (a.alarm > 1.15 || d < 6)) { if (d < 13) { a.state = 'charge'; a.left = Math.min(4, d / 6.2 + 1.2); a.near = undefined; a.past = false; cry(g, 'crash', a); } else { a.state = 'flee'; a.dir = way(g.p, a); a.left = R(50, 80); } } }
     else a.state = 'stare'; return;
   }
   a.state = 'feed'; if ((a.wait -= dt) > 0) return;
-  if (!a.to) a.to = shore(g, a.x, a.z, 4, 14) || { x: a.x, z: a.z }; if (far(a, a.to) < 1) { a.to = null; a.wait = R(8, 22); return; }
+  if (!a.to) a.to = wadeIn(g, a.x, a.z) || shore(g, a.x, a.z, 4, 14) || { x: a.x, z: a.z }; if (far(a, a.to) < 1) { a.to = null; a.wait = R(8, 22); return; }
   step(g, a, way(a, a.to), K.go, dt); if ((a.walked = (a.walked || 0) + dt) > 12) { a.walked = 0; a.to = null; a.wait = R(4, 9); }
 }
 // Knocked down and hurt for a week or two. Never the end of him by itself.
@@ -315,9 +346,9 @@ export function moveBeasts(g, real) {
     const L = g.env.light, busy = b.list.length;
     if (busy < 7) for (const h of homes(g, p.x, p.z, 46)) {
       const d = far(h, p); if (d > 25 || jumped || sees(g, h.x, h.z) < 0.2) runs(g, h);
-      if (b.list.length > 6 || !lives(g, h) || (b.shy || {})[h.id] > g.t || b.list.some(a => a.home === h.id) || (b.hunt && b.hunt.home === h.id) || (h.kind === 'squirrel' ? L < 0.3 || g.env.weather.rain > 0.5 : h.kind === 'grouse' && L < 0.12)) continue;
+      if (b.list.length > 6 || !lives(g, h) || (b.shy || {})[h.id] > g.t || b.list.some(a => a.home === h.id) || (b.hunt && b.hunt.home === h.id) || (h.kind === 'squirrel' ? L < 0.3 || g.env.weather.rain > 0.5 : h.kind === 'grouse' ? L < 0.12 : h.kind === 'duck' && (L < 0.12 || !ducksHere(g)))) continue;
       if (hash2(Math.floor(g.t / 360), h.x * 3 | 0, g.world.seed + 55) < 0.45) continue;                    // off somewhere else for these few hours
-      if (d > 30 || jumped || sees(g, h.x, h.z) < 0.08) { const w = R(6.3), r = R(0, 2), a = newOne(g, h.kind, h.x + Math.sin(w) * r, h.z + Math.cos(w) * r, { home: h.id, home0: { x: h.x, z: h.z } }); if (a.kind === 'hare' && g.hour > 8.5 && g.hour < 18.5) Object.assign(a, { state: 'sit', x: h.x, z: h.z }); }
+      if (d > 30 || jumped || sees(g, h.x, h.z) < 0.08) { const w = R(6.3), r = R(0, 2), a = newOne(g, h.kind, h.x + Math.sin(w) * r, h.z + Math.cos(w) * r, { home: h.id, home0: { x: h.x, z: h.z } }); if (a.kind === 'hare' && g.hour > 8.5 && g.hour < 18.5) Object.assign(a, { state: 'sit', x: h.x, z: h.z }); if (a.kind === 'duck') { a.x = h.x; a.z = h.z; for (let n = Math.floor(R(1, 4)); n > 0; n--) { const q = { x: h.x + R(-2.5, 2.5), z: h.z + R(-2.5, 2.5) }; if (paddles(g.world, q.x, q.z)) newOne(g, 'duck', q.x, q.z, { home: h.id, home0: { x: h.x, z: h.z } }); } } }
     }
     const M = b.moose; if (M && far(M, p) < 60 && !b.list.some(a => a.kind === 'moose') && (jumped || M.wound || sees(g, M.x, M.z) < 0.15)) newOne(g, 'moose', M.x, M.z, { id: M.id, dir: M.dir || R(6.3), state: M.wound ? 'rest' : 'feed' });
     if (!g.asleep) {
@@ -332,7 +363,7 @@ export function moveBeasts(g, real) {
   for (const a of [...b.list]) {
     const d = far(a, p);
     if (a.kind === 'moose') moose(g, a, real, d); else if (CARRY[a.kind]) thief(g, a, real, d); else prey(g, a, real, d);
-    if (!a.spotted && !g.asleep && d < 34) { const s = sees(g, a.x, a.z); if (s > 0.4 && Math.random() < real * s * (a.speed > 0.2 ? 1.6 : a.kind === 'grouse' ? 0.1 : a.kind === 'hare' ? 0.13 + 0.5 * Math.min(1, (g.season.snow || 0) * 0) : 0.4) * (0.7 + (g.body.skills.hunt || 1) * 0.12) * smooth(34, 5, d) * (g.moving > 2 ? 0.5 : 1)) spot(g, a); }
+    if (!a.spotted && !g.asleep && d < 34) { const s = sees(g, a.x, a.z); if (s > 0.4 && Math.random() < real * s * (a.speed > 0.2 ? 1.6 : a.kind === 'grouse' ? 0.1 : a.kind === 'duck' ? 0.7 : a.kind === 'hare' ? 0.13 + 0.5 * Math.min(1, (g.season.snow || 0) * 0) : 0.4) * (0.7 + (g.body.skills.hunt || 1) * 0.12) * smooth(34, 5, d) * (g.moving > 2.7 ? 0.67 : g.moving > 1 ? 1.4 : 1)) spot(g, a); }
     if (['fox', 'marten', 'wolverine', 'moose'].includes(a.kind) && d < 45) quiet = Math.max(quiet, a.kind === 'moose' ? 0.7 : 0.95);
   }
   // Birds fall silent when a hunter is about, which is sometimes the only warning there is.

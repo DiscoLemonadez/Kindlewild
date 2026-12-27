@@ -2,7 +2,7 @@
 // Every one is wood, earth, stone or iron in the three-tone paint of src/paint.js. Metres, with y up; each stands on y = 0.
 import * as THREE from 'three';
 import { Builder, tube, V, logGeo, endGeo, rockGeo } from './models.js';
-import { rng, smooth } from './rng.js';
+import { rng, smooth, lerp } from './rng.js';
 
 /** The surfaces these add to those in models.js: which picture the paint follows, and which paint. */
 export const placeSurfaces = map => ({
@@ -100,6 +100,15 @@ export function addPlaces(M, surface) {
     for (let j = 0; j < 7; j++) { const a = j * 2.4, d = 0.05 + r() * 0.16, h = 0.34 + r() * 0.2, f = V(Math.cos(a) * d, 0, Math.sin(a) * d), t = V(f.x * 1.9, h, f.z * 1.9); tube(stem, [f, t], [0.006, 0.005], 3, [0.8, 1]); bead(tuft, t.clone().add(V(0, 0.02, 0)), 0.036 + r() * 0.012, 1.15, 0.9 + r() * 0.2); bead(tuft, t.clone().add(V(0.018, -0.012, 0.012)), 0.026, 1.1, 0.8); }
     M.cCotton = [{ geo: stem.build(), mat: surface('stalk', [0.13, 0.13, 0.05], 0.05, false, 0.8), trunk: true }, { geo: tuft.build(), mat: surface('cotton', [0.52, 0.50, 0.44], 0.05, false, 0.8), trunk: true }]; }
 
+  // ---------- ponds ----------
+  // Yellow pond lily: round leaves with a notch, lying on the water, and a flower or two held just above it. Then a stand of thin green rushes.
+  { const r = rng(791), pad = new Builder(), bloom = new Builder();
+    for (let j = 0; j < 7; j++) { const a = j * 2.4, d = 0.09 + 0.15 * Math.sqrt(j), R = 0.12 + r() * 0.07, x = Math.cos(a) * d, z = Math.sin(a) * d, turn = r() * 6.28, y = 0.004 + j * 0.0025, sh = 0.8 + r() * 0.4, mid = pad.vert(V(x, y, z), V(0, 1, 0), [0, 0], sh * 0.85), rim = Array.from({ length: 11 }, (_, i) => { const q = turn + 0.22 + i / 10 * 5.84, k = R * (i === 0 || i === 10 ? 0.92 : 1); return pad.vert(V(x + Math.cos(q) * k * 1.12, y + 0.004, z + Math.sin(q) * k), V(0, 1, 0), [0, 0], sh); }); for (let i = 0; i < 10; i++) pad.i.push(mid, rim[i + 1], rim[i]); }
+    bead(bloom, V(0.05, 0.055, -0.02), 0.034, 0.85); tube(pad, [V(0.05, -0.02, -0.02), V(0.05, 0.05, -0.02)], [0.007, 0.007], 4, [0.8, 0.9]);
+    M.cLily = [{ geo: pad.build(), mat: surface('lilypad', [0.046, 0.072, 0.028], 0, false, 0), shadow: false, trunk: true }]; M.cLilyB = [...M.cLily, { geo: bloom.build(), mat: surface('lilybloom', [0.42, 0.30, 0.04], 0, false, 0), shadow: false, trunk: true }];
+    const reed = new Builder(); for (let j = 0; j < 15; j++) { const a = j * 2.4, d = 0.02 + r() * 0.17, h = 0.5 + r() * 0.42, f = V(Math.cos(a) * d, -0.3, Math.sin(a) * d), lean = r() * 0.14; tube(reed, [f, V(f.x * 1.2, h * 0.6, f.z * 1.2), V(f.x * 1.2 + Math.cos(a) * lean, h, f.z * 1.2 + Math.sin(a) * lean)], [0.009, 0.008, 0.002], 3, [0.7, 1.15]); }
+    M.cReed = [{ geo: reed.build(), mat: surface('reed', [0.088, 0.112, 0.036], 0.05, false, 0), shadow: true }]; }
+
   // ---------- trapper's cabin ----------
   { const r = rng(800), k = kit(), R = 0.125, up = 0.225, log = (b, x0, y, z0, x1, z1, y1 = y, thick = R) => { const a = V(x0, y, z0), z = V(x1, y1, z1), m = a.clone().lerp(z, 0.5).add(V(0, -0.02 - r() * 0.02, 0)); tube(b, [a, m, z], [thick * (0.95 + r() * 0.1), thick, thick * (0.86 + r() * 0.1)], 7, [0.86 + r() * 0.14, 0.9 + r() * 0.12], 0.5); for (const [p, q] of [[a, z], [z, a]]) { const d = p.clone().sub(q).normalize(); const g = new THREE.CircleGeometry(thick * 0.93, 7), t = new THREE.Matrix4().compose(p.clone().addScaledVector(d, 0.004), new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), d), V(1, 1, 1)); join(k.old, g, t); } };
     const row = j => 0.1 + j * up, X = 2.6, Z = 2.1, O = 0.24;
@@ -151,6 +160,25 @@ export function addPlaces(M, surface) {
     make('boulder' + i, k);
   }
 
+  // ---------- upturned stumps ----------
+  // A spruce thrown over by the wind long ago. The roots and the soil in them stand on edge, the hole they left is in front (toward +z), and what is left of the trunk lies behind.
+  for (let i = 0; i < 3; i++) {
+    const r = rng(910 + i), k = kit(), H = 0.86;
+    slab(k.dust, r, 0, -0.05, 1.0, 2.1, 0.07, 1.5, { n: 13, inset: 0.86, rough: 0.2, shade: 0.55 });
+    for (let j = 0; j < 5; j++) { const y = -0.12 + j * 0.34, w = [1.7, 2.15, 2.1, 1.65, 0.95][j] * (0.92 + r() * 0.14); slab(k.dust, r, (r() - 0.5) * 0.14, y, 0.02, w, 0.4, 0.42 + r() * 0.12, { n: 11, inset: 0.96, rough: 0.12, turn: (r() - 0.5) * 0.12, shade: 0.62 + r() * 0.25 }); }
+    slab(k.sod, r, 0.05, 1.5, -0.06, 0.95, 0.12, 0.5, { n: 9, rough: 0.35, inset: 0.75 }); slab(k.sod, r, -0.72, 1.2, -0.08, 0.6, 0.1, 0.42, { n: 8, rough: 0.35, inset: 0.75 });
+    // The roots start all over the face of it, hug the soil, and curl where they were torn off.
+    for (let j = 0; j < 30; j++) {
+      const a = j / 30 * 6.28 + (r() - 0.5) * 0.35, up = Math.sin(a), from = 0.1 + r() * 0.4, L = 0.75 + r() * 0.42, bend = (r() - 0.5) * 0.7, thick = 0.03 + r() * r() * 0.075, at = (q, z, b) => { const e = a + bend * b; return V(Math.cos(e) * q * 1.12, Math.max(-0.02, H + Math.sin(e) * q * 0.95), z); };
+      if (H + up * L < -0.25) continue; const pts = [at(from, 0.2, 0), at(lerp(from, L, 0.45), 0.29 + r() * 0.05, 0.4), at(L, 0.2 + r() * 0.12, 1), at(L + 0.12 + r() * 0.2, 0.1 + r() * 0.35, 1.7)]; tube(k.bark_spruce, pts, [thick * 1.4, thick, thick * 0.65, thick * 0.2], 5, [0.8, 1, 0.95, 0.8], 0.7);
+      if (r() < 0.7) stick(k.bark_spruce, pts[1], at(L * (0.7 + r() * 0.4), 0.34 + r() * 0.1, 1.6 + r()), thick * 0.4, 4, 0.03);
+    }
+    for (let j = 0; j < 5; j++) { const a = r() * 6.28, q = r() * 0.7; slab(k.rock, r, Math.cos(a) * q, H + Math.sin(a) * q * 0.8, 0.22, 0.16 + r() * 0.12, 0.12, 0.12, { n: 6 }); }          // stones it carried up with it
+    tube(k.bark_spruce, [V(0, H, -0.1), V(0.02, 0.62, -1.3), V(-0.02, 0.34, -2.7)], [0.27, 0.23, 0.2], 9, [0.7, 0.85, 0.8], 0.7); for (let j = 0; j < 5; j++) { const z = -0.7 - j * 0.42, s = j % 2 ? 1 : -1; stick(k.old, V(s * 0.16, 0.72 - j * 0.07, z), V(s * (0.4 + r() * 0.35), 0.95 + r() * 0.3 - j * 0.08, z - 0.15), 0.035, 4); }
+    slab(k.sod, r, 0.02, 0.78, -0.95, 0.3, 0.1, 0.9, { n: 8, rough: 0.35, inset: 0.7 }); for (let j = 0; j < 6; j++) { const a = r() * 3.14; slab(k.dust, r, Math.cos(a) * 1.15, -0.04, 0.5 + Math.sin(a) * 1.25, 0.35 + r() * 0.3, 0.12 + r() * 0.1, 0.3 + r() * 0.2, { n: 7, shade: 0.8, turn: r() * 6 }); }
+    make('roots' + i, k);
+  }
+
   // ---------- cliff ----------
   { const r = rng(840), k = kit();                       // open toward +z, down the hill. The back runs into the face behind it
     slab(k.dust, r, 0, -0.06, -0.5, 4.5, 0.075, 3.2, { n: 18, inset: 0.75, rough: 0.3 });
@@ -167,6 +195,34 @@ export function addPlaces(M, surface) {
     for (let j = 0; j < 5; j++) join(k.flint, rockGeo(860 + i * 7 + j, 0.7, 1), new THREE.Matrix4().compose(V(-0.5 + j * 0.13, H * 0.36 + (j % 2) * 0.05, 0.52 - Math.abs(j - 2) * 0.03), new THREE.Quaternion(), V(0.10, 0.075, 0.07)));
     for (let j = 0; j < 12; j++) { const a = r() * 6.28, d = 0.6 + r() * 0.45; slab(j % 3 ? k.slate : k.flint, r, Math.cos(a) * d, -0.01, Math.sin(a) * d, 0.10 + r() * 0.16, 0.035, 0.08 + r() * 0.1, { turn: r() * 6, n: 5, rough: 0.3 }); }
     make('seam' + i, k);
+  }
+  // ---------- the mountains ----------
+  // One solid piece of rock, cut by flat breaks like the large boulders but standing tall: steep sides, a broken top, and lichen where it faces up.
+  const pillar = (k, r, cx, cz, W, H, D, { taper = 0.4, turn = 0, lean = 0, tip = 0, sides = 7, fine = 9, sod = 0.84 } = {}) => {
+    const cuts = [], a0 = r() * 6.28, ct = Math.cos(turn), st = Math.sin(turn);
+    for (let j = 0; j < sides; j++) { const a = a0 + (j + r() * 0.5) / sides * 6.28; cuts.push([Math.cos(a), Math.sin(a), 0.72 + r() * 0.22, 0.84 + r() * 0.24, (r() - 0.5) * 0.20, 0.08 + r() * 0.5, 0.05 + r() * 0.20, 0.45 + r() * 0.5, 0.05 + r() * 0.24]); }          // each side has two ledges, where a block has come away
+    const top = [(r() - 0.5) * 0.7, (r() - 0.5) * 0.7], n = 26 + Math.round(H * 1.6), rows = 8 + Math.round(H * fine / 6), P = [], tone = [];
+    for (let j = 0; j <= rows; j++) for (let i = 0; i <= n; i++) {
+      const v = Math.min(1, j / (rows - 3)), a = i / n * 6.2832, c = Math.cos(a), s = Math.sin(a), close = j > rows - 3 ? (rows - j) / 3 : 1; let R = 1.05, t = 0.95;
+      const y = v * (H + 0.6) - 0.6, q = Math.max(0, y / H);
+      for (const [x, z, far, k2, slant, q1, in1, q2, in2] of cuts) { const d = c * x + s * z; if (d > 0.05) { const f = (far + slant * q + in1 * 0.5 - in1 * smooth(q1, q1 + 0.03, q) - in2 * smooth(q2, q2 + 0.03, q)) / d; if (f < R) { R = f; t = k2; } } }
+      R *= 1 + 0.045 * Math.sin(y * 1.9 / Math.max(1, W * 0.6) + a * 2 + a0) + 0.035 * Math.sin(y * 3.7 / Math.max(1, W * 0.6) - a * 3) + 0.02 * Math.sin(a * 9 + y);
+      const thin = 1 - taper * Math.pow(q, 1.2), x = c * R * W * thin * close, z = s * R * D * thin * close, yy = y + (q > 0.6 ? (c * top[0] + s * top[1]) * R * W * thin * close * (q - 0.6) * 1.6 : 0) + 0.10 * W * (1 - close);
+      P.push(V(cx + (x * ct + z * st) + lean * Math.max(0, y), yy, cz + (z * ct - x * st) + tip * Math.max(0, y))); tone.push(t * (0.80 + 0.22 * smooth(-0.3, H * 0.5, y)));
+    }
+    for (let j = 0; j < rows; j++) for (let i = 0; i < n; i++) {
+      const q = [j * (n + 1) + i, (j + 1) * (n + 1) + i, (j + 1) * (n + 1) + i + 1, j * (n + 1) + i + 1], p = q.map(o => P[o]), m = p[2].clone().sub(p[0]).cross(p[1].clone().sub(p[3])).normalize(); if (!(m.lengthSq() > 0.5)) continue; if (m.x * (p[0].x - cx - lean * p[0].y) + m.z * (p[0].z - cz - tip * p[0].y) + m.y * 0.2 < 0) m.negate();
+      const ax = Math.abs(m.x), ay = Math.abs(m.y), az = Math.abs(m.z), uv = o => (ay > ax && ay > az ? [o.x * 0.3, o.z * 0.3] : ax > az ? [o.y * 0.16, o.z * 0.34] : [o.y * 0.16, o.x * 0.34]), v = p.map((o, e) => k.rock.vert(o, m, uv(o), tone[q[e]])); k.rock.i.push(v[0], v[1], v[2], v[0], v[2], v[3]);
+      if (m.y > sod) { const g = p.map(o => k.sod.vert(o.clone().addScaledVector(m, 0.03), m, [o.x * 0.3, o.z * 0.3], 0.9)); k.sod.i.push(g[0], g[1], g[2], g[0], g[2], g[3]); }
+    }
+  };
+  const fallen = (k, r, n, near, far, most) => { for (let j = 0; j < n; j++) { const a = r() * 6.28, d = near + r() * (far - near), s = 0.25 + r() * r() * most; slab(k.rock, r, Math.cos(a) * d, -0.12, Math.sin(a) * d, s, s * (0.4 + r() * 0.4), s * 0.8, { turn: r() * 6, n: 6, rough: 0.3, lean: (r() - 0.5) * 0.5, shade: 0.82 + r() * 0.25 }); } };
+  // Bare rock the frost has split into a few low blocks, with the pieces it has let go of round the foot.
+  for (let i = 0; i < 3; i++) {
+    const r = rng(890 + i), k = kit(), H = [2.5, 2.0, 2.8][i], turn = [0.5, -0.4, 1.1][i], c = Math.cos(turn), s = Math.sin(turn), at = (u, v) => [u * c + v * s, v * c - u * s];
+    pillar(k, r, ...at(0, 0), 1.55, H, 1.3, { turn, lean: 0.10 * c, tip: -0.10 * s, taper: 0.28, sod: 2 }); pillar(k, r, ...at(1.35, 0.3), 1.25, H * (0.52 + r() * 0.15), 1.1, { turn: turn + 0.4, lean: 0.16 * c, tip: -0.16 * s, taper: 0.35, sod: 2 });
+    pillar(k, r, ...at(-1.3, 0.2), 1.2, H * (0.6 + r() * 0.12), 1.05, { turn: turn - 0.3, lean: 0.05 * c, tip: -0.05 * s, taper: 0.30, sod: 2 }); if (i !== 2) pillar(k, r, ...at(0.3, 1.0), 0.8, H * 0.34, 0.7, { turn: r() * 6, taper: 0.25, sod: 2 });
+    fallen(k, r, 15, 1.5, 2.8, 0.8); make('crag' + i, k);
   }
   // Ledges and blocks that break up the face of a cliff. Scenery only.
   [['cLedge', 3], ['cLedgeB', 1], ['cLedgeC', 2]].forEach(([name, n], i) => {

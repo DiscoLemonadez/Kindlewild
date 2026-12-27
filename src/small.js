@@ -27,6 +27,8 @@ export function makeSmall() {
   const coil = (tone, k, r) => [0, 1, 2, 3].map(i => bit(hoop, tone.map(c => c * (0.8 + i * 0.1)), [r() * 0.02, 0.014 + i * 0.013, r() * 0.02], [k - i * 0.014, k * 0.9, k * 0.82 - i * 0.012], [r() * 0.12, r() * 6, 0])).concat(rod([k * 0.8, 0.012, 0], [k * 1.7, 0.012, 0.07], 0.01, tone));
 
   const fishy = k => [bit(ball, C.fish, [0, 0.045, 0], [0.22, 0.045, 0.07]), bit(ball, C.belly, [0.01, 0.036, 0.022], [0.19, 0.037, 0.055]), bit(cone, C.slate, [-0.24, 0.04, 0], [0.075, 0.1, 0.01], [Math.PI / 2, 0, -Math.PI / 2]), bit(cone, C.slate, [-0.01, 0.05, -0.07], [0.05, 0.05, 0.008], [-Math.PI / 2, 0, 0]), bit(bead, C.black, [0.16, 0.07, 0.022], [0.011, 0.011, 0.011])].map(p => ({ ...p, matrix: new THREE.Matrix4().makeScale(k, k, k).multiply(p.matrix) }));
+  // A piece of clothing dropped in a heap, one sleeve out.
+  const heap = (tone, edge) => [bit(ball, tone, [0, 0.04, 0], [0.22, 0.05, 0.16]), bit(ball, tone.map(c => c * 1.12), [-0.05, 0.075, 0.02], [0.13, 0.04, 0.09], [0, 0.6, 0]), rod([0.1, 0.04, 0.05], [0.33, 0.03, 0.14], 0.04, tone), bit(ball, edge, [0.05, 0.075, -0.05], [0.09, 0.022, 0.03], [0, -0.5, 0])];
   return {
     ...wholeSmall({ C, hex, bit, rod, few, bunch, band, ball, bead, cone, cyl, box }),
     ...huntSmall({ C, hex, bit, rod, few, bunch, band, coil, ball, bead, cone, cyl, box, hoop, chip, rocks }),
@@ -35,6 +37,8 @@ export function makeSmall() {
     saw: () => [bit(box, C.wool, [-0.14, 0.03, 0], [0.26, 0.036, 0.05], [0, 0.12, 0]), bit(box, C.iron, [0.13, 0.03, -0.01], [0.3, 0.012, 0.045]), bit(cyl, C.black, [-0.01, 0.034, 0], [0.018, 0.045, 0.018])],
     ferro: () => [rod([-0.16, 0.026, 0], [-0.03, 0.026, 0], 0.024, C.wood), rod([-0.03, 0.026, 0], [0.13, 0.026, 0], 0.013, C.black), bit(box, C.iron, [0.02, 0.012, 0.09], [0.15, 0.01, 0.03], [0, 0.4, 0]), rod([-0.15, 0.012, 0.01], [-0.05, 0.012, 0.09], 0.007, C.cord)],
     tarp: () => [bit(box, C.canvas, [0, 0.035, 0], [0.38, 0.06, 0.27]), bit(box, C.canvas.map(c => c * 0.84), [0.01, 0.09, 0], [0.36, 0.05, 0.255], [0, 0.05, 0]), bit(box, C.dark, [-0.08, 0.075, 0], [0.018, 0.098, 0.285]), bit(box, C.dark, [0.1, 0.075, 0], [0.018, 0.098, 0.285])],
+    jacket: () => heap(hex(0x7f2f22), hex(0x5a2018)), sweater: () => heap(hex(0x7d7558), hex(0x655e46)), shirt: () => [...heap(hex(0x4f6069), hex(0x3c4a52)), bit(ball, hex(0x564d3a), [0.12, 0.03, 0.12], [0.2, 0.035, 0.12], [0, 0.5, 0])],
+    boots: () => [-1, 1].flatMap(k => [bit(ball, hex(0x4a3221), [k * 0.075, 0.045, 0.05], [0.048, 0.045, 0.125], [0, k * 0.15, 0]), bit(cyl, hex(0x5a3f2c), [k * 0.075, 0.14, -0.03], [0.05, 0.2, 0.052], [-0.05, 0, k * 0.08])]),
     blanket: () => [0, 1, 2].flatMap(i => [bit(box, C.wool.map(c => c * (1 - i % 2 * 0.2)), [i * 0.008, 0.03 + i * 0.045, 0], [0.38 - i * 0.012, 0.042, 0.27], [0, i * 0.04, 0]), bit(box, C.straw, [0.13 + i * 0.008, 0.03 + i * 0.045, 0], [0.035, 0.045, 0.276 ], [0, i * 0.04, 0])]),
     bottle: () => flask(hex(0x46544c), C.black), steel: () => flask(C.iron, C.black),
     lamp: () => [bit(hoop, C.black, [0, 0.025, 0], [0.09, 0.14, 0.075]), bit(box, C.iron, [0.085, 0.035, 0], [0.05, 0.055, 0.075]), bit(cyl, C.belly, [0.115, 0.035, 0], [0.022, 0.012, 0.022], [0, 0, Math.PI / 2])],

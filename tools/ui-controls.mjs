@@ -1,6 +1,6 @@
 import {page,done,snap,start,line} from './ui.mjs';
 const t0=page.goto; await start('42');
-await page.keyboard.press('i');await page.waitForTimeout(400);await snap('uc1');await page.keyboard.press('i');await page.keyboard.press('b');await page.waitForTimeout(400);await snap('uc2');await page.keyboard.press('b');
+await page.keyboard.press('i');await page.waitForTimeout(400);await snap('uc1');await page.keyboard.press('b');
 const p0=await page.evaluate(()=>game.stats.walked);await page.keyboard.down('d');await page.waitForTimeout(1800);await page.keyboard.up('d');console.log('keys walked',await page.evaluate(()=>game.stats.walked)-p0);
 await page.mouse.click(520,190);await page.waitForTimeout(300);console.log('click walk',await page.evaluate(()=>game.current&&game.current.label));
 for(const l of ['Rake up','Check the sky']){await page.mouse.click(400,290,{button:'right'});const b=await line(l);await page.keyboard.down('Shift');await b.click();await page.keyboard.up('Shift')}

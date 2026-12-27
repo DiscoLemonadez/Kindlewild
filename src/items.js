@@ -5,7 +5,7 @@ export const ITEMS = {
   axe:     { name: 'Axe', lb: 3.5, gear: 5, edge: 2, chop: true, info: 'Fells and splits.' + ifHurts(' The most dangerous thing out here to slip with.', ' Nothing else out here does as much with one swing.') },
   saw:     { name: 'Folding saw', lb: 0.9, gear: 4, chop: true, info: ifHurts('Cuts wood with less effort and risk than an axe.', 'Cuts wood with less effort than an axe.') + ' It can’t split.' },
   knife:   { name: 'Belt knife', lb: 0.5, gear: 3, edge: 1, info: 'For carving, feather sticks and cutting boughs.' },
-  ferro:   { name: 'Ferro rod', lb: 0.15, gear: 4, info: 'Throws hot sparks, even damp. It still needs dry tinder.' },
+  ferro:   { name: 'Ferro rod', lb: 0.15, gear: 4, info: 'Throws hot sparks, even damp. It still needs dry tinder. I keep it on a cord round my neck.' },
   tarp:    { name: 'Tarp', lb: 2.6, gear: 3, info: 'A dry roof in minutes. No warmth of its own.' },
   pot:     { name: 'Cooking pot', lb: 1.8, gear: 4, holds: 2, metal: true, info: 'Goes straight on the fire to boil water.' },
   bag:     { name: 'Sleeping bag', lb: 4.5, gear: 5, info: 'The best sleep in the cold, as long as it stays dry.' },
@@ -28,11 +28,18 @@ export const ITEMS = {
   sewing:  { name: 'Sewing kit', lb: 0.1, gear: 1, info: 'Needles and strong thread. Mends clothes, and joins hides.' },
   salt:    { name: 'Salt', lb: 1, gear: 2, info: 'Draws the water out of meat and fish, so they keep.' },
   mitts:   { name: 'Wool hat and mitts', lb: 0.5, gear: 2, info: 'Fingers that still work in the cold.' },
+  parka:   { name: 'Winter parka', lb: 3.2, gear: 5, info: 'Thick, long and windproof. Too hot for summer, and it fills the pack until I need it.' },
   poncho:  { name: 'Rain poncho', lb: 0.9, gear: 2, info: 'Keeps rain off me and most of the pack. The wind gets under it.' },
   whetstone:{ name: 'Whetstone', lb: 0.4, gear: 1, info: 'Puts an edge back on anything made of iron.' },
   spade:   { name: 'Folding spade', lb: 2.4, gear: 3, digs: 3.4, info: 'Holes, hearths, roots and snow.' },
   candle:  { name: 'Candle', lb: 0.3, gear: 1, info: 'A steady little flame. Good for coaxing damp wood, and for company.' },
   trailmix:{ name: 'Trail mix', lb: 0.15, gear: 2, pack: 16, kcal: 210, info: 'Nuts and raisins. Easy to finish without noticing.' },
+
+  // what he walked in wearing, once it is off him. See drying.js
+  jacket:  { name: 'Canvas jacket', lb: 3, tool: true, info: 'Keeps the wind out, and most of a shower.' },
+  sweater: { name: 'Wool sweater', lb: 1.8, tool: true, info: 'Thick wool. Still a little warm when it’s wet.' },
+  shirt:   { name: 'Wool shirt and trousers', lb: 3.4, tool: true, info: 'Without these I’m standing out here in long underwear.' },
+  boots:   { name: 'Leather boots', lb: 4, tool: true, info: 'With the socks stuffed inside. I don’t get far without them.' },
 
   // tinder
   bark:    { name: 'Birch bark', lb: 0.1, fuel: 'tinder', info: 'Tinder. Oily and papery. It’ll even take a flame a little damp.', oily: true },
@@ -45,12 +52,14 @@ export const ITEMS = {
   sticks:  { name: 'Bundle of sticks', lb: 4, fuel: 'sticks', info: 'Thumb-thick. Burns a good half hour.' },
   split:   { name: 'Split wood', lb: 5.5, fuel: 'split', info: 'Splitting opens up the dry heart of the log.' },
   round:   { name: 'Log length', lb: 22, fuel: 'round', info: 'Too thick to catch without a strong fire under it. Better split.' },
+  thinlog: { name: 'Thin log', lb: 7, fuel: 'split', info: 'Cut from a young spruce. As good as a big one in a wall, only thinner, and it burns without splitting.' },
   pole:    { name: 'Long pole', lb: 14, info: 'Straight and strong enough to hold up a shelter.' },
   // materials
   digstick:{ name: 'Digging stick', lb: 1.8, digs: 1.7, info: 'A hard stick cut to a chisel point. It breaks up soil that hands can’t.' },
   shovel:  { name: 'Wooden shovel', lb: 3, digs: 2.8, info: 'Carved from one split log. Lifts loose soil fast, as long as nobody pries with it.' },
   boughs:  { name: 'Spruce boughs', lb: 6, info: 'Springy. Layered thick, they keep the cold ground away.' },
   debris:  { name: 'Moss and leaves', lb: 4, info: 'Traps still air. The deeper the pile, the warmer the hut.' },
+  mud:     { name: 'Wet mud', lb: 8, info: 'Heavy, cold and sticky. Smeared over moss, it seals a sloped wall until the rain takes it.' },
   roots:   { name: 'Spruce roots', lb: 0.6, info: 'Long and tough. Split and twisted, they make cord.' },
   strips:  { name: 'Willow bark strips', lb: 0.3, info: 'The tough inner bark, peeled long. Twisted against itself, it makes cord.' },
   cord:    { name: 'Cord', lb: 0.2, info: 'Twisted by hand. Strong enough for lashing.' },
@@ -88,11 +97,12 @@ export const ITEMS = {
   bigfish: { name: 'Big whitefish', lb: 3, kill: ['fillet', 4], also: { guts: 1 }, info: 'As long as my forearm. Has to be gutted before it’s food.' },
   meat:    { name: 'Raw meat', lb: 0.5, kcal: 250, raw: 'cooked', info: 'Should go over the fire before I eat it.' },
   fillet:  { name: 'Raw fish', lb: 0.5, kcal: 245, raw: 'cookfish', info: 'Should go over the fire before I eat it.' },
-  cooked:  { name: 'Roasted meat', lb: 0.4, kcal: 250, info: 'Hot, smoky, and worth every step it took.' },
-  cookfish:{ name: 'Roasted fish', lb: 0.4, kcal: 245, info: 'Falls off the bone.' },
+  cooked:  { name: 'Cooked meat', lb: 0.4, kcal: 250, info: 'Hot, smoky, and worth every step it took.' },
+  cookfish:{ name: 'Cooked fish', lb: 0.4, kcal: 245, info: 'Falls off the bone.' },
   // from animals and the store
   spear:   { name: 'Wooden spear', lb: 2.2, tool: true, info: 'A straight pole with a point hardened in the fire. For fish, and for keeping something at a distance.' },
   grouse:  { name: 'Spruce grouse', lb: 1.2, kill: ['meat', 2], also: { bone: 0.6, fat: 0.4, guts: 1 }, info: 'Has to be plucked and cleaned before it’s food.' },
+  duck:    { name: 'Mallard', lb: 2.4, kill: ['meat', 2], also: { bone: 0.6, fat: 0.6, guts: 1 }, info: 'Fat under the skin, the way ducks are. Has to be plucked and cleaned before it’s food.' },
   hide:    { name: 'Raw hide', lb: 0.6, info: 'Scraped and dried it is stiff and strong. Scraped, greased and worked, it is soft.' },
   scraped: { name: 'Scraped hide', lb: 0.45, info: 'Clean of fat and flesh. Once it’s dry it can be greased and worked soft.' },
   pebble:  { name: 'Round pebbles', lb: 0.12, info: 'Smooth, and heavy for their size. They fly straight.' },
@@ -130,7 +140,7 @@ export const ITEMS = {
 
 // What a stack of food remembers: how far gone it is, how much salt it took, and how dry it is. Stacks put together share it out,
 // but fresh food does not go in with food that is turning.
-const MIX = ['age', 'salt', 'dry', 'smoke', 'stiff'];      // smoke and stiff belong to hides, see furs.js
+const MIX = ['age', 'salt', 'dry', 'smoke', 'stiff', 'holes', 'tear', 'seam'];      // smoke and stiff belong to hides, see furs.js. holes, tear and seam belong to the tarp, see canvas.js
 export const aging = s => { let o; for (const k of MIX) if (s[k]) (o ||= {})[k] = s[k]; return o; };
 export const alike = (a, b) => MIX.every(k => Math.abs((a[k] || 0) - ((b && b[k]) || 0)) < 0.3);
 export function mixIn(s, n, b) { for (const k of MIX) { const v = ((s[k] || 0) * s.n + ((b && b[k]) || 0) * n) / (s.n + n || 1); if (v) s[k] = v; else delete s[k]; } }
@@ -138,6 +148,7 @@ const DRIED = new Set(['drymeat', 'dryfish', 'pemmican', 'trailmix', 'tallow']);
 // How food looks and smells, in words. Empty while there is nothing to say.
 export function foodWord(s) {
   const a = s.age || 0;
+  if (s.id === 'tarp') return s.tear > 0.01 ? 'torn' : s.holes > 0 ? 'burnt through in places' : '';
   if (s.frozen) return 'frozen hard';
   if (s.id === 'hide') return a > 0.75 ? 'hair slipping' : a > 0.5 ? 'starting to smell' : '';
   if (DRIED.has(s.id)) return a > 0.75 ? 'moldy' : a > 0.4 ? 'a spot of mold' : (s.wet || 0) > 0.25 ? 'getting damp' : '';
@@ -167,6 +178,14 @@ export function wetWord(w) {
   return w < 0.06 ? 'bone dry' : w < 0.18 ? 'dry' : w < 0.38 ? 'damp' : w < 0.68 ? 'wet' : 'soaked';
 }
 
+// How much water is in it, the way it looks held up to the light.
+export function waterWord(s) {
+  const k = s.water / ITEMS[s.id].holds, what = s.brew ? `${s.brew.sour ? 'sour ' : ''}${s.brew.name}` : s.clean ? 'boiled water' : 'raw water';
+  return !(s.water > 0.02) ? 'empty' : k > 0.93 ? `full of ${what}` : k > 0.65 ? `nearly full of ${what}` : k > 0.35 ? `half full of ${what}` : k > 0.12 ? `a little ${what} left` : `a last swallow of ${what}`;
+}
+// How much there is to a bite of it. Nobody out here can count calories.
+const biteWord = n => (n >= 600 ? 'About the richest thing there is out here.' : n >= 300 ? 'Rich. It fills more than it looks.' : n >= 150 ? 'Real food, but a day’s work takes a lot of it.' : 'Hardly anything in one of these.');
+
 export function describe(stack, skill) {
   const it = ITEMS[stack.id], w = stack.wet || 0, word = wetWord(w);
   const parts = [it.info];
@@ -176,15 +195,19 @@ export function describe(stack, skill) {
     if (it.fuel === 'tinder' && w > 0.3) t += stack.id === 'bark' ? ' It might still catch.' : ' I wouldn’t count on it.';
     parts.push(t);
   }
-  if (it.holds) parts.push(stack.water > 0.02 ? `It holds ${stack.water.toFixed(1)} litres of ${stack.brew ? stack.brew.name : stack.clean ? 'boiled water' : 'raw water'}.` : stack.snow > 0.02 ? 'Packed with snow.' : 'It’s empty.');
+  if (it.holds) parts.push(stack.water > 0.02 ? `${waterWord(stack)[0].toUpperCase()}${waterWord(stack).slice(1)}.` : stack.snow > 0.02 ? 'Packed with snow.' : 'It’s empty.');
   if (SHARPENS.has(stack.id)) parts.push((stack.dull || 0) > 0.5 ? 'The edge is getting dull.' : 'The edge is good.');
   if (foodWord(stack)) parts.push(FOODSAY[foodWord(stack)]);
   if (stack.used && stack.id !== 'lamp' && leftWord(stack.used)) parts.push(stack.id === 'hooks' && stack.used > 0.95 ? 'All the hooks are out.' : leftWord(stack.used));
   if (stack.wear > 0.2) parts.push(stack.wear > 0.6 ? 'Badly torn. It needs mending.' : 'A few holes in it.');
   if (['gillnet', 'dipnet', 'seine'].includes(stack.id) && w > 0.4) parts.push('It’s wet. It should be spread out to dry, or it’ll rot.');
+  if (['jacket', 'sweater', 'shirt', 'boots'].includes(stack.id)) {
+    if (stack.torn > 0.25) parts.push(stack.torn > 0.6 ? 'It’s in rags.' : 'It’s torn, and wants a needle.');
+    parts.push(w < 0.18 ? 'Dry.' : `Still ${word}. It won’t dry in the bag. It should hang somewhere.`);
+  }
   if (stack.smoke > 0.5) parts.push('Smoked, so it dries soft.');
   if (stack.stiff > 0.3) parts.push('It got soaked, and it’s gone stiff as bark. It wants working soft again.');
   if (stack.id === 'fatlamp' && stack.oil) parts.push('There’s fat in it.');
-  if (it.kcal) parts.push(`About ${it.kcal} kcal each.`);
+  if (it.kcal) parts.push(biteWord(it.kcal));
   return parts.join(' ');
 }

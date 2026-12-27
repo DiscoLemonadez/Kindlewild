@@ -2,6 +2,7 @@
 // Only for the eye. None of it can be hunted or picked up, and animals show only where he can see them.
 import { autumnBy, greenBy } from './season.js';
 import * as THREE from 'three';
+import { STYLE } from './style.js';
 import { KINDS, tall } from './world.js';
 import { coreF } from './body.js';
 import { clamp, lerp, smooth } from './rng.js';
@@ -54,8 +55,8 @@ export class Alive {
       const g0 = ground(l.x, l.z) + 0.03; l.life -= dt;
       if (l.y > g0 + 0.02 && !l.rest) { const lift = Math.sin(l.life * 2.3 + l.spin) * 0.5; l.x += (windX * blow * 0.42 + Math.sin(l.life * 3 + l.tint * 9) * 0.5) * dt; l.z += (windZ * blow * 0.42 + Math.cos(l.life * 2.6 + l.tint * 9) * 0.5) * dt; l.y = Math.max(g0, l.y - (0.75 - lift * (0.4 + gust)) * dt); l.spin += l.turn * dt; } else if (!l.rest) { l.rest = 1; l.life = Math.min(l.life, 3); }
       const k = l.size * clamp(l.life / 1.2, 0, 1) * clamp((l.max - l.life) / 0.6, 0, 1); if (k <= 0) continue;
-      M.compose(P.set(l.x, l.y, l.z), Q.setFromEuler(E.set(l.rest ? 0 : Math.sin(l.life * 4 + l.spin) * 0.9, l.spin, l.rest ? 0.1 : Math.cos(l.life * 3.1) * 0.8)), S.setScalar(k));
-      this.leafMesh.setMatrixAt(n, M); this.leafMesh.setColorAt(n++, C.setRGB(lerp(0.3, 0.62, l.tint), lerp(0.25, 0.36, l.tint), 0.06));
+      M.compose(P.set(l.x, l.y, l.z), Q.setFromEuler(E.set(l.rest ? 0 : Math.sin(l.life * 4 + l.spin) * 0.9, l.spin, l.rest ? 0.1 : Math.cos(l.life * 3.1) * 0.8)), S.setScalar(k * (STYLE.calm ? 0.72 : 1)));
+      this.leafMesh.setMatrixAt(n, M); this.leafMesh.setColorAt(n++, STYLE.calm ? C.setRGB(lerp(0.14, 0.30, l.tint), lerp(0.09, 0.19, l.tint), 0.045) : C.setRGB(lerp(0.3, 0.62, l.tint), lerp(0.25, 0.36, l.tint), 0.06));
     }
     this.leafMesh.count = n; this.leafMesh.instanceMatrix.needsUpdate = true; this.leafMesh.instanceColor.needsUpdate = true;
 
@@ -70,12 +71,12 @@ export class Alive {
 
     // ---- his breath, once it is cool enough to show ----
     const cold = smooth(9, 1, env.temp), f = v.person;
-    if ((this.breathWait -= dt) < 0) { this.breathWait = g.moving > 1.5 ? 1.5 : g.moving || g.current ? 2.1 : 3.3; const b = cold > 0.02 && !g.lying && this.breaths.find(q => q.life <= 0);
+    if ((this.breathWait -= dt) < 0) { this.breathWait = g.moving > 2.1 ? 1.5 : g.moving || g.current ? 2.1 : 3.3; const b = cold > 0.02 && !g.lying && this.breaths.find(q => q.life <= 0);
       if (b) { f.head.getWorldPosition(P); const a = p.dir + (v.neck || 0) * 0.9; b.o.position.set(P.x + Math.sin(a) * 0.2, P.y + 0.1, P.z + Math.cos(a) * 0.2); b.vx = Math.sin(a) * 0.4; b.vz = Math.cos(a) * 0.4; b.life = b.max = 1.7; b.k = cold; b.o.visible = true; } }
     for (const b of this.breaths) if (b.life > 0) { b.life -= dt; const u = 1 - b.life / b.max; b.o.position.x += (b.vx * (1 - u) + windX * env.wind * 0.12) * dt; b.o.position.z += (b.vz * (1 - u) + windZ * env.wind * 0.12) * dt; b.o.position.y += 0.2 * dt; b.o.scale.setScalar(0.14 + u * 0.5); b.o.material.opacity = 0.4 * b.k * Math.sin(Math.PI * Math.min(1, u + 0.12)); b.o.material.color.setScalar(0.16 + 0.75 * day + (env.fire > 5 ? 0.2 : 0)); if (b.life <= 0) b.o.visible = false; }
 
     // ---- birds ----
-    const loud = g.moving > 2.4 || (g.current && g.current.phase === 'work' && g.current.sound === 'chop'), fine = day > 0.35 && w.rain < 0.15 && !g.asleep;
+    const loud = g.moving > 3.2 || (g.current && g.current.phase === 'work' && g.current.sound === 'chop'), fine = day > 0.35 && w.rain < 0.15 && !g.asleep;
     if (fine) this.birdWait -= dt * (loud ? 2.5 : g.moving ? 1 : 0.25);
     if (this.birdWait < 0 && fine && (g.moving || loud)) { const t = this.tree(null, 6, 17); this.birdWait = t ? R(70, 170) : 4; if (t) this.burst(t); }
     for (const b of this.birds) if (b.life > 0) {

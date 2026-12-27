@@ -1,7 +1,7 @@
 // Does his head, hood or pack go through a roof? Rays go from his chest to points all over his upper body, in every pose, all over the floor of each shelter.
-// node tools/check-headroom.mjs [tarp|pegged|leanto|brush|pole|log|wigwam|aframe|pithouse|snowhut ...]
+// node tools/check-headroom.mjs [tarp|pegged|leanto|brush|pole|log|wigwam|aframe|pithouse|snowhut|hollow|squares|sagflat|sagside|sagcanvas ...]
 import { page, base, done } from './shot.mjs';
-const want = process.argv.slice(2).length ? process.argv.slice(2) : ['tarp', 'pegged', 'leanto', 'brush', 'pole', 'log', 'wigwam', 'aframe', 'pithouse', 'snowhut', 'canvas'];
+const want = process.argv.slice(2).length ? process.argv.slice(2) : ['tarp', 'pegged', 'leanto', 'brush', 'pole', 'log', 'wigwam', 'aframe', 'pithouse', 'snowhut', 'canvas', 'hollow', 'squares', 'sagflat', 'sagside', 'sagcanvas'];
 await page.setViewportSize({ width: 320, height: 180 }); await page.goto(base + '/test.html?seed=7'); await page.waitForFunction('window.ready', null, { timeout: 60000 });
 await page.evaluate(async () => {
   window.T = await import('three'); window.S = await import('./src/shelter.js'); window.Rm = await import('./src/rooms.js'); window.Lo = await import('./src/lodges.js');
@@ -9,13 +9,14 @@ await page.evaluate(async () => {
   let best = 1e9; for (let r = 0; r < 60; r += 2) for (let a = 0; a < 6.28; a += 0.4) { const x = Math.round(g.p.x + Math.sin(a) * r), z = Math.round(g.p.z + Math.cos(a) * r); if (g.world.bank(x, z) < 6) continue; let lo = 1e9, hi = -1e9; for (let i = -3; i <= 3; i += 1) for (let k = -3; k <= 3; k += 1) { const h = g.world.height(x + i, z + k); lo = Math.min(lo, h); hi = Math.max(hi, h); } const s = hi - lo + [...g.world.near(x, z, 4)].length * 0.4 + r * 0.004; if (s < best) { best = s; window.home = { x, z }; } }
   window.build = kind => {
     for (const t of [...g.things]) g.removeThing(t); g._rooms = null; const { x, z } = home;
+    const sag = kind.startsWith('sag') ? 0.9 : 0; if (sag) kind = { sagflat: 'tarp', sagside: 'pegged', sagcanvas: 'canvas' }[kind];          // bellied down under snow
     if (kind === 'tarp' || kind === 'pegged' || kind === 'leanto') {
       const type = kind === 'leanto' ? 'leanto' : 'tarp', [a, b] = [-1.7, 1.7].map(k => S.anchorOf(g.addThing({ type: 'post', x: x + k, z, firm: true })));
-      return [g.addThing({ ...S.between(type, a, b), side: kind === 'tarp' ? 0 : 1, bed: 0, bedWet: 0, ribs: 2, thatch: 8, thatchWet: 0 })];
+      return [g.addThing({ ...S.between(type, a, b), side: kind === 'tarp' ? 0 : 1, sag, bed: 0, bedWet: 0, ribs: 2, thatch: 8, thatchWet: 0 })];
     }
-    const canvas = kind === 'canvas'; if (canvas) kind = 'pole';
-    if (Rm.STYLES[kind]) { const [w, d] = Rm.STYLES[kind].size, b = Rm.layOut(g, { style: kind, x0: x - 1, z0: z - 1, w, d, side: 0 }), q = Rm.parts(g, b); for (const t of q.walls) { t.done = 9; t.done = Rm.stepsOf(t).length; g.touch(t); } for (const t of q.roofs) { if (canvas) t.skin = 'tarp'; t.rafters = Rm.rafters(t); t.cover = Rm.covers(t); g.touch(t); } return [...q.roofs, ...q.walls.filter(t => t.door)]; }
-    return [g.addThing({ type: 'lodge', kind, x, z, rot: 0, items: [], done: Lo.lodgeSteps({ kind }), skin: Array(12).fill('bark') })];
+    const canvas = kind === 'canvas'; const squares = kind === 'squares'; if (canvas || squares) kind = 'pole';
+    if (Rm.STYLES[kind]) { const [w, d] = Rm.STYLES[kind].size, b = Rm.layOut(g, { style: kind, x0: x - 1, z0: z - 1, w, d, side: 0 }), q = Rm.parts(g, b); for (const t of q.walls) { t.done = 9; t.done = Rm.stepsOf(t).length; g.touch(t); } if (squares) { for (const t of q.roofs) g.removeThing(t); const b0 = q.walls[0], xs = q.walls.map(t => t.x), zs = q.walls.map(t => t.z), x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs), up = b0.base + Rm.TALL, all = []; for (let i = x0 + .5; i < x1; i++) for (let k = z0 + .5; k < z1; k++) all.push(g.addThing({ type: 'slab', skin: 'boughs', x: i, z: k, rot: 0, way: 1, up, su: 0, sv: 0, far: 0, poles: 2, cover: 2, w: 1, d: 1 })); return [...all, ...q.walls.filter(t => t.door)]; } for (const t of q.roofs) { if (canvas) { t.skin = 'tarp'; t.sag = sag; } t.rafters = Rm.rafters(t); t.cover = Rm.covers(t); g.touch(t); } return [...q.roofs, ...q.walls.filter(t => t.door)]; }
+    return [g.addThing({ type: 'lodge', kind, x, z, rot: 0, side: 1, items: [], done: Lo.lodgeSteps({ kind }), skin: Array(12).fill('bark') })];
   };
   const v3 = new T.Vector3(), from = new T.Vector3(), ray = new T.Raycaster();
   // The roof as triangles in the world, taken once. Only those near him and facing up or down count: a wall he brushes is not a ceiling.

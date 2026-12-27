@@ -15,11 +15,45 @@ export function findPath(g, to, reach) {
   if (!found) return stretch(g, g.p, to, reach);
   // What can be reached from this side of the wall needs no walk round to the door.
   const out = []; let at = g.p; for (const [p, q] of found.way) { out.push(...stretch(g, at, p, 0.15), p, q); at = q; }
-  return [...out, ...stretch(g, at, to, reach)];
+  const end = stretch(g, at, to, reach), all = [...out, ...end]; all.more = end.more; return all;
+}
+
+// The way round a pond or a lake too wide for the small steps below: looked for in long strides, as a man looks along the shore.
+// Returns the turning points, the last one the goal itself. Null when there is no such way.
+function round(from, to, reach, water) {
+  const L = Math.hypot(to.x - from.x, to.z - from.z), S = Math.max(2.5, Math.min(8, L / 30)), want = Math.max(S, reach * 0.9);
+  const free = (a, b) => { const n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 1.2); for (let k = 1; k <= n; k++) if (water(a.x + (b.x - a.x) * k / n, a.z + (b.z - a.z) * k / n)) return false; return true; };
+  const at = (i, j) => ({ x: from.x + i * S, z: from.z + j * S }), h = q => Math.hypot(q.x - to.x, q.z - to.z), key = (i, j) => (i + 2000) * 4096 + j + 2000;
+  const open = [{ i: 0, j: 0, at: { x: from.x, z: from.z }, c: 0, f: L, p: null }], best = new Map([[key(0, 0), 0]]); let found = null, n = 0;
+  while (open.length && n++ < 6000) {
+    let m = 0; for (let q = 1; q < open.length; q++) if (open[q].f < open[m].f) m = q;
+    const cur = open[m]; open[m] = open[open.length - 1]; open.pop(); if (cur.c > best.get(key(cur.i, cur.j))) continue;
+    if (h(cur.at) <= want && (reach > S || free(cur.at, to))) { found = cur; break; }
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+      if (!a && !b) continue; const i = cur.i + a, j = cur.j + b, c = cur.c + S * (a && b ? 1.414 : 1), k = key(i, j); if (c >= (best.get(k) ?? 1e9)) continue;
+      const q = at(i, j); if (!free(cur.at, q)) continue; best.set(k, c); open.push({ i, j, at: q, c, f: c + h(q), p: cur });
+    }
+  }
+  if (!found) return null;
+  const pts = [to]; for (let q = found; q.p; q = q.p) pts.unshift(q.at);
+  const out = []; let a = from; for (let i = 0; i < pts.length; i++) { if (pts[i + 1] && free(a, pts[i + 1])) continue; out.push(pts[i]); a = pts[i]; }
+  return out;
+}
+// Walks the first of those legs with the small steps, and leaves the rest for when he gets there.
+function skirt(g, from, to, reach, water) {
+  const legs = round(from, to, reach, water); if (!legs || legs.length < 2) return null;
+  const out = []; let at = from, gone = 0;
+  for (let i = 0; i < legs.length; i++) {
+    const last = i === legs.length - 1, L = Math.hypot(legs[i].x - at.x, legs[i].z - at.z); if (last && gone + L > 45) break;
+    const way = stretch(g, at, legs[i], last ? reach : 0.8, false, water, true); if (!last && L <= 38) way.push(legs[i]);
+    out.push(...way); if (last) return out; gone += L; if (L > 38 || gone > 45) break; at = legs[i];
+  }
+  out.more = true; return out;
 }
 
 // fine: a second look with small steps, for getting out of a tight place such as the gap between a hut, its fire and a tree.
-function stretch(g, from, to, reach, fine = false, water = fine ? null : shun(g, from, to)) {
+function stretch(g, from, to, reach, fine = false, water = fine ? null : shun(g, from, to), leg = false) {
+  if (water && !leg) { const way = skirt(g, from, to, reach, water); if (way) return way; }
   const CELL = fine ? 0.2 : COARSE;
   const dist = Math.hypot(to.x - from.x, to.z - from.z);
   // Long trips are planned one stretch at a time.
@@ -74,7 +108,8 @@ function stretch(g, from, to, reach, fine = false, water = fine ? null : shun(g,
       open.push({ i, j, c, f: c + h(i, j) * 1.05, p: cur });
     }
   }
-  if (!found && water) return stretch(g, from, to, reach, false, null);              // no better way: straight in, and the water gives its own warning
+  if (!found && water && water.dry) return stretch(g, from, to, reach, false, shun(g, from, to, false), leg);      // not with dry feet, but still by the shallow places
+  if (!found && water) return stretch(g, from, to, reach, false, null, leg);              // no better way: straight in, and the water gives its own warning
   if (!found && !fine && !open.length && n < 800) return stretch(g, from, to, reach, true);
   const pts = [];
   for (let q = found || closest; q && q.p; q = q.p) pts.unshift({ x: ox + q.i * CELL, z: oz + q.j * CELL });

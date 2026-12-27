@@ -1,6 +1,6 @@
 // The body, in real units: kilocalories, litres, watts and degrees.
 import { clamp, lerp, smooth } from './rng.js';
-import { furClo, furWords } from './furs.js';
+import { furClo, furWind, furWords } from './furs.js';
 import { ifHurts } from './injuries.js';
 
 export const BUILDER = {
@@ -15,6 +15,9 @@ export const CLOTHES = {
   sweater: { name: 'Wool sweater', clo: 0.5, hold: 0.5, shed: 0 },
   jacket:  { name: 'Canvas jacket', clo: 0.35, hold: 0.6, shed: 0.75, wind: 0.6 },
 };
+
+// Long wool underwear, which stays on. It counts as part of the shirt and trousers until they come off. b.under is how wet it is, 0 to 1.
+const UNDER = { clo: 0.3, hold: 0.3 };
 
 const F = c => c * 9 / 5 + 32;
 const C = f => (f - 32) * 5 / 9;
@@ -32,15 +35,22 @@ export function newBody(who) {
   };
 }
 
+// A load on the back, in the four steps he would tell it in. The first he can run with, and past the second he can only walk.
+export const LOADS = [['Light', 'I can still run with this.'], ['Medium load', 'I can walk with this all day. Running is out.'], ['Heavy load', 'My shoulders know about it. No going fast.'], ['CRUSHING WEIGHT', 'I’m bent double. Something has to come out.']];
+export const loadStep = (who, lb) => (lb <= RUNS ? 0 : lb <= who.workLb ? 1 : lb <= who.heavyLb ? 2 : 3);
+export const RUNS = 40;
 export const weightKg = b => b.fatKg + b.leanKg + 1.6 * b.quick / 1600;
 export const lostShare = b => Math.max(0, 1 - (weightKg(b) + 0) / (b.startKg + 1.5));
 export const coreF = b => F(b.core);
 export const wetness = b => {
   let w = 0, h = 0;
   for (const k in CLOTHES) if (!b.off[k]) { w += b.worn[k]; h += CLOTHES[k].hold; }
+  if (b.off.shirt) { w += UNDER.hold * (b.under || 0); h += UNDER.hold; }
   return h ? w / h : 0;
 };
 export const waterShare = b => b.thirst / b.startKg;
+// How short of water he is, as a share of his weight: when the headache comes, when it keeps him from sleeping, when he is in real trouble, and the end.
+export const DRY = { ache: 0.055, sleepless: 0.075, bad: 0.08, dead: 0.115 };
 
 /*
   Advance the body by dt game minutes.
@@ -63,12 +73,14 @@ export function stepBody(b, env, met, dt, asleep) {
     clo += c.clo * (1 - 0.6 * soak) * (1 - 0.4 * torn);
     windproof = Math.max(windproof, (c.wind || 0) * (1 - soak * 0.4) * (1 - 0.6 * torn));
   }
+  if (b.off.shirt) clo += UNDER.clo * (1 - 0.6 * (b.under || 0));
   if (b.stuff && !b.off.jacket) {                                                      // grass or moss in the jacket, until it is damp or flat
     b.stuff.wet = clamp(b.stuff.wet + ((b.worn.jacket / CLOTHES.jacket.hold) * 1.2 - b.stuff.wet) * (1 - Math.exp(-h / 1.5)), 0, 1);
     b.stuff.k -= h * (met > 2.6 ? 0.07 : 0.025);
     clo += 0.7 * b.stuff.k * (1 - 0.8 * b.stuff.wet);
     if (b.stuff.k < 0.1) b.stuff = null;
   } else if (b.stuff) b.stuff = null;
+  windproof = Math.max(windproof, furWind(b));
   clo += furClo(b);                                                                    // a lot of heat leaves by the head
   const ms = env.wind * 0.447 * (1 - windproof * 0.6) + (met > 2 ? 0.6 : 0.1);
   const air = 1 / (0.61 + 1.9 * Math.pow(ms * 10, 0.5) / 3.16);                        // still air layer, in clo
@@ -114,6 +126,10 @@ export function stepBody(b, env, met, dt, asleep) {
     dried += Math.min(b.worn[k], drying);
     b.worn[k] = clamp(b.worn[k] - drying, 0, c.hold);
   }
+  if (b.off.shirt) {
+    const open = b.off.jacket && b.off.sweater, drying = (0.02 + (open ? 0.03 : 0.01) * dryAir + env.fire / 130 * 0.16 + env.sun * 0.05) * h, was = (b.under || 0) * UNDER.hold;
+    dried += Math.min(was, drying); b.under = clamp((was + (env.rain * (open ? 0.4 : 0.1) + sweatL * 0.2) * h - drying) / UNDER.hold, 0, 1);
+  }
   b.dryRate = env.fire > 40 || env.sun > 0.5 ? dried / h * 0.3 : dried / h;              // a fire or the sun pays for the drying
   b.feet = clamp(b.feet - (0.06 + env.fire / 130 * 0.5) * h, 0, 1);
 
@@ -135,7 +151,8 @@ export function stepBody(b, env, met, dt, asleep) {
   b.leanKg -= rest / perKg * leanShare;
 
   // ---- water ----
-  b.thirst += (1.0 / 24 + (met - 1) * 0.022 + sweatL) * h;
+  // He opens his collar and rolls his sleeves as he warms, so part of the heat leaves without costing him sweat.
+  b.thirst += (1.0 / 24 + (met - 1) * 0.015 + sweatL * 0.7) * h;
   b.thirst = Math.max(0, b.thirst);
 
   // ---- illness and fever cost water. hurts.js says when they come and go ----
@@ -159,13 +176,13 @@ export function stepBody(b, env, met, dt, asleep) {
   b.fear = clamp(b.fear + (alone + (env.sheltered ? -4 : 0)) * h, 0, 100);
   // Spirits drift, over most of a day, towards where the way he lives would leave them. One bad thing makes him low; several together take him to the bottom.
   const down = (b.core < 36.2 ? 22 : 0) + clamp(b.shiver / 5, 0, 14) + wetness(b) * 22 + (b.quick < 250 ? 15 : b.quick < 600 ? 7 : 0) + smooth(0.05, 0.25, lost) * 20
-    + smooth(0.02, 0.06, waterShare(b)) * 16 + b.fear * 0.22 + b.sick * 26 + (b.fever || 0) * 14 + Math.min(1, pain(b)) * 10 + smooth(65, 100, b.tired) * 15 + (env.dark && !env.lit && !asleep ? 8 : 0);
+    + smooth(0.03, DRY.bad, waterShare(b)) * 16 + b.fear * 0.22 + b.sick * 26 + (b.fever || 0) * 14 + Math.min(1, pain(b)) * 10 + smooth(65, 100, b.tired) * 15 + (env.dark && !env.lit && !asleep ? 8 : 0);
   const up = (env.fire > 25 ? (env.dark ? 20 : 6) : 0) + env.sun * 7 + (b.quick > 1100 ? 6 : 0) + (env.sheltered && env.weather && env.weather.rain > 0.1 ? 6 : 0);
   b.mood = clamp(b.mood + (clamp(56 - down + up, -15, 100) - b.mood) * (1 - Math.exp(-h / 18)), 0, 100);
 
   // ---- the end ----
   if (b.core < 28) b.dead = 'cold';
-  else if (waterShare(b) > 0.115) b.dead = 'thirst';
+  else if (waterShare(b) > DRY.dead) b.dead = 'thirst';
   else if (1 - weightKg(b) / b.startKg > 0.45 || b.leanKg < b.startKg * 0.5) b.dead = 'hunger';
   return { loss, gain, balance, burn, sweatL, clo };
 }
@@ -193,7 +210,7 @@ export function hindrance(b) {
   let k = 1;
   k += b.numb * 0.7 + smooth(60, 85, b.tired) * 0.3 + smooth(82, 100, b.tired) * 0.7 + (b.quick < 250 ? 0.25 : 0);
   k += smooth(0.05, 0.25, lostShare(b)) * 1.2 + handSlow(b) + b.sick * 0.6 + (b.fever || 0) * 0.4 + smooth(38, 5, b.mood) * 0.35;
-  k += smooth(0.045, 0.09, waterShare(b)) * 0.8 + (b.breath < 15 ? 0.5 : 0);
+  k += smooth(DRY.ache, 0.1, waterShare(b)) * 0.8 + (b.breath < 15 ? 0.5 : 0);
   return k;
 }
 
@@ -221,9 +238,9 @@ export function feelings(b) {
   if (wet > 0.65) add(2, 'Soaked', 'Wet clothes have lost most of their warmth.');
   else if (wet > 0.3) add(1, 'Wet clothes', 'They will steal heat once the work stops.');
   else if (wet > 0.12) add(0, 'Damp clothes', 'A little damp. A fire or a breeze will dry them.');
-  if (b.off.boots) add(1, 'Barefoot', ifHurts('Cold, slow, and one sharp stone from trouble.', 'Cold, and slow going.')); else if (b.feet > 0.45) add(1, 'Wet boots', ifHurts('Cold feet, and blisters later.', 'Cold feet. They need a fire.'));
-  if (w > 0.075) add(3, 'Badly dried out', 'Dizzy. The head pounds with every step.');
-  else if (w > 0.045) add(2, 'Very thirsty', 'A headache is starting.');
+  if (b.off.boots) add(1, 'No boots on', ifHurts('Cold, slow, and one sharp stone from trouble.', 'Cold, and slow going.')); else if (b.feet > 0.45) add(1, 'Wet boots', ifHurts('Cold feet, and blisters later.', 'Cold feet. They need a fire.'));
+  if (w > DRY.bad) add(3, 'Badly dried out', 'Dizzy. The head pounds with every step.');
+  else if (w > DRY.ache) add(2, 'Very thirsty', 'A headache is starting.');
   else if (w > 0.014) add(w > 0.025 ? 1 : 0, 'Thirsty', 'Water soon.');
   if (b.quick < 150) add(2, 'Running on empty', 'Quick energy is gone. Cold, slow and clumsy.');
   else if (b.quick < 600) add(1, 'Hungry', 'The stomach has given up growling.');
@@ -250,9 +267,9 @@ export function vitals(b, env) {
   const row = (name, words, at, notes, bad) => ({ name, words, at, note: notes[at], level: at <= bad[0] ? 2 : at <= bad[1] ? 1 : 0 }), q = warmth(b);
   return [
     { name: 'Warmth', words: WARMTH, at: q.step, note: q.note, level: q.level },
-    row('Clothes', ['Soaked', 'Wet', 'Damp', 'Dry'], 3 - pick(wet, 0.12, 0.3, 0.65), ['Wet clothes have lost most of their warmth. Hang on to a fire.', 'They steal heat once the work stops.', 'A fire or a breeze will dry them.', 'Holding their warmth.'], [0, 1]),
+    row('Clothes', ['Soaked', 'Wet', 'Damp', 'Dry'], 3 - pick(wet, 0.12, 0.3, 0.65), ['Wet clothes have lost most of their warmth. They should hang by a fire.', 'They steal heat once the work stops.', 'A fire or a breeze will dry them.', 'Holding their warmth.'], [0, 1]),
     row('Food', ['Empty', 'Hungry', 'Peckish', 'Not hungry', 'Well fed'], pick(b.quick, 150, 600, 1000, 1350), ['Quick energy is gone. Cold, slow and clumsy.', 'The stomach has given up growling.', 'Food keeps coming to mind.', 'Running on what I ate before.', 'Plenty to work on.'], [0, 1]),
-    row('Water', ['Badly dried out', 'Very thirsty', 'Thirsty', 'Dry mouth', 'Not thirsty'], 4 - pick(w, 0.006, 0.014, 0.045, 0.075), ['Dizzy. The head pounds with every step.', 'A headache is starting.', 'I need to drink soon.', 'A drink would be good.', 'Fine for now.'], [1, 2]),
+    row('Water', ['Badly dried out', 'Very thirsty', 'Thirsty', 'Dry mouth', 'Not thirsty'], 4 - pick(w, 0.006, 0.014, DRY.ache, DRY.bad), ['Dizzy. The head pounds with every step.', 'A headache is starting.', 'I need to drink soon.', 'A drink would be good.', 'Fine for now.'], [1, 2]),
     row('Energy', ['Exhausted', 'Tired', 'Slowing down', 'Fresh'], 3 - pick(b.tired, 30, 62, 85), ['Asleep on both feet.', 'Everything takes longer.', 'Still going, with less in it.', 'Ready for work.'], [0, 1]),
     row('Breath', ['Gasping', 'Breathing hard', 'Easy'], pick(b.breath, 25, 65), ['Rest a moment.', 'Hard work. It comes back when I slow down.', 'Slow and even.'], [-1, 0]),
     row('Hands', ['Numb', 'Stiff', 'Nimble'], 2 - pick(b.numb, 0.15, 0.4), ['Small things keep slipping. Fire making is a gamble.', 'Cold fingers. Fine work is slower.', 'They do what I tell them.'], [0, -1]),
@@ -269,7 +286,7 @@ export function heatWords(b, env, moving) {
   if (env.wind > 2) out.push([env.wind > 10 ? 'Hard wind' : env.wind > 5 ? 'Steady wind' : 'Light breeze', -1]);
   if (env.rain > 0.05) out.push([env.rain > 0.6 ? 'Heavy rain on me' : 'Rain on me', -1]);
   if (wetness(b) > 0.12) out.push([wetness(b) > 0.3 ? 'Wet clothes' : 'Damp clothes', -1]);
-  if (b.off.jacket || b.off.sweater) out.push(['Layers taken off', -1]);
+  if (b.off.shirt) out.push([b.off.jacket && b.off.sweater ? 'Only my long underwear on' : 'No shirt or trousers', -1]); else if (b.off.jacket || b.off.sweater) out.push(['Layers taken off', -1]);
   if (b.stuff) out.push(b.stuff.wet > 0.4 ? ['Wet stuffing in the jacket', -1] : ['Stuffing in the jacket', 1]);
   if (b.wear && b.wear.mitts) out.push(['Hat and mitts', 1]);
   out.push(...furWords(b));
@@ -288,8 +305,8 @@ export function bodyParts(b, env) {
   const f = coreF(b), w = waterShare(b), soak = k => (b.off[k] ? 0 : b.worn[k] / CLOTHES[k].hold), out = {};
   const part = (id, name, ...signs) => { const s = signs.filter(x => x[0]).sort((a, c) => c[0] - a[0]); out[id] = { name, level: s.length ? s[0][0] : 0, text: s.length ? s.slice(0, 2).map(x => x[1]).join(' ') : 'Sound.' }; };
   const own = id => (b.hurts || []).filter(q => q.part === id).map(hurtWords);
-  const wet = Math.max(soak('jacket'), soak('sweater'), soak('shirt'));
-  part('head', 'Head', ...own('head'), [b.fever > 0.35 ? 2 : 0, 'Burning up.'], [w > 0.075 ? 3 : w > 0.045 ? 2 : 0, w > 0.075 ? 'Dizzy from lack of water.' : 'A headache. I need water.'], [f < 92 ? 3 : 0, 'Thoughts come slowly.'], [b.tired > 85 ? 2 : b.tired > 62 ? 1 : 0, 'Heavy eyes.']);
+  const wet = Math.max(soak('jacket'), soak('sweater'), b.off.shirt ? b.under || 0 : soak('shirt'));
+  part('head', 'Head', ...own('head'), [b.fever > 0.35 ? 2 : 0, 'Burning up.'], [w > DRY.bad ? 3 : w > DRY.ache ? 2 : 0, w > DRY.bad ? 'Dizzy from lack of water.' : 'A headache. I need water.'], [f < 92 ? 3 : 0, 'Thoughts come slowly.'], [b.tired > 85 ? 2 : b.tired > 62 ? 1 : 0, 'Heavy eyes.']);
   part('chest', 'Chest', ...own('chest'), [f < 92 ? 3 : f < 95.5 ? 2 : b.shiver > 8 ? 1 : 0, f < 95.5 ? 'Cold right through.' : 'Shivering.'], [wet > 0.65 ? 2 : wet > 0.3 ? 1 : 0, 'Wet cloth against the skin.'], [b.breath < 25 ? 1 : 0, 'Out of breath.'], [f > 100.8 ? 1 : 0, 'Overheated.']);
   part('belly', 'Stomach', [b.sick > 0.2 ? 2 : b.sick > 0 ? 1 : 0, b.sick > 0.2 ? 'Cramps. Nothing stays in me.' : 'Still tender.'], [b.quick < 150 ? 2 : b.quick < 600 ? 1 : 0, b.quick < 150 ? 'Empty, and past growling.' : 'Hungry.']);
   const load = env.load > 90 ? 2 : env.load > 60 ? 1 : 0, arms = [b.tired > 85 ? 1 : 0, 'Weak and slow.'];

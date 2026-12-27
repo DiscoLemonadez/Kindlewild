@@ -1,35 +1,56 @@
-// The pack and body screens, with the real mouse: drag, turn, tabs, setting the pack down and walking off.
+// The bag with the character beside it, with the real mouse: drag, turn, belt, words only, setting the bag down and walking off.
 import {page,done,snap,start} from './ui.mjs';
 const ok=(c,t)=>console.log(c?'ok  ':'FAILED',t);
 await page.setViewportSize({width:1280,height:720});await start('7');
-const run=f=>page.evaluate(f), inn=id=>page.evaluate(id=>{const s=game.goods().find(s=>s.id===id);return s?`${s.in} ${s.x} ${s.y} ${s.turn?1:0}`:'none'},id);
-await run(()=>{for(const [i,n] of [['bag',1],['bottle',1],['bark',4],['twigs',3],['split',5],['cord',2],['pemmican',12],['berries',2]])for(let k=0;k<n;k++)game.put(i,.05);game.tidy()});
-await page.keyboard.press('i');await page.waitForTimeout(300);await snap('pk1');
-const rect=q=>page.evaluate(q=>{const r=document.querySelector(q).getBoundingClientRect();return{x:r.x,y:r.y}},q),tile=k=>rect(`[data-key="${k}"]`),key=async id=>{const [a,x,y]=(await inn(id)).split(' ');return `${a}-${x}-${y}`};
-const drag=async(id,to,turn)=>{const b=await tile(await key(id));await page.mouse.move(b.x+10,b.y+10);await page.mouse.down();await page.mouse.move(b.x+30,b.y+22,{steps:3});if(turn)await page.keyboard.press('r');await page.mouse.move(to[0],to[1],{steps:5});return()=>page.mouse.up()};
-const grid=k=>rect(`[data-grid="${k}"]`),tab=async k=>{const b=await rect(`.tabs [data-pocket="${k}"]`);return[b.x+12,b.y+10]};
+const run=f=>page.evaluate(f),wait=n=>page.waitForTimeout(n),inn=id=>page.evaluate(id=>{const s=game.goods().find(s=>s.id===id);return s?`${s.in} ${s.x} ${s.y} ${s.turn?1:0}`:'none'},id);
+await run(()=>{for(const [i,n] of [['knife',1],['bag',1],['bottle',1],['bark',4],['twigs',3],['split',5],['cord',2],['pemmican',12],['berries',2]])for(let k=0;k<n;k++)game.put(i,.05);game.stack('bottle').water=.5;game.tidy()});
+await page.keyboard.press('Tab');await wait(300);await snap('pk1');
+const rect=q=>page.evaluate(q=>{const r=document.querySelector(q).getBoundingClientRect();return{x:r.x,y:r.y,w:r.width,h:r.height}},q),key=async id=>{const [a,x,y]=(await inn(id)).split(' ');return `${a}-${x}-${y}`};
+const drag=async(id,to,turn)=>{const b=await rect(`[data-key="${await key(id)}"]`);await page.mouse.move(b.x+10,b.y+10);await page.mouse.down();await page.mouse.move(b.x+30,b.y+22,{steps:3});if(turn)await page.keyboard.press('r');await page.mouse.move(to[0],to[1],{steps:5});return()=>page.mouse.up()};
 const half=process.argv[2];let up;
-{const at=await run(()=>{const r=[];for(const b of [...document.querySelectorAll('.tabs button')].map(b=>b.dataset.pocket)){document.querySelector(`.tabs [data-pocket="${b}"]`).click();r.push(Math.round(document.querySelector('.tabs').getBoundingClientRect().y))}document.querySelector('.tabs [data-pocket="main"]').click();return r});ok(new Set(at).size===1,'the tabs stay put whichever pocket is open: '+at)}
 if(!half||half==='1'){
-let m=await grid('main');up=await drag('axe',[m.x+3*36+10,m.y+3*36+10]);await snap('pk2');await up();ok((await inn('axe')).startsWith('main'),'axe dragged into the main compartment: '+await inn('axe'));
-up=await drag('axe',[m.x+2*36+10,m.y+5*36+14],true);await up();ok((await inn('axe')).endsWith(' 1'),'turned with R: '+await inn('axe'));
-up=await drag('ferro',await tab('hip'));await up();ok((await inn('ferro')).startsWith('hip'),'ferro dropped on the hip belt tab: '+await inn('ferro'));
-}
-if(!half||half==='3'){
-await page.click('.tabs [data-pocket="main"]');up=await drag('twigs',await tab('front'));await page.waitForTimeout(600);ok(await page.locator('[data-grid="front"]').count()===1,'resting on a tab opens it');await up();ok((await inn('twigs')).startsWith('front'),'and it can be dropped there: '+await inn('twigs'));
-}
-if(!half||half==='2'){
-await page.click('.tabs [data-pocket="straps"]');await snap('pk3');ok(await page.locator('[data-grid="straps"] .tile').count()===1,'bedroll on the straps');
-await page.click('[data-grid="straps"] .tile');await page.click('#ctx button:has-text("Move it to")');console.log('     menu:',(await page.locator('#ctx').innerText()).replace(/\n+/g,', '));ok(await page.locator('#ctx button:has-text("Lid")').count()===0&&await page.locator('#ctx button:has-text("arms")').count()===0,'the menu offers only pockets it fits, and never my arms');await page.keyboard.press('Escape');
-await run(()=>game.move(game.stack('ferro'),'pockets'));const lb=await run(()=>game.load());await page.click('.act:has-text("Set it down")');await run(()=>idle());ok(await run(()=>!!game.bag),'pack set down');ok(await run(()=>game.load())<lb-8,'lighter without it');
-await page.waitForTimeout(300);await snap('pk4');ok(await page.locator('text=set down beside me').count()===1,'still open to me beside it');
-await page.click('.x');await run(async()=>{view.zoomTo=view.zoom=15;await frames(4)});await snap('pk5');
-await run(()=>{game.p.x+=30;game.updateEnv(0)});await page.keyboard.press('i');await page.waitForTimeout(300);ok(await page.locator('text=not here').count()===1,'out of reach from 30 m');ok(await run(()=>!game.has('bark')&&game.has('ferro')),'only what is on me is usable');
-await run(()=>{const s=game.serialize();window.saved=s});await run(()=>{game.order({label:'x',time:0,at:{x:game.bag.x,z:game.bag.z},reach:1,done(){game.wearPack()}});idle()});ok(await run(()=>!game.bag&&game.has('bark')),'picked up again with everything in it');
+ok(await page.locator('.tabs, .packmap').count()===0&&await page.locator('[data-grid="bag"]').count()===1,'one bag, no pockets');
+const text=await page.locator('#panel').innerText();ok(!/\d\s*(lb|L|kcal|%|°)|\d\.\d|out of 10/i.test(text),'no weights, measures or scores on the screen');ok(!/\d/.test(await page.locator('.me').innerText()),'no numbers about the body');ok(await page.locator('.state').count()>=6,'how he is, in words');
+ok(await page.locator('.doll .slot').count()===11,'a slot for each piece he can wear');const p=await rect('#panel');ok(p.y>=0&&p.y+p.h<=720&&p.x>=0,'the screen fits 1280 by 720: '+JSON.stringify(p));ok(await run(()=>['#panel','.me','.well'].every(q=>{const e=document.querySelector(q);return e.scrollHeight<=e.clientHeight+1})),'and nothing on it needs scrolling');
+const g=await rect('[data-grid="bag"]'),c=g.w/10;up=await drag('axe',[g.x+7*c+10,g.y+7*c+10]);await snap('pk2');await up();ok((await inn('axe')).startsWith('bag'),'axe dragged from the belt into the bag: '+await inn('axe'));
+up=await drag('axe',[g.x+6*c+10,g.y+7*c+14],true);await up();ok((await inn('axe')).endsWith(' 1'),'turned with R: '+await inn('axe'));
+const m=await rect('.me');up=await drag('axe',[m.x+150,m.y+150]);ok(await page.locator('.belt.taking').count()===1,'the belt lights up for it');await up();ok((await inn('axe')).startsWith('belt'),'and it goes back on the belt by dropping it on him: '+await inn('axe'));
+up=await drag('pemmican',[m.x+150,m.y+150]);await up();ok((await inn('pemmican')).startsWith('bag'),'food stays in the bag');
 }
 if(!half||half==='4'){
-if(half)await page.keyboard.press('i');await page.keyboard.press('i');await run(()=>{const b=game.body;b.hand=.6;b.feet=.6;b.worn.jacket=.3;b.thirst=4.8;b.quick=400});await page.keyboard.press('b');await page.waitForTimeout(300);await snap('pk6');
-await page.click('.figure [data-part="legL"]');ok((await page.innerText('.spot')).includes('Left leg'),'clicking a leg shows it');await page.click('.wear .act >> nth=0');await run(()=>idle());await page.waitForTimeout(900);await snap('pk7');ok(await run(()=>game.body.off.jacket),'jacket off from the screen');
-await page.keyboard.press('b');await run(async()=>{view.zoomTo=view.zoom=15;await frames(4)});await snap('pk8');
+const f=await rect('[data-ground]');up=await drag('split',[f.x+300,f.y+f.h/2]);await up();await wait(300);ok(await run(()=>game.things.some(t=>t.type==='pile')),'dropped on the ground beside it, it is put down');await snap('pk3');
+const tile=async(id,box='box')=>rect(`[data-key="${await page.evaluate(id=>[...document.querySelectorAll('[data-grid="box"] .tile')].find(b=>b.getAttribute('aria-label').startsWith(id)).dataset.key,id)}"]`),sum=id=>page.evaluate(id=>game.goods().filter(s=>s.id===id).reduce((n,s)=>n+s.n,0),id);
+const there=async id=>page.evaluate(id=>game.things.filter(t=>t.type==='pile').flatMap(t=>t.items).filter(s=>s.id===id).reduce((n,s)=>n+s.n,0),id);
+const all=await sum('split')+await there('split');let t=await tile('Split');await page.mouse.click(t.x+10,t.y+10);await run(()=>idle());await wait(400);ok(await there('split')===0&&await sum('split')===all,'a click on it takes it, and it finds its own place in the bag');
+await run(()=>{game.addThing({type:'wicker',x:game.p.x-.8,z:game.p.z,rot:0,q:.9,items:[{id:'grubs',n:6,wet:0}]});game.addThing({type:'store',kind:'pit',x:game.p.x,z:game.p.z+1.2,items:[],depth:2});game.emit('pack')});await wait(900);
+ok((await page.locator('.places').innerText()).replace(/\s+/g,' ')==='Ground Basket Cold cache','a basket and a cache in reach have their own names');await page.click('.places >> text=Basket');await wait(200);t=await tile('Grubs').catch(()=>null);ok(!!t,'the basket opens as the same grid');await snap('pk13');
+const bag=await rect('[data-grid="bag"]'),q=bag.w/10;await page.mouse.move(t.x+12,t.y+12);await page.mouse.down();await page.mouse.move(t.x+30,t.y+20,{steps:3});await page.mouse.move(bag.x+8*q+q/2,bag.y+8*q+q/2,{steps:5});await page.mouse.up();await run(()=>idle());await wait(300);ok((await inn('grubs')).startsWith('bag 8 8'),'dragged out of the basket to a square of my own choice: '+await inn('grubs'));
+const w=await rect('.beside .grid');up=await drag('cord',[w.x+w.w/2,w.y+w.h/2]);await up();await run(()=>idle());await wait(300);ok(await run(()=>game.things.find(t=>t.type==='wicker').items.some(s=>s.id==='cord')),'cord goes in the basket');
+up=await drag('axe',[w.x+w.w/2,w.y+w.h/2]);await wait(100);ok(await page.locator('.mark.no').count()===1,'an axe does not');await up();await run(()=>idle());ok((await inn('axe')).startsWith('belt'),'and stays where it was');
+const c=await page.locator('[data-box]',{hasText:'Cold cache'}).boundingBox();up=await drag('berries',[c.x+20,c.y+10]);await up();await run(()=>idle());await wait(300);ok(await run(()=>game.things.find(t=>t.kind==='pit').items.some(s=>s.id==='berries')),'dropped on its name, berries go in the cache');
+await page.click('.places >> text=Ground');await run(()=>{for(const [i,n] of [['stone',2],['roots',1],['bone',2]])game.drop(i,n,0)});await wait(900);await page.click('text=Pick everything up');await run(()=>idle());await wait(300);ok(await there('stone')+await there('roots')+await there('bone')===0&&await sum('stone')===2,'everything is picked up, one after another');
+}
+if(!half||half==='2'){
+await page.click(`[data-key="${await key('bottle')}"]`);const menu=(await page.locator('#ctx').innerText()).replace(/\n+/g,', ');console.log('     menu:',menu);ok(!/Move it to|Lid|Front|Straps/.test(menu)&&/on my belt/.test(menu),'the menu names no pockets, and offers the belt');await page.locator('#ctx button',{hasText:'Hang it on my belt'}).click();await wait(200);ok((await inn('bottle')).startsWith('belt'),'and hangs it there');
+const lb=await run(()=>game.load());await page.click('.act:has-text("Set it down")');await run(()=>idle());ok(await run(()=>!!game.bag),'bag set down');ok(await run(()=>game.load())<lb-8,'lighter without it');
+await wait(300);await snap('pk4');ok(await page.locator('text=My bag, beside me').count()===1,'still open to me beside it');
+await page.click('.x');await run(()=>{game.p.x+=30;game.updateEnv(0)});await page.keyboard.press('i');await wait(300);ok(await page.locator('text=My bag is not here').count()===1,'out of reach from 30 m');await snap('pk5');ok(await run(()=>!game.has('bark')&&game.has('ferro')),'only what is on me is usable');
+await run(()=>{game.order({label:'x',time:0,at:{x:game.bag.x,z:game.bag.z},reach:1,done(){game.wearPack()}});idle()});ok(await run(()=>!game.bag&&game.has('bark')),'picked up again with everything in it');
+}
+if(!half||half==='3'){
+await run(()=>{const b=game.body;b.feet=.6;b.worn.jacket=.3;b.thirst=4.8;b.quick=400});await wait(1000);await snap('pk6');ok(/thirsty/i.test(await page.innerText('.spot')+await page.innerText('.states')),'it changes while open');
+await page.hover('.figure [data-part="legL"]');await wait(150);ok((await page.innerText('#tip')).includes('Left leg'),'pointing at a leg tells of it');await page.hover('.state:has-text("Warmth")');await wait(150);ok(await page.locator('#tip .tags span').count()>0,'warmth says what warms and cools');
+const weight=async()=>page.innerText('.load'),lift=async lb=>{await page.evaluate(lb=>{game.pack=game.pack.filter(s=>s.id!=='round');const s={id:'round',n:1,wet:0,in:'bag',x:0,y:5,turn:false};game.pack.push(s);s.n=Math.max(0,(lb-game.load())/22+1);game.emit('pack')},lb);await wait(900);return weight()};await run(()=>{game.pack=game.pack.filter(s=>s.id!=='split')});const four=[await lift(39),await lift(55),await lift(80),await lift(120)];ok(four.join('|')==='Light|Medium load|Heavy load|CRUSHING WEIGHT','the four loads: '+four.join(', '));await page.hover('.load');await wait(150);console.log('     load:',(await page.innerText('#tip')).replace(/\n+/g,', '));await snap('pk14');await run(()=>{game.pack=game.pack.filter(s=>s.id!=='round');game.emit('pack')});await wait(300);
+await page.click('[data-wear="jacket"]');await page.locator('#ctx button',{hasText:'Take off'}).click();await run(()=>idle());await wait(900);ok(await run(()=>game.body.off.jacket),'jacket off from the screen');{const j=await rect('[data-wear="boots"]'),q=await rect('[data-grid="bag"]');await page.mouse.move(j.x+20,j.y+20);await page.mouse.down();await page.mouse.move(j.x+40,j.y+25,{steps:3});await page.mouse.move(q.x+q.w*.7,q.y+q.h*.7,{steps:4});await page.mouse.up()}await run(()=>idle());await wait(900);ok(await run(()=>game.body.off.boots),'boots dragged off him');ok((await inn('jacket')).startsWith('bag'),'the jacket is in the bag');{const [a,x,y]=(await inn('jacket')).split(' '),j=await rect(`[data-key="${a}-${x}-${y}"]`),m=await rect('.figure');await page.mouse.move(j.x+12,j.y+12);await page.mouse.down();await page.mouse.move(j.x+30,j.y+20,{steps:3});await page.mouse.move(m.x+m.width/2||m.x+m.w/2,m.y+m.h/2,{steps:4});await wait(100);ok(await page.locator('.doll.taking').count()===1,'he lights up for clothes');await page.mouse.up();await run(()=>idle());await wait(500);ok(await run(()=>!game.body.off.jacket),'and dropping the jacket on him puts it on')}await snap('pk7');
+await page.setViewportSize({width:1920,height:1080});await wait(900);await snap('pk8');
+}
+if(!half||half==='5'){
+// Body heat in colour, and the clothes under the pointer.
+const tint=()=>page.locator('.figure [data-part="chest"] .heat').getAttribute('fill'),over=async k=>{const r=await rect(`.figure [data-part="${k}"]`);await page.mouse.move(r.x+r.w/2,r.y+r.h*.3);await wait(150);return (await page.locator('#tip').innerText()).replace(/\n+/g,', ')};
+const fine=await tint();ok(/Canvas jacket, fine condition, dry/.test(await over('chest')),'over his chest: '+await over('chest'));await snap('pk10');
+await run(()=>{const b=game.body;b.torn={jacket:.8,sweater:.1,shirt:.4};b.worn.jacket=.3;b.worn.shirt=.2;b.feet=.8;b.core=34.6;b.numb=.6;b.spare=-80;game.weather.at=()=>({rain:0,wind:9,temp:20,cloud:1,from:0,coming:0});game.updateEnv(0);game.simulate(.2,1.2)});await wait(1200);
+const cold=await over('chest');ok(/Canvas jacket, tattered, wet/.test(cold)&&/Wool sweater, a little worn, dry/.test(cold),'torn and wet: '+cold);ok(!/\d/.test(cold),'still no numbers');ok(await tint()!==fine,`the colour follows his warmth: ${fine} to ${await tint()}`);await snap('pk11');console.log('     feet:',await over('footL'));console.log('     hand:',await over('handR'));
+await run(()=>{const b=game.body;b.off.jacket=true;b.worn.shirt=b.feet=b.numb=0;b.spare=260;game.weather.at=()=>({rain:0,wind:0,temp:88,cloud:0,from:0,coming:0});game.updateEnv(0);b.core=39.4});await wait(900);const hot=await tint();ok(/e2402b|ec8a3a/.test(hot),'and hot is another: '+hot);await snap('pk12');
+await page.keyboard.press('Tab');await wait(200);ok(await page.locator('#tip').isHidden(),'it goes away with the screen');
 }
 await done();

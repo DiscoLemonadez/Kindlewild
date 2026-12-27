@@ -4,7 +4,7 @@
 import { THINK } from './voice.js';
 import { aging } from './items.js';
 import { clamp, smooth } from './rng.js';
-import { hindrance, waterShare } from './body.js';
+import { hindrance, waterShare, DRY } from './body.js';
 import { GARMENTS, feetCovered } from './furs.js';
 import { INJURY } from './injuries.js';
 
@@ -76,7 +76,8 @@ export function stepHurts(g, dt) {
 }
 export function tear(g, k) {
   const b = g.body, piece = !b.off.jacket ? 'jacket' : !b.off.sweater ? 'sweater' : 'shirt', t = b.torn || (b.torn = { shirt: 0, sweater: 0, jacket: 0 }), was = t[piece];
-  t[piece] = Math.min(1, was + k); t.shirt = Math.min(1, t.shirt + k * 0.35);                   // knees and cuffs go with the rest
+  if (b.off[piece]) return;                                                                    // only long underwear on
+  t[piece] = Math.min(1, was + k); if (!b.off.shirt) t.shirt = Math.min(1, t.shirt + k * 0.35);                   // knees and cuffs go with the rest
   if (was < 0.3 && t[piece] >= 0.3 || was < 0.65 && t[piece] >= 0.65) g.say(THINK.torn, 'bad');
 }
 export function limb(g) {
@@ -129,7 +130,7 @@ function stepIll(g, h) {
   const i = b.ill; if (!i) return;
   // Rest, boiled water, something in the stomach and staying warm. Without them it drags on, and it can come back worse.
   const dry = waterShare(b), rest = g.asleep || g.lying || g.sitting;
-  const care = clamp(0.15 + (rest ? 0.45 : g.met > 4.5 ? -0.1 : 0) + (dry < 0.018 ? 0.35 : dry < 0.045 ? 0.12 : -0.1) + (b.quick > 350 ? 0.25 : 0) + (b.core > 36.3 ? 0.1 : -0.2), 0, 1.2);
+  const care = clamp(0.15 + (rest ? 0.45 : g.met > 4.5 ? -0.1 : 0) + (dry < 0.018 ? 0.35 : dry < DRY.ache ? 0.12 : -0.1) + (b.quick > 350 ? 0.25 : 0) + (b.core > 36.3 ? 0.1 : -0.2), 0, 1.2);
   i.age += h; i.care += care * h;
   if (i.age < 10) b.sick = Math.min(i.peak, b.sick + i.peak * h / 8);
   else b.sick = Math.max(0, b.sick - h * Math.max(0.35, care) / (i.kind === 'food' ? 42 : 85));
@@ -141,7 +142,7 @@ function stepIll(g, h) {
 }
 
 // ---------- looking after himself ----------
-const cleanWater = g => g.goods().find(s => s.clean && s.water >= 0.2), rawWater = g => g.goods().find(s => !s.clean && s.water >= 0.2);
+const cleanWater = g => g.goods().find(s => s.clean && !s.brew && s.water >= 0.2), rawWater = g => g.goods().find(s => !s.clean && s.water >= 0.2);
 export const AID_USES = 8;
 function useAid(g) {
   const s = g.stack('aid'); if (!s) return false;

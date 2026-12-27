@@ -3,6 +3,8 @@
 import { clamp } from './rng.js';
 import { KINDS } from './world.js';
 import { THINK } from './voice.js';
+import { berriesOn } from './food.js';
+import { rakeMoss } from './yields.js';
 import { buried, frozenGround } from './season.js';
 
 const REACH = 2.6, RAKE = 1.7;          // how far out a cleared patch goes, and how much one raking covers
@@ -16,7 +18,8 @@ export const rakedSpots = g => (g.clearings || []).flatMap(c => c.raked.map(q =>
 const spots = c => [0, 2.09, 4.19].map(a => [c.x + Math.sin(a + c.turn) * 1.05, c.z + Math.cos(a + c.turn) * 1.05]);
 const dry = (g, x, z) => g.world.bank(x, z) > 0.4;
 const toRake = (g, c) => spots(c).filter(([x, z]) => dry(g, x, z) && !isClear(g, x, z, -0.7));
-const berriesLeft = (g, o) => o.kind === 'blueberry' && (o.left.berries || 0) < 2 && g.season.berries > 0.12;
+const berriesLeft = (g, o) => (o.kind === 'blueberry' && g.season.berries > 0.12 ? Math.max(0, berriesOn(g, o) - (o.left.berries || 0)) : 0);
+const brushOf = o => Math.max(0, (o.kind === 'willow' ? 2 : 1) - (o.left.sticks || 0));          // bundles of twigs in it
 // What can be pulled up or carried off, nearest to him first.
 function loose(g, c) {
   const blade = g.edge(), out = [];
@@ -43,10 +46,10 @@ function carryOff(g, c, o) {
   const left = o.left, wet = id => g.looseWet(id, 0.1);
   if (o.kind === 'litter') { add(g, c, 'sticks', 2 * Math.max(1, 2 - (left.sticks || 0)), wet('sticks')); if (!left.sticks) add(g, c, 'twigs', 1, wet('twigs')); }
   else if (o.kind === 'stones') add(g, c, 'stone', 2 * Math.max(0, 3 - (left.stone || 0)), g.world.bank(o.x, o.z) < 3 ? 0.8 : 0);
-  else if (o.kind === 'blueberry') { if (berriesLeft(g, o)) g.give('berries', 2 - (left.berries || 0)); add(g, c, 'twigs', 1, 0.5); }          // the berries come along first
-  else if (o.kind === 'willow') { add(g, c, 'twigs', 2, 0.6); if ((left.strips || 0) < 3) add(g, c, 'strips', 2, 0.4); }
+  else if (o.kind === 'blueberry') { if (berriesLeft(g, o)) g.give('berries', berriesLeft(g, o)); add(g, c, 'twigs', 1, 0.5); }          // the berries come along first
+  else if (o.kind === 'willow') { add(g, c, 'twigs', brushOf(o), 0.6); if ((left.strips || 0) < 3) add(g, c, 'strips', 2, 0.4); }
   else if (o.kind === 'sapling') { add(g, c, 'pole', 1, 0.6); if (!left.boughs) add(g, c, 'boughs', 1, g.fuel.fine * 0.7); g.addThing({ type: 'stump', kind: o.kind, x: o.x, z: o.z, scale: 0.35 }, true); }
-  else add(g, c, 'twigs', 1, 0.5);
+  else add(g, c, 'twigs', brushOf(o), 0.5);
   g.untie(o.id); g.world.change(o, { gone: true }); g._cover = null; g.emit('fell', { o });
 }
 
@@ -58,7 +61,7 @@ function nextJob(g, c) {
   if (o) { const [label, time, met] = TAKES[o.kind], cut = o.kind === 'sapling'; return { ...base, label, time: time * (o.kind === 'stones' || cut ? 1 : hard) * bare.k, met, at: { x: o.x, z: o.z }, reach: 0.9 + KINDS[o.kind].solid, sound: { litter: 'snap', stones: 'stone', sapling: 'chop' }[o.kind] || 'rustle', pose: cut ? 'chop' : 'kneel', can: () => (o.gone ? 'It’s gone already.' : null), done: () => { start(); carryOff(g, c, o); finish(g, c); } }; }
   const [q] = toRake(g, c); if (!q) return null;
   return { ...base, label: 'Rake it down to the dirt', time: 2.4 * hard * bare.k, met: 3.8, at: { x: q[0], z: q[1] }, reach: 0.5, sound: 'rustle', done: () => {
-    start(); c.raked.push([q[0], q[1]]); g.marks.rake(q[0], q[1], RAKE - 0.1); add(g, c, 'debris', 2, g.fuel.fine * 0.9 + 0.05); g._cover = null; g.emit('cleared', c); finish(g, c);
+    start(); c.raked.push([q[0], q[1]]); g.marks.rake(q[0], q[1], RAKE - 0.1); add(g, c, 'debris', rakeMoss(g, q[0], q[1], 2), g.fuel.fine * 0.9 + 0.05); g._cover = null; g.emit('cleared', c); finish(g, c);
   } };
 }
 function finish(g, c) {
@@ -73,9 +76,9 @@ const BUSHES = ['dwarf', 'willow', 'blueberry'], ARM = 1.3;          // how far 
 export const pulledSpots = g => (g.pulled || []).map(q => [q[0], q[1], ARM]);
 export function pullBush(g, o) {
   const left = o.left; if (o.gone) return;
-  if (berriesLeft(g, o)) g.give('berries', 2 - (left.berries || 0));
+  if (berriesLeft(g, o)) g.give('berries', berriesLeft(g, o));
   if (o.kind === 'willow' && (left.strips || 0) < 3) g.drop('strips', 2, 0.4, undefined, o.x, o.z);
-  g.drop('twigs', o.kind === 'willow' ? 2 : 1, 0.5, undefined, o.x, o.z); g.untie(o.id); g.world.change(o, { gone: true }); g._cover = null; g.emit('fell', { o });
+  g.drop('twigs', brushOf(o), 0.5, undefined, o.x, o.z); g.untie(o.id); g.world.change(o, { gone: true }); g._cover = null; g.emit('fell', { o });
 }
 /** The line for one bush. */
 export const bushJob = (g, o) => ({ label: 'Pull it out', time: (o.kind === 'willow' ? 2.2 : 1) * (1 + frozenGround(g) * 0.6), met: 4, at: { x: o.x, z: o.z }, reach: 1, pose: 'kneel', sound: 'rustle', note: 'Leaves some twigs behind' + (berriesLeft(g, o) ? '. I’d take the berries first' : ''), done: () => pullBush(g, o) });

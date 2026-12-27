@@ -1,14 +1,14 @@
 // Food: spoiling, drying, storing, fishing and berries, at the game's real frame steps where it matters. node tools/check-food.mjs [days]
 // With days, also plays a decent fisherman through that many days and prints what he ate.
 import { Game } from '../src/game.js'; import { ITEMS, aging } from '../src/items.js'; import { menuFor, itemMenu, makeEntries } from '../src/actions.js';
-import { stepFood, foodSafe, berriesOn } from '../src/food.js'; import { water, stock, stepTraps, TRAPS } from '../src/traps.js'; import { newFire } from '../src/fire.js'; import { stepSeason } from '../src/season.js'; import { FISH, landFish, fishRun, cranberries, roseHips } from '../src/forage.js';
+import { stepFood, foodSafe, berriesOn } from '../src/food.js'; import { water, stock, stepTraps, TRAPS } from '../src/traps.js'; import { depthAt, bankBy } from '../src/ford.js'; import { newFire } from '../src/fire.js'; import { stepSeason } from '../src/season.js'; import { FISH, landFish, fishRun, cranberries, roseHips } from '../src/forage.js';
 let bad = 0; const ok = (c, t) => { if (!c) bad++; console.log(c ? 'ok  ' : 'FAILED', t); };
 const sky = (g, o = {}) => { const s = { temp: 55, rain: 0, coming: 0, cloud: 0.4, wind: 4, from: 0, ...o }; g.weather.at = () => s; g.updateEnv(0); return s; };
 const pass = (g, hours, step = 0.5) => { for (let m = 0; m < hours * 60; m += step) { g.t += step; g.updateEnv(0); stepFood(g, step); stepTraps(g, step); } };
 const idle = g => { let i = 0; while ((g.current || g.queue.length) && i++ < 60000 && !g.over) g.update(0.1); };
 const lines = (g, at, o = [], t = []) => menuFor(g, at, o, t, true).flatMap(m => m.entries), find = (g, re, at, o, t) => lines(g, at, o, t).find(e => re.test(e.label));
 const doIt = (g, re, at, o, t) => { const e = find(g, re, at, o, t); if (!e || e.why || !e.done) return console.log('    ', String(re), e ? e.why : 'missing') || false; g.order(e); idle(g); return true; };
-const spot = (g, best, r = 110) => { let b = null, m = -1e9; for (let z = g.p.z - r; z < g.p.z + r; z += 2) for (let x = g.p.x - 90; x < g.p.x + 90; x += 2) if (g.world.bank(x, z) < -0.5) { const q = water(g, x, z), v = best(q); if (v > m) { m = v; b = { x, z, q }; } } return b; };
+const spot = (g, best, r = 330) => { let b = null, m = -1e9; for (let z = g.p.z - r; z < g.p.z + r; z += 2) for (let x = g.p.x - 250; x < g.p.x + 250; x += 2) if (g.world.bank(x, z) < -0.5 && !g.world.still(x, z) && !g.world.isRiver(g.world.nearest(x, z), z)) { const q = water(g, x, z), v = best(q); if (v > m) { m = v; b = { x, z, q }; } } return b; };
 const stand = (g, s) => { for (let a = 0; a < 6.3; a += 0.3) for (let d = 1; d < 7; d += 0.5) { const x = s.x + Math.sin(a) * d, z = s.z + Math.cos(a) * d, b = g.world.bank(x, z); if (b > 0.2 && b < 1.6) { g.p.x = x; g.p.z = z; g._cover = null; g.updateEnv(0); return; } } };
 
 // ---- spoiling ----
@@ -38,7 +38,7 @@ const rack = (o, { fire, salt, cover, id = 'meat' } = {}, hours = 72) => { const
   const p = g.addThing({ type: 'pit', x: g.p.x + 2, z: g.p.z, depth: 2 }); g.drop('stone', 4, 0, undefined, p.x, p.z + 0.5); ok(doIt(g, /cold cache/, p, [], [p]), 'a cache under stones'); const c = g.things.find(t => t.kind === 'pit'); g.give('meat', 1); ok(doIt(g, /Put in all/, c, [], [c]) && c.items.some(s => s.id === 'meat'), 'filled');
   c.items.forEach(s => (s.age = 0)); g.drop('meat', 1, 0, undefined, c.x + 9, c.z); sky(g, { temp: 65 }); pass(g, 24, 1); const out = g.things.find(t => t.type === 'pile' && Math.hypot(t.x - c.x - 9, t.z - c.z) < 1).items[0]; ok(c.items[0].age < out.age * 0.45, `a warm day: ${c.items[0].age.toFixed(2)} in the ground, ${out.age.toFixed(2)} on top`);
   // in the pot
-  const f = g.addThing({ type: 'fire', x: g.p.x + 1.2, z: g.p.z, fire: { ...newFire(), heat: 6, coals: 4, pieces: [1, 2, 3].map(() => ({ cls: 'split', wet: 0.05, left: 1, lit: true, warm: 0 })) } }), pot = g.stack('pot'); g.has('fillet') || g.give('fillet', 1); pot.water = 1.5; ok(doIt(g, /Simmer fish broth/, f, [], [f]) && pot.brew && pot.clean, 'fish broth'); const e0 = g.body.eaten; for (let i = 0; i < 3; i++) itemMenu(g, pot).entries.find(q => q.label === 'Drink').done(); ok(g.body.eaten - e0 > 250, `three drinks of it: ${Math.round(g.body.eaten - e0)} kcal`);
+  const f = g.addThing({ type: 'fire', x: g.p.x + 1.2, z: g.p.z, fire: { ...newFire(), heat: 6, coals: 4, pieces: [1, 2, 3].map(() => ({ cls: 'split', wet: 0.05, left: 1, lit: true, warm: 0 })) } }), pot = g.stack('pot'); g.has('fillet') || g.give('fillet', 1); pot.water = 1.5; ok(doIt(g, /Make fish soup/, f, [], [f]) && pot.brew && pot.clean, 'fish soup'); const e0 = g.body.eaten; for (let i = 0; i < 3; i++) itemMenu(g, pot).entries.find(q => /^(Drink|Eat the)/.test(q.label)).done(); ok(g.body.eaten - e0 > 250, `three drinks of it: ${Math.round(g.body.eaten - e0)} kcal`);
   g.give('boughs', 1); pot.water = 1; pot.clean = false; pass(g, 0.1); f.fire.heat = 6; ok(!pot.brew && doIt(g, /spruce needles/, f, [], [f]) && pot.brew.kind === 'tea', 'spruce tea'); pot.water = 0; g.give('fat', 1); f.fire.heat = 6; ok(doIt(g, /Render the fat/, f, [], [f]) && g.has('tallow'), 'fat rendered'); }
 
 // ---- the stream ----
@@ -53,6 +53,22 @@ for (const seed of [7, 42]) { const g = new Game({ seed, kit: ['axe', 'gillnet',
   ok(doIt(g, /baited line/, s), 'line set'); t = g.things.find(t => t.trap === 'line'); ok(t.bait === 'grubs' && Math.abs(g.stack('hooks').used - 0.125) < 0.01, 'one hook and one grub'); ok(doIt(g, /Take it apart/, t, [], [t]) && g.stack('hooks').used < 0.01, 'and the hook comes back'); ok(doIt(g, /hand line/, s), 'fished by hand');
   g.season.ice = 0.1; { const e = lines(g, s); ok(!e.some(q => /^Set the gill net/.test(q.label)) && e.some(q => /^Chop a hole/.test(q.label)), 'no nets through ice, only a hole to chop'); } g.season.ice = 0;
   const old = g.addThing({ type: 'trap', trap: 'net', x: s.x, z: s.z, rot: 0, sign: 1, caught: 'fish', n: 1 }); pass(g, 3, 1); g.lampOn = false; ok(doIt(g, /Check it/, old, [], [old]) && old.n === 0, 'a net from an old save still works'); }
+
+// ---- from the bank ----
+// Nets, fish traps and lines are set, looked after and taken up without wading, even in the deepest pools.
+{ let deep = 0, wet = 0, jobs = 0, tied = 0, sets = 0; const why = [];
+  for (const seed of [1, 7, 42, 99]) for (const how of [q => q.here, q => -Math.abs(q.here - 0.3)]) for (const [kind, set] of [['gillnet', /^Set the gill net/], ['basket', /^Weave and set/], ['net', /^Knot and set/], ['line', /^Set a baited line/]]) {
+    const g = new Game({ seed, kit: ['axe', 'gillnet', 'hooks', 'sewing'] }); sky(g); const s = spot(g, how); stand(g, s); g.give('twigs', 3); g.give('cord', 5); g.give('stone', 2); g.give('grubs', 4); g.body.feet = 0;
+    const go = (re, at, t) => { const e = find(g, re, at, [], t); if (!e || e.why) return why.push(`${seed} ${kind} ${re} ${e ? e.why : 'missing'}`); jobs++; g.order(e); let i = 0; while (g.current && i++ < 60000) { g.update(0.1); deep = Math.max(deep, depthAt(g, g.p.x, g.p.z)); if (g.current && g.current.phase === 'work') wet = Math.min(wet, g.world.bank(g.p.x, g.p.z)); } };
+    go(set, s); const t = g.things.find(t => t.trap === kind); if (!t) { why.push(`${seed} ${kind} not set`); continue; } sets++; if (t.tie && g.world.bank(t.tie.x, t.tie.z) > -0.25) tied++;
+    // From wherever he comes back, the far bank too.
+    for (const a of [1, 4]) { g.p.x = t.x + Math.sin(a) * 9; g.p.z = t.z + Math.cos(a) * 9; if (g.world.bank(g.p.x, g.p.z) < 0.3) stand(g, s); t.weed = 0.6; t.wear = kind === 'line' ? 0 : 0.5; go(/^Check it/, t, [t]); if (TRAPS[kind].mesh) go(/^Pick the weed/, t, [t]); }
+    go(/^Take/, t, [t]); }
+  // Coming along the bank from up or down the stream, he stays on his own side of it.
+  let over = 0, came = 0; for (const seed of [1, 7, 21, 42]) { const g = new Game({ seed, kit: ['axe'] }), w = g.world; sky(g); const s = spot(g, q => q.here), k = w.nearest(s.x, s.z), mid = z => w.riverCentre(k, z);
+    if (Math.abs(mid(s.z) - s.x) > 6) continue; for (const up of [-30, -15, 15, 30]) for (const way of [-1, 1]) { const z = s.z + up; let x = mid(z); while (w.bank(x, z) < 1) x += way * 0.3; g.p.x = x; g.p.z = z; const b = bankBy(g, s); came++; if (Math.sign(b.x - mid(b.z)) !== way) { over++; console.log('     crosses:', seed, up, way, w.bank(b.x, b.z).toFixed(2), w.riverWidth(k, s.z).toFixed(1)); } } }
+  ok(came > 15 && over < 2, `coming along the stream he crosses it ${over} times in ${came}`);
+  ok(!why.length && deep < 0.5 && wet > -0.3 && tied === sets, `${jobs} jobs on nets, traps and lines, all from the bank, never wading deeper than ${Math.round(deep * 100)} cm on the way, ${tied} of ${sets} tied to the bank ${why.slice(0, 4).join('; ')}`); }
 
 // ---- berries ----
 { const eaten = []; for (const seed of [7, 1, 42]) { const g = new Game({ seed, kit: ['axe'] }); sky(g); const t0 = g.t, b0 = g.body.burned; let got = 0, none = 0, bushes = [...g.world.near(g.p.x, g.p.z, 90)].filter(o => o.kind === 'blueberry'); const all = bushes.length;

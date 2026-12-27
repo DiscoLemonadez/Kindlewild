@@ -156,7 +156,7 @@ function play(name) {
     if (b.core < 35.7 && !(f && isLit(f.fire))) { gatherWood(30); return true; }
     if (!(night() || b.tired > 72 || (late() && b.tired > 58) || (b.sick > 0.3 && b.tired > 22)) || (b.tired < 18 && !(b.sick > 0.3)) || g.selfwake > g.t) return false;
     if (f && (wantFire() || g.env.weather.temp < 50)) { if (!isLit(f.fire)) light(); if (isLit(f.fire)) { let i = 0; while (f.fire.heat < 4 && i++ < 5 && feed(1)) wait(3); on(f, /^Build it up to last/); } }
-    const cold = winter || g.env.weather.temp < 38 || !hut || hut.debris < 6, re = cold ? /waking to feed|^Sleep$/ : /^Sleep$/, tarp = g.things.find(t => t.type === 'tarp'), at = hut && hut.ribs >= 3 && hut.debris > 2 ? hut : tarp;
+    const cold = winter || g.env.weather.temp < 38 || !hut || hut.debris < 6, re = cold ? /getting up to feed|^Sleep$/ : /^Sleep$/, tarp = g.things.find(t => t.type === 'tarp'), at = hut && hut.ribs >= 3 && hut.debris > 2 ? hut : tarp;
     if (!(at ? on(at, re) : go(re, f ? { x: f.x - 1.5, z: f.z } : g.p))) return false; const e = g.t + 720; while (g.asleep && !g.over && g.t < e) step(0.1); if (g.lying && !g.asleep) self(/^Get up/); return true;
   }
   // Wet, cold, and no fire to be had: wring out, stuff the jacket with moss, and wait inside.

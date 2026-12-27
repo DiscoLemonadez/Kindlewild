@@ -2,6 +2,8 @@
 // frost: white on open ground now, 0 to 1. snow: depth on open ground in metres. ice: thickness on the stream in metres.
 // leaves: share still on the birches and bushes, 1 to 0. bloom: flowers and green plants, 1 to 0. berries: share of fruit still good, 1 to 0.
 // The land is worked out hour by hour, always the same hours, so it comes out the same however fast the clock runs.
+import { holdsFood } from './cooking.js';
+import { isCloth, wornOf } from './canvas.js';
 import { bootLeak, drench } from './furs.js';
 import { remember } from './journal.js';
 import { clamp, lerp, smooth, hash2 } from './rng.js';
@@ -90,7 +92,7 @@ function catchUp(g) {
 export function snowOn(g, t) {
   const s = g.season; if (!(s.snow > 0) || t.f0 === undefined) return 0;
   if (!t.canopy) t.canopy = g.world.canopy(t.x, t.z) + 0.001;
-  const roof = isRoof(t) || t.type === 'hut' ? 0 : g.roofAt(t.x, t.z).rain;
+  const roof = isRoof(t) || t.type === 'hut' || t.skin === 'tarp' ? 0 : g.roofAt(t.x, t.z).rain;
   return Math.min(s.snow, (s.fallen - t.f0) * 0.8) * (1 - t.canopy * 0.6) * (1 - roof);
 }
 export const clearSnow = (g, t) => { t.f0 = g.season.fallen; };
@@ -130,10 +132,12 @@ export const wade = (g, x, z) => snowAt(g, x, z) * (1 - packedAt(g, x, z) * 0.88
 
 // ---------- ice ----------
 export const HOLDS = 0.1;                          // a hand's breadth bears a man
-// Ice grows out from the banks. The middle, where the water runs fastest, is the last to close and always the thinnest.
+// Ice grows out from the banks. The middle, where the water runs fastest, is the last to close and always the thinnest, on the river most of all.
+// Still water has no such middle. It closes first, all over, and its ice grows half as thick again.
 export function iceAt(g, x, z) {
   const ice = g.season.ice || 0; if (ice < 0.002) return 0;
-  return Math.max(0, ice - 0.06 * smooth(0.1, 1.9, -g.world.bank(x, z)));
+  const w = g.world, at = w.stream(x, z), calm = at.d < 0 && at.still ? smooth(0.004, 0.03, ice) : 0;
+  return Math.max(0, ice * (1 + 0.45 * calm) - (0.06 * smooth(0.1, 1.9, -at.d) + 0.12 * (at.big || 0) * smooth(1.5, 5, -at.d)) * (1 - calm));
 }
 export const closed = g => (g.season.ice || 0) > 0.07;
 // The skin that has grown back over a hole since it was last open.
@@ -208,12 +212,12 @@ export function stepSeason(g, dt) {
     if (t.type === 'snowwall') { if (w.temp > 32) { t.h -= ((w.temp - 32) * 0.004 + w.rain * 0.04) * h; if (t.h < 0.25) g.removeThing(t); } continue; }
     if (t.type === 'fire') { fireOnSnow(g, t, dt); continue; }
     if (!(s.snow > 0)) { if (t.sag) { t.sag = 0; g.touch(t); } continue; }
-    if (t.type === 'tarp') {
-      const load = snowOn(g, t), sag = smooth(0.06, 0.26, load), was = t.sag || 0;
+    if (isCloth(t)) {
+      const load = snowOn(g, t); if (t.bare && load > 0.012) { t.bare = false; g.touch(t); } const sag = smooth(0.06, 0.26, load), was = t.sag || 0;
       if (Math.abs(sag - was) > 0.06 || (sag === 0) !== (was === 0)) { t.sag = sag; g.touch(t); }
       if (sag > 0.4 && Math.hypot(t.x - g.p.x, t.z - g.p.z) < 14) g.mull('sag', 6, THINK.sag, 'bad');
-      if (load > 0.3) {                                                         // cloth and cord have a limit
-        g.strike(t); if (t.weights) g.drop('stone', 4, 0.1, undefined, t.x, t.z); g.drop('tarp', 1, 0.2, undefined, t.x, t.z);
+      if (load > (t.type === 'roof' ? 0.36 : 0.3)) {                                                         // cloth and cord have a limit
+        g.strike(t); g.drop('tarp', 1, 0.2, wornOf(t), t.x, t.z); if (t.type === 'roof') g.drop('pole', 1, 0.2, undefined, t.x, t.z);
         if (g.inside === t) { g.inside = null; if (g.asleep) g.wake(''); }
         if (Math.hypot(t.x - g.p.x, t.z - g.p.z) < 40) g.say(THINK.tarpFell, 'bad');
       }
@@ -266,7 +270,7 @@ export function seasonEntries(g, put, at, inWater) {
   put('Snow', 'Build a snow wall against the wind', 10 / Math.sqrt(dig) + 2, 4.8, s.snow < 0.12 ? 'Not enough snow yet' : g.thingsNear(at.x, at.z, 1.1).length ? 'Something is in the way' : null, () => {
     g.addThing({ type: 'snowwall', x: at.x, z: at.z, rot: g.weather.at(g.t).from, h: 1 }); g.gain('shelter', 0.06); g.say(THINK.snowwall);
   }, { key: 'snowwall', sound: 'dig', note: `Waist high, set across the wind. Shelters what is behind it${hand}` });
-  for (const v of g.goods()) if (ITEMS[v.id].holds) { const room = ITEMS[v.id].holds - v.water - (v.snow || 0) * 1; put('Snow', `Pack snow into the ${ITEMS[v.id].name.toLowerCase()}`, 0.8, 1.8, none || (room < 0.05 ? 'It’s already full' : null), () => { v.snow = (v.snow || 0) + Math.min(room, ITEMS[v.id].holds * 0.3); if (v.water > 0.02) v.clean = false; g.emit('pack'); }, { key: 'gathersnow', sound: 'rustle', note: 'Melts over a fire, or very slowly inside my clothes' }); }
+  for (const v of g.goods()) if (ITEMS[v.id].holds) { const room = ITEMS[v.id].holds - v.water - (v.snow || 0) * 1; put('Snow', `Pack snow into the ${ITEMS[v.id].name.toLowerCase()}`, 0.8, 1.8, none || holdsFood(v) || (room < 0.05 ? 'It’s already full' : null), () => { v.snow = (v.snow || 0) + Math.min(room, ITEMS[v.id].holds * 0.3); if (v.water > 0.02) v.clean = false; g.emit('pack'); }, { key: 'gathersnow', sound: 'rustle', note: 'Melts over a fire, or very slowly inside my clothes' }); }
   put('Snow', 'Eat some snow', 1, 1.3, none, () => { const b = g.body; b.thirst = Math.max(0, b.thirst - 0.08); b.core -= 0.11; g.mull('eatsnow', 0.5, THINK.eatSnow); }, { key: 'eatsnow', sound: 'eat', note: 'A mouthful of water, paid for in body heat' });
   const spare = { key: 'fire', sound: 'dig' };
   if (d > 0.08) {
@@ -286,7 +290,7 @@ export function meltEntries(g, t, job) {
       const n = Math.min(it.holds - v.water, Math.max(0.25, v.snow || 0)); v.water += n; v.snow = 0; v.clean = false;
       if (bark) f.stoneHeat = 0.35; else for (const p of f.pieces) if (p.lit) p.left = Math.max(0.01, p.left - 0.03);    // heat that would have gone into the camp
       g.mull('melt', 6, THINK.melted); g.emit('pack'); g.touch(t);
-    }, { rep: 'melt' + v.id, pose: 'kneel', sound: 'boil', why: v.water + 0.05 > it.holds ? 'It’s full' : bark ? (dry ? 'It needs a little water in the bottom first' : f.stones < 4 ? 'First set four dry stones in the fire to heat' : f.stoneHeat > 0.75 ? null : 'The stones are not hot yet. Keep the fire going') : f.heat > 3 ? null : 'The fire is too small. Add sticks or split wood', note: dry ? 'Slow. A little water in the bottom would make it melt twice as fast, and not scorch' : 'A heap of snow makes a cup of water' });
+    }, { rep: 'melt' + v.id, pose: 'kneel', sound: 'boil', why: holdsFood(v) ? holdsFood(v) : v.water + 0.05 > it.holds ? 'It’s full' : bark ? (dry ? 'It needs a little water in the bottom first' : f.stones < 4 ? 'First set four dry stones in the fire to heat' : f.stoneHeat > 0.75 ? null : 'The stones are not hot yet. Keep the fire going') : f.heat > 3 ? null : 'The fire is too small. Add sticks or split wood', note: dry ? 'Slow. A little water in the bottom would make it melt twice as fast, and not scorch' : 'A heap of snow makes a cup of water' });
   }
 }
 
@@ -320,4 +324,11 @@ export function seasonHints(g, env) {
   if (s.snow > 0.1 && g.moving && wade(g, g.p.x, g.p.z) > 0.28) g.mull('deep', 20, THINK.deepSnow);
   if (w.temp < 0 && s.lastCold !== undefined && s.lastCold > 12) g.mull('snap', 90, THINK.coldSnap, 'bad');   // a snap is a drop, not a level
   s.lastCold = (s.lastCold ?? w.temp) + (w.temp - (s.lastCold ?? w.temp)) * Math.min(1, (g.t - (s.lastSeen ?? g.t)) / 2880); s.lastSeen = g.t;
+}
+
+// The colour of a tree's leaves or needles at this time of the year, as red, green and blue. leaves: how much of the leaf is still up.
+export function treeTone(o, t, leaves) {
+  const k = 0.8 + o.tint * 0.4; if (o.kind !== 'birch') return [k * (0.9 + 0.2 * o.tint), k, k * 0.95];
+  const old = 1 - greenBy(t), y = clamp((o.tint * 1.2 - 0.35) * old + autumnBy(t), 0, 1), gold = Math.min(1, (1 - leaves) * old * 2.2) * (0.6 + 0.4 * o.tint);
+  return [lerp(k * lerp(0.95, 2.3, y * y), k * 2.2, gold), lerp(k * lerp(1, 1.25, y), k * 1.2, gold), lerp(k * lerp(0.9, 0.5, y), k * 0.5, gold)];
 }

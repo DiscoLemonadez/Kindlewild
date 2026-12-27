@@ -48,7 +48,7 @@ console.log('--- bough lean-to from nothing but the forest'); fresh(7);
   const from = g.t; find('spruce', /roots/i); item('roots', /cord/i); ok(g.has('cord'), 'cord from roots');
   find('sapling', /Cut it down/); if (!g.has('pole')) { const q = g.things.find(t => t.type === 'pile' && t.items.some(i => i.id === 'pole')); if (q) thing(q, /pole/i); } ok(g.has('pole'), 'a pole');
   const p = pairs('leanto').find(p => { const t = S.between('leanto', ...p); return free(t, 1) || free(t, -1); }), t = hang('leanto', ...p), s = free(t, 1) ? 1 : -1;
-  while (t.ribs < 2) { while (g.count('sticks') < 2) if (!find('litter', /Gather/)) break; if (!thing(t, t.ribs ? /more ribs/ : new RegExp(`the ${S.sideName(t, s)} side`))) break; }
+  while (t.ribs < 2) { while (g.count('sticks') < 2) if (!find('litter', /Gather/)) break; if (!thing(t, t.ribs ? /Fill in more sticks/ : new RegExp(`the ${S.sideName(t, s)} side`))) break; }
   while (t.thatch < 8) { while (!g.has('boughs')) if (!find('spruce', /boughs/)) break; if (!thing(t, /Thatch/)) break; }
   ok(t.thatch === 8, `finished after ${((g.t - from) / 60).toFixed(1)} hours`); const b = S.bedSpot(t); ok(go(b.x, b.z), 'walked under'); g.updateEnv(0); console.log('    ', JSON.stringify(S.sheltered(g.env)));
   let stuck = 0; for (let k = 0; k < 8; k++) { const x = t.x + Math.sin(k * 0.785) * 5, z = t.z + Math.cos(k * 0.785) * 5; if ([...g.world.near(x, z, 1.5)].some(o => KINDS[o.kind].solid)) continue; if (!go(x, z, 0.5) || !go(b.x, b.z)) stuck++; } ok(!stuck, `in and out, stuck ${stuck}`);

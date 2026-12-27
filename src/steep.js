@@ -7,6 +7,8 @@ import { remember } from './journal.js';
 import { clamp, smooth } from './rng.js';
 
 const rnd = () => Math.random();
+/** How high up he is, for the weather: 0 anywhere in the forest, 1 on the highest ridges. */
+export const heights = (w, x, z) => (w.range && w.crest(x, z) > 0 ? smooth(34, 128, w.height(x, z)) : 0);
 // How steep it is over a stride or two, and which way is down. Small bumps do not count.
 export function lean(w, x, z, e = 1.1) {
   const dx = (w.height(x + e, z) - w.height(x - e, z)) / (2 * e), dz = (w.height(x, z + e) - w.height(x, z - e)) / (2 * e), s = Math.hypot(dx, dz);

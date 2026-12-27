@@ -1,12 +1,16 @@
 // Draws the world live. The camera always looks down at the same tilt; the player can zoom, and turn it in eighths of a circle.
+import { covering, roofedBy } from './roofing.js';
 import { drawBlaze } from './blazeart.js';
 import { logUnder, logTop } from './ford.js';
 import { fromThing } from './layout.js';
 import * as THREE from 'three';
+import { STYLE } from './style.js';
 import { noBerries } from './food.js';
-import { CHUNK, KINDS, World, tall, wide } from './world.js';
+import { Falls } from './falls.js';
+import { TIMBER, CHUNK, KINDS, World, tall, wide } from './world.js';
 import { rakedSpots, pulledSpots } from './clearing.js';
-import { makeModels, shared, strippedGeo } from './models.js';
+import { makeModels, shared, OPENINGS, TRODDEN } from './models.js';
+import { axisOf, layTree, lies } from './fallen.js';
 import { makeProps } from './props.js';
 import { Person } from './person.js';
 import { Select } from './select.js';
@@ -17,16 +21,22 @@ import { painted, season, LAND, SNOW, whiten } from './paint.js';
 import { Sight } from './sight.js';
 import { Alive } from './alive.js';
 import { Beasts } from './beasts.js';
+import { quarry } from './hunt.js';
 import { MarkMap } from './marks.js';
-import { newSeason, autumnBy, greenBy } from './season.js';
+import { newSeason, treeTone, autumnBy, greenBy } from './season.js';
 import * as T from './textures.js';
-import { isRoof, under, bedSpot, lie } from './shelter.js';
+import { isRoof, under, bedSpot } from './shelter.js';
 import './shadows.js';
 import { shutIn } from './indoors.js';
 import { roomAt, rooms, roofShare } from './rooms.js';
+import { isOpen } from './windows.js';
 import { lodgeKind } from './lodges.js';
 import { rng, hash2, noise, clamp, lerp, smooth } from './rng.js';
 
+// Half the width and height of the opening for each thing in camp, in metres, and how high its middle is.
+const OPEN = { fire: [1.9, 1.6, 0.5], bed: [1.6, 1.2, 0.3], hut: [2.5, 2.0, 0.7], leanto: [2.6, 2.1, 0.8], tarp: [2.6, 2.0, 1], lodge: [3.0, 2.4, 0.9] };
+// How far the snow is trampled round each part of a camp, in metres.
+const TROD = { fire: 3.4, hut: 3.0, leanto: 3.0, tarp: 2.8, lodge: 3.8 };
 const TILT = Math.PI / 4, YAW = Math.PI / 4;          // 45 degrees down, looking northwest to begin with
 // A light near the horizon would throw endless shadows, so its height eases towards a floor instead of stopping at one.
 const above = (alt, floor) => floor + Math.log(1 + Math.exp((alt - floor) * 14)) / 14;
@@ -34,11 +44,17 @@ export const ZOOM = { near: 15, start: 25, far: 54 };  // metres across the scre
 const CELLS = 56;
 
 const SPOT = new THREE.Vector3(), PALE = new THREE.Color(0xffffff);
-const FLAT = { cLeaf: 1, cMoss: 1, cPebble: 1, cTwig: 1, cShroom: 1 }, WILTS = { cWeed: 1, cCotton: 1, cFern: 1, cShroom: 1 }, c1 = o => o.fallen !== undefined;
+const FLAT = { cLeaf: 1, cMoss: 1, cPebble: 1, cTwig: 1, cShroom: 1 }, WILTS = { cWeed: 1, cCotton: 1, cFern: 1, cShroom: 1, cLily: 1, cLilyB: 1 }, c1 = o => o.fallen !== undefined;
 
 // What covers the ground in one of the places: null leaves it to the ordinary forest, no kind means bare.
-function placeCover(w, { burn, bog, rock, floor }, x, z, b, roll, size, N) {
+function placeCover(w, { burn, bog, rock, floor, reeds }, x, z, b, roll, size, N) {
   if (floor) return {};
+  if (reeds && b < 1.6) {                  // lilies float in rafts off the shore, rushes stand in the shallows, and sedge crowds the edge
+    const raft = N(7, 316), stand = N(6, 317);
+    if (b < -1 && b > -5.5 && raft > 0.5) return roll < smooth(0.5, 0.62, raft) * 0.13 ? { kind: size > 0.8 ? 'cLilyB' : 'cLily', scale: 0.75 + size * 0.55, y: 0.015 } : {};
+    if (b < 0.2) return b > -1.7 && stand > 0.5 && roll < smooth(0.5, 0.6, stand) * 0.30 ? { kind: 'cReed', scale: 0.75 + size * 0.45, y: 0 } : b > -0.35 && roll < 0.2 ? { kind: 'cSedge', scale: 0.7 + size * 0.5 } : {};
+    return roll < 0.34 ? { kind: 'cSedge', scale: 0.65 + size * 0.55 } : {};
+  }
   if (rock > 0.3) {
     const steep = w.slope(x, z); if (steep > 1.15) return roll < 0.09 ? { kind: ['cLedge', 'cLedgeB', 'cLedgeC'][Math.floor(roll * 33.3)], scale: 0.65 + size * 1.15, rot: Math.atan2(w.height(x - 1, z) - w.height(x + 1, z), w.height(x, z - 1) - w.height(x, z + 1)) + (roll * 11 - 0.5) * 0.9 } : {};
     if (roll > 0.955 && steep > 0.35) return { kind: 'cScree', scale: 0.8 + size * 0.8 };
@@ -58,6 +74,8 @@ function placeCover(w, { burn, bog, rock, floor }, x, z, b, roll, size, N) {
 }
 
 const BRUSH = { cBush: 1, cLow: 1, cRed: 1 };          // ground cover that counts as bushes
+// Which way out of a room a wall faces.
+const outward = (t, room) => { const nx = Math.sin(t.rot), nz = Math.cos(t.rot), k = (t.x - room.x) * nx + (t.z - room.z) * nz < 0 ? -1 : 1; return [nx * k, nz * k]; };
 export class View {
   constructor(canvas, art) {
     this.art = art;
@@ -81,7 +99,7 @@ export class View {
     this.sun.shadow.bias = -0.0006; this.sun.shadow.normalBias = 0.05; this.sun.shadow.radius = 3.4;
     this.sky = new THREE.HemisphereLight(0xffffff, 0x444422, 1);
     this.lamp = new THREE.PointLight(0xfff2d8, 0, 13, 1.6);
-    this.fires = [0, 1].map(() => new THREE.PointLight(0xff8434, 0, 20, 1.0));
+    this.fires = [0, 1].map(() => new THREE.PointLight(STYLE.calm ? 0xff9c52 : 0xff8434, 0, 20, 1.0));
     this.scene.add(this.sun, this.sun.target, this.sky, this.lamp, ...this.fires);
 
     const M = this.M = makeModels(art);
@@ -140,7 +158,7 @@ export class View {
     this.thingMeshes.clear();
     for (const f of this.falling) this.scene.remove(f.group);
     this.falling = [];
-    this.g = g; this.year = null; this.thawed = new Map(); this.sight.forget(); this.alive.forget(); this.beasts.forget(); g.sees = this.grading ? (x, z) => this.sight.seen(x, z) : null; this.vista = 0; this.windShown = undefined;
+    this.g = g; if (this.falls) this.falls.dispose(); this.falls = new Falls(g.world, this.scene, this.noiseTex, season.uIce); this.year = null; this.thawed = new Map(); this.sight.forget(); this.alive.forget(); this.beasts.forget(); g.shows = (x, z) => { const q = this.toScreen(x, this.groundAt(x, z), z); return q.x > innerWidth * 0.03 && q.x < innerWidth * (0.97 - 2 * this.slideTo) && q.y > innerHeight * 0.04 && q.y < innerHeight * 0.94; }; g.sees = this.grading ? (x, z) => this.sight.seen(x, z) : null; this.vista = 0; this.windShown = undefined;
     this.lastFill = null;
     this.focus.set(g.p.x, g.world.height(g.p.x, g.p.z), g.p.z); this.slide = this.slideTo = 0; this.slid.set(0, 0, 0);
     for (const t of g.things) this.syncThing(t);
@@ -156,15 +174,15 @@ export class View {
 
   // ---------- instanced pools ----------
   makePool(parts, cap) {
-    const fade = new THREE.InstancedBufferAttribute(new Float32Array(cap * 2), 2).setUsage(THREE.DynamicDrawUsage);
+    const shown = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1).setUsage(THREE.DynamicDrawUsage);
     const color = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3).fill(1), 3);
     const bare = parts.some(p => p.geo.attributes.aBough) && new THREE.InstancedBufferAttribute(new Float32Array(cap), 1);      // how many of the lowest branches each tree has lost
     const matrix = new THREE.InstancedBufferAttribute(new Float32Array(cap * 16), 16);
-    const pool = { parts, cap, n: 0, bare, fade, color, matrix, objs: [], meshes: [] };
+    const pool = { parts, cap, n: 0, bare, shown, color, matrix, objs: [], meshes: [] };
     for (const p of parts) {
       const geo = new THREE.BufferGeometry();
       for (const k in p.geo.attributes) geo.setAttribute(k, p.geo.attributes[k]);
-      geo.setIndex(p.geo.index); geo.setAttribute('aFade', fade); if (p.geo.attributes.aBough) geo.setAttribute('aBare', bare);
+      geo.setIndex(p.geo.index); geo.setAttribute('aShown', shown); if (p.geo.attributes.aBough) geo.setAttribute('aBare', bare);
       const m = new THREE.InstancedMesh(geo, p.mat, 1);
       m.instanceMatrix = matrix;
       if (!p.trunk) m.instanceColor = color;
@@ -190,11 +208,11 @@ export class View {
   // ---------- land ----------
   buildTile(cx, cz) {
     const w = this.g.world, n = CELLS, s = CHUNK / n, x0 = cx * CHUNK, z0 = cz * CHUNK, row = n + 3;
-    const H = new Float32Array(row * row), B = new Float32Array(row * row), still = new Uint8Array(row * row);
+    const H = new Float32Array(row * row), B = new Float32Array(row * row), still = new Float32Array(row * row);
     for (let j = 0; j < row; j++) for (let i = 0; i < row; i++) {
       const x = x0 + (i - 1) * s, z = z0 + (j - 1) * s;
       const at = w.stream(x, z), d = at.d;
-      H[j * row + i] = w.height(x, z, at); still[j * row + i] = at.still ? 1 : 0;
+      H[j * row + i] = w.height(x, z, at); still[j * row + i] = at.still ? at.calm ?? -1 : 0;          // -1 on a pond, 1 out on the lake, falling to 0 where the river runs in
       B[j * row + i] = d > 0 && d < 12 ? d * 1.4 / w.gravel(x, z, at.inside) : d;      // stretched, so the gravel is as wide as it is here
     }
     const pos = new Float32Array((n + 1) ** 2 * 3), nor = new Float32Array(pos.length), mix = new Float32Array((n + 1) ** 2 * 4), lie = new Float32Array((n + 1) ** 2 * 4), idx = [], places = w.places;
@@ -205,7 +223,7 @@ export class View {
       pos.set([x, H[q], z], k * 3);
       const nx = H[q - 1] - H[q + 1], nz = H[q - row] - H[q + row], l = Math.hypot(nx, 2 * s, nz);
       nor.set([nx / l, 2 * s / l, nz / l], k * 3);
-      mix.set([w.open(x, z), w.damp(x, z), B[q], w.trail(x, z)], k * 4); if (places) { const q = places.ground(x, z); lie.set([q.burn, q.bog, q.rock, q.mud], k * 4); }
+      mix.set([w.open(x, z), w.damp(x, z), B[q], w.trail(x, z)], k * 4); if (places) { const q = places.ground(x, z); lie.set([q.burn, Math.max(q.bog, 0.85 * w.bogmoss(x, z)), w.range && H[(j + 1) * row + i + 1] > 24 && w.crest(x, z) > 0 ? 1 : q.rock, q.mud], k * 4); }
       if (i < n && j < n) { const a = k, b = k + 1, c = k + n + 2, d = k + n + 1; idx.push(a, d, b, b, d, c); }
     }
     // Water covers only the cells that are wet.
@@ -246,13 +264,15 @@ export class View {
     for (let i = 0; i < 5600; i++) {
       const x = (cx + r()) * CHUNK, z = (cz + r()) * CHUNK, roll = r(), rot = r() * 6.28, size = r(), tint = r();
       const { d: b, inside } = w.stream(x, z);
-      if (b < -0.35) continue;
+      if (b < -0.35 && !(b > -5.5 && w.places && w.places.near(x, z).length && w.places.ground(x, z).reeds)) continue;
       const wide = b < 8 ? w.gravel(x, z, inside) : 0;
+      if (w.range && w.crest(x, z) > 20) { const face = w.slope(x, z); if (face > 1.1) { if (roll < 0.10) out.push({ x, z, y: w.height(x, z), tint, kind: ['cLedge', 'cLedgeB', 'cLedgeC'][Math.floor(roll * 29.9)], scale: 0.7 + size * 1.3, rot: Math.atan2(w.height(x - 1, z) - w.height(x + 1, z), w.height(x, z - 1) - w.height(x, z + 1)) + (roll * 10 - 0.5) * 0.9 }); continue; } const y = w.height(x, z) + (noise(x / 11, z / 11, w.seed + 318) - 0.5) * 24; if (y > TIMBER - 6) { const thin = smooth(TIMBER + 48, TIMBER, y), at = { x, z, y: w.height(x, z) - 0.02, rot, tint }; if (roll > 0.988) out.push({ ...at, kind: 'cScree', scale: 0.7 + size * 1.1 }); else if (roll < 0.05 * thin) out.push({ ...at, kind: 'cGrass', scale: 0.45 + size * 0.35 }); else if (roll < 0.09 * thin && size > 0.4) out.push({ ...at, kind: 'cRed', scale: 0.4 + size * 0.2 }); else if (roll > 0.97) out.push({ ...at, kind: 'cPebble', scale: 0.8 + size * 0.7 }); continue; } }
       const open = w.open(x, z), trail = w.trail(x, z), N = (f, k) => noise(x / f, z / f, w.seed + k);
       const heath = N(5.5, 301), sedge = N(4, 302), berry = N(6.5, 303), fern = N(7, 304), bare = N(9, 305);
       let kind, scale = 0.55 + size * 0.75;
       const lies = w.places && w.places.near(x, z).length ? placeCover(w, w.places.ground(x, z), x, z, b, roll, size, N) : null;
       if (lies) { if (lies.kind) out.push({ x, z, y: w.height(x, z) - 0.02, rot, tint, ...lies }); continue; }
+      const moss = w.bogmoss(x, z); if (moss > 0.15 && roll < moss * 0.8) { if (roll < moss * 0.34) out.push({ kind: roll < 0.03 ? 'cSedge' : 'cMoss', x, z, y: w.height(x, z) - 0.02, rot, scale: 0.8 + size * 0.9, tint }); continue; }
       if (b < 0.35 && sedge > 0.55 && roll < 0.5) { kind = 'cSedge'; scale *= 0.9; }                // tufts standing in the shallows
       else if (b < wide * 0.8) kind = roll < 0.2 ? 'cPebble' : roll < 0.2 + 0.25 * smooth(0.5, 0.75, sedge) ? 'cSedge' : roll > 0.985 ? 'cTwig' : null;
       else if (b < wide + 2 && roll < smooth(0.3, 0.7, sedge) * 0.55) { kind = 'cSedge'; scale *= 0.85; }
@@ -307,7 +327,7 @@ export class View {
     const year = this.year || (this.seasons(0), this.year), under = smooth(0.03, 0.14, year.snow), bare = 1 - year.leaves, dead = 1 - year.bloom; this.filledAt = { ...year };
     // A low sun throws long shadows, so trees outside the picture still count if their shadow falls into it.
     const q = this.sunDir, flat = Math.hypot(q.x, q.z) || 1, reach = Math.min(6, flat / q.y), sx = -q.x / flat * reach, sz = -q.z / flat * reach;
-    const cleared = this.g.things.filter(t => t.type !== 'stump').map(t => { const at = bedSpot(t); return [at.x, at.z, t.stack ? 1.05 : { fire: 0.95, hut: 1.45, tarp: 1.3, leanto: 1.3, bed: 1.1, pit: 0.8, blaze: 0.01, trap: 0.3, pile: 0.6, pack: 0.45, trunk: 0.4, post: 0.35, carcass: 1.3 }[t.type] || (lodgeKind(t) ? lodgeKind(t).size[0] / 4 + 0.15 : 0.5)]; }).filter(k => k).concat(rakedSpots(this.g), this.g.things.filter(t => t.type === 'roof').flatMap(t => Array.from({ length: t.w * t.d }, (_, i) => [t.x - t.w / 2 + 0.5 + i % t.w, t.z - t.d / 2 + 0.5 + Math.floor(i / t.w), 0.85]))), pulled = pulledSpots(this.g);
+    const cleared = this.g.things.filter(t => t.type !== 'stump').map(t => { const at = bedSpot(t); return [at.x, at.z, t.stack ? 1.05 : { fire: 0.95, hut: 1.45, tarp: 1.3, leanto: 1.3, bed: 1.1, pit: 0.8, blaze: 0.01, trap: 0.3, pile: 0.6, pack: 0.45, trunk: 0.4, post: 0.35, carcass: 1.3, slab: 0.8 }[t.type] || (lodgeKind(t) ? lodgeKind(t).size[0] / 4 + 0.15 : 0.5)]; }).filter(k => k).concat(rakedSpots(this.g), this.g.things.filter(t => t.type === 'roof').flatMap(t => Array.from({ length: t.w * t.d }, (_, i) => [t.x - t.w / 2 + 0.5 + i % t.w, t.z - t.d / 2 + 0.5 + Math.floor(i / t.w), 0.85]))), pulled = pulledSpots(this.g);
     const slack = hw * 0.06;                                // enough for the camera to turn a little before the next fill
     const see = (x, y, z, tall, wide, margin) => {
       const dx = x - f.x, dy = y - f.y, dz = z - f.z;
@@ -338,24 +358,23 @@ export class View {
         p.matrix.array.set(View.place(o, o.y, squash), i * 16);
         const k = 0.8 + o.tint * 0.4;
         let r = k, g = k, b = k;
-        if (o.kind === 'birch') { const y = clamp((o.tint * 1.2 - 0.35) * old + autumn, 0, 1); r = k * lerp(0.95, 2.3, y * y); g = k * lerp(1, 1.25, y); b = k * lerp(0.9, 0.5, y); }
-        else if (o.kind === 'spruce' || o.kind === 'sapling') { r = k * (0.9 + 0.2 * o.tint); b = k * 0.95; }
+        if (o.kind === 'birch' || o.kind === 'spruce' || o.kind === 'sapling') [r, g, b] = treeTone(o, this.g.t, 1 - bare);
         else if (o.kind === 'cLow') { r = k * lerp(0.72, 0.95, o.tint); g = k * 1.04; b = k * 0.8; }
         else if (o.kind === 'cRed') { const y = clamp(o.tint * 0.8 * old + autumn, 0, 1); r = k * lerp(0.92, 1.3, y); g = k * lerp(0.86, 0.60, y); b = k * 0.66; }
         else if (o.kind === 'dwarf') { const y = o.tint; const deep = old; r = lerp(1, lerp(1.05, 2.4, y * y), deep); g = lerp(1, lerp(1.05, 0.62, y), deep); b = lerp(1, 0.6, deep); }
         else if (o.kind === 'blueberry') { r = k * (0.85 + autumn); }
-        else if (o.kind === 'cGrass' || o.kind === 'cSedge') { r = k * lerp(0.85, 1.12, o.tint); g = k; b = k * 0.75; }
+        else if (o.kind === 'cGrass' || o.kind === 'cSedge' || o.kind === 'cReed') { r = k * lerp(0.85, 1.12, o.tint); g = k; b = k * 0.75; }
         let here = this.shownAs(name);
         // The year turns: birches go gold before they drop, bushes yellow, grass to straw, and flowers and ferns brown and are gone.
-        if (turned > 0) { if (o.kind === 'birch' || o.kind === 'willow' || o.kind === 'blueberry' || o.kind === 'cBush') { const y = Math.min(1, turned * 2.2) * (0.6 + 0.4 * o.tint); r = lerp(r, k * 2.2, y); g = lerp(g, k * 1.2, y); b = lerp(b, k * 0.5, y); } else if (o.kind === 'cLow' || o.kind === 'cRed' || o.kind === 'dwarf') { r = lerp(r, k * 1.05, turned); g = lerp(g, k * 0.72, turned); b = lerp(b, k * 0.62, turned); } }
-        if (dead > 0) { if (o.kind === 'cGrass' || o.kind === 'cSedge') { r = lerp(r, k * 1.75, dead); g = lerp(g, k * 1.08, dead); b = lerp(b, k * 0.95, dead); } else if (WILTS[o.kind]) { const y = Math.min(1, dead * 1.8); r = lerp(r, k * 1.7, y); g = lerp(g, k * 0.85, y); b = lerp(b, k * 0.6, y); here *= clamp((1 - dead) * 1.6 - o.tint * 0.6, 0, 1); } }
+        if (turned > 0) { if (o.kind === 'willow' || o.kind === 'blueberry' || o.kind === 'cBush') { const y = Math.min(1, turned * 2.2) * (0.6 + 0.4 * o.tint); r = lerp(r, k * 2.2, y); g = lerp(g, k * 1.2, y); b = lerp(b, k * 0.5, y); } else if (o.kind === 'cLow' || o.kind === 'cRed' || o.kind === 'dwarf') { r = lerp(r, k * 1.05, turned); g = lerp(g, k * 0.72, turned); b = lerp(b, k * 0.62, turned); } }
+        if (dead > 0) { if (o.kind === 'cGrass' || o.kind === 'cSedge' || o.kind === 'cReed') { r = lerp(r, k * 1.75, dead); g = lerp(g, k * 1.08, dead); b = lerp(b, k * 0.95, dead); } else if (WILTS[o.kind]) { const y = Math.min(1, dead * 1.8); r = lerp(r, k * 1.7, y); g = lerp(g, k * 0.85, y); b = lerp(b, k * 0.6, y); here *= clamp((1 - dead) * 1.6 - o.tint * 0.6, 0, 1); } }
         if (under > 0 && FLAT[o.kind]) here *= 1 - under;                    // flat things go under the snow
         if (c1(o)) here *= clamp((bare - o.fallen) / 0.08, 0, 1);
         p.color.setXYZ(i, r, g, b);
         if (p.bare) p.bare.array[i] = World.stripped(o);
-        p.fade.array[i * 2] = o.fade || 0; p.fade.array[i * 2 + 1] = here;
+        p.shown.array[i] = here;
       });
-      p.matrix.needsUpdate = p.color.needsUpdate = p.fade.needsUpdate = true;
+      p.matrix.needsUpdate = p.color.needsUpdate = p.shown.needsUpdate = true;
       if (p.bare) p.bare.needsUpdate = true;
       p.parts.forEach((part, i) => { p.meshes[i].count = part.berries ? 0 : p.n; });
       // Bushes that have been picked lose their berries.
@@ -365,36 +384,45 @@ export class View {
     this.lastFill = { x: f.x, z: f.z, zoom: this.zoom, yaw: this.yaw, sun: this.sunDir.clone() };
   }
 
-  // Trees standing in front of the character, or in front of the cursor, turn mostly see-through.
-  fadeTrees(dt) {
-    const p = this.person.group.position, targets = [[p.x, p.y + 0.9, p.z, 1.1, 0.5]];
-    if (this.cursor) targets.push([this.cursor.x, this.cursor.y, this.cursor.z, 0.7, 2.6]);
-    for (const m of this.g.things) if ((m.type === 'hut' || m.type === 'fire' || m.type === 'leanto' || m.type === 'tarp' || m.type === 'lodge') && Math.hypot(m.x - p.x, m.z - p.z) < 16) targets.push([m.x, m.y + 0.6, m.z, m.type === 'fire' ? 1 : 1.9, 1]);
-    for (const o of this.shownTrees || []) {
-      const H = tall(o), W = wide(o);
-      let want = 0;
-      for (const [x, y, z, pad, gap] of targets) {
-        const dx = x - o.x, dy = y - o.y, dz = z - o.z;
-        const depth = -(dx * this.back.x + dz * this.back.z);             // how far in front the tree stands
-        if (depth < gap * 0.35) continue;
-        const u = Math.abs(dx * this.right.x + dz * this.right.z);
-        const v = (dx * this.up.x + dy * this.up.y + dz * this.up.z) / Math.cos(TILT);   // height on the tree that covers the spot
-        if (v < -1 || v > H + 0.8) continue;
-        const w = W * clamp(1.15 - v / H, 0.1, 1) + pad;
-        want = Math.max(want, 1 - smooth(w * 0.85, w * 1.25, u));
-      }
-      const was = o.fade || 0;
-      want = want > (o.hid ? 0.3 : 0.55) ? 1 : 0; o.hid = !!want;               // wholly there or gone but for its foot, never left half-dotted
-      o.fade = was + (want - was) * Math.min(1, dt * 7);
-      if (o.fade < 0.004) o.fade = 0;
+  // What no branch may hide: him first, then what he has just noticed or hunts, what the mouse is on, and the fires and shelters of the camp he is in.
+  // Each opening grows and closes slowly. The rest of every tree stays whole.
+  partTrees(dt) {
+    const g = this.g, p = this.person.group.position, ground = (x, z) => g.world.height(x, z), want = [['him', p.x, p.y + 0.9, p.z, 1.25, 1.45]];
+    const a = (g.glance && g.glance.a) || quarry(g); if (a) want.push(['beast', a.x, ground(a.x, a.z) + (a.up || 0) + 0.4, a.z, 1.1, 0.9]);
+    const on = this.pointed && this.pointed.group && this.pointed.group.position; if (on) want.push([this.pointed.id, on.x, on.y + 0.4, on.z, 1.2, 1.1]);
+    const made = g.things.filter(m => m.id !== (on && this.pointed.id) && OPEN[m.type] && Math.hypot(m.x - p.x, m.z - p.z) < 20).sort((m, n) => Math.hypot(m.x - p.x, m.z - p.z) - Math.hypot(n.x - p.x, n.z - p.z));
+    // A built room is one opening, wide enough for its walls and roof.
+    for (const r of rooms(g)) if (!r.lodge && r.tiles && Math.hypot(r.x - p.x, r.z - p.z) < 20) { const big = Math.max(r.w, r.d); want.push([`room${r.x0},${r.z0}`, r.x, ground(r.x, r.z) + 1.1, r.z, big * 0.7 + 0.8, big * 0.5 + 1.3]); }
+    for (const m of made) want.push([m.id, m.x, m.y + OPEN[m.type][2], m.z, OPEN[m.type][0], OPEN[m.type][1]]);
+    const spots = this.openings ||= Array.from({ length: OPENINGS }, () => ({ id: null, size: 0 })), wanted = new Set(want.slice(0, OPENINGS).map(k => k[0]));
+    for (const k of want.slice(0, OPENINGS)) {
+      const s = spots.find(q => q.id === k[0]) || spots.find(q => !q.size); if (!s) continue;           // full: it waits until one has closed
+      s.id = k[0]; s.at = k;
     }
+    const { uOpen, uOpenSize, uBack, uRight, uUp } = shared;
+    uBack.value.copy(this.back); uRight.value.copy(this.right); uUp.value.copy(this.up);
+    spots.forEach((s, i) => {
+      if (s.id === null) return;
+      const to = wanted.has(s.id) ? 1 : 0; s.size += Math.sign(to - s.size) * Math.min(Math.abs(to - s.size), dt / 0.7);
+      const k = s.size * s.size * (3 - 2 * s.size); uOpen.value[i].set(s.at[1], s.at[2], s.at[3]); uOpenSize.value[i].set(s.at[4] * k, s.at[5] * k);
+      if (!s.size) s.id = null;
+    });
+  }
+  // Is the mouse looking through one of those openings, past this tree?
+  through(o, px, py) {
+    const m = innerWidth / this.zoom;
+    return (this.openings || []).some(s => {
+      if (!s.size || (o.x - s.at[1]) * this.back.x + (o.z - s.at[3]) * this.back.z < 0) return false;
+      const c = this.toScreen(s.at[1], s.at[2], s.at[3]); return Math.hypot((px - c.x) / (s.at[4] * s.size * m), (py - c.y) / (s.at[5] * s.size * m)) < 1;
+    });
+  }
+  // Near and far models change places slowly.
+  swapTrees() {
     for (const name in this.pools) {
       const pool = this.pools[name];
       if (!pool.n || !KINDS[name.replace(/\dF?$/, '')]?.tree) continue;
-      let dirty = false;
-      const as = this.shownAs(name);
-      for (let i = 0; i < pool.n; i++) { const v = pool.objs[i].fade || 0; if (Math.abs(pool.fade.array[i * 2] - v) > 0.003 || pool.fade.array[i * 2 + 1] !== as) { pool.fade.array[i * 2] = v; pool.fade.array[i * 2 + 1] = as; dirty = true; } }
-      if (dirty) pool.fade.needsUpdate = true;
+      const as = this.shownAs(name); if (pool.shown.array[0] === as && pool.shown.array[pool.n - 1] === as) continue;
+      pool.shown.array.fill(as, 0, pool.n); pool.shown.needsUpdate = true;
     }
   }
 
@@ -413,24 +441,20 @@ export class View {
   }
   // Snow may lie on what stands in the open, not on what is under a roof or in his hands.
   snowy(group, t) {
-    const shut = t.type !== 'roof' && t.type !== 'wall' && t.type !== 'lodge' && roomAt(this.g, t.x, t.z);
-    if (t.type === 'pack' || (shut && roofShare(shut.roof) >= 1) || (!isRoof(t) && t.type !== 'hut' && this.g.things.some(q => q !== t && isRoof(q) && under(q, t.x, t.z)))) return;
+    const shut = t.type !== 'roof' && t.type !== 'wall' && t.type !== 'slab' && t.type !== 'lodge' && roomAt(this.g, t.x, t.z);
+    if (t.bare || t.type === 'pack' || (shut && roofShare(shut.roof) >= 1) || (t.type !== 'slab' && t.type !== 'wall' && t.type !== 'roof' && roofedBy(this.g, t.x, t.z)) || (!isRoof(t) && t.type !== 'hut' && this.g.things.some(q => q !== t && isRoof(q) && under(q, t.x, t.z)))) return;
     // On a wall it lies only along the top.
     let top = -1e9; if (t.type === 'wall') group.traverse(o => { if (o.isMesh) { o.geometry.computeBoundingBox(); top = Math.max(top, o.geometry.boundingBox.max.y); } });
-    const lies = g => { const n = g.attributes.position, a = new Uint8Array(n.count).fill(t.type === 'roof' || lodgeKind(t) ? 2 : 1); if (t.type === 'wall') for (let i = 0; i < n.count; i++) a[i] = n.getY(i) > top - 0.13 ? 2 : 0; return a; };
+    const lies = g => { const n = g.attributes.position, a = new Uint8Array(n.count).fill(t.type === 'roof' || t.type === 'slab' || lodgeKind(t) ? 2 : 1); if (t.type === 'wall') for (let i = 0; i < n.count; i++) a[i] = n.getY(i) > top - 0.13 ? 2 : 0; return a; };
     group.traverse(o => { const g = o.geometry; if (o.isMesh && g && !g.attributes.aSnow && (g.userData.own || g.drawRange.count !== Infinity)) g.setAttribute('aSnow', new THREE.BufferAttribute(lies(g), 1)); });
   }
   startFall({ o, t }) {
-    const parts = this.M[o.kind + o.variant], pivot = new THREE.Group(), tree = new THREE.Group();
-    for (const p of parts) {
-      const mat = p.mat.clone(); mat.onBeforeCompile = () => {}; mat.customProgramCacheKey = () => 'plain'; if (p.mat.userData.paint) painted(mat, p.mat.userData.paint);
-      const m = new THREE.Mesh(strippedGeo(p.geo, World.stripped(o)), mat); m.castShadow = true; tree.add(m);
-    }
-    tree.rotation.y = o.rot; tree.scale.setScalar(o.scale);
+    const tree = layTree(this.M[o.kind + o.variant], t, true); if (!tree) return;
+    const pivot = new THREE.Group(), end = lies(this.g.world, t);
     pivot.add(tree); pivot.position.set(o.x, o.y, o.z);
     this.scene.add(pivot);
     const hide = this.thingMeshes.get(t.id); if (hide) hide.group.visible = false;
-    this.falling.push({ id: t.id, group: pivot, axis: new THREE.Vector3(Math.cos(t.rot), 0, -Math.sin(t.rot)), a: 0.02, v: 0.05, stop: Math.min(1.75, 1.5 - lie(this.g.world, t, 6 * o.scale).tilt) });
+    this.falling.push({ id: t.id, group: pivot, axis: axisOf(t), a: 0.02, v: 0.05, stop: Math.min(1.75, end.over), at: [o.x, o.y, o.z], out: [Math.sin(t.rot) * end.out, end.up, Math.cos(t.rot) * end.out], parts: tree.children });
   }
 
   // ---------- materials ----------
@@ -440,7 +464,7 @@ export class View {
       Object.assign(s.uniforms, shared, { uMoss: { value: this.art.tex.moss }, uDuff: { value: this.art.tex.duff }, uGravel: { value: this.art.tex.gravel }, uNoise: { value: this.noiseTex }, uMarks: { value: this.marks.tex }, uSunAt: this.sunAt });
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aMix; attribute vec4 aLie; varying vec4 vLie; varying float vSteep; attribute float aLid; varying vec4 vMix; varying vec3 vW; varying float vLid;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvMix = aMix; vLie = aLie; vSteep = length(normal.xz) / max(normal.y, 0.05); vW = position; vLid = aLid; vLand = vec4(position, 0.0);').replace('void main() {', 'varying vec4 vLand;\nvoid main() {');
       s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', `#include <common>\n#define MARKS ${this.marks.scale.toFixed(8)}\nvarying vec4 vMix, vLie; varying vec3 vW; uniform sampler2D uMoss, uDuff, uGravel, uNoise, uMarks; uniform float uWet, uRain, uTime; uniform vec3 uSky; float gRough, gPool; varying float vLid, vSteep; uniform float uLeaves, uBloom; uniform vec2 uSunAt; ${LAND}
+        .replace('#include <common>', `#include <common>\n#define MARKS ${this.marks.scale.toFixed(8)}\nvarying vec4 vMix, vLie; varying vec3 vW; uniform sampler2D uMoss, uDuff, uGravel, uNoise, uMarks; uniform vec4 uTrod[${TRODDEN}]; uniform float uWet, uRain, uTime; uniform vec3 uSky; float gRough, gPool; varying float vLid, vSteep; uniform float uLeaves, uBloom; uniform vec2 uSunAt; ${LAND}
           vec2 hash22(vec2 p){ return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5); }
           // One brush stroke in each cell of a grid: x is how much of it covers this point, y a number of its own.
           vec2 stroke(vec2 w, float turn, float grid, vec2 half_, float swing, float way){ vec2 p = mat2(cos(turn), -sin(turn), sin(turn), cos(turn)) * w * grid, at = floor(p), h = hash22(at), f = fract(p) - 0.5 - (h - 0.5) * 0.44; float a = (h.x - 0.5) * swing + way, aa = length(fwidth(p)) * 0.6;
@@ -460,14 +484,14 @@ export class View {
           float mossAt = mid.r * 0.68 + big.r * 0.24 + vMix.y * 0.22 + edge * 0.7 - 0.50, moss = smoothstep(-crisp, crisp, mossAt);
           float way = (big.a - 0.5) * 3.0;
           // Needles: thin, dry strokes lying every way. Moss: small soft pads, lit above and dark below.
-          { vec2 a = stroke(vW.xz, 0.4, 3.7, vec2(0.050, 0.40), 6.0, 0.0), b = stroke(vW.xz + 3.7, 1.9, 4.6, vec2(0.050, 0.38), 6.0, 0.0); needles = mix(needles, mix(vec3(0.040, 0.031, 0.018), vec3(0.150, 0.108, 0.056), step(0.45, a.y)), a.x * 0.62); needles = mix(needles, mix(vec3(0.112, 0.080, 0.042), vec3(0.046, 0.036, 0.021), step(0.5, b.y)), b.x * 0.60); }
-          { vec2 a = stroke(vW.xz, 0.9, 3.6, vec2(0.30, 0.34), 6.0, way), b = stroke(vW.xz + vec2(0.05, 0.07), 0.9, 3.6, vec2(0.30, 0.34), 6.0, way); mossy = mix(mossy, vec3(0.040, 0.058, 0.022), b.x * 0.36 * step(0.35, b.y)); mossy = mix(mossy, vec3(0.084, 0.110, 0.038), a.x * 0.42 * step(0.35, a.y)); }
+          { vec2 a = stroke(vW.xz, 0.4, 3.7, vec2(0.050, 0.40), 6.0, 0.0), b = stroke(vW.xz + 3.7, 1.9, 4.6, vec2(0.050, 0.38), 6.0, 0.0); needles = mix(needles, mix(vec3(0.040, 0.031, 0.018), vec3(0.150, 0.108, 0.056), step(0.45, a.y)), a.x * ${(0.62 * (1 - 0.55 * STYLE.smooth)).toFixed(2)}); needles = mix(needles, mix(vec3(0.112, 0.080, 0.042), vec3(0.046, 0.036, 0.021), step(0.5, b.y)), b.x * ${(0.60 * (1 - 0.55 * STYLE.smooth)).toFixed(2)}); }
+          { vec2 a = stroke(vW.xz, 0.9, 3.6, vec2(0.30, 0.34), 6.0, way), b = stroke(vW.xz + vec2(0.05, 0.07), 0.9, 3.6, vec2(0.30, 0.34), 6.0, way); mossy = mix(mossy, vec3(0.040, 0.058, 0.022), b.x * ${(0.36 * (1 - 0.7 * STYLE.smooth)).toFixed(2)} * step(0.35, b.y)); mossy = mix(mossy, vec3(0.084, 0.110, 0.038), a.x * ${(0.42 * (1 - 0.7 * STYLE.smooth)).toFixed(2)} * step(0.35, a.y)); }
           // Turf: short blades leaning one way, some in shade and some in light. They also break up the edge of each patch.
           vec2 bladeA = stroke(vW.xz, 0.9, 2.7, vec2(0.075, 0.44), 1.3, way), bladeB = stroke(vW.xz + 1.3, 1.3, 3.3, vec2(0.075, 0.44), 1.3, way);
-          turf = mix(turf, turf * 0.70, bladeB.x * 0.7 * step(0.2, bladeB.y)); turf = mix(turf, turf * vec3(1.38, 1.32, 1.22), bladeA.x * 0.65 * step(0.35, bladeA.y));
-          mossAt += (max(bladeA.x, bladeB.x) - 0.4) * 0.022; moss = smoothstep(-crisp, crisp, mossAt);
+          turf = mix(turf, turf * 0.70, bladeB.x * ${(0.7 * (1 - 0.8 * STYLE.smooth)).toFixed(2)} * step(0.2, bladeB.y)); turf = mix(turf, turf * vec3(1.38, 1.32, 1.22), bladeA.x * ${(0.65 * (1 - 0.8 * STYLE.smooth)).toFixed(2)} * step(0.35, bladeA.y));
+          mossAt += (max(bladeA.x, bladeB.x) - 0.4) * ${(0.022 * (1 - 0.7 * STYLE.smooth)).toFixed(4)}; moss = smoothstep(-crisp, crisp, mossAt);
           vec3 c = mix(needles, mossy, moss); c *= 1.0 - 0.24 * (1.0 - moss) * smoothstep(-0.045, 0.0, mossAt); c *= 1.0 + 0.16 * moss * (1.0 - smoothstep(0.0, 0.022, mossAt));
-          float turfAt = (big.g * 0.45 + mid.b * 0.55 + edge * 0.7 - 0.495) - 0.12 * (1.0 - smoothstep(0.1, 0.5, open)) + (max(bladeA.x, bladeB.x) - 0.4) * 0.030, grassy = smoothstep(-crisp, crisp, turfAt);
+          float turfAt = (big.g * 0.45 + mid.b * 0.55 + edge * 0.7 - 0.495) - 0.12 * (1.0 - smoothstep(0.1, 0.5, open)) + (max(bladeA.x, bladeB.x) - 0.4) * ${(0.030 * (1 - 0.7 * STYLE.smooth)).toFixed(4)}, grassy = smoothstep(-crisp, crisp, turfAt);
           c *= 1.0 - 0.20 * (1.0 - grassy) * smoothstep(-0.05, 0.0, turfAt); c = mix(c, turf, grassy); c *= 1.0 + 0.14 * grassy * (1.0 - smoothstep(0.0, 0.022, turfAt));
           float crag = 0.0;
           if (vLie.x > 0.001) {                                                                     // an old burn: black duff and pale ash, with green coming back in pads
@@ -484,12 +508,26 @@ export class View {
             vec3 stone = mix(vec3(0.086, 0.090, 0.081), vec3(0.124, 0.127, 0.113), clamp(h2.x * 0.5 + 0.9 * smoothstep(0.42, 0.56, fine.b * 0.5 + mid.g * 0.5) - 0.2, 0.0, 1.0)); stone = mix(stone, stone * 0.72, smoothstep(0.55, 0.60, grit.b * 0.5 + fine.r * 0.5));
             stone *= 1.0 + 0.22 * smoothstep(0.80, 0.88, f); stone = mix(stone, vec3(0.034, 0.033, 0.028), max((1.0 - smoothstep(0.03 + 0.07 * h2.y, 0.07 + 0.09 * h2.y, f)) * step(0.22, h2.x), (1.0 - smoothstep(0.010, 0.026, g)) * step(0.45, h.x)) * 0.8);
             stone = mix(stone, mossy, smoothstep(0.56, 0.62, fine.a * 0.5 + mid.a * 0.5 + 0.10 * smoothstep(0.7, 0.95, f)) * 0.7); c = mix(c, stone, crag); }
-          float trod = (1.0 - crag) * vMix.w * smoothstep(0.36, 0.52, mid.g + edge);
+          // Above the last trees: grey stones and lichen, thin brown turf between them, and old snow that lies all summer in the high hollows.
+          float alp = smoothstep(47.0, 70.0, vW.y + (mid.r - 0.5) * 30.0 + (big.g - 0.5) * 22.0 + edge * 12.0) * step(0.5, vLie.z), firn = 0.0;
+          if (alp > 0.001) {
+            // Loose rock of every size, broken by frost: two layers of stones that lie apart, over grit, and lichen that keeps to patches.
+            float gone = smoothstep(62.0, 104.0, vW.y + (big.r - 0.5) * 40.0), stones = smoothstep(0.62 - gone * 0.34, 0.68 - gone * 0.34, mid.b * 0.5 + fine.g * 0.5 + 0.12 * vSteep);
+            vec3 rubble = mix(vec3(0.092, 0.093, 0.086), vec3(0.136, 0.134, 0.120), smoothstep(0.40, 0.60, mid.g * 0.5 + fine.b * 0.5)); rubble *= 0.86 + 0.28 * smoothstep(0.40, 0.60, grit.r * 0.6 + fine.a * 0.4);
+            rubble = mix(rubble, vec3(0.104, 0.110, 0.060), 0.55 * smoothstep(0.56, 0.62, big.g * 0.4 + mid.a * 0.4 + fine.r * 0.2));
+            for (int n = 0; n < 2; n++) { float big2 = n == 0 ? 2.3 : 0.85; vec2 q = mat2(0.8, -0.6, 0.6, 0.8) * (vW.xz + (fine.rg - 0.5) * 0.5) * big2 * vec2(1.0, 1.25) + float(n) * 5.3, cell = floor(q), f = fract(q); float d1 = 9.0, d2 = 9.0; vec2 id = vec2(0.0), to = vec2(0.0);
+              for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { vec2 g = vec2(i, j), h = fract(sin(vec2(dot(cell + g, vec2(127.1, 311.7)), dot(cell + g, vec2(269.5, 183.3)))) * 43758.5), v = g + h - f; float d = length(v); if (d < d1) { d2 = d1; d1 = d; id = h; to = v; } else d2 = min(d2, d); }
+              float room = d2 - d1, soft = length(fwidth(q)) * 0.8 + 0.02, there = step(n == 0 ? 0.45 : 0.80, fract(id.x * 7.3 + id.y * 3.1)), stone = smoothstep(0.10, 0.10 + soft, room) * (1.0 - smoothstep(0.42, 0.42 + soft, d1 + (fine.b - 0.5) * 0.25)) * there, lit = clamp(dot(to, normalize(uSunAt + 1e-4)) * -1.3, -0.5, 0.5);
+              rubble = mix(rubble, rubble * 0.62, there * smoothstep(0.62, 0.40, d1) * (1.0 - stone) * 0.7); rubble = mix(rubble, mix(vec3(0.102, 0.103, 0.097), vec3(0.164, 0.161, 0.146), fract(id.x * 5.7)) * (1.0 + 0.30 * lit), stone); }
+            vec3 heath = mix(vec3(0.098, 0.082, 0.042), vec3(0.092, 0.044, 0.026), smoothstep(0.50, 0.58, fine.b * 0.5 + big.a * 0.5)); heath = mix(heath, turf, 0.35);
+            c = mix(c, mix(heath, rubble * 0.70, stones), alp * (1.0 - crag)); c = mix(c, c * 0.80, alp * crag);
+            firn = smoothstep(0.0, 0.05, big.b * 0.55 + mid.g * 0.45 + smoothstep(84.0, 150.0, vW.y) * 0.30 - 0.18 * smoothstep(0.5, 1.1, vSteep) - 0.625 + (fine.g - 0.5) * 0.10) * smoothstep(82.0, 96.0, vW.y); }
+          float trod = (1.0 - crag) * (1.0 - alp) * vMix.w * smoothstep(0.36, 0.52, mid.g + edge);
           c = mix(c, needles * 1.1, trod * 0.6);
           // Fallen leaves: loose drifts of gold that brown as the year goes on.
           if (uLeaves < 0.995) { vec2 p = mat2(0.7, -0.714, 0.714, 0.7) * vW.xz * vec2(4.6, 5.8), at = floor(p), h = fract(sin(vec2(dot(at, vec2(127.1, 311.7)), dot(at, vec2(269.5, 183.3)))) * 43758.5), f = fract(p) - 0.5 + (h - 0.5) * 0.45; float t = h.x * 6.3, soft = length(fwidth(p)) * 0.5;
-            f = mat2(cos(t), -sin(t), sin(t), cos(t)) * f; float leaf = 1.0 - smoothstep(0.26 - soft, 0.26 + soft, length(f * vec2(1.0, 1.7))), much = (1.0 - crag) * (1.0 - uLeaves) * (0.85 - 0.50 * open) * smoothstep(0.34, 0.56, mid.a * 0.6 + big.g * 0.4 + edge) * smoothstep(1.2, 1.9, bank);
-            vec3 tone = mix(mix(vec3(0.34, 0.215, 0.045), vec3(0.245, 0.115, 0.035), h.y), vec3(0.120, 0.078, 0.042), (1.0 - uBloom) * 0.55); c = mix(c, tone, much * 0.38); c = mix(c, tone * (0.8 + 0.5 * h.x), leaf * step(fract(h.y * 7.7), much) * 0.85); }
+            f = mat2(cos(t), -sin(t), sin(t), cos(t)) * f; float leaf = 1.0 - smoothstep(0.26 - soft, 0.26 + soft, length(f * vec2(1.0, 1.7))), much = (1.0 - crag) * (1.0 - alp) * (1.0 - smoothstep(0.7, 1.0, vSteep)) * (1.0 - uLeaves) * (0.85 - 0.50 * open) * smoothstep(0.34, 0.56, mid.a * 0.6 + big.g * 0.4 + edge) * smoothstep(1.2, 1.9, bank);
+            vec3 tone = mix(mix(vec3(0.34, 0.215, 0.045), vec3(0.245, 0.115, 0.035), h.y), vec3(0.120, 0.078, 0.042), (1.0 - uBloom) * 0.55); c = mix(c, tone, much * 0.38); c = mix(c, tone * (0.8 + 0.5 * h.x), leaf * step(fract(h.y * 7.7), much) * smoothstep(0.02, 0.06, much) * 0.85); }
           // Where he walks the plants wear away, chips lie where he cut, and old fires leave ash.
           vec4 left = texture2D(uMarks, (vW.xz + (fine.rg - 0.5) * 0.9) * MARKS);
           float worn = smoothstep(0.14, 0.50, left.r + (mid.g - 0.5) * 0.3 + edge * 0.5);
@@ -517,6 +555,10 @@ export class View {
           float ashy = smoothstep(0.12, 0.7, left.b + edge); c = mix(c, mix(vec3(0.052, 0.045, 0.038), vec3(0.165, 0.152, 0.134), smoothstep(0.40, 0.56, dab.r * 0.5 + fine.b * 0.5)), ashy * 0.8);
           float shore = 1.0 - smoothstep(0.05, 0.30, bank);
           c *= 1.0 - shore * 0.4;
+          ${STYLE.calm ? `{ float l = dot(c, vec3(0.3, 0.6, 0.1)); c = mix(vec3(l) * vec3(1.05, 1.0, 0.86), c, 0.80);
+            vec3 mA = texture2D(uMoss, vW.xz * 0.31).rgb / vec3(0.075, 0.105, 0.024), dA = texture2D(uDuff, mat2(0.8, -0.6, 0.6, 0.8) * vW.xz * 0.37).rgb / vec3(0.130, 0.080, 0.046), fineA = texture2D(uDuff, vW.zx * 1.13 + 0.4).rgb / vec3(0.130, 0.080, 0.046);
+            float green = clamp(max(moss, grassy) * (1.0 - worn) * (1.0 - raked), 0.0, 1.0), rough = mix(dot(dA, vec3(0.33)), dot(mA, vec3(0.33)), green); rough = mix(rough, dot(fineA, vec3(0.33)), 0.40);
+            c *= mix(1.0, clamp(rough, 0.35, 1.9), ${(0.55 * STYLE.detail).toFixed(2)} * (1.0 - crag)); }` : ''}
           float soak = max(uWet * (0.55 + 0.45 * mid.g), shore);
           c *= 1.0 - uWet * 0.38;
           gRough = mix(0.97, 0.5, soak * 0.75);
@@ -531,7 +573,8 @@ export class View {
           diffuseColor.rgb = c;`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gRough;')
         // Low firelight showed every fold of the land as a hard line and turned bare earth bright red. The land is lit as if smoother, and its red is held in.
-        .replace('#include <opaque_fragment>', 'outgoingLight.g = max(outgoingLight.g, min(outgoingLight.r, outgoingLight.b) * 1.05);\noutgoingLight.g = max(outgoingLight.g, outgoingLight.r * 0.44); outgoingLight.b = max(outgoingLight.b, outgoingLight.r * 0.11);\n' + `
+        .replace('#include <opaque_fragment>', (STYLE.calm ? 'outgoingLight.g = max(outgoingLight.g, outgoingLight.r * 0.47 + outgoingLight.b * 0.34); outgoingLight.b = min(outgoingLight.b, outgoingLight.g * 0.92);\n' : '') + 'outgoingLight.g = max(outgoingLight.g, min(outgoingLight.r, outgoingLight.b) * 1.05);\noutgoingLight.g = max(outgoingLight.g, outgoingLight.r * 0.44); outgoingLight.b = max(outgoingLight.b, outgoingLight.r * 0.11);\n' + `
+          if (firn > 0.001) { vec2 lee = uSunAt * 1.6; float sag = texture2D(uNoise, (vW.xz + lee) * 0.05).g - texture2D(uNoise, (vW.xz - lee) * 0.05).g; vec3 old = ${SNOW} * vec3(0.70, 0.74, 0.79) * (1.0 + clamp(-sag * 1.1, -0.16, 0.10)) * (0.88 + 0.12 * smoothstep(0.36, 0.58, mid.a * 0.5 + fine.b * 0.5)) * mix(0.80, 1.0, smoothstep(0.1, 0.9, firn)); ${whiten('firn * 0.95', 'old')} }
           if (uFrost + uSnow > 0.0005) {
             float dry = smoothstep(-0.07, -0.01, vW.y), clear = 1.0 - thaw(vW.xz, (mid.g - 0.5) * 1.3 + (fine.r - 0.5) * 1.1 + (dab.g - 0.5) * 0.5), rough = smoothstep(0.30, 0.70, big.b * 0.25 + mid.a * 0.40 + fine.b * 0.35);
             // Frost: thick on the open ground, thin under trees, gone where the sun has reached or a fire warms it.
@@ -540,7 +583,11 @@ export class View {
             // Snow: first a dusting in the hollows of the open, then soft cover. The spruces keep the ground under them thin.
             float deep = uSnow * (1.0 - 0.62 * clamp(vLid + (fine.g - 0.5) * 0.5, 0.0, 1.0) * step(0.001, vLid)) * mix(0.85, 1.12, open), lies = max(smoothstep(rough * 0.045, rough * 0.045 + 0.022, deep), 0.45 * smoothstep(0.0, 0.012, deep) * smoothstep(0.42, 0.58, fine.a * 0.5 + dab.g * 0.5));
             // His tracks: a pressed, blue trough at first, and where he goes often the earth comes through.
-            vec2 here = vW.xz + (fine.rg - 0.5) * 0.35; float path = texture2D(uMarks, here * MARKS).r, press = smoothstep(0.035, 0.17, path + (dab.r - 0.5) * 0.10), wall = path - texture2D(uMarks, (here + uSunAt * 0.38) * MARKS).r;
+            vec2 here = vW.xz + (fine.rg - 0.5) * 0.35; float path = texture2D(uMarks, here * MARKS).r, camp = 0.0;
+            // Round a camp the snow is trampled flat, with ragged edges, and thin where he comes and goes most.
+            for (int i = 0; i < ${TRODDEN}; i++) if (uTrod[i].z > 0.0) camp = max(camp, 1.0 - smoothstep(uTrod[i].z * 0.70, uTrod[i].z, distance(vW.xz, uTrod[i].xy) + (mid.g - 0.5) * 2.2 + (fine.r - 0.5) * 1.6));
+            path = max(path, camp * (0.52 + 0.46 * smoothstep(0.38, 0.62, fine.b * 0.6 + dab.g * 0.4)));
+            float press = smoothstep(0.035, 0.17, path + (dab.r - 0.5) * 0.10), wall = (texture2D(uMarks, here * MARKS).r - texture2D(uMarks, (here + uSunAt * 0.38) * MARKS).r) * (1.0 - camp);
             lies *= (1.0 - press * mix(0.72, 0.0, smoothstep(0.03, 0.16, deep))) * (1.0 - smoothstep(0.45, 0.95, path + (fine.b - 0.5) * 0.3) * mix(0.95, 0.45, smoothstep(0.1, 0.5, deep)));
             vec2 far = uSunAt * 1.1; float swell = texture2D(uNoise, (vW.xz + far) * 0.047).g - texture2D(uNoise, (vW.xz - far) * 0.047).g + 0.5 * (texture2D(uNoise, (vW.xz + far * 0.3) * 0.13).r - texture2D(uNoise, (vW.xz - far * 0.3) * 0.13).r);
             vec3 white = ${SNOW} * (1.0 + clamp(-swell * 0.9, -0.13, 0.10)) * (1.0 - clamp(wall * 2.2, -0.10, 0.26)) * mix(vec3(1.0), vec3(0.76, 0.82, 0.90), press) * (0.97 + 0.06 * fine.r);
@@ -549,7 +596,7 @@ export class View {
           }
 #include <opaque_fragment>`)
         .replace('#include <normal_fragment_maps>', `
-          normal = normalize(mix(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), 0.55 * (1.0 - crag * 0.75)));`);
+          normal = normalize(mix(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), 0.55 * (1.0 - max(crag * 0.75, alp * 0.8))));`);
     };
     return m;
   }
@@ -565,15 +612,15 @@ export class View {
           float a = texture2D(uNoise, vW.xz * vec2(0.50, 0.21) + flow).r, b = texture2D(uNoise, vW.xz * vec2(1.15, 0.52) + flow * 1.7 + 0.4).g;
           rip = a * 0.6 + b * 0.4;
           // A pond has no current: slow, faint breaths of wind on dark water.
-          float calm = smoothstep(0.2, 0.8, vCalm); rip = mix(rip, 0.5 + 0.30 * (texture2D(uNoise, vW.xz * 0.16 + vec2(0.010, 0.007) * uTime).b * 0.6 + texture2D(uNoise, vW.zx * 0.37 - vec2(0.009, 0.012) * uTime).r * 0.4 - 0.5), calm);
+          float calm = smoothstep(0.0, 0.9, abs(vCalm)), clear = smoothstep(0.0, 0.9, vCalm), pond = calm - clear; rip = mix(rip, 0.5 + 0.30 * (texture2D(uNoise, vW.xz * 0.16 + vec2(0.010, 0.007) * uTime).b * 0.6 + texture2D(uNoise, vW.zx * 0.37 - vec2(0.009, 0.012) * uTime).r * 0.4 - 0.5) + clear * 0.34 * (a * 0.35 + b * 0.65 - 0.5), calm);          // a lake has room for small waves
           if (vD < 0.005) discard;
-          float deep = smoothstep(0.03, 0.42, vD);
-          vec3 c = mix(vec3(0.062, 0.082, 0.058), vec3(0.008, 0.036, 0.040), deep); c = mix(c, mix(vec3(0.040, 0.034, 0.020), vec3(0.010, 0.017, 0.016), smoothstep(0.05, 0.75, vD)), calm);
+          float deep = smoothstep(0.03, 0.42, vD), far = smoothstep(0.7, 2.6, vD) * calm;
+          vec3 c = mix(vec3(0.062, 0.082, 0.058), vec3(0.008, 0.036, 0.040), deep); c = mix(c, mix(vec3(0.040, 0.034, 0.020), vec3(0.010, 0.017, 0.016), smoothstep(0.05, 0.75, vD)), pond); c = mix(c, mix(vec3(0.046, 0.066, 0.052), vec3(0.007, 0.040, 0.050), smoothstep(0.05, 1.1, vD)), clear); c = mix(c, mix(vec3(0.006, 0.020, 0.026), vec3(0.005, 0.024, 0.040), clear), far);
           float foam = smoothstep(0.60, 0.70, rip + (0.09 - vD) * 1.3) * smoothstep(0.24, 0.02, vD) * (1.0 - calm);
-          c = mix(c + uSky * (0.030 + 0.16 * smoothstep(0.54, 0.70, rip)), vec3(0.62, 0.68, 0.66), foam * 0.6);
+          c = mix(c + uSky * (0.030 + 0.16 * (1.0 - 0.68 * clear) * smoothstep(0.54, 0.70, rip)), vec3(0.62, 0.68, 0.66), foam * 0.6);
           gIce = 0.0; float clearness = mix(mix(0.58, 0.95, deep), mix(0.72, 0.97, smoothstep(0.05, 0.6, vD)), calm) * smoothstep(0.0, 0.05, vD);
           // Ice grows out from the shallows. A dark lead stays open over the deepest water until it is thick.
-          if (uIce > 0.0002) { vec4 slow = texture2D(uNoise, vW.xz * 0.09), quick = texture2D(uNoise, vW.xz * 0.41); float reach = uIce * 3.6 + smoothstep(0.03, 0.09, uIce), over = reach - vD - 0.012 + ((slow.r - 0.5) * 0.55 + (quick.g - 0.5) * 0.22) * min(1.0, reach * 2.2);
+          if (uIce > 0.0002) { vec4 slow = texture2D(uNoise, vW.xz * 0.09), quick = texture2D(uNoise, vW.xz * 0.41); float reach = uIce * 3.6 + smoothstep(0.03, 0.09, uIce) + calm * smoothstep(0.004, 0.03, uIce) * (4.0 + 7.0 * clear), over = reach - vD - 0.012 + ((slow.r - 0.5) * 0.55 + (quick.g - 0.5) * 0.22) * min(1.0, reach * 2.2);
             gIce = smoothstep(0.0, 0.022, over);
             vec3 sheet = mix(vec3(0.115, 0.185, 0.215), vec3(0.245, 0.320, 0.350), smoothstep(0.40, 0.62, slow.b * 0.6 + quick.r * 0.4));
             sheet = mix(sheet, vec3(0.36, 0.44, 0.48), 0.6 * (1.0 - smoothstep(0.02, 0.10, over)));                                       // new ice is white at its lip
@@ -657,7 +704,23 @@ export class View {
       if (made) what = { id: o.id, group: made.group };
       else if (parts) what = { id: o.kind + o.x + ',' + o.z, of: o, parts: parts.filter(p => !p.berries), gone: World.stripped(o), matrix: new THREE.Matrix4().fromArray(View.place(o, o.y, o.kind === 'rock' ? o.scale * 0.8 : o.scale)) };
     }
-    this.hover = !!(what && this.grading); this.select.set(what);
+    this.hover = !!(what && this.grading); this.pointed = what;
+  }
+  // The thing under the pointer gets its line. Otherwise an animal he has just noticed gets a much fainter one, for a few seconds.
+  lineOn(dt) {
+    const q = this.g.glance, made = q && this.beasts.shown.get(q.a.id);
+    const faint = !this.pointed && q && made && made.show.value > 0.5;      // before that its shape is not there to draw round
+    if (q && !(this.g.moment && this.g.moment.a === q.a && this.g.moment.scene) && ((faint && (q.left -= dt) <= 0) || (q.wait -= dt) <= 0)) this.g.glance = null;
+    const want = faint ? 0.38 * smooth(0, 0.6, Math.min(q.left, q.wait)) : 1;
+    this.select.set(this.pointed || (faint ? { id: q.a.id, group: made.group } : null));
+    if (this.pointed || faint) this.select.strength = this.select.seen > 0.05 ? this.select.strength + (want - this.select.strength) * (1 - Math.exp(-dt * 14)) : want;
+  }
+  // Close to what he hunts, the view leans that way, just far enough to hold them both.
+  leanTo(dt) {
+    const a = this.beasts.shown.size && quarry(this.g), to = new THREE.Vector3();
+    if (a) { const p = this.g.p, dx = a.x - p.x, dz = a.z - p.z, hw = this.zoom / 2 * (1 - 2 * this.slideTo), hh = this.zoom / 2 / this.aspect / Math.sin(TILT), bx = Math.sin(this.yaw), bz = Math.cos(this.yaw), u = dx * this.right.x + dz * this.right.z, v = dx * bx + dz * bz;
+      const slip = (d, h) => Math.sign(d) * Math.min(Math.max(0, Math.abs(d) - h * 0.78), h * 0.72), su = slip(u, hw), sv = slip(v, hh); to.set(this.right.x * su + bx * sv, 0, this.right.z * su + bz * sv); }
+    (this.lean ||= new THREE.Vector3()).lerp(to, 1 - Math.exp(-dt * 2.2)); return this.lean;
   }
   mark(at, size = 1) {
     this.ring.visible = !!at;
@@ -683,16 +746,17 @@ export class View {
   pick(px, py) {
     const at = this.ground(px, py), g = this.g, w = g.world, objects = [], things = [];
     const dist = o => Math.hypot(o.x - at.x, o.z - at.z);
-    const reach = { hut: 1.5, trunk: 1.4, post: 0.7, fire: 0.95, trap: 0.9, pit: 0.85, pile: 0.9, pack: 0.6, bed: 1.1, stump: 0.6, carcass: 1.7 };
+    const reach = { hut: 1.5, trunk: 1.4, post: 0.7, fire: 0.95, boots: 0.4, trap: 0.9, pit: 0.85, pile: 0.9, pack: 0.6, bed: 1.1, stump: 0.6, carcass: 1.7 };
     // A roof hangs above the ground, so pointing at the cloth counts as well as pointing at what is under it.
     const lift = 1.6 / this.back.y, roof = { x: at.x + this.back.x * lift, z: at.z + this.back.z * lift };
     for (const t of g.things) {
       if (t.type === 'wall') {          // its face counts, up to the top
         if (Math.hypot(t.x - at.x, t.z - at.z) > 4) continue; const c = Math.cos(t.rot), s = Math.sin(t.rot), up = t.done ? 1.7 : 0.2; let hit = false;
-        for (let h = 0; h <= up && !hit; h += 0.2) { const k = h / this.back.y, x = at.x + this.back.x * k - t.x, z = at.z + this.back.z * k - t.z; hit = Math.abs(x * c - z * s) < 0.52 && Math.abs(x * s + z * c) < 0.17; }
+        for (let h = 0; h <= up && !hit; h += 0.2) { const k = h / this.back.y, x = at.x + this.back.x * k - t.x, z = at.z + this.back.z * k - t.z; hit = Math.abs(x * c - z * s) < 0.02 + (t.len || 1) / 2 && Math.abs(x * s + z * c) < 0.17; }
         if (hit) things.push([0.8, t]); continue;
       }
       if (t.type === 'roof') { const k = 2 / this.back.y, x = at.x + this.back.x * k - t.x, z = at.z + this.back.z * k - t.z; if (t.rafters && Math.abs(x) < t.w / 2 + 0.2 && Math.abs(z) < t.d / 2 + 0.2 && !(Math.abs(g.p.x - t.x) < t.w / 2 && Math.abs(g.p.z - t.z) < t.d / 2)) things.push([0.9, t]); continue; }
+      if (t.type === 'slab') { const k = (t.up - g.world.height(t.x, t.z)) / this.back.y; if (covering(t, at.x + this.back.x * k, at.z + this.back.z * k) && !covering(t, g.p.x, g.p.z)) things.push([0.75, t]); continue; }
       const lodge = lodgeKind(t);
       if (lodge) {          // its whole outline counts, but from inside only the wall does
         const h = lodge.size[0] / 4, inn = Math.hypot(g.p.x - t.x, g.p.z - t.z) < h * 0.9 && !lodge.store; let hit = false;
@@ -701,6 +765,10 @@ export class View {
       }
       if (t.loft) { const k = 1.55 / this.back.y; if (Math.hypot(at.x + this.back.x * k - t.x, at.z + this.back.z * k - t.z) < 0.75 && roomAt(g, g.p.x, g.p.z) === roomAt(g, t.x, t.z)) things.push([0.4, t]); continue; }
       let d = dist(t);
+      if (t.type === 'line' || t.type === 'limb') {          // pointing at anything that hangs there counts, from the cord down to the hems
+        const half = t.type === 'line' ? t.span / 2 : 0.5; let hit = 9; for (let y = 0.7; y <= 1.75; y += 0.21) { const x = at.x + this.back.x * y / this.back.y, z = at.z + this.back.z * y / this.back.y, k = clamp((x - t.x) * Math.sin(t.rot) + (z - t.z) * Math.cos(t.rot), -half, half); hit = Math.min(hit, Math.hypot(t.x + Math.sin(t.rot) * k - x, t.z + Math.cos(t.rot) * k - z)); }
+        if (hit < 0.2) things.push([0.3 + hit, t]); continue;
+      }
       if (isRoof(t)) { if (under(t, at.x, at.z, 0.15) || under(t, roof.x, roof.z, 0.1)) things.push([Math.min(1, d), t]); continue; }
       if (t.type === 'trunk') { const L = 6 * t.scale, k = clamp((at.x - t.x) * Math.sin(t.rot) + (at.z - t.z) * Math.cos(t.rot), 0, L); d = Math.hypot(t.x + Math.sin(t.rot) * k - at.x, t.z + Math.cos(t.rot) * k - at.z); }
       const off = fromThing(t, at.x, at.z); if (off !== null) { if (off < 0.35) things.push([off ? 1 + off : d * 0.5, t]); continue; }          // its own squares come before its neighbours'
@@ -712,10 +780,10 @@ export class View {
       if (o.kind === 'log') { const L = 2.6 * o.scale, c = Math.cos(o.rot), s = -Math.sin(o.rot), k = clamp((at.x - o.x) * c + (at.z - o.z) * s, -L, L); d = Math.hypot(o.x + c * k - at.x, o.z + s * k - at.z) + 0.2; if (d < 0.8) objects.push([d, o]); continue; }
       if (d < (K.tree ? 0.75 : wide(o) * 0.95)) objects.push([d, o]);
     }
-    // Pointing at a tree's trunk or crown also counts, unless it has faded.
+    // Pointing at a tree's trunk or crown also counts, unless its branches have parted there.
     let front = null;
     for (const o of this.shownTrees || []) {
-      if (o.gone || (o.fade || 0) > 0.35) continue;
+      if (o.gone || this.through(o, px, py)) continue;
       const a = this.toScreen(o.x, o.y, o.z), b = this.toScreen(o.x, o.y + tall(o), o.z), k = (a.y - py) / (a.y - b.y);
       if (k < -0.02 || k > 1.02) continue;
       const m = innerWidth / this.zoom, half = (o.kind === 'snag' ? 0.3 : Math.max(0.25, wide(o) * (1.02 - k))) * m;
@@ -773,7 +841,7 @@ export class View {
     this.rain.visible = this.rainShown > 0.02;
     this.rainU.uA.value = clamp(this.rainShown * 0.9, 0.16, 0.62) * smooth(0.02, 0.06, this.rainShown);
     this.snowing(dt, w, day); this.rainU.uSl.value = clamp(w.wind / 60, 0.03, 0.35);
-    this.rainU.uL.value.copy(this.sky.color).multiplyScalar(0.12 + 1.1 * day);
+    this.rainU.uL.value.copy(this.sky.color).multiplyScalar(0.12 + 1.1 * day); this.falls.update(this.g.p, innerHeight / (this.zoom / this.aspect), this.rainU.uL.value);
   }
 
   // The season as it is shown follows the season as it is, gently, so nothing jumps when time runs fast.
@@ -808,7 +876,7 @@ export class View {
     this.focus.sub(this.slid);                             // everything drawn and picked goes by the focus, so moving it is all it takes
     this.focus.lerp(new THREE.Vector3(p.x, y + 0.6, p.z), Math.min(1, dt * 7 * (this.speed || 1)));
     if (this.focus.distanceTo(new THREE.Vector3(p.x, y, p.z)) > 12) this.focus.set(p.x, y + 0.6, p.z);
-    this.focus.add(this.slid.copy(this.right).multiplyScalar(this.slide * this.zoom));
+    this.focus.add(this.slid.copy(this.right).multiplyScalar(this.slide * this.zoom).add(this.leanTo(dt)));
     this.seasons(dt);
     this.stream(this.tiles.size === 0);
     // Lighter trees once they are small on screen, with a gap between the two switching points so they never flip back and forth.
@@ -839,10 +907,11 @@ export class View {
     // A stone lamp borrows the same light, from where it stands.
     { const own = g.glow && !g.lampOn && !g.candleOn; if (own) beam.set(g.glow.x, g.world.height(g.glow.x, g.glow.z) + 1.25, g.glow.z); this.lamp.color.setHex(own ? 0xffb266 : 0xfff2d8); }
     if (this.lamp.position.distanceTo(beam) > 6) this.lamp.position.copy(beam); else this.lamp.position.lerp(beam, ease);
-    if (!menuOpen) this.fadeTrees(dt);
+    if (!menuOpen) this.partTrees(dt); this.swapTrees();
     this.props.fadeRoofs && this.props.fadeRoofs(dt);
     // No line on a roof that is being looked through.
-    for (const { group } of this.thingMeshes.values()) for (const l of group.userData.lines || []) l.visible = !(l.parent.material.transparent && l.parent.material.opacity < 0.95);
+    const heavy = 0.035 + 0.045 * smooth(0.02, 0.15, season.uSnow.value);          // in snow the dark rim of a shelter is wider
+    for (const { group } of this.thingMeshes.values()) for (const l of group.userData.lines || []) { if (l.userData.middle && l.userData.wide !== heavy) { l.userData.wide = heavy; l.scale.setScalar(1 + heavy); l.position.copy(l.userData.middle).multiplyScalar(-heavy); } l.visible = !(l.parent.material.transparent && l.parent.material.opacity < 0.95); }
     this.moveSpot(dt);
     this.updateFires(dt);
     { const u = shared.uGust.value; this.alive.frame(dt, u.x, u.y, this.gust || 0); }
@@ -850,13 +919,16 @@ export class View {
     this.marks.update(g.marks, p.x, p.z);
     for (const f of this.falling) {
       f.v += Math.sin(f.a) * 3.4 * dt; f.a += f.v * dt;
-      if (f.a > f.stop) { f.done = true; this.scene.remove(f.group); const m = this.thingMeshes.get(f.id); if (m) m.group.visible = true; this.onThud && this.onThud(); }
+      if (f.a > f.stop) { f.done = true; this.scene.remove(f.group); for (const m of f.parts) m.geometry.dispose(); const m = this.thingMeshes.get(f.id); if (m) m.group.visible = true; this.onThud && this.onThud(); }
       f.group.quaternion.setFromAxisAngle(f.axis, Math.min(f.stop, f.a));
+      // It slides off the stump as it goes over, and the crown gives way when it meets the ground.
+      const k = Math.min(1, f.a / f.stop), off = k * k, flat = smooth(0.8, 1, k); f.group.position.set(f.at[0] + f.out[0] * off, f.at[1] + f.out[1] * off, f.at[2] + f.out[2] * off);
+      for (const m of f.parts) m.morphTargetInfluences[0] = flat;
     }
     this.falling = this.falling.filter(f => !f.done);
     this.rainU.uC.value.set(this.focus.x, this.focus.y - 4, this.focus.z); this.rainU.uS.value = this.zoom * 1.5 + 8; this.flakeU.uC.value.copy(this.rainU.uC.value); this.flakeU.uS.value = 72;
-    this.lightPeople(dt); thingLine(this.person.light, innerWidth, innerHeight, 1.3);
-    if (this.grading) { this.air(dt); this.see(dt); this.select.step(dt || 0.016); this.grading.u.uLine.value = 1.5 * this.r.getPixelRatio(); this.grading.render(this.scene, this.cam); } else this.r.render(this.scene, this.cam);
+    this.lightPeople(dt); thingLine(this.person.light, innerWidth, innerHeight, 1.3 * (STYLE.line || 1));
+    if (this.grading) { this.air(dt); this.see(dt); this.lineOn(dt); this.select.step(dt || 0.016); this.grading.u.uLine.value = 1.5 * this.r.getPixelRatio(); this.grading.render(this.scene, this.cam); } else this.r.render(this.scene, this.cam);
   }
 
   // Where his feet are: the ground, or the ice once it bears over that depth of water. The same reach as in the water's picture.
@@ -872,7 +944,8 @@ export class View {
 
   // Where he looks. Walking and working he looks ahead. Standing still his head follows the mouse, as far as a neck and shoulders turn.
   lookWay(dt) {
-    const g = this.g, p = g.p, c = this.cursor; let turn = 0;
+    const g = this.g, p = g.p, c = this.cursor, q = g.glance; let turn = 0;
+    if (q && !g.asleep && !g.lying && !(g.current && g.current.phase === 'work')) { const a = Math.atan2(q.a.x - p.x, q.a.z - p.z) - p.dir; turn = clamp(Math.atan2(Math.sin(a), Math.cos(a)), -1.5, 1.5); } else
     if (c && !g.moving && !g.asleep && !g.lying && !(g.current && g.current.phase === 'work') && Math.hypot(c.x - p.x, c.z - p.z) > 1.2) { const a = Math.atan2(c.x - p.x, c.z - p.z) - p.dir; turn = clamp(Math.atan2(Math.sin(a), Math.cos(a)), -1.9, 1.9); }
     this.neck = (this.neck || 0) + (turn - (this.neck || 0)) * (1 - Math.exp(-dt * 6));
     return p.dir + this.neck;
@@ -888,7 +961,10 @@ export class View {
   reachOut(dt) {
     const want = this.backdrop === this.g || !this.grading ? 0 : smooth(0.16, 0.5, this.sight.open);
     this.vista = (this.vista || 0) + (want - (this.vista || 0)) * (1 - Math.exp(-dt * 0.6));
-    return Math.max(this.zoomTo, Math.min(62, this.zoomTo * (1 + 0.34 * this.vista)));
+    // Something big is hunted from farther off, so the view opens until both of them fit.
+    const a = quarry(this.g), p = this.g.p; let fit = 1; if (a) { const dx = a.x - p.x, dz = a.z - p.z, u = Math.abs(dx * this.right.x + dz * this.right.z), v = Math.abs(dx * Math.sin(this.yaw) + dz * Math.cos(this.yaw)); fit = clamp(Math.max(u / (1 - 2 * this.slideTo), v * this.aspect * Math.sin(TILT)) / (this.zoomTo * 0.72), 1, Math.max(1.4, 50 / this.zoomTo)); }
+    this.fit = (this.fit || 1) + (fit - (this.fit || 1)) * (1 - Math.exp(-dt * 1.6));
+    return Math.max(this.zoomTo, Math.min(62, this.zoomTo * Math.max(this.fit, 1 + 0.34 * this.vista)));
   }
 
   // What hangs in the air: cloud shadows, mist, slanting light, and the colour of the hour.
@@ -923,6 +999,12 @@ export class View {
     return this.reach;
   }
 
+  // Firelight falling out of an open window on to the ground outside: the light that is not in use stands in for it.
+  windowGlow(fire, L) {
+    if (!(fire.intensity > 0.01) || this.g.env.light > 0.7) return 0; const room = fire.userData.room; if (!room || !room.walls) return 0; let best = null, near = 1e9;
+    for (const t of room.walls) if (isOpen(t)) { const [nx, nz] = outward(t, room), d = Math.hypot(t.x - fire.position.x, t.z - fire.position.z) - (nx * this.back.x + nz * this.back.z > 0 ? 3 : 0); if (d < near) { near = d; best = [t, nx, nz]; } } if (!best) return 0;          // the one turned towards us, for preference
+    const [t, nx, nz] = best; shutIn(L, null); L.position.set(t.x + nx * 0.7, t.base + 1.35, t.z + nz * 0.7); L.distance = 7; L.intensity = fire.intensity * 0.55; return 1;
+  }
   updateFires(dt) {
     let k = 0; const warm = [];
     const t = shared.uTime.value, wind = this.g.env.weather;
@@ -945,13 +1027,17 @@ export class View {
       if (f.smoke > 0.15 && Math.random() < dt * (2 + f.smoke * 3)) {
         const s = this.smoke.find(q => q.life <= 0);
         if (s) { s.life = s.max = 3.2 + Math.random() * 1.6; s.s.visible = true; s.s.position.set(th.x + (Math.random() - 0.5) * 0.2, th.y + 0.6 + size * 0.7, th.z); s.thick = clamp(0.24 + f.smoke * 0.11, 0, 0.55); s.v = [shared.uGust.value.x * wind.wind * 0.13, shared.uGust.value.y * wind.wind * 0.13]; s.calm = this.g.calm.get(th.id) ?? 1; s.ph = Math.random() * 6;
-          const over = roomAt(this.g, th.x, th.z), shut = over && over.roof && over.roof.vent && roofShare(over.roof) >= 1; if (shut) { s.s.position.set(over.x, over.roof.base + 2.5 + Math.min(over.w, over.d) * 0.21, over.z); s.calm = 1; } /* out through the smoke hole */ }
+          const over = roomAt(this.g, th.x, th.z), shut = over && over.roof && over.roof.vent && roofShare(over.roof) >= 1; if (shut) { s.s.position.set(over.x, over.roof.base + 2.5 + Math.min(over.w, over.d) * 0.21, over.z); s.calm = 1; } /* out through the smoke hole */
+          const gaps = over && over.walls && roofShare(over.roof) >= 1 ? over.walls.filter(isOpen) : []; if (gaps.length && Math.random() < 0.2 + 0.1 * gaps.length) { const q = gaps[Math.floor(Math.random() * gaps.length)], [nx, nz] = outward(q, over); s.s.position.set(q.x + nx * 0.25, q.base + 1.45, q.z + nz * 0.25); s.thick *= 0.6; } /* and some of it by a window */ }
       }
     }
     k = drawBlaze(this, dt, k);
+    if (k === 1) k += this.windowGlow(this.fires[0], this.fires[1]);
     for (; k < 2; k++) this.fires[k].intensity = 0;
     const dry = rooms(this.g).filter(r => r.square && roofShare(r.roof) >= 1).sort((a, b) => Math.hypot(a.x - this.focus.x, a.z - this.focus.z) - Math.hypot(b.x - this.focus.x, b.z - this.focus.z)); season.uFloor.value.forEach((v, i) => (dry[i] ? v.set(dry[i].x, dry[i].z, dry[i].w / 2 - (dry[i].round ? 0.12 : 0), dry[i].round ? -1 : dry[i].d / 2) : v.set(0, 0, 0, 0)));
     season.uHearth.value.forEach((h, i) => (warm[i] ? h.set(...warm[i]) : h.set(0, 0, 0, 0)));
+    const camp = [...[...this.thingMeshes.values()].map(m => ({ x: m.t.x, z: m.t.z, r: TROD[m.t.type] })), ...rooms(this.g).filter(r => !r.lodge && r.tiles).map(r => ({ x: r.x, z: r.z, r: Math.hypot(r.w, r.d) / 2 + 1.6 }))].filter(m => m.r && Math.hypot(m.x - this.focus.x, m.z - this.focus.z) < 60).sort((a, b) => Math.hypot(a.x - this.focus.x, a.z - this.focus.z) - Math.hypot(b.x - this.focus.x, b.z - this.focus.z));
+    shared.uTrod.value.forEach((v, i) => (camp[i] ? v.set(camp[i].x, camp[i].z, camp[i].r, 0) : v.set(0, 0, 0, 0)));
     const shade = 0.065 + 0.675 * this.g.env.light;
     for (const s of this.smoke) if (s.life > 0) {
       s.life -= dt; const u = 1 - s.life / s.max;

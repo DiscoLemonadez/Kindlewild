@@ -30,7 +30,7 @@ const useShoots = (g, n) => { for (const s of shoots(g)) if (n > 0 && s.wet >= S
 export function willowJob(g, o, job, take, used) {
   job('Cut long shoots', 4, 2.4, () => { take('shoots'); g.give('withes', 2, 0.6); g.gain('plants', 0.04); g.mull('withes', 30, THINK.withes); }, { rep: 'shoots', why: !g.edge() ? 'Needs a cutting edge' : (used('shoots') || 0) < 3 ? null : 'Only old, stiff wood is left', pose: 'kneel', sound: 'snap', note: 'Straight and thin, for weaving. Best worked before they dry' });
 }
-const water = g => g.goods().find(s => ITEMS[s.id].holds && s.water > 0.5);
+const water = g => g.goods().find(s => ITEMS[s.id].holds && !s.brew && s.water > 0.5);
 const soak = (g, by) => ({ label: 'Soak the willow shoots', time: 30, met: 1.3, at: null, uses: ['withes'], in: IN, ...SEATED, sound: 'water', note: by ? 'They drink it up and bend again' : 'With half a litre from what I carry, wrapped in wet moss',
   why: !g.has('withes') ? 'Needs willow shoots' : shoots(g).every(s => s.wet > 0.8) ? 'They are soaked through already' : by || water(g) ? null : 'Needs the stream, or half a litre of water',
   done: () => { if (!by) { const w = water(g); if (!w) return; w.water -= 0.5; } for (const s of shoots(g)) s.wet = 1; g.say(THINK.soaked_); g.emit('pack'); } });
@@ -100,6 +100,7 @@ export const springSap = g => { const late = calendar(g.t); return late > 262 &&
 // ---------- the basket: what it holds ----------
 const HOLDS = 24, room = s => Math.round(HOLDS * (0.55 + 0.55 * (s.q ?? 0.5))), full = list => (list || []).reduce((n, s) => n + s.n, 0);
 export const fitsBasket = id => id !== 'basket' && !ITEMS[id].holds && ITEMS[id].lb <= 1.6 && sizeOf(id).w * sizeOf(id).h <= 2;
+export const basketRoom = room;
 const LOOSE = id => /berr|grubs|mushroom|hips$/.test(id);
 // What is picked goes straight into a basket at hand.
 export function intoBasket(g, id, wet, extra) {
@@ -120,7 +121,7 @@ const smallStuff = g => [...new Set(g.goods().filter(s => fitsBasket(s.id)).map(
 export function eveningItem(g, s, e) {
   if (s.id !== 'basket') return;
   const list = s.stuff ||= [], here = () => (g.goods().includes(s) ? null : 'It isn’t at hand.'), use = (label, time, done, more = {}) => e.push({ label, time, met: 1.6, at: null, pose: 'kneel', sound: 'rustle', can: here, done, ...more });
-  e.push({ label: 'Look inside', time: 0, instant: true, done: () => g.say(insideWords(list, s)) });
+  e.push({ label: 'Look inside', time: 0, instant: true, done: () => g.emit('open', s) });
   for (const q of list) {
     if (ITEMS[q.id].kcal && !ITEMS[q.id].raw) use(`Eat from it: ${ITEMS[q.id].name.toLowerCase()}`, 1, () => { const b = g.body; q.n--; const good = bite(g, q.id, aging(q) || {}); b.gut += good; b.eaten += good; b.thirst = Math.max(0, b.thirst - (ITEMS[q.id].water || 0)); g.cheer('food', 1.5); if (q.n < 1) list.splice(list.indexOf(q), 1); g.emit('pack'); }, { sound: 'eat', why: g.body.gut > 1600 ? 'Too full to eat more' : PLANTS[q.id] ? sore(g) : null });
     use(`Take out the ${called(q)}`, 0.4 + q.n * 0.05, () => emptyOut(g, list, q));
@@ -130,7 +131,7 @@ export function eveningItem(g, s, e) {
 }
 
 // ---------- the big carving ----------
-const SUBJECT = { moose: 'A moose', hare: 'A hare', squirrel: 'A squirrel', grouse: 'A grouse', jay: 'A gray jay', fox: 'A fox', marten: 'A marten', wolverine: 'A wolverine', fish: 'A whitefish' };
+const SUBJECT = { moose: 'A moose', hare: 'A hare', squirrel: 'A squirrel', grouse: 'A grouse', duck: 'A duck', jay: 'A gray jay', fox: 'A fox', marten: 'A marten', wolverine: 'A wolverine', fish: 'A whitefish' };
 // Only what he has really seen out here.
 export function known(g) {
   const said = g.said || {}, caught = {}; for (const d of Object.values(g.journal || {})) for (const q of d.e) if (q[1] === 'caught') caught[q[2]] = 1;
@@ -144,7 +145,7 @@ const GREASE = g => ['tallow', 'fat'].find(id => g.has(id));
 export function eveningMenu(g, t, at, e, job) {
   if (t.type === 'wicker') {
     const by = { pose: 'kneel', sound: 'rustle' };
-    e.push({ label: 'Look inside', time: 0, at, reach: 3, done: () => g.say(insideWords(t.items, t)) });
+    e.push({ label: 'Look inside', time: 0, at, reach: 2, done: () => g.emit('open', t) });
     for (const s of t.items) job(`Take out the ${called(s)}`, 0.4 + s.n * 0.05, 1.8, () => { emptyOut(g, t.items, s); g.touch(t); }, by);
     for (const id of smallStuff(g)) job(ITEMS[id].name, 0.5, 1.8, () => { fillFrom(g, t.items, room(t), id); g.touch(t); }, { ...by, in: 'Put in it' });
     job('Pick up the basket', 0.5, 2.6, () => { if (g.load() + g.weigh(t.items) + ITEMS.basket.lb > g.who.maxLb) return g.say(THINK.heavy); if (!g.put('basket', 0.1, { q: t.q, stuff: t.items })) return g.say(THINK.full); g.removeThing(t); g.emit('pack'); }, { ...by, note: 'With everything in it' });

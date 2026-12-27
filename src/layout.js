@@ -6,7 +6,7 @@ import { LODGES, lodgeKind } from './lodges.js';
 
 export const CELL = 0.5, QUARTER = Math.PI / 2;
 // How many squares each thing takes, across (x) and along (z) before it is turned.
-const SIZE = { fire: [2, 2], firebase: [2, 2], firesnow: [2, 2], bed: [2, 4], raised: [3, 4], hut: [4, 6], rack: [4, 2], stack: [3, 3], post: [1, 1], seat: [1, 1], carving: [2, 2], cairn: [2, 2], pit: [2, 2], ...Object.fromEntries(Object.entries(LODGES).map(([k, K]) => [k, K.size])) };
+const SIZE = { fire: [2, 2], firebase: [2, 2], firesnow: [2, 2], bed: [2, 4], raised: [3, 4], hut: [4, 6], rack: [4, 2], stack: [3, 3], post: [1, 1], forkpost: [1, 1], seat: [1, 1], carving: [2, 2], cairn: [2, 2], pit: [2, 2], ...Object.fromEntries(Object.entries(LODGES).map(([k, K]) => [k, K.size])) };
 export const onGrid = key => key in SIZE;
 const keyOf = t => (lodgeKind(t) ? t.kind : t.type === 'pile' ? (t.stack ? 'stack' : 'pile') : t.type === 'bed' ? (t.logs ? 'raised' : 'bed') : t.type === 'stump' ? 'seat' : t.type);
 
@@ -25,8 +25,9 @@ export function settle(key, x, z, rot = 0, free = false) {
 // A box on the ground: middle, half sizes, and which way it is turned.
 export const boxAt = (key, p) => { const [w, d] = SIZE[key] || [2, 2]; return { x: p.x, z: p.z, w: w * CELL / 2, d: d * CELL / 2, rot: p.rot || 0 }; };
 function boxOf(t) {
-  if (t.type === 'wall') return { x: t.x, z: t.z, w: 0.5, d: 0.04, rot: t.rot };
+  if (t.type === 'wall') return { x: t.x, z: t.z, w: (t.len || 1) / 2, d: 0.04, rot: t.rot };
   if (t.type === 'trunk') { const L = 6 * t.scale; return { x: t.x + Math.sin(t.rot) * L / 2, z: t.z + Math.cos(t.rot) * L / 2, w: 0.25, d: L / 2, rot: t.rot }; }
+  if (t.kind === 'hollow') return { x: t.x, z: t.z, w: 1.05, d: 1.2, rot: t.rot };
   return boxAt(keyOf(t), t);
 }
 const axes = b => [[Math.cos(b.rot), -Math.sin(b.rot), b.w], [Math.sin(b.rot), Math.cos(b.rot), b.d]];
@@ -50,7 +51,7 @@ function within(b, t) {
   const K = LODGES[t.kind], r = K.size[0] * CELL / 2 - 0.42, c = Math.cos(t.rot || 0), s = Math.sin(t.rot || 0);
   return axes(b).length && [[-1, -1], [1, -1], [1, 1], [-1, 1]].every(([i, k]) => { const [[ax, az], [bx, bz]] = axes(b), x = b.x + ax * b.w * i + bx * b.d * k - t.x, z = b.z + az * b.w * i + bz * b.d * k - t.z; return K.round ? Math.hypot(x, z) < r + 0.12 : Math.abs(x * c - z * s) < r + 0.01 && Math.abs(x * s + z * c) < r + 0.01; });
 }
-const HOT = new Set(['fire', 'firebase', 'firesnow']), OPEN_SKY = new Set(['fire', 'firebase', 'firesnow', 'hut', 'pit', 'cairn']), LOW = new Set(['pit', 'post', 'cairn', 'stack', 'seat']);
+const HOT = new Set(['fire', 'firebase', 'firesnow']), OPEN_SKY = new Set(['fire', 'firebase', 'firesnow', 'hut', 'pit', 'cairn']), LOW = new Set(['pit', 'post', 'forkpost', 'cairn', 'stack', 'seat']);
 // Why this cannot stand here, or null.
 export function layWhy(g, key, p) {
   const w = g.world, b = boxAt(key, p);
@@ -58,10 +59,11 @@ export function layWhy(g, key, p) {
   if (w.slope(p.x, p.z) > 0.4) return 'Too steep';
   if (HOT.has(key) && airless(roomAt(g, p.x, p.z))) return 'The smoke would have nowhere to go. Open a smoke hole in the roof first';
   const big = LODGES[key]; if (big) { let lo = 1e9, hi = -1e9; for (const i of [-1, 0, 1]) for (const k of [-1, 0, 1]) { const x = p.x + i * b.w, z = p.z + k * b.d, h = w.height(x, z); if (w.bank(x, z) < 0.6) return 'Too close to the water'; lo = Math.min(lo, h); hi = Math.max(hi, h); } if (hi - lo > (big.store ? 0.6 : 0.8)) return 'The ground is too uneven'; }
-  for (const o of w.near(p.x, p.z, Math.hypot(b.w, b.d) + 1)) if (KINDS[o.kind].solid && !o.gone && fromBox(b, o.x, o.z) < KINDS[o.kind].solid * o.scale + (LOW.has(key) ? 0.05 : 0.2)) return `A ${KINDS[o.kind].name.toLowerCase()} is in the way`;
+  const dug = g.things.find(t => t.kind === 'hollow' && Math.hypot(t.x - p.x, t.z - p.z) < 0.8);
+  for (const o of w.near(p.x, p.z, Math.hypot(b.w, b.d) + 1)) if (KINDS[o.kind].solid && !o.gone && !(dug && dug.rock === o.id) && fromBox(b, o.x, o.z) < KINDS[o.kind].solid * o.scale + (LOW.has(key) ? 0.05 : 0.2)) return `A ${KINDS[o.kind].name.toLowerCase()} is in the way`;
   for (const t of g.things) {
     if (Math.hypot(t.x - p.x, t.z - p.z) > 14) continue;
-    if (t.type === 'roof' || t.loft) continue;
+    if (t.type === 'roof' || t.type === 'slab' || t.loft) continue;
     if (isRoof(t)) { if (OPEN_SKY.has(key) && under(t, p.x, p.z, 0.3)) return 'Too close under the roof'; continue; }
     const k = keyOf(t);
     if (k === 'pack' || k === 'blaze') continue;
@@ -99,7 +101,7 @@ export function moveOver(g, key, p) {
     const from = Math.atan2(t.x - p.x, t.z - p.z);
     search: for (let r = 0.5; r < 4; r += 0.25) for (let i = 0; i < 12; i++) {
       const a = from + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.52, x = p.x + Math.sin(a) * r, z = p.z + Math.cos(a) * r;
-      if (fromBox(b, x, z) < 0.55 || g.world.bank(x, z) < 0.5 || g.things.some(q => q !== t && !isRoof(q) && fromBox(boxOf(q), x, z) < 0.4)) continue;
+      if (fromBox(b, x, z) < 0.55 || g.world.bank(x, z) < 0.5 || g.things.some(q => q !== t && !isRoof(q) && q.type !== 'slab' && fromBox(boxOf(q), x, z) < 0.4)) continue;
       t.x = x; t.z = z; g.touch(t); break search;
     }
   }
@@ -107,7 +109,7 @@ export function moveOver(g, key, p) {
 export function pullBrush(g, list) {
   for (const o of list) {
     if (o.gone) continue; const left = o.left;
-    if (o.kind === 'litter') g.drop('sticks', Math.max(1, 2 - (left.sticks || 0)), g.looseWet('sticks', 0.1)); else if (o.kind === 'stones') { const n = 2 * Math.max(0, 3 - (left.stone || 0)); if (n) g.drop('stone', n, 0); }
+    if (o.kind === 'litter') { g.drop('sticks', 2 * Math.max(0, 2 - (left.sticks || 0)), g.looseWet('sticks', 0.1)); if (!left.sticks) g.drop('twigs', 1, g.looseWet('twigs', 0.1)); } else if (o.kind === 'stones') { const n = 2 * Math.max(0, 3 - (left.stone || 0)); if (n) g.drop('stone', n, 0); }
     g.world.change(o, { gone: true }); g.emit('fell', { o });
   }
   if (list.length) g._cover = null;

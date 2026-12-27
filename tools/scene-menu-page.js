@@ -152,9 +152,9 @@ export function make(v, g) {
     list.forEach((o, i) => {
       p.matrix.array.set(View.place(o, o.y, o.kind === 'rock' ? o.scale * 0.8 : o.scale), i * 16); const k = 0.8 + o.tint * 0.4, y = o.tint; let c = [k, k, k];
       if (o.kind === 'birch') c = [k * lerp(1.4, 2.3, y), k * lerp(1, 1.25, y), k * 0.5]; else if (/spruce|sapling/.test(o.kind)) c = [k * (0.9 + 0.2 * y), k, k * 0.95]; else if (o.kind === 'cLow') c = [k * 1.05, k * 0.9, k * 0.7]; else if (o.kind === 'cRed') c = [k * 1.35, k * 0.62, k * 0.6]; else if (/willow|cBush/.test(o.kind)) c = [k * 1.8, k * 1.1, k * 0.6]; else if (/cGrass|cSedge/.test(o.kind)) c = [k * 1.35, k * 1.04, k * 0.85];
-      p.color.setXYZ(i, ...c); if (p.bare) p.bare.array[i] = 0; p.fade.array.set([0, 1], i * 2);
+      p.color.setXYZ(i, ...c); if (p.bare) p.bare.array[i] = 0; p.shown.array[i] = 1;
     });
-    p.matrix.needsUpdate = p.color.needsUpdate = p.fade.needsUpdate = true; if (p.bare) p.bare.needsUpdate = true; p.meshes.forEach((m, i) => { m.count = p.parts[i].berries ? 0 : p.n; if (/F$/.test(name)) m.castShadow = false; });
+    p.matrix.needsUpdate = p.color.needsUpdate = p.shown.needsUpdate = true; if (p.bare) p.bare.needsUpdate = true; p.meshes.forEach((m, i) => { m.count = p.parts[i].berries ? 0 : p.n; if (/F$/.test(name)) m.castShadow = false; });
   }
 
   // Camp: a fire, a lean-to open toward it, split wood, the axe's work.

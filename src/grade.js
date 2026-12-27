@@ -1,6 +1,7 @@
 // The last step of every picture. The forest is drawn into a buffer first, then the air and the mood are laid over it:
 // cloud shadows drifting across the land, mist lying in the low ground, slanting light, the glow of a fire, and the colour of the hour.
 import * as THREE from 'three';
+import { STYLE } from './style.js';
 
 const quad = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 const pass = (uniforms, fragmentShader) => new THREE.ShaderMaterial({ uniforms, vertexShader: quad, fragmentShader, depthTest: false, depthWrite: false, toneMapped: false });
@@ -53,6 +54,8 @@ export class Grade {
         c = mix(c, uMistC, clamp(mist, 0.0, 0.85));
         // Fog closes in with distance from him. It thins toward the treetops and never hides the land.
         if (uFog > 0.003) { float veil = smoothstep(6.0, 30.0, away + (drift - 0.5) * 16.0) * (0.24 + 0.20 * smoothstep(0.36, 0.66, drift)) + 0.07; veil *= mix(1.0, 0.72, smoothstep(2.0, 9.0, w.y - uLow)); c = mix(c, mix(uMistC, vec3(dot(uMistC, vec3(0.333))), 0.35), clamp(veil * uFog, 0.0, 0.54)); }
+        // From high up, the land far below lies behind blue air.
+        float below = smoothstep(9.0, 80.0, uMan.y - w.y) * smoothstep(34.0, 60.0, uMan.y); if (below > 0.002) c = mix(c, uMistC * vec3(0.62, 0.80, 1.0) * 0.62, below * 0.62);
         // Low sun comes in slanting bars between the trees.
         if (uShaft > 0.003) { vec2 d = normalize(vec2(dot(uSun, uRight), dot(uSun, uUp)) + 1e-4), g = vec2(dot(w, uRight), dot(w, uUp)); float p = g.x * d.y - g.y * d.x, along = dot(s / uHalf, d);
           float bars = smoothstep(0.50, 0.66, texture2D(tNoise, vec2(p * 0.030, uTime * 0.0009)).r * 0.65 + texture2D(tNoise, vec2(p * 0.075, 0.4 - uTime * 0.0013)).g * 0.35);
@@ -68,7 +71,7 @@ export class Grade {
         float l = dot(c, vec3(0.2126, 0.7152, 0.0722)), hi = smoothstep(0.0, 0.62, l);
         // The night takes colour from the forest, never from the fire: what is lit warm keeps it, so the camp glows amber in the quiet.
         float warm = uEmber * smoothstep(0.16, 0.52, (c.r - c.b) / (c.r + 0.02)) * smoothstep(0.012, 0.10, c.r);
-        c = mix(vec3(l), c, mix(uSat, max(uSat, 1.12), warm)); c = mix(c, c * vec3(1.06, 0.945, 0.85), warm); c.g = mix(c.g, min(c.g, c.r * 0.66 + 0.02), warm);          // straw and leaves by a fire go amber, not lemon
+        ${STYLE.calm ? `float lit = smoothstep(0.40, 0.70, (c.r - c.b) / (c.r + 0.02)) * smoothstep(0.45, 0.80, c.r); c = mix(vec3(l), c, mix(mix(uSat, 1.0, lit), max(uSat, ${(0.78 + 0.2 * STYLE.sat).toFixed(2)}), warm)); c *= vec3(${STYLE.tint.map(x => x.toFixed(3)).join(', ')}); c = mix(c, c * vec3(1.07, 0.93, 0.80), warm);` : 'c = mix(vec3(l), c, mix(uSat, max(uSat, 1.12), warm)); c = mix(c, c * vec3(1.06, 0.945, 0.85), warm);'} c.g = mix(c.g, min(c.g, c.r * 0.66 + 0.02), warm);          // straw and leaves by a fire go amber, not lemon
         c = max(c, 0.0) * mix(uCool, uWarm, hi);
         c = pow(max(c, 0.0), vec3(1.0 / 2.2)); c = mix(c, c * c * (3.0 - 2.0 * c), uContrast);
         // A thin, soft line around the one thing under the pointer.

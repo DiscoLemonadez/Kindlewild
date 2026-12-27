@@ -1,6 +1,7 @@
 // Loads the finished art: the models, packed in one file by tools/pack-models.mjs, and the pictures they share.
 // Reads only what these models use: plain meshes, solid or cut-out, on simple nodes, and one body that bends at its joints.
 import * as THREE from 'three';
+import { STYLE } from './style.js';
 
 const PICTURES = { foliage: 'foliage_early.png', bark_birch: 'bark_birch.jpg', bark_spruce: 'bark_spruce.jpg', wood_cut: 'wood_cut.jpg', wood_dead: 'wood_dead.jpg', rock: 'rock.jpg', moss: 'ground_moss.jpg', duff: 'ground_duff.jpg', gravel: 'ground_gravel.jpg' };
 const ARRAYS = { 5121: Uint8Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array }, SIZE = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 };
@@ -69,7 +70,7 @@ export async function loadArt(base, progress = () => {}) {
     tick(4);
   };
   const picture = async ([k, file]) => {
-    const t = await new THREE.TextureLoader().loadAsync(base + file);
+    const t = await new THREE.TextureLoader().loadAsync(base + (k === 'foliage' ? STYLE.sheet : file));
     t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
     if (k !== 'foliage') t.wrapS = t.wrapT = THREE.RepeatWrapping;
     tex[k] = t; tick(1);

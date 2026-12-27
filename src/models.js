@@ -1,12 +1,14 @@
 // Turns the loaded art into what the forest draws.
 // Each model is a list of parts: { geo, mat, shadow, trunk }. Names end in a variant number, and in F for the version used when zoomed out.
 import * as THREE from 'three';
+import { STYLE } from './style.js';
 import { combine } from './art.js';
 import { rng } from './rng.js';
 import { addPlaces, placeSurfaces } from './placeart.js';
 import { paintShader, season, snowOn } from './paint.js';
 
-export const shared = { uTime: { value: 0 }, uWind: { value: 0.3 }, uWet: { value: 0 }, uRain: { value: 0 }, uSky: { value: new THREE.Color() }, uGust: { value: new THREE.Vector4(0, 1, 0, 0) }, ...season };           // uGust: which way the wind blows, how hard, and how far its waves have travelled
+export const OPENINGS = 8, TRODDEN = 6;
+export const shared = { uTime: { value: 0 }, uWind: { value: 0.3 }, uWet: { value: 0 }, uRain: { value: 0 }, uSky: { value: new THREE.Color() }, uOpen: { value: Array.from({ length: OPENINGS }, () => new THREE.Vector3()) }, uOpenSize: { value: Array.from({ length: OPENINGS }, () => new THREE.Vector2()) }, uTrod: { value: Array.from({ length: TRODDEN }, () => new THREE.Vector4()) }, uBack: { value: new THREE.Vector3(0, 1, 0) }, uRight: { value: new THREE.Vector3(1, 0, 0) }, uUp: { value: new THREE.Vector3(0, 0, 1) }, uGust: { value: new THREE.Vector4(0, 1, 0, 0) }, ...season };           // uGust: which way the wind blows, how hard, and how far its waves have travelled
 
 // Leaves let go one card at a time, each going thin from its edges first.
 export const LEAVES = fall => `{ float left = mix(${typeof fall === 'number' ? fall.toFixed(2) : fall}, 1.0, uLeaves), bite = 0.5 + 0.25 * sin(vMapUv.x * 210.0 + 2.0 * sin(vMapUv.y * 160.0)) + 0.25 * sin(vMapUv.y * 240.0 + 2.0 * sin(vMapUv.x * 130.0)); if (left < 0.999 && vCard * 0.8 + bite * 0.2 > left) discard; }`;
@@ -47,7 +49,7 @@ function fallShadow(map, fall) {
   m.customProgramCacheKey = () => 'fall' + fall; return m;
 }
 
-// Material for anything instanced: sways in the wind, and can turn partly see-through.
+// Material for anything instanced: sways in the wind, and trees can part in front of him.
 // How a plant is buried by snow and moved by the wind. M is the matrix that places it. src/select.js uses this too, so its line moves with the plant.
 export const bend = (sway, bury, M) => `transformed.y -= ${bury} / tallness;
           vec3 o = ${M}[3].xyz; float k = pow(max(transformed.y, 0.0), 1.4) * ${sway} * (0.35 + uWind);
@@ -59,37 +61,51 @@ export const bend = (sway, bury, M) => `transformed.y -= ${bury} / tallness;
           vec2 push = uGust.xy * uGust.z * (0.25 + 1.75 * wave) * pow(max(transformed.y, 0.0), 1.4) * (${sway} * 1.9);
           float cr = ${M}[0].x, sr = ${M}[2].x, big = max(0.2, length(vec2(cr, sr))); transformed.xz += vec2(push.x * cr - push.y * sr, push.x * sr + push.y * cr) / big;`;
 // fall: its leaves drop in autumn, down to this share. sink: how far snow buries it, as a share of the depth, or in metres when negative.
-// aFade holds how see-through this one is, and how far it has appeared (used when near and far models change places).
+// aShown is how far it has appeared (used when near and far models change places).
+// Trees stay where they are. Only the leaves that really hang between the camera and him, or something else he must see, part around it.
+// The trunk stays, and a branch goes with its inner half, so no tip is left hanging in the air.
+// uOpen is the middle of each such spot and uOpenSize half its width and height on the screen, in metres.
+const PARTED = `float parted(vec3 at) {
+          float most = 0.0, ragged = sin(at.x * 7.3 + 2.0 * sin(at.y * 5.1)) * sin(at.y * 8.7 + 2.0 * sin(at.z * 6.3)) * 0.14;
+          for (int i = 0; i < ${OPENINGS}; i++) {
+            if (uOpenSize[i].x <= 0.0) continue;
+            vec3 d = at - uOpen[i]; float front = dot(d, uBack);
+            if (front < 0.25) continue;
+            most = max(most, smoothstep(0.25, 0.6, front) * (1.0 - smoothstep(0.86, 1.08, length(vec2(dot(d, uRight), dot(d, uUp)) / uOpenSize[i]) + ragged)));
+          }
+          return most; }`;
 export function plantMaterial({ paint, ...opts }, { sway = 0, leaf = false, fall = null, sink = 0, tree = false, strip = false } = {}) {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, alphaToCoverage: true, ...(leaf ? { alphaTest: 0.4 } : {}), ...opts });
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, shared); if (paint) paintShader(s, paint); snowOn(s, leaf ? { patch: tree ? 0.9 : 0.8, first: tree ? 0.96 : 1.12, hold: tree ? 0.80 : 0.62, most: tree ? 0.94 : 0.75 } : undefined);
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>
-        attribute vec2 aFade; varying vec3 vFade; ${fall !== null ? 'attribute float aCard; varying float vCard;' : ''} ${strip ? 'attribute float aBough, aBare; varying float vOff;' : ''} uniform float uTime, uWind, uSnow; uniform vec4 uGust;`)
+        attribute float aShown; varying float vShown; ${tree ? `varying vec3 vAt, vRoot; varying float vNear; uniform vec3 uOpen[${OPENINGS}], uBack, uRight; uniform vec2 uOpenSize[${OPENINGS}];` : ''} ${fall !== null ? 'attribute float aCard; varying float vCard;' : ''} ${strip ? 'attribute float aBough, aBare; varying float vOff;' : ''} uniform float uTime, uWind, uSnow; uniform vec4 uGust;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         ${fall !== null ? 'vCard = aCard;' : ''} ${strip ? 'vOff = aBare - aBough;' : ''}
-        vFade = vec3(aFade, 0.0);
+        vShown = aShown;
         #ifdef USE_INSTANCING
-        { float tallness = length(instanceMatrix[1].xyz); vFade.z = position.y * tallness;
-${bend(sway.toFixed(4), sink ? `(${sink > 0 ? `min(uSnow * 1.7, 0.5) * ${sink.toFixed(3)}` : `min(uSnow, ${(-sink).toFixed(3)})`})` : '0.0', 'instanceMatrix')} }
+        { float tallness = length(instanceMatrix[1].xyz);
+${bend(sway.toFixed(4), sink ? `(${sink > 0 ? `min(uSnow * 1.7, 0.5) * ${sink.toFixed(3)}` : `min(uSnow, ${(-sink).toFixed(3)})`})` : '0.0', 'instanceMatrix')} ${tree ? `vAt = (instanceMatrix * vec4(transformed, 1.0)).xyz; vRoot = vec3(instanceMatrix[3].x, vAt.y, instanceMatrix[3].z);
+          vNear = 0.0; for (int i = 0; i < ${OPENINGS}; i++) { vec3 d = instanceMatrix[3].xyz - uOpen[i]; if (uOpenSize[i].x > 0.0 && abs(dot(d, uRight)) < uOpenSize[i].x + 5.0 && dot(d.xz, uBack.xz) > -4.0) vNear = 1.0; }` : ''} }
         #endif`);
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vFade; uniform float uWet; ' + (fall !== null ? 'varying float vCard; uniform float uLeaves, uGreen;' : '') + (strip ? 'varying float vOff;' : ''))
+      .replace('#include <common>', '#include <common>\nvarying float vShown; uniform float uWet; ' + (tree ? `varying vec3 vAt, vRoot; varying float vNear; uniform vec3 uOpen[${OPENINGS}], uBack, uRight, uUp; uniform vec2 uOpenSize[${OPENINGS}];\n${PARTED}\n` : '') + (fall !== null ? 'varying float vCard; uniform float uLeaves, uGreen;' : '') + (strip ? 'varying float vOff;' : ''))
       // How much of each pixel to cover. The screen's own edge smoothing blends it, and a fine grain fills the steps between.
       .replace('#include <alphatest_fragment>', `
         #ifdef USE_ALPHATEST
           if (diffuseColor.a < alphaTest) discard;
         #endif
         ${fall !== null ? LEAVES(fall) : ''} ${strip ? 'if (vOff > -0.5) discard;' : ''}
-        // A faded tree goes as a whole and leaves only a soft stub, so there are never see-through dots standing in the air.
-        float cover = mix(1.0, 1.0 - smoothstep(0.02, ${leaf ? '0.80' : '0.42'}, vFade.z), vFade.x) * vFade.y;
+        float cover = vShown;
+        ${tree && leaf ? 'if (vNear > 0.5) cover *= 1.0 - max(parted(vAt), max(parted(mix(vAt, vRoot, 0.4)), parted(mix(vAt, vRoot, 0.75))));' : ''}
         if (cover < 0.995) { float n = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))); cover = clamp(cover + (n - 0.5) * 0.26, 0.0, 1.0); if (cover < 0.13) discard; }
         diffuseColor.a = cover;`)
       // The one spray of gold among the painted leaves is for late summer. Before that it is as green as the rest.
       .replace('#include <color_fragment>', (leaf && fall !== null ? '{ float gold = uGreen * smoothstep(1.15, 1.45, diffuseColor.r / max(diffuseColor.g, 0.001)); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.r * vec3(0.32, 0.45, 0.09), gold); }\n' : '') + '#include <color_fragment>\n diffuseColor.rgb *= 1.0 - uWet * 0.22;');
     // Red leaves by a fire stay amber, never scarlet. Pink flowers keep their pink.
     if (leaf) s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'if (diffuseColor.b < diffuseColor.r * 0.5) { outgoingLight.g = max(outgoingLight.g, outgoingLight.r * 0.52); outgoingLight.b = max(outgoingLight.b, outgoingLight.r * 0.10); }\n#include <opaque_fragment>');
+    if (leaf && STYLE.calm) s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n{ float pink = smoothstep(1.15, 1.6, min(diffuseColor.r, diffuseColor.b * 1.25) / max(diffuseColor.g, 0.001)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))) * vec3(1.10, 0.92, 1.02), pink * 0.5); }');
     if (leaf) s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;');
   };
   m.userData.plant = { sway, leaf, sink, fall: fall === null ? 1 : fall };
@@ -168,6 +184,36 @@ function lowBush(seed) {
   }
   return b.build();
 }
+// A bush as a mass of small twigs: little sprays of leaves all over a low dome, each lit by the way it faces, with a few fans of stems below.
+// cell: where on the leaf picture the spray is, [u, v, size], in quarters of the sheet.
+function shrub(seed, { n = 15, wide = 0.40, high = 0.40, spray = 0.17, cell = [0.588, 3.002, 0.41], shoots = 6 } = {}) {
+  const b = new Builder(), r = rng(seed), card = (c, t, u, out, s, spin, dark, lift) => {
+    const at = (i, j) => { const x = (i * Math.cos(spin) - j * Math.sin(spin)) * s, z = (i * Math.sin(spin) + j * Math.cos(spin)) * s; return b.vert(c.clone().addScaledVector(t, x).addScaledVector(u, z), out, [(cell[0] + (i * 0.5 + 0.5) * cell[2]) / 4, (cell[1] + (j * 0.5 + 0.5) * cell[2]) / 4], dark + lift * (i + j) * 0.25); };
+    const q = at(-1, -1); at(1, -1); at(1, 1); at(-1, 1); b.quad(q, q + 1, q + 2, q + 3); b.quad(q, q + 3, q + 2, q + 1); };
+  // A few leaning shoots, each a fan of stems and leaves from the side. They make the ragged top and rim.
+  for (let k = 0; k < shoots; k++) {
+    const a = k / shoots * 6.283 + r() * 0.8, out = V(Math.cos(a), 0, Math.sin(a)), side = V(-out.z, 0, out.x), lean = 0.25 + r() * 0.55, h = high * (0.85 + r() * 0.55), w = wide * (0.42 + r() * 0.22), root = out.clone().multiplyScalar(wide * (0.1 + r() * 0.32)), tip = root.clone().addScaledVector(out, Math.sin(lean) * h).add(V(0, Math.cos(lean) * h, 0)), up = out.clone().multiplyScalar(0.5).add(V(0, 0.85, 0)).normalize();
+    const put = (p, sx, u, v, c) => b.vert(p.clone().addScaledVector(side, sx * w), up, [(0.02 + u * 0.55) / 4, v / 4], c), q = put(root, -1, 0, 3.995, 0.34); put(root, 1, 1, 3.995, 0.34); put(tip, 1, 1, 3.44, 1.0); put(tip, -1, 0, 3.44, 1.0); b.quad(q, q + 1, q + 2, q + 3); b.quad(q, q + 3, q + 2, q + 1);
+  }
+  // Sprays lie in three or four loose heaps of unequal height, so the bush has hollows and never one round outline.
+  const heaps = Array.from({ length: 4 }, (_, i) => { const a = i * 1.9 + r() * 1.2, d = i ? wide * (0.42 + r() * 0.34) : 0; return [Math.cos(a) * d, Math.sin(a) * d, high * (i ? 0.52 + r() * 0.42 : 0.95), wide * (0.42 + r() * 0.18)]; });
+  for (let k = 0; k < n; k++) {
+    const [hx, hz, hy, hr] = heaps[k % 4], a = r() * 6.283, d = Math.sqrt(r()), y = Math.max(0.06, hy * (1 - 0.62 * d * d) - r() * 0.05), c = V(hx + Math.cos(a) * d * hr, y, hz + Math.sin(a) * d * hr);
+    const out = V(Math.cos(a) * d * 0.8 + hx, 0.75, Math.sin(a) * d * 0.8 + hz).normalize(), face = V(Math.cos(a) * d * 0.7 + (r() - 0.5) * 0.7, 0.8, Math.sin(a) * d * 0.7 + (r() - 0.5) * 0.7).normalize(), t = V(face.y, -face.x, 0).normalize(), u = face.clone().cross(t);
+    card(c, t, u, out, spray * (0.65 + r() * 0.7), r() * 6.28, 0.42 + 0.60 * Math.min(1, y / high) + (r() - 0.5) * 0.18, 0.12);
+  }
+  return b.build();
+}
+// Fronds of a fern: narrow, rising and then arching over, no two the same length.
+function fernGeo(seed) {
+  const b = new Builder(), r = rng(seed), n = 10;
+  for (let k = 0; k < n; k++) {
+    const a = k * 2.39996 + r() * 0.5, out = V(Math.cos(a), 0, Math.sin(a)), side = V(-out.z, 0, out.x), L = 0.42 + r() * 0.30, w = L * 0.15, rise = 0.45 + r() * 0.55, bow = (r() - 0.5) * 0.5; let last = null;
+    for (let i = 0; i <= 4; i++) { const t = i / 4, p = out.clone().multiplyScalar(L * t * (0.75 + 0.2 * t)).add(V(0, 0.03 + L * (rise * t - 0.85 * t * t), 0)).addScaledVector(side, bow * L * t * t), nn = V(0, 0.9, 0).addScaledVector(out, 0.5 * t).normalize(), row = [-1, 0, 1].map(s => b.vert(p.clone().addScaledVector(side, s * w).add(V(0, s ? -w * 0.28 : 0, 0)), nn, [(0.02 + t * 0.93) / 4, (2.5 + s * 0.24) / 4], 0.42 + 0.55 * t + (k % 3) * 0.06));
+      if (last) for (const j of [0, 1]) { b.quad(last[j], row[j], row[j + 1], last[j + 1]); b.quad(last[j], last[j + 1], row[j + 1], row[j]); } last = row; }
+  }
+  return b.build();
+}
 // One dead branch lying on the ground: crooked, thinner toward its tip, most with a side twig or two. Runs along x from its middle, at (x, z), turned by a.
 function branch(b, r, x, z, a, L, R, twigs = 2) {
   const limb = (from, turn, len, thick, rise) => {
@@ -206,14 +252,14 @@ export function makeModels(art) {
   const map = art.tex, leaf = (sway, how) => { const m = plantMaterial({ map: map.foliage }, { sway, leaf: true, ...how }); if (how && how.fall !== undefined) m.userData.depth = fallShadow(map.foliage, how.fall); return m; }, kept = new Map(), feet = {};
   const leaves = { tree: leaf(0.0014, { tree: true, strip: true }), birch: leaf(0.0014, { tree: true, fall: 0 }), bush: leaf(0.03, { fall: 0, sink: 0.6 }), low: leaf(0.05, { sink: 0.8 }), heath: leaf(0.05, { fall: 0.72, sink: 0.7 }), dwarf: leaf(0.05, { fall: 0.34, sink: 0.7 }), grass: leaf(0.1, { sink: 0.8 }), flat: leaf(0, { sink: -0.035 }) };
   const solid = {
-    bark_spruce: { map: map.bark_spruce, paint: 'green' }, bark_birch: { map: map.bark_birch }, wood_dead: { map: map.wood_dead, paint: 'dead' }, wood_cut: { map: map.wood_cut, paint: 'cut' }, rock: { map: map.rock, paint: 'stone' },
+    bark_spruce: { map: map.bark_spruce, paint: 'green' }, bark_birch: { map: map.bark_birch, ...(STYLE.calm ? { paint: 'birch' } : {}) }, wood_dead: { map: map.wood_dead, paint: 'dead' }, wood_cut: { map: map.wood_cut, paint: 'cut' }, rock: { map: map.rock, paint: 'stone' },
     litter: { map: map.wood_dead, paint: 'litter' },                // sticks on the ground, darker than standing dead wood
     ...placeSurfaces(map),
   };
   // One material per kind of surface. Trees sway as a whole, so bark moves with the leaves.
   const surface = (name, tone, sway, tree, sink = 0) => {
     const key = name + sway + tree + sink;
-    if (!kept.has(key)) kept.set(key, plantMaterial(solid[name] || { color: new THREE.Color().setRGB(tone[0], tone[1], tone[2]) }, { sway, tree, sink }));
+    if (!kept.has(key)) kept.set(key, plantMaterial(solid[name] || { color: STYLE.calm && name === 'cap_mushroom_brown' ? new THREE.Color(0.17, 0.10, 0.055) : new THREE.Color().setRGB(tone[0], tone[1], tone[2]) }, { sway, tree, sink }));
     return kept.get(key);
   };
   leaves.tree.userData.depth = boughShadow(map.foliage);
@@ -244,6 +290,13 @@ export function makeModels(art) {
   const cover = { cGrass: ['grass_b', 'grass'], cSedge: ['grass_a', 'grass'], cFern: ['fern_a', 'low'], cBush: ['blueberry_b', 'bush'], cMoss: ['moss_patch', 'flat'], cLeaf: ['leaf_litter', 'flat'], cWeed: ['fireweed_a', 'grass'], cShroom: ['mushroom_brown', 'flat'] };
   for (const k in cover) add(k, [[cover[k][0]]], cover[k][1], k === 'cBush' || k === 'cWeed');
   M.cLow = [{ geo: cards(lowBush(41)), mat: leaves.heath, shadow: true }]; M.cRed = [{ geo: cards(lowBush(42)), mat: leaves.dwarf, shadow: true }];
+  if (STYLE.calm) {
+    const ALDER = [2.09, 1.09, 0.82], GREEN = [1.09, 1.09, 0.82], put = (name, mat, seed, how) => { const geo = cards(shrub(seed, how)); M[name] = [...(M[name] || []).filter(p => p.mat !== mat && p.berries), { geo, mat, shadow: true }]; };
+    put('cLow', leaves.heath, 41, {}); put('cRed', leaves.dwarf, 42, { wide: 0.36, high: 0.32 }); put('cBush', leaves.bush, 43, { n: 13, wide: 0.34, high: 0.36, spray: 0.17, cell: ALDER, shoots: 4 });
+    for (let i = 0; i < 3; i++) { put('blueberry' + i, leaves.bush, 50 + i, { n: 26, wide: 0.62, high: 0.42, spray: 0.20, cell: ALDER, shoots: 7 }); put('dwarf' + i, leaves.bush, 60 + i, { n: 28, wide: 0.70, high: 0.60, spray: 0.23, cell: GREEN, shoots: 8 }); }
+    put('cMoss', leaves.low, 72, { n: 16, wide: 0.34, high: 0.10, spray: 0.13, cell: GREEN, shoots: 0 });
+    M.cFern = [{ geo: fernGeo(71), mat: leaves.low, shadow: true }];
+  }
   M.cTwig = [{ geo: fallenSticks(533, 4).scale(0.5, 0.5, 0.5), mat: surface('litter', null, 0, false, -0.035), shadow: false, trunk: true }];          // a few thin twigs, only scenery
   M.cPebble = [{ geo: pebbles(163), mat: surface('rock', null, 0, false, -0.035), trunk: true }];
   addPlaces(M, surface);

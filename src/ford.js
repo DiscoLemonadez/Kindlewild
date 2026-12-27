@@ -3,16 +3,18 @@
 import { THINK } from './voice.js';
 import { ITEMS } from './items.js';
 import { CLOTHES } from './body.js';
+import { bootsAway } from './drying.js';
 import { bootLeak, drench } from './furs.js';
-import { POCKETS } from './carry.js';
+import { stowed, lashed, deep } from './carry.js';
 import { iceAt } from './season.js';
 import { lie } from './shelter.js';
 import { remember } from './journal.js';
 import { clamp, lerp, smooth } from './rng.js';
 import { KINDS } from './world.js';
+import { whole } from './yields.js';
 
-const rnd = () => Math.random(), SPACING = 420;
-const nearK = (w, x, z) => { const k0 = Math.round(x / SPACING); let k = k0, best = 1e9; for (let i = k0 - 1; i <= k0 + 1; i++) { const d = Math.abs(w.riverCentre(i, z) - x); if (d < best) { best = d; k = i; } } return k; };
+const rnd = () => Math.random();
+const nearK = (w, x, z) => w.nearest(x, z);
 const still = (g, x, z) => !!(g.world.still && g.world.still(x, z));
 export const staff = g => (g.has('pole') || g.has('spear') ? 1 : g.has('digstick') ? 0.5 : 0);           // something to lean on
 
@@ -27,7 +29,7 @@ export function depthAt(g, x, z) {
 export function currentAt(g, x, z) {
   if (still(g, x, z)) return 0;
   const w = g.world, wide = w.riverWidth(nearK(w, x, z), z), cold = smooth(0.02, 0.1, g.season.ice || 0);
-  return lerp(1.25, 0.62, smooth(2, 3.9, wide)) * (1 + 0.55 * (g.season.high || 0)) * (1 - 0.6 * cold);
+  return (w.isRiver(nearK(w, x, z), z) ? lerp(1.35, 0.85, smooth(0.6, 1.7, -w.height(x, z))) : lerp(1.25, 0.62, smooth(2, 3.9, wide))) * (1 + 0.55 * (g.season.high || 0)) * (1 - 0.6 * cold);
 }
 const push = (deep, fast) => Math.pow(deep, 1.5) * fast;
 // What he can stand up to.
@@ -40,10 +42,12 @@ export const sweepRisk = (g, x, z, pace) => 0.32 * smooth(0, 0.9, push(depthAt(g
 
 // For choosing a way on foot: a walk to somewhere on the other side goes round by a shallower place when there is one close by.
 // Null when the straight way is safe, or when he was told to go straight in.
-export function shun(g, from, to) {
+export function shun(g, from, to, dry = !!(g.current && g.current.dry)) {
   if (g.current && (g.current.straight || g.current.onLog)) return null;
-  const seen = new Map(), bad = (x, z) => { const k = Math.round(x) + ',' + Math.round(z); let v = seen.get(k); if (v === undefined) { const at = [Math.round(x), Math.round(z)]; v = g.world.bank(...at) < -0.3 && iceAt(g, ...at) < 0.02 && sweepRisk(g, ...at) > 0.01; seen.set(k, v); } return v; };
-  const L = Math.hypot(to.x - from.x, to.z - from.z), n = Math.ceil(L); for (let i = 1; i <= n; i++) if (bad(lerp(from.x, to.x, i / n), lerp(from.z, to.z, i / n))) return bad;
+  // dry: the job is done from the bank, so he keeps to the bank on the way there as well, if there is a way.
+  // After ducks he does so to the very edge.
+  const w = g.world, crags = !!w.range && (w.crest(from.x, from.z) > 6 || w.crest(to.x, to.z) > 6), edge = dry && g.current && g.current.stalk ? 0 : -0.3, seen = new Map(), bad = (x, z) => { const k = Math.round(x) + ',' + Math.round(z); let v = seen.get(k); if (v === undefined) { const at = [Math.round(x), Math.round(z)]; v = (crags && w.slope(...at) > 1.12) || g.world.bank(...at) < edge && iceAt(g, ...at) < 0.02 && (dry || sweepRisk(g, ...at) > 0.01 || (still(g, ...at) && depthAt(g, ...at) > 1.2)); seen.set(k, v); } return v; };
+  const L = Math.hypot(to.x - from.x, to.z - from.z), n = Math.ceil(L); for (let i = 1; i <= n; i++) if (bad(lerp(from.x, to.x, i / n), lerp(from.z, to.z, i / n))) return Object.assign(bad, { dry });
   return null;
 }
 
@@ -55,8 +59,25 @@ export function edgeOf(g, at) {
   return at;
 }
 
+/** Where he works something left in the water from: the bank he is on, so a net never costs him dry feet. On ice that holds, right beside it. */
+export function bankBy(g, at) {
+  if (iceAt(g, at.x, at.z) >= 0.1) return at;
+  const w = g.world, p = g.p, side = (x, z) => Math.sign(x - w.riverCentre(nearK(w, at.x, at.z), z)), close = Math.hypot(p.x - at.x, p.z - at.z) < 12, mine = close || still(g, at.x, at.z) ? 0 : side(p.x, p.z);
+  // Close by, what counts is the water between here and there, gravel bars and all. From further off it is the side of the stream.
+  const wade = (x, z) => { const n = Math.ceil(Math.hypot(x - p.x, z - p.z) / 0.4); let k = 0; for (let i = 1; i < n; i++) if (w.bank(lerp(p.x, x, i / n), lerp(p.z, z, i / n)) < -0.2) k++; return k; };
+  let best = null, least = 1e9;
+  for (let r = 0; r < 8; r += 0.4) for (let a = 0; a < 6.28; a += 0.4) {
+    const x = at.x + Math.sin(a) * r, z = at.z + Math.cos(a) * r, far = mine && side(x, z) !== mine;
+    const d = r + Math.hypot(x - p.x, z - p.z) * 0.3 + (far ? 100 : 0);          // the other bank only when there is no other way
+    if (d >= least || w.bank(x, z) <= -0.2) continue;
+    const all = d + (close ? wade(x, z) * 2 : 0); if (all < least) { least = all; best = { x, z }; }
+  }
+  return best || at;
+}
+
 // ---------- a felled tree over the water ----------
-export const trunkLength = t => 0.5 + Math.max(0.5, t.rounds / (t.kind === 'spruce' ? 5 : 4) * 6.4 * t.scale);
+// full: what it held when it fell. Without it the whole tree is meant.
+export const trunkLength = t => 0.5 + Math.max(0.5, t.rounds / whole(t).rounds * 6.4 * t.scale);
 export function spans(g, t) {
   if (t.type !== 'trunk' || !(t.rounds > 0)) return false;
   const key = t.rounds + ':' + t.rot; if (t._span && t._span.key === key) return t._span.ok;
@@ -79,7 +100,7 @@ const inTheWay = (g, x, z, a, L) => { for (let k = 0.4; k < L; k += 0.4) { const
 // Which way a tree has to fall to reach the far bank, or null.
 export function fallAcross(g, o, rounds) {
   const w = g.world; if (w.bank(o.x, o.z) > 5) return null;
-  const L = trunkLength({ kind: o.kind, rounds, scale: o.scale }); let best = null;
+  const L = trunkLength({ kind: o.kind, rounds, full: { rounds }, scale: o.scale }); let best = null;
   for (let a = 0; a < 6.28; a += 0.13) {
     const at = k => w.bank(o.x + Math.sin(a) * k, o.z + Math.cos(a) * k); if (at(L) < 0.15 || at(L - 0.6) < 0) continue;
     let wet = 0, len = 0; for (let k = 0.4; k < L; k += 0.4) { const d = at(k); wet = Math.min(wet, d); if (d < 0) len += 0.4; }
@@ -113,10 +134,10 @@ export function wadeOn(g, x, z, moved, dt, bank, dry, on) {
   g.fording.t = g.t; g.fording.m += moved;
   if (g.fording.m > 0.25 && rnd() < 1 - Math.exp(-risk * moved)) { g.say(THINK.swept, 'bad'); sweep(g, x, z); }
 }
-function soak(g, k) {
+export function soak(g, k) {
   const b = g.body; if (!b.off.boots) b.feet = 1;
   for (const q in CLOTHES) if (!b.off[q]) b.worn[q] = Math.max(b.worn[q], CLOTHES[q].hold * 0.8 * k);
-  drench(b, k); for (const s of g.pack) s.wet = Math.max(s.wet || 0, k * clamp(0.1 + 0.6 * POCKETS[s.in].rain, 0, 0.7));
+  drench(b, k); for (const s of g.pack) s.wet = Math.max(s.wet || 0, k * clamp(0.1 + 0.6 * stowed(s).rain, 0, 0.7));
   if (g.lampOn && rnd() < 0.15) g.lampOn = false;
   b.core -= 0.4 * k; b.breath = Math.min(b.breath, 25); b.fear = Math.min(100, b.fear + 22 * k); b.mood = Math.max(0, b.mood - 7 * k);
   g.said = { ...(g.said || {}), soaked: g.t }; g.emit('hurt'); g.emit('pack');
@@ -129,7 +150,7 @@ function fallIn(g, x, z) {
 }
 // The nearest dry ground.
 export function out(g, x, z) {
-  for (let r = 0.4; r < 16; r += 0.4) for (let a = 0; a < 6.28; a += 0.4) { const q = { x: x + Math.sin(a) * r, z: z + Math.cos(a) * r }; if (g.world.bank(q.x, q.z) > 0.35 && !g.obstacles(q.x, q.z, 0.3).length) return q; }
+  for (let r = 0.4; r < 70; r += r < 16 ? 0.4 : 1.2) for (let a = 0; a < 6.28; a += 0.4) { const q = { x: x + Math.sin(a) * r, z: z + Math.cos(a) * r }; if (g.world.bank(q.x, q.z) > 0.35 && !g.obstacles(q.x, q.z, 0.3).length) return q; }
   return { x, z };
 }
 // Now and then the land simply wins. The chance that an accident as bad as it gets is the last one.
@@ -146,7 +167,8 @@ function sweep(g, x, z) {
 }
 // The river takes what is loose first. Real gear snags on the bank somewhere below, and can be looked for.
 function lose(g, k, z) {
-  const loose = g.pack.filter(s => s.in === 'arms' || s.in === 'straps' || (s.in === 'pockets' && rnd() < 0.35)), inner = g.pack.filter(s => s.in === 'main'), take = loose.sort(() => rnd() - 0.5).slice(0, 2);
+  const mine = g.pack.filter(s => s.id !== 'ferro');           // that one hangs on a cord round his neck
+  const loose = mine.filter(s => s.in === 'arms' || lashed(s) || (s.in === 'pockets' && rnd() < 0.35)), inner = mine.filter(deep), take = loose.sort(() => rnd() - 0.5).slice(0, 2);
   if (!take.length && inner.length && rnd() < 0.5) take.push(inner[Math.floor(rnd() * inner.length)]);
   const names = [];
   for (const s of take) {
@@ -182,8 +204,8 @@ export function stepPlight(g, real) {
 // The two banks at this row of a stream, seen from where he stands. Null at a pond, or if he is in the water.
 export function banks(g, x, z) {
   const w = g.world; if (still(g, x, z)) return null;
-  const k = nearK(w, x, z), c = w.riverCentre(k, z), side = Math.sign(g.p.x - w.riverCentre(k, g.p.z)) || 1, edge = s => { let d = 9; while (d > 0 && w.bank(c + s * d, z) > 0) d -= 0.3; for (; d < 11; d += 0.3) if (w.bank(c + s * d, z) > 0.45 && !g.obstacles(c + s * d, z, 0.35).length) return { x: c + s * d, z }; return null; };      // past any gravel bar midstream
-  if (w.bank(g.p.x, g.p.z) < -0.2 || Math.abs(c - x) > 9) return null;
+  const k = nearK(w, x, z), c = w.riverCentre(k, z), side = Math.sign(g.p.x - w.riverCentre(k, g.p.z)) || 1, most = 6 + Math.max(3, w.riverWidth(k, z) * 1.25), edge = s => { let d = most; while (d > 0 && w.bank(c + s * d, z) > 0) d -= 0.3; for (; d < most + 2; d += 0.3) if (w.bank(c + s * d, z) > 0.45 && !g.obstacles(c + s * d, z, 0.35).length) return { x: c + s * d, z }; return null; };      // past any gravel bar midstream
+  if (w.bank(g.p.x, g.p.z) < -0.2 || Math.abs(c - x) > most) return null;
   const from = edge(side), to = edge(-side); return from && to ? { from, to } : null;
 }
 // The nearest place to wade where no boulder stands in the way.
@@ -205,7 +227,8 @@ const deepWord = d => (d < 0.3 ? 'Shin deep' : d < 0.52 ? 'Knee deep' : d < 0.8 
 export const fordWords = (g, r) => `${deepWord(r.deep)}, ${r.fast < 0.8 ? 'and slow' : r.fast < 1.35 ? 'and quick' : 'and pulling hard'}. ${r.risk < 0.02 ? 'I can stand up in that' : r.risk < 0.15 ? 'I’d have to watch every step' : r.risk < 0.45 ? 'It could take my feet' : 'It would take me with it'}`;
 const bootsOff = g => ({ label: 'Take my boots off', time: 1, met: 1.6, at: null, pose: 'kneel', done: () => { g.body.off.boots = true; g.emit('pose'); } });
 const bootsOn = g => ({ label: 'Put my boots back on', time: 1.5, met: 1.6, at: null, pose: 'kneel', done: () => { delete g.body.off.boots; g.emit('pose'); g.say(THINK.bootsOn); } });
-export const bootEntry = g => { const w = g.world.bank(g.p.x, g.p.z) < -0.1; return g.body.off.boots ? { ...bootsOn(g), why: w ? 'Not while I’m standing in water' : null, note: 'Dry, and tied to my pack' } : { ...bootsOff(g), note: 'To keep them dry when I wade' }; };
+export const bootEntry = g => { const away = bootsAway(g); if (away) return { ...bootsOn(g), note: away.note, why: away.why, at: away.at, reach: 1.6, can: away.can, done: away.done };
+  const w = g.world.bank(g.p.x, g.p.z) < -0.1; return g.body.off.boots ? { ...bootsOn(g), why: w ? 'Not while I’m standing in water' : null, note: 'Dry, and tied to my pack' } : { ...bootsOff(g), note: 'To keep them dry when I wade' }; };
 export function fordEntries(g, at) {
   const way = g.fordWay, in_ = g.world.bank(g.p.x, g.p.z) < -0.2;
   if (in_ && way && Math.hypot(way.from.x - g.p.x, way.from.z - g.p.z) < 14) {      // stopped halfway
