@@ -5,6 +5,7 @@ import { isCloth, wideOf } from './drying.js';
 const hex = c => new THREE.Color(c).toArray(), { cos, sin, PI, abs, sign } = Math, mix = (a, b, k) => a + (b - a) * k;
 const pale = (c, k) => c.map(v => v * k);
 // The same cloth he wears, see LAYERS in person.js.
+const COAT = pale(hex(0x474c4b), 0.9), COAT2 = pale(COAT, 0.65);
 const RED = pale([0.112, 0.052, 0.034], 0.95), DARKRED = pale(RED, 0.6), WOOL = pale([0.13, 0.12, 0.078], 0.85), WOOL2 = pale(WOOL, 0.7), BLUE = pale([0.064, 0.074, 0.084], 1.0), BLUE2 = pale(BLUE, 0.6), PANTS = pale(hex(0x564d3a), 0.9), INSIDE = [0.012, 0.01, 0.009], LEATHER = hex(0x4a3221), SOLE = hex(0x241a13), PEG = hex(0x8d7753);
 const GREEN = hex(0x4b5444), HIDE = hex(0x64503a), HAIR = hex(0x4d3e30), PALE = hex(0x85775f), OIL = hex(0x465038);
 
@@ -83,6 +84,7 @@ const SHAPES = {
   mitts(c) { for (const s of [-1, 1]) c.tube([[s * 0.13, 0.01, 0, 0.038, 0.022], [s * 0.13, -0.05, 0, 0.04, 0.024], [s * 0.132, -0.13, 0, 0.047, 0.024], [s * 0.132, -0.19, 0, 0.026, 0.016]], banded(GREEN, WOOL2, 9), { n: 10, flat: 2.3 }); c.tube([[0, 0.012, 0, 0.075, 0.025], [0, -0.05, 0, 0.08, 0.035], [0, -0.055, 0, 0.074, 0.032], [0, -0.13, 0, 0.066, 0.03], [0, -0.17, 0, 0.03, 0.018]], j => (j < 2 ? WOOL2 : GREEN), { n: 12, flat: 2.2 }); },
   furmitts(c) { for (const s of [-1, 1]) c.tube([[s * 0.085, 0.012, 0, 0.05, 0.034], [s * 0.085, -0.05, 0, 0.052, 0.036], [s * 0.085, -0.055, 0, 0.044, 0.026], [s * 0.087, -0.17, 0, 0.056, 0.03], [s * 0.087, -0.24, 0, 0.032, 0.02]], j => (j < 2 ? HAIR : HIDE), { n: 10, flat: 2.3 }); },
   hood: c => c.tube([[0, 0.012, 0, 0.05, 0.03], [0, -0.08, 0, 0.115, 0.07], [0, -0.2, 0, 0.13, 0.08], [0, -0.26, 0, 0.12, 0.075], [0, -0.265, 0, 0.145, 0.09], [0, -0.33, 0, 0.165, 0.09]], (j, k) => (j > 3 ? PALE : k % 3 ? HAIR : HAIR.map(v => v * 1.3)), { n: 16, flat: 2.2 }),
+  parka: c => top(c, COAT, COAT2, { open: true, thick: 0.05, ...SIZE.jacket, wide: SIZE.jacket.wide + 0.03, long: SIZE.jacket.long + 0.14 }),
   vest(c) {
     c.tube([[0, -0.012, 0, 0.13, 0.01], [0, 0, 0, 0.14, 0.022], [0, -0.03, 0, 0.16, 0.034], [0, -0.2, 0, 0.165, 0.036], [0, -0.53, 0, 0.18, 0.036], [0, -0.535, 0, 0.19, 0.046], [0, -0.585, 0, 0.186, 0.044], [0, -0.57, 0, 0.17, 0.02]], j => (j === 0 || j === 7 ? INSIDE : j === 1 || j > 4 ? HAIR : HIDE), { n: 30 });
     c.tube([[0, -0.03, 0.034, 0.012, 0.008], [0, -0.57, 0.044, 0.012, 0.008]], HAIR, { n: 6 }); pinned(c, 0, 0, 0.095, { neck: 0.05, droop: 0.6 }); for (const s of [-1, 1]) pin(c, s * 0.095);

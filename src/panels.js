@@ -269,7 +269,7 @@ export class Panels {
     const states = all.filter(v => always.has(v.name) || v.level).map(v => { const word = v.words[v.at], q = state(v.name, word, v.level, () => telling(word, v.name === 'Warmth' ? heatWords(b, g.env, g.met || 0).map(([t, k]) => [t, k > 0 ? 'up' : k < 0 ? 'down' : '']) : [], v.note)); if (v.name === 'Warmth') q.lastChild.style.color = HEAT[v.at]; return q; });
     states.push(state('Shelter', roof ? roof.word : 'In the open', 0, () => telling(roof ? roof.word : 'In the open', [], roof ? roof.note : 'Nothing over my head.')));
     const care = selfMenu(g).entries.filter(e => e.care), thought = g.log[g.log.length - 1];
-    const doll = el('div', { className: 'doll' }, el('div', { className: 'cells' }, ...['hood', 'poncho', 'vest', 'jacket', 'sweater'].map(k => this.slot(k, by(k)))), fig, el('div', { className: 'cells' }, ...['mitts', 'furmitts', 'shirt', 'liners', 'boots'].map(k => this.slot(k, by(k)))));
+    const doll = el('div', { className: 'doll' }, el('div', { className: 'cells' }, ...['hood', 'poncho', 'parka', 'vest', 'jacket', 'sweater'].map(k => this.slot(k, by(k)))), fig, el('div', { className: 'cells' }, ...['mitts', 'furmitts', 'shirt', 'liners', 'boots'].map(k => this.slot(k, by(k)))));
     return el('section', { className: 'me' },
       el('header', {}, el('div', {}, el('h2', { textContent: g.who.name }), el('p', { className: 'thought', textContent: thought ? thought.text : 'Quiet out here.' }))),
       doll, el('div', { className: 'states' }, ...states),
@@ -326,13 +326,13 @@ export class Panels {
 const DOTS = { head: [100, 14], chest: [100, 108], belly: [100, 170], armL: [153, 130], armR: [47, 130], handL: [157, 212], handR: [43, 212], legL: [118, 262], legR: [82, 262], footL: [118, 356], footR: [82, 356] };
 function figure(g, parts, pick) {
   const b = g.body, on = Object.fromEntries(pieces(b, g).map(q => [q.id, q.on && q])), skin = '#c99775', pants = on.shirt ? '#5b5340' : '#b3a78c';
-  const top = on.poncho ? ['#7d8a5a', '#6a764b'] : on.jacket ? ['#9d3b2c', '#7f2d22'] : on.sweater ? ['#8b8063', '#716850'] : on.shirt ? ['#6d7c86', '#57656e'] : ['#b3a78c', '#9c9178'], torso = on.vest && !on.poncho ? '#80613f' : top[0];
+  const top = on.poncho ? ['#7d8a5a', '#6a764b'] : on.parka ? ['#5b6361', '#434a4a'] : on.jacket ? ['#9d3b2c', '#7f2d22'] : on.sweater ? ['#8b8063', '#716850'] : on.shirt ? ['#6d7c86', '#57656e'] : ['#b3a78c', '#9c9178'], torso = on.vest && !on.poncho && !on.parka ? '#80613f' : top[0];
   const boot = on.boots ? '#4a3324' : '#8d897d', hand = on.furmitts ? '#80613f' : on.mitts ? '#77808a' : skin, hat = on.hood ? ['#80613f', '#6a4f33'] : ['#6b7a4b', '#59663d'];
   const packed = !g.bag, roll = g.pack.filter(lashed).find(s => s.id === 'bag' || s.id === 'blanket' || s.id === 'tarp'), heat = heatOf(b, g.env);
   // The further from comfortable, the stronger the colour.
   const wash = k => `fill="${HEAT[heat[k]]}" fill-opacity="${[0.72, 0.66, 0.6, 0.5, 0.36, 0.18, 0.05, 0.22, 0.45, 0.66][heat[k]]}"`;
   const part = (id, d, fill) => `<g data-part="${id}" class="${pick === id ? 'on' : ''}"><path d="${d}" fill="${fill}"/><path class="heat" d="${d}" ${wash(id)}/><path class="edge" d="${d}"/></g>`;
-  const outer = on.poncho || on.jacket || on.sweater || on.shirt, rips = (q, d) => (q && q.torn >= 0.3 ? `<path class="rip" d="${d}${q.torn >= 0.65 ? RAGS[d] : ''}"/>` : '');
+  const outer = on.poncho || on.parka || on.jacket || on.sweater || on.shirt, rips = (q, d) => (q && q.torn >= 0.3 ? `<path class="rip" d="${d}${q.torn >= 0.65 ? RAGS[d] : ''}"/>` : '');
   const axe = g.pack.some(s => s.in === 'belt' && (s.id === 'axe' || s.id === 'hatchet')), knife = g.pack.some(s => s.in === 'belt' && /knife$/.test(s.id));
   const load = [...new Set(g.pack.filter(s => s.in === 'arms').map(s => s.id))].slice(0, 3);
   return svg(`<svg class="figure" viewBox="0 0 200 392" role="img" aria-label="${g.who.name}">

@@ -127,7 +127,7 @@ function stalkOdds(g, a, slow, to) {
 }
 function stalkJob(g, a, slow) {
   const d = far(a, g.p), to = nextRange(g, a, d); if (!to) return null; const o = stalkOdds(g, a, slow, to);
-  return { label: slow ? 'Get closer, slowly' : 'Get closer, quickly', time: slow ? 6 : 0.3, met: slow ? 1.9 : 2.6, at: a, reach: to, creep: slow, stalk: a, from0: d, slow, to, pose: 'look', key: slow ? 'stalk' : 'rush', can: () => gone(g, a), note: o.note, done() { if (!this.rolled) tryStalk(g, this); if (g.beasts.list.includes(a) && isHeld(g, a)) { a.held = g.t + 45; g.gain('hunt', 0.024); g.say(THINK.inRange); } } };
+  return { label: slow ? 'Get closer, slowly' : 'Get closer, quickly', time: slow ? 6 : 0.3, met: slow ? 1.9 : 2.6, at: a, reach: to, creep: slow, stalk: a, dry: a.kind === 'duck', from0: d, slow, to, pose: 'look', key: slow ? 'stalk' : 'rush', can: () => gone(g, a), note: o.note, done() { if (!this.rolled) tryStalk(g, this); if (g.beasts.list.includes(a) && isHeld(g, a)) { a.held = g.t + 45; g.gain('hunt', 0.024); g.say(THINK.inRange); } } };
 }
 const gone = (g, a) => (g.beasts.list.includes(a) ? null : 'It’s gone.');
 function tryStalk(g, job) { job.rolled = true; const a = job.stalk; if (!roll(stalkOdds(g, a, job.slow, job.to).p)) { g.gain('hunt', 0.012); spook(g, a, true); return false; } return true; }

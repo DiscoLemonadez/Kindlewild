@@ -87,6 +87,7 @@ export class Game {
       this.t = this.began;
       this.p = { x: s.x, z: s.z, dir: 2.4, pace: 'walk' };
       this.body = newBody(this.who);
+      this.body.wear = Object.fromEntries((startOf(start).wears || []).map(id => [id, { wet: 0 }]));
       this.pack = kit.map(KIT_STACK); if (kit.includes('bow')) this.pack.push({ id: 'arrow', n: 9, wet: 0 });
       this.things = [];
       this.nextId = 1;
@@ -697,6 +698,11 @@ export class Game {
     this.hints(env, b);
   }
 
+  // Whether there is any way left to have a fire: something to strike or drill with, wherever he left it, or a flame or live coal to take it from.
+  sparks() {
+    const makes = s => s.id === 'ferro' || s.id === 'bowdrill';
+    return this.lampOn || this.candleOn || !!this.glow || this.pack.some(makes) || this.things.some(t => (t.items && t.items.some(makes)) || (t.type === 'fire' && (isLit(t.fire) || t.fire.coals > 0.3)));
+  }
   // Remarks the character makes once, when the world changes. Never an alarm.
   mull(k, hours, text, tone) {
     const s = this.said || (this.said = {});
@@ -714,6 +720,7 @@ export class Game {
     if (this.hour > 12 && !env.dark && this.weather.sun(this.t + 70).light < 0.25) once('dusk', 12, THINK.dusk);
     seasonHints(this, env);
     const load = loadStep(this.who, env.load || 0); if (this.moving && load > 1) load > 2 ? once('crushed', 0.7, THINK.crushed, 'bad') : once('laden', 3, THINK.laden);
+    if (this.t - this.began > 40 && !this.sparks()) once('noSpark', 10, THINK.noSpark);
     if (b.shiver > 45) once('shiver', 3, THINK.shiver, 'bad');
     if (wetness(b) > 0.35 && env.weather.rain < 0.05 && this.met > 4 && this.t - ((this.said || {}).soaked ?? -1e9) > 240) once('sweat', 4, THINK.sweat);
     if (waterShare(b) > DRY.ache) once('dryhead', 6, THINK.dryHead, 'bad'); else if (waterShare(b) > 0.02) once('thirst', 6, THINK.thirst);

@@ -108,6 +108,7 @@ function stretch(g, from, to, reach, fine = false, water = fine ? null : shun(g,
       open.push({ i, j, c, f: c + h(i, j) * 1.05, p: cur });
     }
   }
+  if (!found && water && water.dry) return stretch(g, from, to, reach, false, shun(g, from, to, false), leg);      // not with dry feet, but still by the shallow places
   if (!found && water) return stretch(g, from, to, reach, false, null, leg);              // no better way: straight in, and the water gives its own warning
   if (!found && !fine && !open.length && n < 800) return stretch(g, from, to, reach, true);
   const pts = [];
