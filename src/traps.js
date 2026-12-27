@@ -57,12 +57,11 @@ export const signWords = n => ['No tracks. Nothing comes through here often.', '
 // Fish hold in the deep, wide, slow places and hurry through the riffles between. Each stretch of about fourteen metres holds only so many.
 export function water(g, x, z) {
   const calm = stillWater(g, x, z); if (calm) return calm;
-  const w = g.world; let k = 0, bd = 1e9;
-  for (let i = Math.round(x / 420) - 1; i < Math.round(x / 420) + 2; i++) { const d = Math.abs(w.riverCentre(i, z) - x); if (d < bd) { bd = d; k = i; } }
+  const w = g.world, k = w.nearest(x, z);
   const width = w.riverWidth(k, z); let deep = 0;
   for (let d = -2.4; d <= 2.4; d += 0.6) deep = Math.max(deep, -w.height(x + d, z));
-  const cell = Math.floor(z / 14), rich = 0.45 + 0.75 * hash2(k, cell, g.seed + 733);
-  return { width, deep, here: -w.height(x, z), pool: smooth(2, 3.9, width) * 0.45 + smooth(0.18, 0.5, deep) * 0.55, rich, key: `${k}:${cell}` };
+  const cell = Math.floor(z / 14), rich = (0.45 + 0.75 * hash2(k, cell, g.seed + 733)) * (w.isRiver(k, z) ? 1.2 : 1);
+  return { width, deep, here: -w.height(x, z), pool: w.isRiver(k, z) ? smooth(0.55, 1.5, deep) : smooth(2, 3.9, width) * 0.45 + smooth(0.18, 0.5, deep) * 0.55, rich, key: `${k}:${cell}` };
 }
 const REFILL = 12 * 1440;                         // others move in from up and down the stream, over weeks
 export function stock(g, key) { const s = g.stats.spots && g.stats.spots[key]; return s ? 1 - (1 - s.left) * Math.exp(-(g.t - s.t) / REFILL) : 1; }
@@ -82,7 +81,7 @@ const hookOut = (g, n = 1) => { const s = g.goods().find(q => q.id === 'hooks' &
 function waterWords(g, q) {
   if (q.bare) return 'I can see the bottom nearly all the way out. This freezes solid in winter, or close to it. Bugs, not fish. A deeper pond, maybe.';
   if (q.still && !q.rich) return 'Black water over black muck. Nothing swims in this.';
-  const s = stock(g, q.key), out = [q.still ? 'Deep, brown and still. Something is making rings out there.' : q.pool > 0.62 ? 'Deep and slow. If I were a fish, I’d live here.' : q.pool > 0.35 ? 'Knee deep, with some slack water. A few fish might rest here.' : 'Quick and shallow. Fish go through here, but they don’t stay.'];
+  const s = stock(g, q.key), out = [q.lake ? 'Clear and cold. The bottom goes down in steps, green, then blue, then nothing.' : q.still ? 'Deep, brown and still. Something is making rings out there.' : q.pool > 0.62 ? 'Deep and slow. If I were a fish, I’d live here.' : q.pool > 0.35 ? 'Knee deep, with some slack water. A few fish might rest here.' : 'Quick and shallow. Fish go through here, but they don’t stay.'];
   if (!q.still && fishRun(g) > 0.4) out.push('They’re on the move. Dark backs, one after another, all going downstream.');
   if (s < 0.45) out.push('I’ve taken most of what was in here. Better to rest it and try another bend.'); else if (q.pool > 0.35 && q.rich * s > 0.85) out.push('Something just turned over down there. Big, too.'); else if (q.pool > 0.35 && q.rich < 0.65) out.push('It looks right, but nothing moves in it.');
   if (q.width < 2.6) out.push('It’s narrow enough to block with stones.');
@@ -117,7 +116,7 @@ export function trapEntries(g, put, at, inWater) {
   if (inWater) fishEntries(g, put, at, q, frozen, open, bank);
 }
 // Which way the stream runs here, so that a net can be hung across it.
-const streamDir = (g, x, z) => { const w = g.world, k = Math.round((x) / 420); let best = k; for (const i of [k - 1, k + 1]) if (Math.abs(w.riverCentre(i, z) - x) < Math.abs(w.riverCentre(best, z) - x)) best = i; return Math.atan2(w.riverCentre(best, z + 1.5) - w.riverCentre(best, z - 1.5), 3); };
+const streamDir = (g, x, z) => { const w = g.world, k = w.nearest(x, z); return Math.atan2(w.riverCentre(k, z + 1.5) - w.riverCentre(k, z - 1.5), 3); };
 
 // ---------- fishing by hand ----------
 function gotOne(g, q, n, how) { fishOut(g, q.key, TAKEN * n); landFish(g, n, 0.6); g.first('catch', ''); g.cheer('catch', 8); g.gain('knots', 0.05); g.say(n > 1 ? THINK.haul : how, 'good'); }

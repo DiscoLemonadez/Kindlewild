@@ -9,8 +9,8 @@ const KIT = ['axe', 'ferro', 'tarp', 'pot', 'knife'], make = (seed = 7, day = 0,
 const run = (g, max = 6000) => { let i = 0; while ((g.current || g.queue.length || g.plight) && !g.over && i++ < max) g.update(1 / 30); return i / 30; };
 const put = (g, x, z) => { g.p.x = x; g.p.z = z; g._cover = null; g.incline = null; g.updateEnv(0); };
 const avg = a => a.reduce((s, v) => s + v, 0) / a.length, pct = v => `${(v * 100).toFixed(1)}%`;
-// Places along the nearest streams where both banks can be stood on.
-function fords(g, n = 60) { const out = []; for (let i = 0; out.length < n && i < n * 4; i++) { const k = i % 3 - 1, z = -500 + i * 9.7, c = g.world.riverCentre(k, z); put(g, c - 9, z); const q = banks(g, c, z); if (q) out.push(q); } return out; }
+// Places along the nearest streams (the river has checks of its own, in check-lake) where both banks can be stood on.
+function fords(g, n = 60) { const out = []; for (let i = 0; out.length < n && i < n * 4; i++) { const k = i % 3 - 1, z = -500 + i * 9.7, c = g.world.riverCentre(k, z); if (g.world.isRiver(k, z) || !g.world.runs(k, z)) continue; put(g, c - 9, z); const q = banks(g, c, z); if (q) out.push(q); } return out; }
 
 const REAL = { ...FATAL }; FATAL.fall = FATAL.river = FATAL.ice = 0;      // the rare deaths have a part of their own
 const deepSpot = g => { const q = fords(g, 40).sort((a, b) => reading(g, b).deep - reading(g, a).deep)[0], x = (q.from.x + q.to.x) / 2; put(g, x, q.from.z); return [x, q.from.z]; };

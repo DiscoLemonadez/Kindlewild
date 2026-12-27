@@ -207,11 +207,11 @@ export class View {
   // ---------- land ----------
   buildTile(cx, cz) {
     const w = this.g.world, n = CELLS, s = CHUNK / n, x0 = cx * CHUNK, z0 = cz * CHUNK, row = n + 3;
-    const H = new Float32Array(row * row), B = new Float32Array(row * row), still = new Uint8Array(row * row);
+    const H = new Float32Array(row * row), B = new Float32Array(row * row), still = new Float32Array(row * row);
     for (let j = 0; j < row; j++) for (let i = 0; i < row; i++) {
       const x = x0 + (i - 1) * s, z = z0 + (j - 1) * s;
       const at = w.stream(x, z), d = at.d;
-      H[j * row + i] = w.height(x, z, at); still[j * row + i] = at.still ? 1 : 0;
+      H[j * row + i] = w.height(x, z, at); still[j * row + i] = at.still ? at.calm ?? -1 : 0;          // -1 on a pond, 1 out on the lake, falling to 0 where the river runs in
       B[j * row + i] = d > 0 && d < 12 ? d * 1.4 / w.gravel(x, z, at.inside) : d;      // stretched, so the gravel is as wide as it is here
     }
     const pos = new Float32Array((n + 1) ** 2 * 3), nor = new Float32Array(pos.length), mix = new Float32Array((n + 1) ** 2 * 4), lie = new Float32Array((n + 1) ** 2 * 4), idx = [], places = w.places;
@@ -594,15 +594,15 @@ export class View {
           float a = texture2D(uNoise, vW.xz * vec2(0.50, 0.21) + flow).r, b = texture2D(uNoise, vW.xz * vec2(1.15, 0.52) + flow * 1.7 + 0.4).g;
           rip = a * 0.6 + b * 0.4;
           // A pond has no current: slow, faint breaths of wind on dark water.
-          float calm = smoothstep(0.2, 0.8, vCalm); rip = mix(rip, 0.5 + 0.30 * (texture2D(uNoise, vW.xz * 0.16 + vec2(0.010, 0.007) * uTime).b * 0.6 + texture2D(uNoise, vW.zx * 0.37 - vec2(0.009, 0.012) * uTime).r * 0.4 - 0.5), calm);
+          float calm = smoothstep(0.0, 0.9, abs(vCalm)), clear = smoothstep(0.0, 0.9, vCalm), pond = calm - clear; rip = mix(rip, 0.5 + 0.30 * (texture2D(uNoise, vW.xz * 0.16 + vec2(0.010, 0.007) * uTime).b * 0.6 + texture2D(uNoise, vW.zx * 0.37 - vec2(0.009, 0.012) * uTime).r * 0.4 - 0.5) + clear * 0.34 * (a * 0.35 + b * 0.65 - 0.5), calm);          // a lake has room for small waves
           if (vD < 0.005) discard;
           float deep = smoothstep(0.03, 0.42, vD), far = smoothstep(0.7, 2.6, vD) * calm;
-          vec3 c = mix(vec3(0.062, 0.082, 0.058), vec3(0.008, 0.036, 0.040), deep); c = mix(c, mix(vec3(0.040, 0.034, 0.020), vec3(0.010, 0.017, 0.016), smoothstep(0.05, 0.75, vD)), calm); c = mix(c, vec3(0.006, 0.020, 0.026), far);
+          vec3 c = mix(vec3(0.062, 0.082, 0.058), vec3(0.008, 0.036, 0.040), deep); c = mix(c, mix(vec3(0.040, 0.034, 0.020), vec3(0.010, 0.017, 0.016), smoothstep(0.05, 0.75, vD)), pond); c = mix(c, mix(vec3(0.046, 0.066, 0.052), vec3(0.007, 0.040, 0.050), smoothstep(0.05, 1.1, vD)), clear); c = mix(c, mix(vec3(0.006, 0.020, 0.026), vec3(0.005, 0.024, 0.040), clear), far);
           float foam = smoothstep(0.60, 0.70, rip + (0.09 - vD) * 1.3) * smoothstep(0.24, 0.02, vD) * (1.0 - calm);
-          c = mix(c + uSky * (0.030 + 0.16 * smoothstep(0.54, 0.70, rip)), vec3(0.62, 0.68, 0.66), foam * 0.6);
+          c = mix(c + uSky * (0.030 + 0.16 * (1.0 - 0.68 * clear) * smoothstep(0.54, 0.70, rip)), vec3(0.62, 0.68, 0.66), foam * 0.6);
           gIce = 0.0; float clearness = mix(mix(0.58, 0.95, deep), mix(0.72, 0.97, smoothstep(0.05, 0.6, vD)), calm) * smoothstep(0.0, 0.05, vD);
           // Ice grows out from the shallows. A dark lead stays open over the deepest water until it is thick.
-          if (uIce > 0.0002) { vec4 slow = texture2D(uNoise, vW.xz * 0.09), quick = texture2D(uNoise, vW.xz * 0.41); float reach = uIce * 3.6 + smoothstep(0.03, 0.09, uIce) + calm * smoothstep(0.004, 0.03, uIce) * 4.0, over = reach - vD - 0.012 + ((slow.r - 0.5) * 0.55 + (quick.g - 0.5) * 0.22) * min(1.0, reach * 2.2);
+          if (uIce > 0.0002) { vec4 slow = texture2D(uNoise, vW.xz * 0.09), quick = texture2D(uNoise, vW.xz * 0.41); float reach = uIce * 3.6 + smoothstep(0.03, 0.09, uIce) + calm * smoothstep(0.004, 0.03, uIce) * (4.0 + 7.0 * clear), over = reach - vD - 0.012 + ((slow.r - 0.5) * 0.55 + (quick.g - 0.5) * 0.22) * min(1.0, reach * 2.2);
             gIce = smoothstep(0.0, 0.022, over);
             vec3 sheet = mix(vec3(0.115, 0.185, 0.215), vec3(0.245, 0.320, 0.350), smoothstep(0.40, 0.62, slow.b * 0.6 + quick.r * 0.4));
             sheet = mix(sheet, vec3(0.36, 0.44, 0.48), 0.6 * (1.0 - smoothstep(0.02, 0.10, over)));                                       // new ice is white at its lip

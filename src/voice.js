@@ -430,6 +430,7 @@ export const THINK = {
   noMap: ['I haven’t drawn a map. Birch bark and a bit of charcoal would do it.', 'No map but the one in my head. Bark and charcoal could fix that.'],
   coalGone: ['Worn down to nothing. I need more charcoal.', 'And that’s the charcoal gone.'],
   // the places
+  lakeDrink: ['So cold it aches in my teeth. Clean, though, as far as I can tell.', 'I knelt on the stones and drank with both hands.', 'Tastes of nothing at all. That’s what water should taste of.'],
   tarnDrink: ['Tastes like a flowerpot. It’s wet, though.', 'Warm, green, and full of tiny swimmers. Down it goes.', 'I strained it through my teeth. That isn’t the same as boiling.'],
   overHead: ['That’s over my head from here. I’m not swimming in this cold.', 'It drops away in front of my feet. No farther.', 'One more step and I’d be swimming. No.'],
   pondDrink: ['Warm on top, and it tastes like a wet dog. That was a mistake.', 'Brown and still. I know what lives in this. I drank it anyway.', 'My gut and I may talk about this later.'],
@@ -460,6 +461,7 @@ export const THINK = {
   cliffEdge: ['That’s a long way down. Back up.', 'Careful. One wrong step here is the last one.'],
   peatWound: ['Packed in moss. People did this in wars, and it worked.', 'Soft, clean and thirsty. Better than a dirty shirt.'],
   view: ['I can see the lay of all of it now.', 'All those trees. Now I know which way things lie.'],
+  viewlake: ['That’s a lake. A real one. I can’t even see all of it.', 'All that light down there is water. A big lake.'],
   viewtarn: ['A bit of sky, lying down there between the trees. A pond.', 'Water, flat and round. A pond, off that way.'],
   viewpond: ['Flat water down there, shining. A pond.', 'There’s a pond out there, bright as a coin.'],
   viewbog: ['That open patch, all rust and gold. It’s a bog.', 'No trees over there, and red ground. A bog. Cranberries, maybe.'],

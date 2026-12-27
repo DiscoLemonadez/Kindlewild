@@ -5,7 +5,7 @@ import { hash2, noise, fbm, rng, clamp, lerp, smooth } from './rng.js';
 import { Places, WATER } from './places.js';
 
 export const CHUNK = 32;            // metres along one side of a map square
-export const LAND = 7;              // goes up when the way land grows changes; a saved run keeps the land it began with. 3 was tried and taken out. 4 has the places in places.js. 5 has large boulders, 6 upturned stumps, 7 ponds. The next is 8
+export const LAND = 8;              // goes up when the way land grows changes; a saved run keeps the land it began with. 3 was tried and taken out. 4 has the places in places.js. 5 has large boulders, 6 upturned stumps, 7 ponds, 8 the lake and its river. The next is 9
 const RIVER_SPACING = 420;          // rough distance between streams
 
 // The walls of the trapper's cabin that still stand, with the gap where the door was.
@@ -49,15 +49,45 @@ export class World {
     this.seed = seed >>> 0;
     this.changes = changes;       // object id -> what the player did to it
     this.chunks = new Map();
+    this.lake = land >= 8 ? this.survey() : null;
     this.places = land >= 4 ? new Places(this) : null;
   }
 
   // ---- shape of the land ----
+  // The one big lake. A river runs down from the north into it and out at the far end. The stream on one side joins the river
+  // above the lake, the one on the other side runs into the lake itself, and below it new streams rise from springs.
+  survey() {
+    const r = rng(this.seed ^ 0x2c1b3c6d), k = Math.floor(r() * 3) - 1, z = (r() - 0.5) * 1300, a = 105 + r() * 35, b = 165 + r() * 60, side = r() < 0.5 ? -1 : 1;
+    return { id: 'lake', kind: 'lake', k, z, x: this.course(k, z), a, b, turn: (r() - 0.5) * 1.1, r: b * 1.2, deep: 9, side, joins: z - b - 170 - r() * 160, springs: { [k - 1]: z + b + 130 + r() * 260, [k + 1]: z + b + 130 + r() * 260 }, isle: { a: r() * 6.283, off: 0.3 + r() * 0.22, r: 15 + r() * 9 } };
+  }
+  // How far from flowing stream k is on this row: 0 where it runs, more where its valley fades out, 160 where there is none.
+  gap(k, z) {
+    const L = this.lake; if (!L || Math.abs(k - L.k) !== 1) return 0;
+    const end = k - L.k === L.side ? L.joins : L.z; if (z <= end) return 0;
+    return 160 * Math.min(smooth(end, end + 110, z), 1 - smooth(L.springs[k] - 260, L.springs[k], z));
+  }
+  runs(k, z) { return this.gap(k, z) === 0; }
+  /** The stream nearest to a point on its own row. */
+  nearest(x, z) {
+    const k0 = Math.round(x / RIVER_SPACING); let k = k0, best = 1e9;
+    for (let i = k0 - 1; i <= k0 + 1; i++) { if (!this.runs(i, z)) continue; const d = Math.abs(this.riverCentre(i, z) - x) - (this.isRiver(i, z) ? 6 : 0); if (d < best) { best = d; k = i; } }
+    return k;
+  }
+  /** Is stream k the river here. */
+  isRiver(k, z) { return this.swell(k, z) > 0.5; }
+  // The river gathers itself over a long way: a stream like the others far up, and a river from there down.
+  swell(k, z) { const L = this.lake; return L && k === L.k ? smooth(L.z - L.b - 1500, L.z - L.b - 750, z) : 0; }
   riverCentre(k, z) {
+    const L = this.lake; if (!L || Math.abs(k - L.k) !== 1) return this.course(k, z);
+    const joins = k - L.k === L.side, end = joins ? L.joins : L.z; if (z > end + 120 || z < end - 430) return this.course(k, z);
+    return lerp(this.course(k, z), joins ? this.course(L.k, z) : L.x, smooth(end - 430, end, z));
+  }
+  course(k, z) {
     const s = this.seed + k * 977, c = k * RIVER_SPACING + (fbm(z / 150, k * 3.1, s, 2) - 0.5) * 230 + Math.sin(z / 27 + k * 2) * 7 * noise(z / 90, 4, s);
     return this.land < 2 ? c : c + (fbm(z / 21, k * 5.7, s + 13, 2) - 0.5) * 15;       // smaller, uneven bends
   }
-  riverWidth(k, z) {
+  riverWidth(k, z) { const big = this.swell(k, z), wide = this.streamWidth(k, z); return big ? lerp(wide, 6.2 + wide * 0.65, big) : wide; }
+  streamWidth(k, z) {
     if (this.land < 2) return 2.1 + 3.4 * Math.pow(noise(z / 38, k + 9.5, this.seed + 31), 2);
     return 1.1 + 4.4 * Math.pow(noise(z / 23, k + 9.5, this.seed + 31), 2) + 0.9 * noise(z / 6, k + 3.5, this.seed + 32);     // pools and narrows
   }
@@ -66,7 +96,7 @@ export class World {
   // Inside of a bend is 1, outside is -1, a straight reach is 0.
   stream(x, z) {
     const at = this.river(x, z); if (!this.places || !this.places.near(x, z).length) return at;
-    const q = this.places.still(x, z); if (q.d < at.d) { if (q.own) at.hill = q.open ? 1e9 : at.d; at.d = q.d + (noise(x / 2.2, z / 2.2, this.seed + 5) - 0.5) * 0.6; at.inside = 0; at.deep = q.deep; at.still = true; }
+    const q = this.places.still(x, z); if (q.d < at.d || q.open) { if (q.own) at.hill = q.open ? 1e9 : at.d; if (q.lake) at.calm = 1 - smooth(6, -4, at.d) * smooth(-34, -2, q.d); at.d = q.d + (noise(x / 2.2, z / 2.2, this.seed + 5) - 0.5) * 0.6; at.inside = 0; at.deep = q.deep; at.bed = q.bed; at.still = true; at.big = 0; }
     if (q.dam > at.d) { at.d = q.dam; at.inside = 0; at.still = true; }
     return at;
   }
@@ -76,23 +106,24 @@ export class World {
     if (this._row !== z || this._k0 !== k0) {
       this._row = z; this._k0 = k0; this._streams = [];
       for (let k = k0 - 1; k <= k0 + 1; k++) {
+        const gap = this.gap(k, z); if (gap >= 160) continue;
         const c = this.riverCentre(k, z), slope = (this.riverCentre(k, z + 2) - this.riverCentre(k, z - 2)) / 4;
-        this._streams.push([c, Math.sqrt(1 + slope * slope), this.riverWidth(k, z), (this.riverCentre(k, z + 7) - 2 * c + this.riverCentre(k, z - 7)) / 49]);
+        this._streams.push([c, Math.sqrt(1 + slope * slope), this.riverWidth(k, z) - gap, (this.riverCentre(k, z + 7) - 2 * c + this.riverCentre(k, z - 7)) / 49, this.swell(k, z)]);
       }
     }
     // Pushing the bank in and out unevenly leaves small bays, points and slumped edges.
     const wx = this.land < 2 ? x : x + (fbm(x / 6.5, z / 6.5, this.seed + 6, 3) - 0.5) * 6;
-    let best = 1e9, inside = 0;
-    for (const [c, tilt, wide, bend] of this._streams) {
+    let best = 1e9, inside = 0, big = 0;
+    for (const [c, tilt, wide, bend, swell] of this._streams) {
       const d = Math.abs(wx - c) / tilt - wide;
-      if (d < best) { best = d; inside = clamp(bend * Math.sign(wx - c) * 22, -1, 1); }
+      if (d < best) { best = d; big = swell; inside = clamp(bend * Math.sign(wx - c) * 22, -1, 1); }
     }
     best += (noise(x / 2.2, z / 2.2, this.seed + 5) - 0.5) * 0.9;
     if (this.land >= 2) {
       if (best < 6) best += (noise(x / 0.8, z / 0.8, this.seed + 7) - 0.5) * 0.4;
-      if (best < -1.2) { const island = (noise(x / 3.4, z / 3.4, this.seed + 8) - 0.7) * 7; if (island > best) { best = island; inside = 1; } }     // gravel bars midstream
+      if (best < -1.2) { const island = big > 0.5 ? Math.min((noise(x / 7, z / 15, this.seed + 8) - 0.8) * 9, -1.2 + (-1.2 - best) * 0.9) : (noise(x / 3.4, z / 3.4, this.seed + 8) - 0.7) * 7; if (island > best) { best = island; inside = 1; } }     // gravel bars midstream; in the river they slope up out of the water
     }
-    return { d: best, inside };
+    return { d: best, inside, big };
   }
   bank(x, z) { return this.stream(x, z).d; }
   /** Is this water with no current: a pond or a bog pool. */
@@ -100,6 +131,7 @@ export class World {
   // How wide the bare gravel is here: a bar on the inside of a bend, almost nothing under a cut bank.
   gravel(x, z, inside = this.stream(x, z).inside) {
     if (this.land < 2) return 1.4;
+    if (this.lake && this.places.near(x, z).includes(this.lake) && Math.abs(this.places.edge(this.lake, x, z)) < 9) return this.places.reedy(x, z) ? 0.4 : this.bar(x, z, 0.75);          // the waves keep a beach clean, except in the quiet bays
     if (this.places) for (const p of this.places.near(x, z)) if (WATER[p.kind] && this.places.edge(p, x, z) < 5) return 0.4;          // mud and moss to the water's edge
     return this.bar(x, z, inside);
   }
@@ -111,7 +143,7 @@ export class World {
 
   height(x, z, at = this.stream(x, z)) {
     if (!this.places || !this.places.near(x, z).length) return this.plain(x, z, at);
-    if (at.d < 0) return at.still ? -Math.min(at.deep || 0.66, -at.d * 0.24) : this.plain(x, z, at);
+    if (at.d < 0) return at.still ? -Math.min(at.deep || 0.66, -at.d * (at.bed || 0.24)) : this.plain(x, z, at);
     return this.places.shape(x, z, this.plain(x, z, at, this.places.low(x, z), this.gravel(x, z, at.inside)), at.d);
   }
   // at.hill: how far the stream is, where a pond is nearer. The pond keeps the hills away by itself, more gently.
@@ -123,6 +155,8 @@ export class World {
       if (d < 0) return -Math.min(0.62, 0.08 + -d * 0.3) + bump * 0.12;
       return 0.02 + smooth(0, 3.2, d) * 0.55 + smooth(4, 150, Math.min(d, low)) * (2 + 24 * hills * hills) + bump * smooth(0.5, 6, d);
     }
+    // The river has long deep reaches, and between them wide shallow ones where a man can get across.
+    if (d < 0 && at.big > 0) { const pool = smooth(0.34, 0.62, noise(z / 62, 3.7, this.seed + 33)); return lerp(-Math.min(0.66, -d * lerp(0.36, 0.13, inside * 0.5 + 0.5)), -Math.min(lerp(0.5, 1.9, pool), -d * lerp(0.4, 0.2, inside * 0.5 + 0.5)), at.big) + bump * 0.1 * smooth(0, 1, -d); }
     // Shallow off a gravel bar, deep under a cut bank.
     if (d < 0) return -Math.min(0.66, -d * lerp(0.36, 0.13, inside * 0.5 + 0.5)) + bump * 0.1 * smooth(0, 1, -d);
     const step = smooth(flat * 0.35, flat * 1.1 + 0.55, d);
@@ -287,7 +321,7 @@ export class World {
     for (let i = 0; i < 260 || (!best && i < 3000); i++) {
       const x = (r() - 0.5) * 2400, z = (r() - 0.5) * 2400;
       const d = this.land >= 7 ? this.river(x, z).d : this.bank(x, z);          // running water, whatever else lies near
-      if (d < 16 || (this.land >= 7 && this.bank(x, z) < 40) || d > 70 || this.slope(x, z) > 0.16 || this.open(x, z) < 0.15 || this.open(x, z) > 0.7) continue;
+      if (d < 16 || (this.land >= 7 && this.bank(x, z) < 40) || d > 70 || (this.lake && this.places.edge(this.lake, x, z) < 150) || this.slope(x, z) > 0.16 || this.open(x, z) < 0.15 || this.open(x, z) > 0.7) continue;
       if (this.places) { const near = this.places.around(x, z, 520, undefined, true).map(p => Math.hypot(p.x - x, p.z - z)); if (!near.length || Math.min(...near) < 130 || near.filter(d => d < 300).length > 1) continue; }          // somewhere to go, but not all of it on the doorstep
       const n = {};
       for (const o of this.near(x, z, 45)) n[o.kind] = (n[o.kind] || 0) + 1;
