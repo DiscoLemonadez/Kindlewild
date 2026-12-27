@@ -12,7 +12,8 @@ function* scenes() {
     let base; try { base = new Game({ seed: 7, start, kit: ['axe', 'ferro', 'pot'] }); } catch { continue; }
     const spots = [{ ...base.p }]; let wet = null, open_ = null, wood = null; for (let r = 4; r < 130; r += 4) for (let a = 0; a < 6.3; a += 0.5) { const x = base.p.x + Math.sin(a) * r, z = base.p.z + Math.cos(a) * r, d = base.world.bank(x, z), o = base.world.open(x, z); if (!wet && d > 0.6 && d < 2) wet = { x, z }; if (d > 8 && (!open_ || o > open_.o)) open_ = { x, z, o }; if (d > 8 && (!wood || o < wood.o)) wood = { x, z, o }; }
     spots.push(...[wet, open_, wood].filter(Boolean)); for (let i = 0; i < 6; i++) { const a = i * 1.7, x = base.p.x + Math.sin(a) * (30 + i * 12), z = base.p.z + Math.cos(a) * (30 + i * 12); if (base.world.bank(x, z) > 1) spots.push({ x, z }); }
-    { const l = [...base.world.near(base.p.x, base.p.z, 90)].filter(o => o.kind === 'log' && o.rotten)[0]; if (l) for (const d of [2, -2]) if (base.world.bank(l.x + d, l.z) > 1) { spots.push({ x: l.x + d, z: l.z }); break; } }          // and beside a fallen log, wherever this land has one
+    // and beside fallen logs, wherever this land has them: a rotten one, a sound one, and two together
+    { const w = base.world, logs = [...w.near(base.p.x, base.p.z, 150)].filter(o => o.kind === 'log'), by = l => { for (const d of l ? [2, -2] : []) if (w.bank(l.x + d, l.z) > 1) { spots.push({ x: l.x + d, z: l.z }); break; } }; by(logs.find(o => o.rotten)); by(logs.find(o => !o.rotten)); by(logs.find(o => logs.some(q => q !== o && Math.hypot(q.x - o.x, q.z - o.z) < 3.5))); }
     const first = base.t;
     for (const later of [0, 20, 45, 70, 120]) for (const hour of [5.5, 8, 13, 18.5, 21, 23.5]) for (let k = 0; k < 6; k++) yield { start, later, hour, k, spots, first };
   }
