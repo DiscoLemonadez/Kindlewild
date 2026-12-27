@@ -6,7 +6,7 @@ import { ITEMS } from './items.js';
 
 const TORSO = ['chest', 'belly'], ARMS = ['armL', 'armR'], LEGS = ['legL', 'legR'], HANDS = ['handL', 'handR'], FEET = ['footL', 'footR'];
 // Outermost first, the way a hand would meet them.
-const COVERS = { poncho: [...TORSO, ...ARMS], vest: TORSO, jacket: [...TORSO, ...ARMS], sweater: [...TORSO, ...ARMS], shirt: [...TORSO, ...ARMS, ...LEGS], under: [...TORSO, ...ARMS, ...LEGS], hood: ['head'], furmitts: HANDS, mitts: ['head', ...HANDS], boots: FEET, liners: FEET };
+const COVERS = { poncho: [...TORSO, ...ARMS], parka: [...TORSO, ...ARMS], vest: TORSO, jacket: [...TORSO, ...ARMS], sweater: [...TORSO, ...ARMS], shirt: [...TORSO, ...ARMS, ...LEGS], under: [...TORSO, ...ARMS, ...LEGS], hood: ['head'], furmitts: HANDS, mitts: ['head', ...HANDS], boots: FEET, liners: FEET };
 
 /** torn and wet run from 0 (whole, dry) to 1 (in rags, soaked). Given the game, a piece he has taken off also tells where it is and how it is doing there.
     Long underwear counts as part of the shirt and trousers, and shows once those are off. */

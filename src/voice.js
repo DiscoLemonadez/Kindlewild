@@ -216,6 +216,8 @@ export const THINK = {
   bigWake: ['Something big just went by. I felt it in the ground.', 'Heavy steps. Right there. ...Going away.', 'That was no hare. Something huge, walking past in the dark.', 'Branches breaking. Big feet. Don’t move. ...It’s going.'],
   gustWake: ['That wind. The whole forest is leaning.', 'Listen to it roar. I hope everything’s tied down.'],
   dreamWake: ['A dream. Just a dream. I’m still here.', 'I was home. Then I wasn’t.', 'Bad dream. Heart’s going like a drum.'],
+  dripWake: ['A drip, right on my forehead. The roof’s soaked through.', 'It’s dripping in here. More on the roof, once there’s light.'],
+  noSpark: ['I’ve got nothing to make a spark with. A bow drill, then. Sticks, cord, and patience.', 'No way to light a fire. Cord and a bundle of sticks would make a bow drill.', 'If I want fire, I’ll have to rub it out of wood. That means a bow drill.'],
   rainWake: ['Rain on my face. Of course.', 'I’m getting wet. I need something over me.'],
   woodGone: ['That was the last of the wood by the fire.', 'Reached for another piece. There isn’t one.', 'No more wood in reach. It won’t last long now.'],
   fireGone: ['Morning. The fire’s dead. I slept right through it.', 'Light out. Cold ash. I’ll have to start it again.'],

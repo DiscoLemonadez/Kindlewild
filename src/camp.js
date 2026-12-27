@@ -69,6 +69,11 @@ export function campShapes({ mesh, pole, rod, gather, stick, thin, unit, pebble,
     // Everything set to catch something. False for the kinds props.js draws itself.
     trap(t, g, r) {
       const up = -t.y;
+      if (t.tie) {          // the cord he hauls it in by, from its near end to a stake on the bank
+        const i = turned(t, g), c = Math.cos(t.rot || 0), s = Math.sin(t.rot || 0), dx = t.tie.x - t.x, dz = t.tie.z - t.z, x = dx * c - dz * s, z = dx * s + dz * c, land = view.g.world.height(t.tie.x, t.tie.z) - t.y, low = Math.max(land, up);
+        const net = t.trap === 'net' || t.trap === 'gillnet', from = net ? [Math.sign(x) * Math.max(1.1, t.wide || 1.1), up + 0.42, 0] : t.trap === 'line' ? [0.03, up + 0.7, 0.31] : [0, up + 0.05, -0.4], to = [x, low + 0.24, z], mid = [(from[0] + to[0]) / 2, Math.max(up + 0.03, (from[1] + to[1]) / 2 - 0.12), (from[2] + to[2]) / 2];
+        i.add(pole([x, land - 0.15, z], [x + 0.03, low + 0.34, z], stick, bark, 0.8), mesh(gather([rod(from, mid, unit, 0.012), rod(mid, to, unit, 0.012)]), rope));
+      }
       if (t.trap === 'net' || t.trap === 'gillnet') {
         const i = turned(t, g), half = Math.max(1.1, t.wide || 1.1), fine = t.trap === 'gillnet', line = x => up + 0.1 - 0.05 * Math.cos(x / half * 1.4), lines = [], floats = [];
         for (const s of [-1, 1]) i.add(pole([s * half, Math.min(-0.2, up - 0.5), 0], [s * half + s * 0.04, up + 0.62, 0], stick, bark, 1.1));

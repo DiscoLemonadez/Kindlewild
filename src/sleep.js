@@ -39,7 +39,9 @@ export function stepSleep(g, dt) {
   const f = n.fire && g.things.find(t => t.id === n.fire), dead = n.fire && !(f && isLit(f.fire));
   if (b.shiver > 120 && !n.cold && slept > 95) { n.cold = true; const out = n.fire && !(f && flames(f.fire)); if (out) note(g, n, 'fireout'); return rouse(g, out ? THINK.outAsleep : THINK.coldWake, 'bad'); }
   if (waterShare(b) > DRY.sleepless && g.t - (b.dryWoke ?? -1e9) > 720) { b.dryWoke = g.t; return rouse(g, THINK.dryWake, 'bad'); }
-  if (env.rain > 0.2 && !n.rain) { n.rain = true; note(g, n, 'rain'); return rouse(g, THINK.rainWake, 'bad'); }
+  // A roof that drips wakes him once. After that he knows, and sleeps through it until the cold gets to him. Under the open sky it is told each time he lies down in it.
+  if (env.rain > 0.2 && env.roof.rain > 0.3) { if (!n.drip) { n.drip = true; note(g, n, 'rain'); return rouse(g, THINK.dripWake, 'bad'); } }
+  else if (env.rain > 0.2 && !n.rain) { n.rain = true; note(g, n, 'rain'); return rouse(g, THINK.rainWake, 'bad'); }
   if (env.light > 0.4 && ((b.tired <= 1 && !ill) || (all > 420 && b.tired < 45) || all > 640)) return g.wake(dead ? THINK.fireGone : b.tired < 15 ? THINK.rested : THINK.sleptOk);
   if (b.tired <= 1 && slept > 600) return g.wake(THINK.longNight);      // winter nights outlast any sleep
   if (g.sleepMode.fire && f && tend(g, n, f)) return;

@@ -57,6 +57,19 @@ export function edgeOf(g, at) {
   return at;
 }
 
+/** Where he works something left in the water from: the nearest bank to him, so a net never costs him dry feet. On ice that holds, right beside it. */
+export function bankBy(g, at) {
+  if (iceAt(g, at.x, at.z) >= 0.1) return at;
+  const p = g.p, L = Math.hypot(p.x - at.x, p.z - at.z);
+  for (let d = 0; d < Math.min(L, 9); d += 0.3) { const x = lerp(at.x, p.x, d / L), z = lerp(at.z, p.z, d / L); if (g.world.bank(x, z) > -0.2) return { x, z }; }
+  let best = null, least = 1e9;
+  for (let r = 0.6; r < 7; r += 0.4) for (let a = 0; a < 6.28; a += 0.4) {
+    const x = at.x + Math.sin(a) * r, z = at.z + Math.cos(a) * r, d = Math.hypot(x - p.x, z - p.z) + r * 0.5;
+    if (d < least && g.world.bank(x, z) > -0.2) { least = d; best = { x, z }; }
+  }
+  return best || at;
+}
+
 // ---------- a felled tree over the water ----------
 // full: what it held when it fell. Without it the whole tree is meant.
 export const trunkLength = t => 0.5 + Math.max(0.5, t.rounds / whole(t).rounds * 6.4 * t.scale);
@@ -149,7 +162,8 @@ function sweep(g, x, z) {
 }
 // The river takes what is loose first. Real gear snags on the bank somewhere below, and can be looked for.
 function lose(g, k, z) {
-  const loose = g.pack.filter(s => s.in === 'arms' || lashed(s) || (s.in === 'pockets' && rnd() < 0.35)), inner = g.pack.filter(deep), take = loose.sort(() => rnd() - 0.5).slice(0, 2);
+  const mine = g.pack.filter(s => s.id !== 'ferro');           // that one hangs on a cord round his neck
+  const loose = mine.filter(s => s.in === 'arms' || lashed(s) || (s.in === 'pockets' && rnd() < 0.35)), inner = mine.filter(deep), take = loose.sort(() => rnd() - 0.5).slice(0, 2);
   if (!take.length && inner.length && rnd() < 0.5) take.push(inner[Math.floor(rnd() * inner.length)]);
   const names = [];
   for (const s of take) {

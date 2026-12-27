@@ -7,6 +7,7 @@ import { useUp, wearNet } from './gear.js';
 import { hareUse, useOf } from './animals.js';
 import { KINDS } from './world.js';
 import { lid } from './season.js';
+import { bankBy } from './ford.js';
 import { stillWater } from './visits.js';
 import { fishRun, landFish } from './forage.js';
 
@@ -19,9 +20,9 @@ export const TRAPS = {
   deadfall: { name: 'Deadfall trap', needs: { stone: 2, sticks: 1 }, time: 4, water: false, prey: 'squirrel', rate: [0.05, 0.12, 0.22], set: 'Build a deadfall trap', done: 'One nudge and the stones come down.', note: 'For squirrels. Stones propped on a notched stick. It wants bait' },
   birdsnare:{ name: 'Grouse snare', needs: { cord: 1, twigs: 2 }, time: 5, water: false, prey: 'grouse', day: true, rate: [0.004, 0.05, 0.1], set: 'Set a grouse snare', done: 'A little fence, one gap, and a loop in the gap. A grouse would rather walk round than fly over.', note: 'For grouse. A low brush fence with a loop in the only gap. Best where I’ve seen one or its tracks' },
   squirrelpole:{ name: 'Squirrel pole', needs: { pole: 1, cord: 2 }, time: 7, water: false, prey: 'squirrel', day: true, rate: [0.03, 0.14, 0.26], set: 'Lean a squirrel pole on a spruce', done: 'It leans on the trunk with loops all along it. Squirrels can’t resist a shortcut.', note: 'For squirrels. A pole against a spruce, hung with small loops. It needs no bait' },
-  basket:   { name: 'Fish trap', needs: { twigs: 3, cord: 1 }, time: 12, water: true, prey: 'fish', rate: 0.5, room: 2, wear: 0.045, set: 'Weave and set a fish trap', done: 'The mouth faces downstream. Easy to swim into, hard to leave.', note: 'A woven basket set in the stream' },
-  net:      { name: 'Knotted net', needs: { cord: 4, stone: 2 }, time: 14, water: true, prey: 'fish', rate: 0.9, room: 3, wear: 0.055, mesh: true, set: 'Knot and set a gill net', done: 'Stones hold the bottom, and the current hangs it open.', note: 'Slow to knot. It wants a pool, and somebody to look after it' },
-  gillnet:  { name: 'Gill net', needs: { gillnet: 1 }, time: 6, water: true, prey: 'fish', rate: 2.1, room: 4, wear: 0.03, mesh: true, set: 'Set the gill net', done: 'Corks up, weights down. I can hardly see it in the water.', note: 'Across a deep, slow pool. It can be taken up and moved' },
+  basket:   { name: 'Fish trap', needs: { twigs: 3, cord: 1 }, time: 12, water: true, prey: 'fish', rate: 0.5, room: 2, wear: 0.045, set: 'Weave and set a fish trap', done: 'The mouth faces downstream, and there’s a cord to pull it in by. Easy to swim into, hard to leave.', note: 'A woven basket set in the stream' },
+  net:      { name: 'Knotted net', needs: { cord: 4, stone: 2 }, time: 14, water: true, prey: 'fish', rate: 0.9, room: 3, wear: 0.055, mesh: true, set: 'Knot and set a gill net', done: 'Stones hold the bottom, the current hangs it open, and a cord brings it back to me.', note: 'Slow to knot. It wants a pool, and somebody to look after it' },
+  gillnet:  { name: 'Gill net', needs: { gillnet: 1 }, time: 6, water: true, prey: 'fish', rate: 2.1, room: 4, wear: 0.03, mesh: true, set: 'Set the gill net', done: 'Corks up, weights down, and a cord back to the bank. I can haul it in with dry feet.', note: 'Across a deep, slow pool. It can be taken up and moved' },
   line:     { name: 'Set line', needs: { hooks: 1 }, time: 3, water: true, prey: 'fish', rate: 0.42, room: 1, set: 'Set a baited line', done: 'Tied off to the bank. Now it fishes without me.', note: 'A baited hook left in the water' },
   weir:     { name: 'Fish weir', needs: { stone: 6 }, time: 20, water: true, prey: 'fish', rate: 1, room: 6, wear: 0.025, alive: true, set: 'Start a fish weir', done: 'The first stones are in. It has to reach from bank to bank, with one gap.', note: 'A wall of stones across a narrow stream that leads fish into a pen. A few hours of cold, wet work' },
 };
@@ -88,7 +89,9 @@ function waterWords(g, q) {
 }
 
 const near = (g, x, z, kind) => g.thingsNear(x, z, kind === 'line' ? 2 : 5, 'trap').some(t => kind !== 'line' || t.trap === 'line' || Math.hypot(t.x - x, t.z - z) < 1.5);
+// Nets, traps and lines are thrown and pulled from the bank, on a cord tied off there. Only a weir is built standing in the water.
 export function trapEntries(g, put, at, inWater) {
+  const bank = inWater ? bankBy(g, at) : at;
   const open = inWater && lid(g, at.x, at.z) < 0.022;                         // a hole he has already chopped
   const q = inWater && water(g, at.x, at.z), ice = g.season.ice || 0, frozen = inWater && ice > 0.02;
   for (const kind in TRAPS) {
@@ -105,20 +108,21 @@ export function trapEntries(g, put, at, inWater) {
       if (T.mesh) { let c = q; t.rot = streamDir(g, at.x, at.z); t.wide = clamp(c.width * 0.8, 1.2, 2.6); }
       if (kind === 'squirrelpole') { const l = leanOn(g, at); if (l) { t.x = l.x; t.z = l.z; t.rot = l.rot; t.tree = l.tree; } }
       if (kind === 'weir') { t.rot = streamDir(g, at.x, at.z); t.wide = q.width; }
+      if (inWater && kind !== 'weir' && bank !== at) t.tie = { x: bank.x, z: bank.z };
       g.addThing(t); g.gain('knots', 0.1); g.say(T.done);
       if (inWater && q.pool < 0.3 && kind !== 'weir') g.mull('shallow', 3, THINK.shallow);
-    }, { key: kind, note: T.note, can: () => (needWhy(g, T.needs) || (kind === 'line' && !bait(g)) || (kind === 'squirrelpole' && !leanOn(g, at)) ? 'I don’t have what it takes any more.' : null), sound: kind === 'weir' ? 'stone' : inWater ? 'water' : 'carve', uses: Object.keys(T.needs) });
+    }, { key: kind, ...(inWater && kind !== 'weir' ? { at: bank } : {}), note: T.note, can: () => (needWhy(g, T.needs) || (kind === 'line' && !bait(g)) || (kind === 'squirrelpole' && !leanOn(g, at)) ? 'I don’t have what it takes any more.' : null), sound: kind === 'weir' ? 'stone' : inWater ? 'water' : 'carve', uses: Object.keys(T.needs) });
   }
-  if (inWater) fishEntries(g, put, at, q, frozen, open);
+  if (inWater) fishEntries(g, put, at, q, frozen, open, bank);
 }
 // Which way the stream runs here, so that a net can be hung across it.
 const streamDir = (g, x, z) => { const w = g.world, k = Math.round((x) / 420); let best = k; for (const i of [k - 1, k + 1]) if (Math.abs(w.riverCentre(i, z) - x) < Math.abs(w.riverCentre(best, z) - x)) best = i; return Math.atan2(w.riverCentre(best, z + 1.5) - w.riverCentre(best, z - 1.5), 3); };
 
 // ---------- fishing by hand ----------
 function gotOne(g, q, n, how) { fishOut(g, q.key, TAKEN * n); landFish(g, n, 0.6); g.first('catch', ''); g.cheer('catch', 8); g.gain('knots', 0.05); g.say(n > 1 ? THINK.haul : how, 'good'); }
-function fishEntries(g, put, at, q, frozen, open) {
+function fishEntries(g, put, at, q, frozen, open, bank) {
   const b = g.body, light = g.env.light, shut = frozen ? 'The stream has frozen over' : null;
-  put('Fish', 'Watch the water for fish', 1.5, 1.3, null, () => g.say(waterWords(g, q)), { pose: 'look', key: 'watch', note: 'Pools hold fish. Riffles don’t' });
+  put('Fish', 'Watch the water for fish', 1.5, 1.3, null, () => g.say(waterWords(g, q)), { pose: 'look', key: 'watch', at: bank, note: 'Pools hold fish. Riffles don’t' });
   // A hand line: patience, and a bite now and then. It goes on until something takes it, or the bait is gone.
   const hand = () => {
     const why = !g.has('hooks') ? 'Needs hooks and line' : hooksIn(g) < 1 ? 'All my hooks are out already' : !bait(g) ? NOBAIT : frozen && !open && !breaker(g) ? 'Needs an axe or a stone to open the ice' : null; let bit = false;
@@ -129,7 +133,7 @@ function fishEntries(g, put, at, q, frozen, open) {
       if (Math.random() < 0.3) { g.take(id); if (!bait(g)) { bit = true; g.say(THINK.baitGone); return; } }
       if (Math.random() < 0.012) { hookOut(g); bit = true; g.say(THINK.snagged, 'bad'); return; }
       g.mull('noBite', 1, THINK.noBite);
-    }, { key: 'hand', sound: 'water', uses: ['hooks'], note: 'Slow. Best in a pool, with the light low', again: () => { if (bit) return null; const [, label, time, met, w, done, more] = hand(); return w ? null : { label, time, met, at, reach: 1.5, pose: 'kneel', why: w, done, ...more }; } }];
+    }, { key: 'hand', at: bank, sound: 'water', uses: ['hooks'], note: 'Slow. Best in a pool, with the light low', again: () => { if (bit) return null; const [, label, time, met, w, done, more] = hand(); return w ? null : { label, time, met, at, reach: 1.5, pose: 'kneel', why: w, done, ...more }; } }];
   };
   put(...hand());
   const swing = (id, label, time, met, why, odds, miss, note, wet) => { const one = () => { let hit = false; const w = !g.has(id) ? `Needs a ${ITEMS[id].name.toLowerCase()}` : shut || why(); return ['Fish', label, time, met, w, () => {
@@ -186,7 +190,7 @@ function stepWater(g, t, min, days, w) {
 // ---------- the menu of one ----------
 const collect = (g, t) => { if (!t.n) return 0; const T = TRAPS[t.trap], n = t.n; t.n = 0; t.caught = null; g.touch(t); if (T.water) landFish(g, n, 0.6, t.age ? { age: t.age } : undefined); else g.give(T.prey, n, 0, t.age ? { age: t.age } : undefined); t.age = 0; return n; };
 export function trapMenu(g, t, at, e, job) {
-  const T = TRAPS[t.trap], by = { pose: 'kneel', sound: T.water ? 'water' : 'rustle', reach: 1.4 }, stuck = t.iced ? (breaker(g) ? null : 'It’s frozen in. An axe or a stone would break the ice') : null, slow = t.iced ? 6 : 0;
+  const T = TRAPS[t.trap], from = T.water && t.trap !== 'weir' ? bankBy(g, t) : at, by = { pose: 'kneel', sound: T.water ? 'water' : 'rustle', at: from, reach: 1.4 }, stuck = t.iced ? (breaker(g) ? null : 'It’s frozen in. An axe or a stone would break the ice') : null, slow = t.iced ? 6 : 0;
   const building = t.trap === 'weir' && (t.work || 0) < 4;
   if (!building) job('Check it', 0.8 + slow, 2.2, () => {
     const n = collect(g, t);
@@ -195,7 +199,7 @@ export function trapMenu(g, t, at, e, job) {
     if (T.mesh && (t.wear || 0) > 0.45) g.mull('netTorn', 4, THINK.netTorn); else if (T.mesh && (t.weed || 0) > 0.4) g.mull('netWeed', 4, THINK.netWeed);
   }, { ...by, why: stuck });
   if (!T.water) e.push({ label: 'Look for tracks', time: 0.6, met: 1.5, at, reach: 1.4, pose: 'look', done: () => g.say((WORDS[T.prey] && T.day ? WORDS[T.prey] : [0, 1, 2].map(signWords))[t.sign]) });
-  else e.push({ label: 'Look at the water', time: 1, met: 1.3, at, reach: 1.8, pose: 'look', done: () => g.say(waterWords(g, t.q ||= water(g, t.x, t.z))) });
+  else e.push({ label: 'Look at the water', time: 1, met: 1.3, at: from, reach: 1.8, pose: 'look', done: () => g.say(waterWords(g, t.q ||= water(g, t.x, t.z))) });
   if (building) job(`Carry on with the weir (${t.work} of 4)`, 20, 4.4, () => {
     if (g.count('stone') >= 6) g.take('stone', 6); else g.take('sticks', 2);
     t.work++; g.body.feet = 1; g.touch(t); if (t.work >= 4) g.say(THINK.weirDone, 'good');
