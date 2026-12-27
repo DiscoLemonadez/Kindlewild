@@ -32,6 +32,8 @@ export class Places {
   }
   /** Metres to the shore of the big lake, for keeping things clear of it. */
   shore(x, z) { const L = this.w.lake; return L ? this.edge(L, x, z) : 1e9; }
+  /** Is this in the mountains, or within r of them. */
+  high(x, z, r) { const M = this.w.range; return !!M && z - r < M.foot + 90 && z + r > M.back - 90; }
   onStream(i, j) { const mx = (i + 0.5) * SQUARE, k = Math.round(mx / 420), z = (j + 0.5) * SQUARE + (hash2(i, j, this.seed + 8103) - 0.5) * STRAY; return { mx, k, z, x: this.w.riverCentre(k, z) }; }
   /** The place in one big square, or null where nothing fitted. */
   square(i, j) {
@@ -49,7 +51,7 @@ export class Places {
     let best = null; const ponds = [];
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (this.kindOf(i + a, j + b) === 'pond') ponds.push(this.square(i + a, j + b));
     for (let n = 0; n < 26; n++) {
-      const x = mx + (r() - 0.5) * STRAY, z = mz + (r() - 0.5) * STRAY, d = w.river(x, z).d; if (d < PLACES[kind].room || this.shore(x, z) < PLACES[kind].r + 30 || ponds.some(p => Math.hypot(p.x - x, p.z - z) < 70 + PLACES[kind].r)) continue;
+      const x = mx + (r() - 0.5) * STRAY, z = mz + (r() - 0.5) * STRAY, d = w.river(x, z).d; if (d < PLACES[kind].room || this.shore(x, z) < PLACES[kind].r + 30 || this.high(x, z, PLACES[kind].r + 40) || ponds.some(p => Math.hypot(p.x - x, p.z - z) < 70 + PLACES[kind].r)) continue;
       const tilt = Math.abs(w.plain(x + 8, z) - w.plain(x - 8, z)) + Math.abs(w.plain(x, z + 8) - w.plain(x, z - 8)), score = -tilt + r() * 0.5;
       if (!best || score > best.score) best = { x, z, score };
     }
@@ -71,7 +73,7 @@ export class Places {
     let far = 0; for (let n = 0; n < T.n; n++) { const a = turn + n * 2.1 + r() * 0.8, off = n ? size * (0.95 + r() * 0.35) : 0, k = size * (n ? 0.55 + r() * 0.35 : 1); lobes.push([Math.sin(a) * off, Math.cos(a) * off, k]); far = Math.max(far, off + k * 1.14); }
     let best = null; const others = this.around((i + 0.5) * WET, (j + 0.5) * WET, 230, p => p.r, true);
     for (let n = 0; n < 18; n++) {
-      const x = (i + 0.2 + 0.6 * r()) * WET, z = (j + 0.2 + 0.6 * r()) * WET; if (w.river(x, z).d < far + 12 || this.shore(x, z) < far + 30 || others.some(p => Math.hypot(p.x - x, p.z - z) < p.r + far + (p.kind === 'ruin' ? 90 : 16))) continue;
+      const x = (i + 0.2 + 0.6 * r()) * WET, z = (j + 0.2 + 0.6 * r()) * WET; if (w.river(x, z).d < far + 12 || this.shore(x, z) < far + 30 || this.high(x, z, far + 40) || others.some(p => Math.hypot(p.x - x, p.z - z) < p.r + far + (p.kind === 'ruin' ? 90 : 16))) continue;
       const h = w.plain(x, z); if (h < (T.n === 1 ? 11 : 8) && (!best || h < best.h)) best = { x, z, h };
     }
     return best && { id: `tarn:${i},${j}`, kind: 'tarn', x: best.x, z: best.z, r: far, size, deep: T.deep, sort: T.n, lobes };

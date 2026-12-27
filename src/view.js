@@ -6,7 +6,7 @@ import { fromThing } from './layout.js';
 import * as THREE from 'three';
 import { STYLE } from './style.js';
 import { noBerries } from './food.js';
-import { CHUNK, KINDS, World, tall, wide } from './world.js';
+import { TIMBER, CHUNK, KINDS, World, tall, wide } from './world.js';
 import { rakedSpots, pulledSpots } from './clearing.js';
 import { makeModels, shared, OPENINGS, TRODDEN } from './models.js';
 import { axisOf, layTree, lies } from './fallen.js';
@@ -222,7 +222,7 @@ export class View {
       pos.set([x, H[q], z], k * 3);
       const nx = H[q - 1] - H[q + 1], nz = H[q - row] - H[q + row], l = Math.hypot(nx, 2 * s, nz);
       nor.set([nx / l, 2 * s / l, nz / l], k * 3);
-      mix.set([w.open(x, z), w.damp(x, z), B[q], w.trail(x, z)], k * 4); if (places) { const q = places.ground(x, z); lie.set([q.burn, q.bog, q.rock, q.mud], k * 4); }
+      mix.set([w.open(x, z), w.damp(x, z), B[q], w.trail(x, z)], k * 4); if (places) { const q = places.ground(x, z); lie.set([q.burn, q.bog, w.range && H[(j + 1) * row + i + 1] > 24 && w.crest(x, z) > 0 ? 1 : q.rock, q.mud], k * 4); }
       if (i < n && j < n) { const a = k, b = k + 1, c = k + n + 2, d = k + n + 1; idx.push(a, d, b, b, d, c); }
     }
     // Water covers only the cells that are wet.
@@ -265,6 +265,7 @@ export class View {
       const { d: b, inside } = w.stream(x, z);
       if (b < -0.35 && !(b > -5.5 && w.places && w.places.near(x, z).length && w.places.ground(x, z).reeds)) continue;
       const wide = b < 8 ? w.gravel(x, z, inside) : 0;
+      if (w.range && w.crest(x, z) > 20) { const y = w.height(x, z) + (noise(x / 11, z / 11, w.seed + 318) - 0.5) * 24; if (y > TIMBER - 6) { const thin = smooth(TIMBER + 48, TIMBER, y), at = { x, z, y: w.height(x, z) - 0.02, rot, tint }; if (roll > 0.988) out.push({ ...at, kind: 'cScree', scale: 0.7 + size * 1.1 }); else if (roll < 0.05 * thin) out.push({ ...at, kind: 'cGrass', scale: 0.45 + size * 0.35 }); else if (roll < 0.09 * thin && size > 0.4) out.push({ ...at, kind: 'cRed', scale: 0.4 + size * 0.2 }); else if (roll > 0.97) out.push({ ...at, kind: 'cPebble', scale: 0.8 + size * 0.7 }); continue; } }
       const open = w.open(x, z), trail = w.trail(x, z), N = (f, k) => noise(x / f, z / f, w.seed + k);
       const heath = N(5.5, 301), sedge = N(4, 302), berry = N(6.5, 303), fern = N(7, 304), bare = N(9, 305);
       let kind, scale = 0.55 + size * 0.75;
@@ -505,7 +506,16 @@ export class View {
             vec3 stone = mix(vec3(0.086, 0.090, 0.081), vec3(0.124, 0.127, 0.113), clamp(h2.x * 0.5 + 0.9 * smoothstep(0.42, 0.56, fine.b * 0.5 + mid.g * 0.5) - 0.2, 0.0, 1.0)); stone = mix(stone, stone * 0.72, smoothstep(0.55, 0.60, grit.b * 0.5 + fine.r * 0.5));
             stone *= 1.0 + 0.22 * smoothstep(0.80, 0.88, f); stone = mix(stone, vec3(0.034, 0.033, 0.028), max((1.0 - smoothstep(0.03 + 0.07 * h2.y, 0.07 + 0.09 * h2.y, f)) * step(0.22, h2.x), (1.0 - smoothstep(0.010, 0.026, g)) * step(0.45, h.x)) * 0.8);
             stone = mix(stone, mossy, smoothstep(0.56, 0.62, fine.a * 0.5 + mid.a * 0.5 + 0.10 * smoothstep(0.7, 0.95, f)) * 0.7); c = mix(c, stone, crag); }
-          float trod = (1.0 - crag) * vMix.w * smoothstep(0.36, 0.52, mid.g + edge);
+          // Above the last trees: grey stones and lichen, thin brown turf between them, and old snow that lies all summer in the high hollows.
+          float alp = smoothstep(47.0, 70.0, vW.y + (mid.r - 0.5) * 30.0 + (big.g - 0.5) * 22.0 + edge * 12.0) * step(0.5, vLie.z), firn = 0.0;
+          if (alp > 0.001) { vec2 q = mat2(0.8, -0.6, 0.6, 0.8) * vW.xz * 1.7, cell = floor(q), f = fract(q); float d1 = 9.0, d2 = 9.0, id = 0.0;
+            for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { vec2 g = vec2(i, j), h = fract(sin(vec2(dot(cell + g, vec2(127.1, 311.7)), dot(cell + g, vec2(269.5, 183.3)))) * 43758.5); float d = length(g + 0.15 + h * 0.7 - f); if (d < d1) { d2 = d1; d1 = d; id = h.x; } else d2 = min(d2, d); }
+            float gone = smoothstep(62.0, 104.0, vW.y + (big.r - 0.5) * 40.0), stones = smoothstep(0.62 - gone * 0.34, 0.68 - gone * 0.34, mid.b * 0.5 + fine.g * 0.5 + 0.12 * vSteep);
+            vec3 rubble = mix(vec3(0.098, 0.101, 0.096), vec3(0.158, 0.157, 0.142), fract(id * 5.7)) * (0.72 + 0.28 * smoothstep(0.02, 0.16, d2 - d1)); rubble = mix(rubble, vec3(0.115, 0.122, 0.062), 0.55 * step(0.72, fract(id * 9.1)));
+            vec3 heath = mix(vec3(0.098, 0.082, 0.042), vec3(0.092, 0.044, 0.026), smoothstep(0.50, 0.58, fine.b * 0.5 + big.a * 0.5)); heath = mix(heath, turf, 0.35);
+            c = mix(c, mix(heath, rubble, stones), alp * (1.0 - crag));
+            firn = smoothstep(0.0, 0.05, big.b * 0.55 + mid.g * 0.45 + smoothstep(84.0, 150.0, vW.y) * 0.30 - 0.18 * smoothstep(0.5, 1.1, vSteep) - 0.625 + (fine.g - 0.5) * 0.10) * smoothstep(82.0, 96.0, vW.y); }
+          float trod = (1.0 - crag) * (1.0 - alp) * vMix.w * smoothstep(0.36, 0.52, mid.g + edge);
           c = mix(c, needles * 1.1, trod * 0.6);
           // Fallen leaves: loose drifts of gold that brown as the year goes on.
           if (uLeaves < 0.995) { vec2 p = mat2(0.7, -0.714, 0.714, 0.7) * vW.xz * vec2(4.6, 5.8), at = floor(p), h = fract(sin(vec2(dot(at, vec2(127.1, 311.7)), dot(at, vec2(269.5, 183.3)))) * 43758.5), f = fract(p) - 0.5 + (h - 0.5) * 0.45; float t = h.x * 6.3, soft = length(fwidth(p)) * 0.5;
@@ -557,6 +567,7 @@ export class View {
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gRough;')
         // Low firelight showed every fold of the land as a hard line and turned bare earth bright red. The land is lit as if smoother, and its red is held in.
         .replace('#include <opaque_fragment>', (STYLE.calm ? 'outgoingLight.g = max(outgoingLight.g, outgoingLight.r * 0.47 + outgoingLight.b * 0.34); outgoingLight.b = min(outgoingLight.b, outgoingLight.g * 0.92);\n' : '') + 'outgoingLight.g = max(outgoingLight.g, min(outgoingLight.r, outgoingLight.b) * 1.05);\noutgoingLight.g = max(outgoingLight.g, outgoingLight.r * 0.44); outgoingLight.b = max(outgoingLight.b, outgoingLight.r * 0.11);\n' + `
+          if (firn > 0.001) { ${whiten('firn * 0.95')} }
           if (uFrost + uSnow > 0.0005) {
             float dry = smoothstep(-0.07, -0.01, vW.y), clear = 1.0 - thaw(vW.xz, (mid.g - 0.5) * 1.3 + (fine.r - 0.5) * 1.1 + (dab.g - 0.5) * 0.5), rough = smoothstep(0.30, 0.70, big.b * 0.25 + mid.a * 0.40 + fine.b * 0.35);
             // Frost: thick on the open ground, thin under trees, gone where the sun has reached or a fire warms it.
