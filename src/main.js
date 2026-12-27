@@ -2,7 +2,7 @@
 import { Game, PACES } from './game.js';
 import { View, ZOOM } from './view.js';
 import { loadArt } from './art.js';
-import { Sound } from './audio.js';
+import { Sound } from './audio.js'; import { Far } from './farsound.js';
 import { menuFor, selfMenu, price } from './actions.js';
 import { ITEMS } from './items.js';
 import { LOADS, coreF, feelings, loadStep } from './body.js';
@@ -41,7 +41,7 @@ const canSave = store.set('boreal-check', 1), saves = new Saves(store);
 const prefs = { sound: 0.8, music: true, quality: 'auto', ...store.get(PREFS) }; prefs.mix = { river: 0.7, nature: 0.7, music: prefs.music ? 0.7 : 0, ...prefs.mix };
 
 let view, game, slot = 0, playing = false, panel = null, lastPick = null, tying = null; const card = new Card($('moment'), el);
-const sound = new Sound(); sound.level = prefs.sound; sound.music = prefs.mix.music > 0; Object.assign(sound.mix, prefs.mix);
+const sound = new Sound(); sound.level = prefs.sound; sound.music = prefs.mix.music > 0; Object.assign(sound.mix, prefs.mix); const far = new Far();
 
 // ---------- run ----------
 // Into a run: a new one, or one from a slot. It saves in that slot from then on.
@@ -71,6 +71,7 @@ function begin(n, opts) {
     if (type === 'beast') sound.beast(d, view.right);
     if (type === 'shot') { sound.shot(d); view.beasts.shot(d); }
     if (type === 'shout') sound.shout();
+    if (type === 'far') sound.heardFar(d, view.right);
     if (type === 'dawn') dawn(d); if (type === 'flare') askFlare();
     if (type === 'save') save();
     if (type === 'over') over(d);
@@ -123,7 +124,7 @@ function help(to) {
     ${tip('Time', '<kbd>1</kbd> pauses, <kbd>2</kbd> is normal, <kbd>3</kbd> and <kbd>4</kbd> run faster. The body burns faster too.')}
     ${tip('Saving', 'The game saves by itself, and when you leave. There are five slots, and death empties the one you are in.')}</div>
     <p>There are no meters. Watch the light, and listen to what he thinks.</p>
-    <p class="soft small">Recordings: birds by kvgarlic, stream by gluckose, wind by Felix Blume, fire by ezwa, and rain by alex36917 (<a style="color:inherit" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, trimmed and filtered).</p>`), go('Back', to, true)); back = to;
+    <p class="soft small">Recordings: birds by kvgarlic, stream by gluckose, wind by Felix Blume, bruno.auzet, kyles and David Lagarde, fire by ezwa, wolves by Davyd Betchkal, the National Park Service (Denali), Paresh and Borgory, lake ice by Vrymaa and toban, and rain by alex36917 (<a style="color:inherit" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, trimmed and filtered).</p>`), go('Back', to, true)); back = to;
 }
 
 // Volume sliders. They can be heard while they are moved, since the forest keeps sounding behind the menu.
@@ -133,7 +134,7 @@ function volumes() {
     i.oninput = () => { const v = +i.value / 100; if (k === 'all') prefs.sound = v; else prefs.mix[k] = v; if (k === 'music') { prefs.music = v > 0; if (sound.music !== prefs.music) sound.setMusic(prefs.music); } sound.volume(k, v); store.set(PREFS, prefs); show(); };
     show(); return el('label', {}, el('span', { textContent: name }), i, o);
   };
-  return el('div', { className: 'volumes' }, row('all', 'All sound'), row('river', 'River'), row('nature', 'Wind, rain and birds'), row('music', 'Music'));
+  return el('div', { className: 'volumes' }, row('all', 'All sound'), row('river', 'River'), row('nature', 'Wind, weather and animals'), row('music', 'Music'));
 }
 
 function quality() {
@@ -463,7 +464,7 @@ function tick(now) {
     } else { $('tag').hidden = true; if (!menu) { view.point(null); setCursor($('view'), 'arrow'); } }
     if (now - hudAt > 120) { hudAt = now; hud(now); }
     if (now - saveAt > 30000) { saveAt = now; save(); }
-    if (speed) sound.update(game, view.zoom, view.person, dt);
+    if (speed) { sound.update(game, view.zoom, view.person, dt); for (const e of far.listen(game)) sound.heardFar(e, view.right); }
   }
   if (!game) return;                                                           // the main menu is a still picture, so there is nothing to draw
   view.frame(playing ? dt : 0, !!menu);

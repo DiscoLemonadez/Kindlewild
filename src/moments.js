@@ -85,10 +85,13 @@ export function spotEntries(g) {
 }
 
 // ---------- running one ----------
+// hear: what the words describe, so that it is really heard. 'wolves', 'ice', 'tree', or 'quiet' for wolves that stop.
+const far = (g, what) => g.emit('far', { what, a: rnd() * 6.283, near: what === 'tree' ? 0.95 : 0.75, pack: true });
 const listed = l => l.map(([id, n]) => (n > 1 ? `${ITEMS[id].name.toLowerCase()} (${spell(n)})` : ITEMS[id].name.toLowerCase())).join(', ');
 const words = (t, c) => { t = call(t, c); return Array.isArray(t) ? one(t) : t || ''; };
 // scene: { text, title, choices }. A card without choices is only read.
 export function show(g, scene) {
+  if (scene.hear) far(g, scene.hear);
   const m = g.moment, c = m.c, body = words(scene.text, c), text = [...m.lines, ...(body ? [body] : [])].join(' '), choices = (call(scene.choices, c) || []).filter(Boolean).slice(0, 5); m.lines = [];
   const kept = [c.got.length && `Into my bag: ${listed(c.got)}.`, c.lost.length && `Gone: ${listed(c.lost)}.`].filter(Boolean).join(' '); c.got.length = c.lost.length = 0;
   m.scene = { title: scene.title || m.title || '', text, kept, choices: choices.length ? choices : [{ label: 'Go on', over: true }] };
@@ -123,7 +126,7 @@ function result(g, r) {
   const m = g.moment, c = m.c; r = call(r, c); if (Array.isArray(r)) r = call(one(r), c); if (typeof r === 'string') r = { text: r };
   if (!r) { const l = m.lines; m.lines = []; close(g); for (const t of l) g.say(t); return; }
   if (r.do) hear(g, () => r.do(c)); if (r.log) remember(g, 'tale', words(r.log, c)); if (g.over) return close(g);
-  if (r.say && !m.lines.length && !c.got.length && !c.lost.length) { close(g); g.say(words(r.say, c)); return; }
+  if (r.say && !m.lines.length && !c.got.length && !c.lost.length) { if (r.hear) far(g, r.hear); close(g); g.say(words(r.say, c)); return; }
   show(g, r.say ? { ...r, text: r.say } : r);
 }
 // Over. He goes back to what he was doing, if he is still beside it.

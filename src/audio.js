@@ -1,9 +1,13 @@
-// The forest is real recordings (see assets/sound/CREDITS.md). Footsteps, tools and the owl are made live, and so is the music.
+// The forest is real recordings (see assets/sound/CREDITS.md). Footsteps, tools, the owl and splitting trees are made live, and so is the music.
+// src/farsound.js says when something far off is heard, and what the wind blows through.
 import { isCloth, flapOf } from './canvas.js';
 import { Music, echo } from './music.js';
 import { life } from './fire.js';
 import { Strings } from './strings.js';
-const LOOPS = { birds: 115, stream: 59, wind: 11.6, rain: 45, fire: 21.6 };        // seconds before each repeats; tools/make-sounds.py prints them
+import { windThrough } from './farsound.js';
+const LOOPS = { birds: 115, stream: 59, wind: 11.6, rain: 45, fire: 21.6, needles: 40, leaves: 35, ridge: 37 };        // seconds before each repeats; tools/make-sounds.py prints them
+// Heard once at a time. Each kind has a few, so the same one never comes twice running.
+const CLIPS = { wolves: ['wolves_1', 'wolves_2'], howl: ['howl_1', 'howl_2'], ice: ['ice_1', 'ice_2', 'ice_3', 'ice_4'] };
 const loud = v => 2 * v * v;          // the slider at 0.7 is the level each sound was made for
 const lerp = (a, b, k) => a + (b - a) * k;
 
@@ -21,17 +25,21 @@ export class Sound {
     const n = c.sampleRate * 3, buf = this.noise = c.createBuffer(1, n, c.sampleRate), d = buf.getChannelData(0);
     for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
     this.far = c.createConvolver(); this.far.buffer = echo(c, 2.5); this.far.connect(this.out);          // calls from off in the trees
+    this.away = c.createConvolver(); this.away.buffer = echo(c, 4); this.away.connect(this.part.nature);        // the whole valley, for what comes from beyond the trees
     for (const k in LOOPS) this.bed(k, k === 'wind' ? 2 : 1);
+    this.clips = {}; this.lastClip = {}; this.calling = [];
+    for (const k in CLIPS) for (const n of CLIPS[k]) this.fetch(n).then(b => (this.clips[n] = b)).catch(e => console.warn('No recording for', e.message));
     // The low breath of a big fire, under the crackle.
     { const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = buf; s.loop = true; s.playbackRate.value = 0.6; f.type = 'lowpass'; f.frequency.value = 210; f.Q.value = 0.5; g.gain.value = 0; s.connect(f); f.connect(g); g.connect(this.out); s.start(); this.roar = { f, g }; }
     this.player = new Music(c, this.part.music, this.music);
     this.strings = new Strings(c, this.out, this.player.room);
     this.next = {}; this.on = true;
   }
+  fetch(k) { return fetch(`assets/sound/${k}.mp3`).then(r => { if (!r.ok) throw new Error(`${k}: ${r.status}`); return r.arrayBuffer(); }).then(b => this.ctx.decodeAudioData(b)); }
   // One recording, looped. A second copy at another speed keeps a short one from being heard to repeat.
   bed(k, copies) {
     const c = this.ctx, f = c.createBiquadFilter(), g = c.createGain(); f.type = 'lowpass'; f.frequency.value = 9000; f.Q.value = 0.2; g.gain.value = 0; f.connect(g); g.connect(k === 'fire' ? this.out : this.part[k === 'stream' ? 'river' : 'nature']); this[k] = { f, g };
-    fetch(`assets/sound/${k}.mp3`).then(r => { if (!r.ok) throw new Error(`${k}: ${r.status}`); return r.arrayBuffer(); }).then(b => c.decodeAudioData(b)).then(buffer => {
+    this.fetch(k).then(buffer => {
       for (let i = 0; i < copies; i++) { const s = c.createBufferSource(), v = c.createGain(); s.buffer = buffer; s.loop = true; s.loopStart = 0.3; s.loopEnd = 0.3 + LOOPS[k]; s.playbackRate.value = i ? 0.81 : 1; v.gain.value = copies > 1 ? 0.7 : 1; s.connect(v); v.connect(f); s.start(0, 0.3 + Math.random() * (LOOPS[k] - 1)); }
       this[k].ready = true;
     }).catch(e => console.warn('No recording for', e.message));
@@ -79,6 +87,35 @@ export class Sound {
     else if (d.what === 'crash') for (let i = 0; i < 9; i++) { this.burst({ type: 'lowpass', freq: 170, len: 0.16, vol: 0.5 * v, delay: i * 0.2 + r() * 0.05, to }); this.burst({ freq: 1200 + r() * 900, len: 0.08, vol: 0.2 * v, slide: 0.4, delay: i * 0.2 + r() * 0.12, to }); }
     else if (d.what === 'hit') this.burst({ type: 'lowpass', freq: 330, len: 0.1, vol: 0.5 * v, slide: 0.5, delay: 0.12, to });
   }
+  // ---------- far off ----------
+  // e: { what, a: where from, near: 0 to 1, answer, dull }. right: the way right points on the screen, so it comes from the side it is on.
+  heardFar(e, right) {
+    if (!this.on) return; const now = this.ctx.currentTime, side = right ? Math.sin(e.a) * right.x + Math.cos(e.a) * right.z : 0, near = e.near ?? 0.6;
+    if (e.what === 'quiet') { for (const g of this.calling) g.gain.setTargetAtTime(0, now, 0.25); this.calling = []; return; }          // they all stop at once
+    if (!e.pack) { if (now < (this.farNext || 0)) return; this.farNext = now + 5; }          // asleep, or at high speed, the hours go by faster than they can be heard
+    if (e.what === 'tree') return this.split(near, side);
+    if (e.what === 'ice') return this.clip('ice', { vol: 0.95 * (0.3 + 0.7 * near) * (1 - 0.55 * (e.dull || 0)), side, bright: (500 + 5500 * near * near) * (1 - 0.5 * (e.dull || 0)), dry: near * near, rate: 0.85 + Math.random() * 0.25 });
+    if (e.pack) this.heardFar({ what: 'quiet' }); else if (now < (this.wolvesUntil || 0)) return;
+    const first = this.clip(near > 0.35 || e.pack ? 'wolves' : 'howl', { vol: 0.2 + 0.45 * near, side: side * 0.8, bright: 1100 + 2600 * near, dry: 0.25 * near, rate: 0.96 + Math.random() * 0.08 });
+    this.wolvesUntil = now + first + 8;
+    // The others are farther off, on another side, and take a moment to reply.
+    if (e.answer) { const wait = first * 0.75 + 2 + Math.random() * 5; this.wolvesUntil = now + wait + 20; this.clip(Math.random() < 0.5 ? 'howl' : 'wolves', { vol: 0.16 + 0.2 * near, side: side > 0 ? -0.75 : 0.75, bright: 900 + 900 * near, dry: 0.05, rate: 0.9 + Math.random() * 0.06, delay: wait }); }
+  }
+  // One recording from off in the country. bright: how much of the high sound is left after the trees. Returns how long it lasts.
+  clip(kind, { vol, side = 0, bright = 4000, dry = 0.2, rate = 1, delay = 0 }) {
+    const have = CLIPS[kind].filter(n => this.clips[n]), fresh = have.filter(n => n !== this.lastClip[kind]), n = (fresh.length ? fresh : have)[Math.floor(Math.random() * (fresh.length || have.length))]; if (!n) return 0;
+    this.lastClip[kind] = n; const c = this.ctx, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), p = c.createStereoPanner(), d = c.createGain(), w = c.createGain();
+    s.buffer = this.clips[n]; s.playbackRate.value = rate; f.type = 'lowpass'; f.Q.value = 0.3; f.frequency.value = bright * (1 - 0.6 * (this.walled || 0)); g.gain.value = vol * (kind === 'howl' ? 0.65 : 1) * (1 - 0.35 * (this.walled || 0)); p.pan.value = Math.max(-0.9, Math.min(0.9, side)); d.gain.value = dry; w.gain.value = 1 - 0.6 * dry;
+    s.connect(f); f.connect(g); g.connect(p); p.connect(d); d.connect(this.part.nature); p.connect(w); w.connect(this.away); s.start(c.currentTime + delay);
+    this.calling.push(g); s.onended = () => (this.calling = this.calling.filter(q => q !== g)); return s.buffer.duration / rate;
+  }
+  // A trunk splitting in the cold: one hard crack, a knock under it, sometimes a second, and then the woods giving it back.
+  split(near, side = 0) {
+    const c = this.ctx, p = c.createStereoPanner(), d = c.createGain(), v = 3 * (0.25 + 0.75 * near) * (1 - 0.4 * (this.walled || 0)); p.pan.value = side * 0.8; d.gain.value = near * near; p.connect(d); d.connect(this.part.nature); p.connect(this.away);
+    const hit = (k, delay) => { this.burst({ type: 'highpass', freq: 900, q: 0.5, len: 0.028, vol: 0.8 * v * k * near, delay, to: p }); this.burst({ freq: 1500 + Math.random() * 500, q: 0.7, len: 0.07, vol: 1.3 * v * k, slide: 0.4, delay, to: p }); this.burst({ type: 'lowpass', freq: 300, q: 0.8, len: 0.2, vol: 1.1 * v * k, slide: 0.4, delay: delay + 0.004, to: p }); };
+    hit(1, 0); if (Math.random() < 0.4) hit(0.35, 0.06 + Math.random() * 0.12); setTimeout(() => p.disconnect(), 7000);
+  }
+
   shot({ arm }) { if (arm === 'bow') { this.tone({ from: 190, to: 120, len: 0.16, vol: 0.12, type: 'triangle' }); this.burst({ freq: 2600, q: 0.8, len: 0.22, vol: 0.07, slide: 0.5 }); } else if (arm === 'sling') this.burst({ freq: 1500, q: 2, len: 0.06, vol: 0.2 }); else this.burst({ freq: 900, q: 0.6, len: 0.22, vol: 0.1, slide: 1.6, soft: 0.05 }); if (arm !== 'bow') this.burst({ type: 'lowpass', freq: 360, len: 0.12, vol: 0.3, delay: 0.38 }); }
   shout() { for (const [f, k] of [[210, 0], [250, 0.02], [420, 0]]) this.tone({ from: f, to: f * 0.8, len: 0.38, vol: 0.09, delay: k, type: 'sawtooth' }); this.burst({ freq: 900, q: 1, len: 0.3, vol: 0.12, soft: 0.04 }); }
   snap() { this.burst({ freq: 1500, len: 0.05, vol: 0.35, slide: 0.4 }); this.burst({ freq: 600, len: 0.09, vol: 0.2, delay: 0.03 }); }
@@ -139,7 +176,13 @@ export class Sound {
     // Wind gets louder and brighter as it rises. It never holds still, so it breathes a little.
     const breath = 1 + 0.25 * Math.sin(now * 0.23) + 0.15 * Math.sin(now * 0.61 + 2);
     const high = g._cover && g._cover.high || 0, blow = w.wind * (1 + 1.1 * high) + 5 * high;
-    this.set(this.wind, Math.min(0.9, 0.1 + blow * 0.045) * breath * calm, 1.5); this.tint(this.wind, 420 + blow * 130);
+    // What it blows through where he is: spruce needles hiss, leaves rattle, open ground only roars low, and a ridge howls. Behind a wall all of it is dull and far away.
+    if (!this.thru || g !== this.thruOf || now > this.thruAt) { this.thruOf = g; this.thruAt = now + 1; this.thru = windThrough(g); }
+    const q = this.thru, lee = 0.55 + 0.45 * (g.lull ?? 1), gust = 1 + 0.5 * Math.sin(now * 0.37 + 1) * Math.sin(now * 0.13), much = Math.min(1.6, blow / 7), dull = 1 - 0.65 * roof.wind; this.walled = roof.wind;
+    this.set(this.wind, Math.min(0.9, (0.07 + blow * 0.045) * (0.6 + 0.5 * q.open + 0.4 * q.ridge)) * breath * calm * lee, 1.5); this.tint(this.wind, (420 + blow * 130) * dull);
+    this.set(this.needles, Math.min(0.8, (0.03 + 0.36 * much) * q.needles) * gust * calm, 1.5); this.tint(this.needles, (900 + 3600 * Math.min(1, much)) * dull);
+    this.set(this.leaves, Math.min(0.6, 0.36 * much * q.leaves) * breath * calm, 1.2); this.tint(this.leaves, (1800 + 5000 * Math.min(1, much)) * dull);
+    this.set(this.ridge, Math.min(0.8, 0.55 * much * q.ridge) * gust * calm * lee, 1.5); this.tint(this.ridge, (900 + 2600 * Math.min(1, much)) * dull);
     // The stream is a murmur through the trees from far off, and bright only at the bank.
     const wet = Math.max(0, 1 - bank / 40), F = g.world.places && g.world.places.falls(), roar = F ? Math.max(0, 1 - Math.hypot(F.x - g.p.x, F.z - g.p.z) / 110) ** 2 * (1 - 0.7 * Math.min(1, (g.season.ice || 0) * 4)) : 0;          // the waterfall is heard a long way off
     this.set(this.stream, Math.max(wet * wet * 0.4, roar * 0.85), 0.8); this.tint(this.stream, 500 + Math.max(wet ** 3, roar) * 8000);

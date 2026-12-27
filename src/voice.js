@@ -288,6 +288,10 @@ export const THINK = {
   sunLow: ['The sun barely gets over the trees now.', 'Noon, and my shadow’s as long as a spruce.', 'The sun just rolls along the hilltops and quits.', 'A few hours of low sun. That’s all I get.'],
   sunBack: ['Is it me, or was that a little more light than yesterday?', 'The sun got a finger higher. I’ll take it.', 'Longest nights are behind me. The cold isn’t.'],
   meltDone: ['Bare ground. I’d forgotten what moss looks like.', 'Snow’s gone. I made it through that. I actually made it.', 'Dirt. Wet, ugly, wonderful dirt.', 'Everything’s dripping and brown, and I love it.'],
+  // far-off sounds, the first time in a while
+  farWolves: ['Wolves. A long way off, I think. I hope.', 'Listen to that. Somebody else is up.', 'Wolves. They sound better from here than from close by.'],
+  farIce: ['That was the ice. Only the cold, pulling it tight.', 'The ice is talking. It does that when it’s getting colder.', 'Something groaned out there. It’s just the ice.'],
+  farTree: ['That was a tree. The cold split it.', 'Not a rifle. Only a tree, cracking in the cold.', 'Cold enough to break trees. That’s cold enough for me.'],
   // snow and cold as they come
   skySnow: ['It smells like snow.', 'Low, flat clouds. There’s snow in those.', 'It got a touch warmer. That usually means snow.', 'Snow coming, I think. Where did I leave my tools?', 'Better get the wood under cover before it’s buried.'],
   snowing: ['Snowing again.', 'Here it comes down.', 'More snow. My tracks’ll be gone in an hour.', 'Snow. Get the wood in close.', 'Flakes sticking to my eyelashes.'],

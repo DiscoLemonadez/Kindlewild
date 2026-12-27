@@ -6,11 +6,11 @@ const out = c => !c.roof && !c.dark;                            // out under the
 const still = c => blow(c) < 7 && c.rain < 0.3;                  // quiet enough to hear something far away
 export default [
   { id: 'wolves-far-off', w: 4, loud: true, when: c => out(c) && c.low && c.hour > 12 && still(c),
-    title: 'Wolves', text: ['One long howl, a good way off. Then another joins in lower, and then I lose count.', 'Wolves, somewhere past the next ridge. It starts with one, and then the whole choir comes in.'],
+    title: 'Wolves', hear: 'wolves', text: ['One long howl, a good way off. Then another joins in lower, and then I lose count.', 'Wolves, somewhere past the next ridge. It starts with one, and then the whole choir comes in.'],
     choices: c => [
       { label: 'Howl back', min: 3, met: 2, pose: 'stand', p: 0.45, note: 'Then they know I’m here too',
-        yes: { text: ['Quiet. Then every one of them answers, and it goes right through my ribs. Best talk I’ve had in days. I do wish they sounded farther off.'], do: c => { c.lift(9); c.scare(12); }, log: 'Howled at the wolves, and they howled back' },
-        no: { text: ['They stop dead. All of them, at once. I’ve ended the concert, and now I stand here listening to nothing.'], do: c => { c.sink(2); c.scare(5); }, log: 'Howled at the wolves and shut them up' } },
+        yes: { hear: 'wolves', text: ['Quiet. Then every one of them answers, and it goes right through my ribs. Best talk I’ve had in days. I do wish they sounded farther off.'], do: c => { c.lift(9); c.scare(12); }, log: 'Howled at the wolves, and they howled back' },
+        no: { hear: 'quiet', text: ['They stop dead. All of them, at once. I’ve ended the concert, and now I stand here listening to nothing.'], do: c => { c.sink(2); c.scare(5); }, log: 'Howled at the wolves and shut them up' } },
       { label: 'Stand and listen to the end', min: 14, met: 1.2, pose: 'look', note: 'The light’s going, and I’ll get cold standing', then: { text: ['It fades out one voice at a time. I’ve used up good light on it, and my hands have gone stiff. I’d do it again.'], do: c => { c.lift(6); c.freeze(0.06); }, log: 'Stood and listened to wolves until they were done' } },
       { label: 'Carry on, and talk to myself', note: 'Less to hear that way', then: { say: ['Right. Where was I. Not over there with them, that’s where.', 'They have their evening and I have mine.'], do: c => { c.ease(4); c.sink(1); } } },
     ] },
