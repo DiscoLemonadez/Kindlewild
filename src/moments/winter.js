@@ -2,7 +2,7 @@
 const out = c => !c.roof, wind = c => c.env.weather.wind;      // c.wind is the doing that takes his breath, not the weather
 export default [
   { id: 'ice-booms', w: 3, loud: true, when: c => c.ice > 0.08 && c.bank > 0 && c.bank < 12 && c.temp < 20,
-    title: 'The ice', text: ['The ice lets out a long low boom that starts beside me and ends somewhere round the bend.', 'A crack runs through the ice from one end of the stream to the other. I feel it in my boots.'],
+    title: 'The ice', hear: 'ice', text: ['The ice lets out a long low boom that starts beside me and ends somewhere round the bend.', 'A crack runs through the ice from one end of the stream to the other. I feel it in my boots.'],
     choices: [
       { label: 'Go out and stamp on it', min: 3, met: 3, pose: 'look', sound: 'wood', p: 0.65, note: 'I’d know if it holds. So would my socks',
         yes: { text: 'It holds. The noise is only the cold making it thicker. I walk back slower than I need to, for the look of it.', do: c => { c.ease(8); c.lift(3); c.tire(1); }, log: 'Stamped on the booming ice, and it held' },
@@ -46,7 +46,7 @@ export default [
     ] },
 
   { id: 'trees-crack', w: 3, loud: true, when: c => c.temp < 0 && c.trees > 0.15 && wind(c) < 6,
-    title: 'A shot in the trees', text: ['A crack like a rifle, close by. No rifle. That was a tree splitting in the cold.', 'Bang. I’m halfway behind a trunk before I work out that it was another trunk that did it.'],
+    title: 'A shot in the trees', hear: 'tree', text: ['A crack like a rifle, close by. No rifle. That was a tree splitting in the cold.', 'Bang. I’m halfway behind a trunk before I work out that it was another trunk that did it.'],
     choices: c => [
       c.light > 0.3 && { label: 'Go and find which one', min: 12, met: 3, pose: 'look', p: 0.5, note: 'A walk in the cold to look at a tree',
         yes: { text: 'A pale seam up the trunk, longer than I am and just wide enough for a thumbnail. Wood this frozen will split for me too. Worth knowing.', do: c => { c.lift(4); c.learn('axe', 0.05); c.chill(0.1); }, log: 'Found the tree that the cold had split' },

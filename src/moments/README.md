@@ -19,6 +19,7 @@ A choice:
 - `p` chance 0 to 1, or a function. Then give `yes` and `no`. The game itself tells the odds in words before `note`. Without `p`, give `then`.
 - `note` short reason or cost, no full stop. He must be able to guess the trade.
 - A result is a string, a list (one is picked), a function of c, or `{ text | say, do: c => {}, log, choices }`. `text` opens a card to read. `say` is just a passing thought: use it for quiet endings. `choices` leads to a second choice, at most two levels deep.
+- `hear: 'wolves' | 'ice' | 'tree'`, on a moment or a result, plays that sound as the card opens. `'quiet'` stops the wolves.
 - `log` one past-tense line for his journal, no "I", no full stop, starts with a capital: 'Let a grouse be'. Give it to outcomes worth remembering. It is joined into "This morning I let a grouse be and ...", so it must read well there.
 
 `c` (see `context` in `../moments.js`): hour, light 0-1, dark, low (dawn or dusk), rain, falling (snow), fog, wind (m/s), cloud, temp (F), moon, snow and ice (metres), leaves, berries, cranberries, hips, season, bank (metres to water), river, pool, open 0-1, trees 0-1, trail, roof, fire (a lit fire near him, or null), camp, sitting, walking, cold, numb, wet, thirsty, hungry, tired 0-100, mood 0-100, fear, near.spruce / birch / snag (standing dead spruce) / rock / log / roots (upturned stump) / willow / blueberry (how many within six metres), has(id), any(...ids), count(id), edge, food(), skill('hunt' | 'plants' | 'axe' | 'fire' | 'shelter' | 'carving' | 'knots').
