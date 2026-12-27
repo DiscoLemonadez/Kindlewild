@@ -382,6 +382,8 @@ export class View {
     const a = (g.glance && g.glance.a) || quarry(g); if (a) want.push(['beast', a.x, ground(a.x, a.z) + (a.up || 0) + 0.4, a.z, 1.1, 0.9]);
     const on = this.pointed && this.pointed.group && this.pointed.group.position; if (on) want.push([this.pointed.id, on.x, on.y + 0.4, on.z, 1.2, 1.1]);
     const made = g.things.filter(m => m.id !== (on && this.pointed.id) && OPEN[m.type] && Math.hypot(m.x - p.x, m.z - p.z) < 20).sort((m, n) => Math.hypot(m.x - p.x, m.z - p.z) - Math.hypot(n.x - p.x, n.z - p.z));
+    // A built room is one opening, wide enough for its walls and roof.
+    for (const r of rooms(g)) if (!r.lodge && r.tiles && Math.hypot(r.x - p.x, r.z - p.z) < 20) { const big = Math.max(r.w, r.d); want.push([`room${r.x0},${r.z0}`, r.x, ground(r.x, r.z) + 1.1, r.z, big * 0.7 + 0.8, big * 0.5 + 1.3]); }
     for (const m of made) want.push([m.id, m.x, m.y + OPEN[m.type][2], m.z, OPEN[m.type][0], OPEN[m.type][1]]);
     const spots = this.openings ||= Array.from({ length: OPENINGS }, () => ({ id: null, size: 0 })), wanted = new Set(want.slice(0, OPENINGS).map(k => k[0]));
     for (const k of want.slice(0, OPENINGS)) {
@@ -1010,8 +1012,8 @@ export class View {
     for (; k < 2; k++) this.fires[k].intensity = 0;
     const dry = rooms(this.g).filter(r => r.square && roofShare(r.roof) >= 1).sort((a, b) => Math.hypot(a.x - this.focus.x, a.z - this.focus.z) - Math.hypot(b.x - this.focus.x, b.z - this.focus.z)); season.uFloor.value.forEach((v, i) => (dry[i] ? v.set(dry[i].x, dry[i].z, dry[i].w / 2 - (dry[i].round ? 0.12 : 0), dry[i].round ? -1 : dry[i].d / 2) : v.set(0, 0, 0, 0)));
     season.uHearth.value.forEach((h, i) => (warm[i] ? h.set(...warm[i]) : h.set(0, 0, 0, 0)));
-    const camp = [...this.thingMeshes.values()].map(m => m.t).filter(m => TROD[m.type] && Math.hypot(m.x - this.focus.x, m.z - this.focus.z) < 60).sort((a, b) => Math.hypot(a.x - this.focus.x, a.z - this.focus.z) - Math.hypot(b.x - this.focus.x, b.z - this.focus.z));
-    shared.uTrod.value.forEach((v, i) => (camp[i] ? v.set(camp[i].x, camp[i].z, TROD[camp[i].type], 0) : v.set(0, 0, 0, 0)));
+    const camp = [...[...this.thingMeshes.values()].map(m => ({ x: m.t.x, z: m.t.z, r: TROD[m.t.type] })), ...rooms(this.g).filter(r => !r.lodge && r.tiles).map(r => ({ x: r.x, z: r.z, r: Math.hypot(r.w, r.d) / 2 + 1.6 }))].filter(m => m.r && Math.hypot(m.x - this.focus.x, m.z - this.focus.z) < 60).sort((a, b) => Math.hypot(a.x - this.focus.x, a.z - this.focus.z) - Math.hypot(b.x - this.focus.x, b.z - this.focus.z));
+    shared.uTrod.value.forEach((v, i) => (camp[i] ? v.set(camp[i].x, camp[i].z, camp[i].r, 0) : v.set(0, 0, 0, 0)));
     const shade = 0.065 + 0.675 * this.g.env.light;
     for (const s of this.smoke) if (s.life > 0) {
       s.life -= dt; const u = 1 - s.life / s.max;
