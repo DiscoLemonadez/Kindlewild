@@ -98,16 +98,16 @@ export class Places {
   }
   /** Standing water that is not a stream: metres to its edge, and how deep it may get. */
   still(x, z) {
-    let d = 1e9, deep = 0.66, dam = -1e9;
+    let d = 1e9, deep = 0.66, dam = -1e9, own = false;
     for (const p of this.near(x, z)) {
       if (p.kind === 'pond') {
         const u = x - p.damX, v = z - p.dam + u * u * 0.03 + (noise(x / 3, 7, this.seed + 8303) - 0.5) * 0.8;          // the dam bows against the current, and holds the pond back on its upper side
-        const e = Math.max(this.edge(p, x, z), v); if (e < d) { d = e; if (e < 0) deep = 1.2; }
+        const e = Math.max(this.edge(p, x, z), v); if (e < d) { d = e; own = false; if (e < 0) deep = 1.2; }
         if (Math.abs(u) < 13) dam = Math.max(dam, 1.0 - Math.abs(v));
-      } else if (p.kind === 'tarn') { const e = this.edge(p, x, z); if (e < d) { d = e; if (e < 0) deep = p.deep; } }
-      else if (p.kind === 'bog') { const e = this.edge(p, x, z); if (e < -4) { const q = (0.65 - noise(x / 4.4, z / 4.4, this.seed + 8304)) * 9 + Math.max(0, 7 + e) * 0.7; if (q < d) { d = q; deep = 0.5; } } }
+      } else if (p.kind === 'tarn') { const e = this.edge(p, x, z); if (e < d) { d = e; own = true; if (e < 0) deep = p.deep; } }
+      else if (p.kind === 'bog') { const e = this.edge(p, x, z); if (e < -4) { const q = (0.65 - noise(x / 4.4, z / 4.4, this.seed + 8304)) * 9 + Math.max(0, 7 + e) * 0.7; if (q < d) { d = q; own = false; deep = 0.5; } } }
     }
-    return { d, deep, dam };
+    return { d, deep, dam, own };
   }
   /** How the hills lie back: a bog keeps its bowl as a stream keeps its valley. */
   low(x, z) { let d = 1e9; for (const p of this.near(x, z)) if (p.kind === 'bog') d = Math.min(d, Math.max(0, this.edge(p, x, z)) + 2); else if (p.kind === 'tarn') d = Math.min(d, Math.max(0, this.edge(p, x, z)) * 1.75 + 2); return d; }

@@ -66,7 +66,7 @@ export class World {
   // Inside of a bend is 1, outside is -1, a straight reach is 0.
   stream(x, z) {
     const at = this.river(x, z); if (!this.places || !this.places.near(x, z).length) return at;
-    const q = this.places.still(x, z); if (q.d < at.d) { at.d = q.d + (noise(x / 2.2, z / 2.2, this.seed + 5) - 0.5) * 0.6; at.inside = 0; at.deep = q.deep; at.still = true; }
+    const q = this.places.still(x, z); if (q.d < at.d) { if (q.own) at.hill = q.open ? 1e9 : at.d; at.d = q.d + (noise(x / 2.2, z / 2.2, this.seed + 5) - 0.5) * 0.6; at.inside = 0; at.deep = q.deep; at.still = true; }
     if (q.dam > at.d) { at.d = q.dam; at.inside = 0; at.still = true; }
     return at;
   }
@@ -114,10 +114,11 @@ export class World {
     if (at.d < 0) return at.still ? -Math.min(at.deep || 0.66, -at.d * 0.24) : this.plain(x, z, at);
     return this.places.shape(x, z, this.plain(x, z, at, this.places.low(x, z), this.gravel(x, z, at.inside)), at.d);
   }
+  // at.hill: how far the stream is, where a pond is nearer. The pond keeps the hills away by itself, more gently.
   // The land before any place has shaped it. low: something besides the stream that the hills keep away from.
   plain(x, z, at = this.river(x, z), low = 1e9, flat = this.bar(x, z, at.inside)) {
     const { d, inside } = at, bump = (fbm(x / 9, z / 9, this.seed + 71, 3) - 0.5) * 0.75;
-    const hills = d < 0 ? 0 : fbm(x / 95, z / 95, this.seed + 17, 4);
+    const lie = Math.min(at.hill ?? d, low), hills = d < 0 ? 0 : fbm(x / 95, z / 95, this.seed + 17, 4);
     if (this.land < 2) {
       if (d < 0) return -Math.min(0.62, 0.08 + -d * 0.3) + bump * 0.12;
       return 0.02 + smooth(0, 3.2, d) * 0.55 + smooth(4, 150, Math.min(d, low)) * (2 + 24 * hills * hills) + bump * smooth(0.5, 6, d);
@@ -125,7 +126,7 @@ export class World {
     // Shallow off a gravel bar, deep under a cut bank.
     if (d < 0) return -Math.min(0.66, -d * lerp(0.36, 0.13, inside * 0.5 + 0.5)) + bump * 0.1 * smooth(0, 1, -d);
     const step = smooth(flat * 0.35, flat * 1.1 + 0.55, d);
-    return Math.min(d, 0.4) * 0.1 + step * lerp(0.78, 0.5, inside * 0.5 + 0.5) + smooth(4, 150, Math.min(d, low)) * (2 + 24 * hills * hills) + bump * smooth(0.5, 6, d);
+    return Math.min(d, 0.4) * 0.1 + step * lerp(0.78, 0.5, inside * 0.5 + 0.5) + smooth(4, 150, lie) * (2 + 24 * hills * hills) + bump * smooth(0.5, 6, d);
   }
 
   slope(x, z) {
