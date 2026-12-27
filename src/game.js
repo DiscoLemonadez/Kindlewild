@@ -1,5 +1,6 @@
 // The run: one person, one clock, and everything they have changed.
 // No drawing happens here, so it can also be stepped by a test script.
+import { spillBake } from './cooking.js';
 import { Marks } from './marks.js';
 import { THINK, NOTICE, MUSE, pick } from './voice.js';
 import { World, KINDS } from './world.js';
@@ -303,7 +304,7 @@ export class Game {
     return t;
   }
   touch(t) { t.v++; this.built = (this.built || 0) + 1; if (t.type === 'wall' || t.type === 'roof' || t.type === 'slab' || t.type === 'lodge') this._rooms = null; this.emit('thing', t); }
-  removeThing(t) { dropWeights(this, t); this.things = this.things.filter(o => o !== t); t.gone = true; this._rooms = null; this.built = (this.built || 0) + 1; this.emit('unthing', t); if (t.type === 'wall' || t.type === 'post' || t.type === 'slab') settleRoof(this); }
+  removeThing(t) { dropWeights(this, t); spillBake(this, t); this.things = this.things.filter(o => o !== t); t.gone = true; this._rooms = null; this.built = (this.built || 0) + 1; this.emit('unthing', t); if (t.type === 'wall' || t.type === 'post' || t.type === 'slab') settleRoof(this); }
   thingsNear(x, z, r, type) { return this.things.filter(t => (!type || t.type === type) && Math.hypot(t.x - x, t.z - z) <= r); }
   nearestFire(x, z, r) {
     return this.thingsNear(x, z, r, 'fire').sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0];
