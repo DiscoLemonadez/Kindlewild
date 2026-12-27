@@ -525,7 +525,7 @@ export class View {
           c = mix(c, needles * 1.1, trod * 0.6);
           // Fallen leaves: loose drifts of gold that brown as the year goes on.
           if (uLeaves < 0.995) { vec2 p = mat2(0.7, -0.714, 0.714, 0.7) * vW.xz * vec2(4.6, 5.8), at = floor(p), h = fract(sin(vec2(dot(at, vec2(127.1, 311.7)), dot(at, vec2(269.5, 183.3)))) * 43758.5), f = fract(p) - 0.5 + (h - 0.5) * 0.45; float t = h.x * 6.3, soft = length(fwidth(p)) * 0.5;
-            f = mat2(cos(t), -sin(t), sin(t), cos(t)) * f; float leaf = 1.0 - smoothstep(0.26 - soft, 0.26 + soft, length(f * vec2(1.0, 1.7))), much = (1.0 - crag) * (1.0 - uLeaves) * (0.85 - 0.50 * open) * smoothstep(0.34, 0.56, mid.a * 0.6 + big.g * 0.4 + edge) * smoothstep(1.2, 1.9, bank);
+            f = mat2(cos(t), -sin(t), sin(t), cos(t)) * f; float leaf = 1.0 - smoothstep(0.26 - soft, 0.26 + soft, length(f * vec2(1.0, 1.7))), much = (1.0 - crag) * (1.0 - alp) * (1.0 - smoothstep(0.7, 1.0, vSteep)) * (1.0 - uLeaves) * (0.85 - 0.50 * open) * smoothstep(0.34, 0.56, mid.a * 0.6 + big.g * 0.4 + edge) * smoothstep(1.2, 1.9, bank);
             vec3 tone = mix(mix(vec3(0.34, 0.215, 0.045), vec3(0.245, 0.115, 0.035), h.y), vec3(0.120, 0.078, 0.042), (1.0 - uBloom) * 0.55); c = mix(c, tone, much * 0.38); c = mix(c, tone * (0.8 + 0.5 * h.x), leaf * step(fract(h.y * 7.7), much) * 0.85); }
           // Where he walks the plants wear away, chips lie where he cut, and old fires leave ash.
           vec4 left = texture2D(uMarks, (vW.xz + (fine.rg - 0.5) * 0.9) * MARKS);
