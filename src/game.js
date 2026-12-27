@@ -14,6 +14,7 @@ import { clamp, lerp } from './rng.js';
 import { findPath } from './path.js';
 import { POCKETS, PACK_LB, inPack, sizeOf, findRoom, fits, allowed, tryOrder, spanOf, bare, shuffle, stowed, gather } from './carry.js';
 import { TRAPS, stepTraps } from './traps.js';
+import { stepWater, waterHints, sapRun } from './finding.js';
 import { deepStep, faceStep, going, shelterAt, stepVisits, treadPlace } from './visits.js';
 import { newSeason, stepSeason, seasonHints, newcomer, dayOf, greenBy, footing, stepOn, roofSnow, snowOn, clearSnow } from './season.js';
 import { stepFood, comeDown } from './food.js';
@@ -666,7 +667,7 @@ export class Game {
 
   simulate(dt, met) {
     const b = this.body, env = this.updateEnv(dt);
-    this.weatherWood(dt); stepRocks(this, dt, env.weather.rain); stepRoots(this, dt); stepSeason(this, dt); stepFood(this, dt); stepLodges(this, dt); stepTraps(this, dt); stepBeasts(this, dt); stepVisits(this, dt); stepBlaze(this, dt); stepCanvas(this, dt); homecoming(this);
+    this.weatherWood(dt); stepRocks(this, dt, env.weather.rain); stepRoots(this, dt); stepSeason(this, dt); stepFood(this, dt); stepLodges(this, dt); stepTraps(this, dt); stepBeasts(this, dt); stepVisits(this, dt); stepBlaze(this, dt); stepCanvas(this, dt); stepWater(this, dt); homecoming(this);
     for (const t of this.things) if (t.type === 'fire') {
       if (t.fire.heat > 1) this.marks.ash(t.x, t.z, dt / 150);
       if (t.canopy === undefined) { t.canopy = this.world.canopy(t.x, t.z); t.still = this.world.windShelter(t.x, t.z); }
@@ -735,6 +736,7 @@ export class Game {
     if (this.lull < 0.45 && env.weather.wind * (1 - this._cover.wind) > 3.5 && !env.roof.name) once('lee', 60, THINK.behindWall);
     if (env.rock.watts > 10 && env.fire - env.rock.watts < 8) once('rockwarm', 30, THINK.rockNight, 'good'); else if (env.rock.rock && this.rocks[env.rock.rock.id].w > 0.12 && env.fire > 20) once('rockfire', 90, THINK.rockFire);
     if (this._cover.bank < 7 && !(this.season.ice > 0.03)) once('stream', 72, THINK.stream);
+    waterHints(this, once);
     this.muse(env, b);
   }
 
@@ -746,8 +748,9 @@ export class Game {
     if (this.quiet > 22 && env.lit && !this.current) {
       const seen = {};
       for (const o of this.world.near(this.p.x, this.p.z, 4.5)) seen[o.kind] = 1;
+      if (this.world.bogmoss(this.p.x, this.p.z) > 0.5) seen.bogmoss = 1; if (seen.birch && sapRun(this) > 0.3) seen.sap = 1;
       if (c.open > 0.85) seen.open = 1; else if (c.wind > 0.8) seen.still = 1;
-      const y = this.season, off = { blueberry: y.berries < 0.5 || y.snow > 0.1, dwarf: y.leaves < 0.2 || greenBy(this.t) > 0.3, litter: y.snow > 0.04, stones: y.snow > 0.04, log: y.snow > 0.15 };      // not in this season
+      const y = this.season, off = { blueberry: y.berries < 0.5 || y.snow > 0.1, dwarf: y.leaves < 0.2 || greenBy(this.t) > 0.3, litter: y.snow > 0.04, bogmoss: y.snow > 0.04, stones: y.snow > 0.04, log: y.snow > 0.15 };      // not in this season
       for (const k in seen) if (NOTICE[k] && !off[k] && !(this.said || {})['see ' + k]) { this.mull('see ' + k, 1, NOTICE[k]); this.sinceMuse = Math.min(this.sinceMuse, 30); return; }
     }
     if (this.sinceMuse < (this.museGap || 28)) return;

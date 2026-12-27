@@ -91,7 +91,7 @@ export function sip(g, s, n) {
   if (g.t < q.hot && b.core < 37) b.core = Math.min(37, b.core + 0.3 * n);      // half a litre of hot drink warms a big man about a sixth of a degree
   g.cheer('hot drink', (g.t < q.hot ? 3 : 1) * n * 2);
   if (sour(g, s)) { g.say(THINK.ateBad, 'bad'); if (Math.random() < 0.6) g.infect(0.5, 'food'); }
-  else g.mull('sip' + q.kind, 2, q.kind === 'tea' ? THINK.tea : THINK.broth, 'good');
+  else g.mull('sip' + q.kind, 2, q.kind === 'tea' ? THINK.tea : q.kind === 'sap' ? THINK.sapDrink : THINK.broth, 'good');
 }
 export function pourBrew(from, to, n) {
   const q = from.brew; if (!q) { return; }
