@@ -31,7 +31,7 @@ import { windAt, closedIn, heatShare, stepRocks, rockWatts } from './lee.js';
 import { lodgeCircles, stepLodges } from './lodges.js';
 import { stepRoots } from './hollow.js';
 import { wadeOn, logUnder, stepPlight } from './ford.js';
-import { onSlope } from './steep.js';
+import { onSlope, heights } from './steep.js';
 import { haul } from './yields.js';
 import { bedtime, stepSleep, upAgain } from './sleep.js';
 import { stepBlaze, homecoming } from './blaze.js';
@@ -346,15 +346,17 @@ export class Game {
     if (t.bed) this.addThing({ type: 'bed', ...at, rot: t.rot, bed: t.bed, bedWet: t.bedWet }, true);
   }
   updateEnv(dt) {
-    const w = this.weather.at(this.t), sun = this.weather.sun(this.t), p = this.p, b = this.body;
+    let w = this.weather.at(this.t); const sun = this.weather.sun(this.t), p = this.p, b = this.body;
     // Trees move slowly, so only look around now and then.
     if (!this._cover || Math.hypot(this._cover.x - p.x, this._cover.z - p.z) > 1.5) {
-      this._cover = { x: p.x, z: p.z, wind: this.world.windShelter(p.x, p.z), rain: this.world.canopy(p.x, p.z), open: this.world.open(p.x, p.z), bank: this.world.bank(p.x, p.z) };
+      this._cover = { x: p.x, z: p.z, wind: this.world.windShelter(p.x, p.z), rain: this.world.canopy(p.x, p.z), open: this.world.open(p.x, p.z), bank: this.world.bank(p.x, p.z), high: heights(this.world, p.x, p.z) };
     }
     const c = this._cover, roof = this.roofAt(p.x, p.z), inn = this.inside;
     this.lull = windAt(this, p.x, p.z, { thing: roof.thing || inn, room: roof.room }, this.lying ? 0.5 : this.sitting ? 0.9 : 1.5, 'him');          // what stands between him and the wind
-    let wind = w.wind * (1 - c.wind) * (1 - roof.wind) * this.lull, rain = w.rain * (1 - c.rain) * (1 - roof.rain), snow = (w.snow || 0) * (1 - c.rain) * (1 - roof.rain);
-    let temp = w.temp - (c.bank < 12 && !sun.up ? 2 : 0) + c.wind * (sun.up ? 0 : 1.5) + roof.warm * (sun.up ? 0.35 : 1) + roomHeat(this, roof);
+    const up = c.high; if (w.rain && up > 0.2 && w.temp - 19 * up < 33) w = { ...w, rain: 0, snow: Math.max(w.snow || 0, w.rain) };          // what is rain in the forest is snow up there
+    // 0 in the forest, 1 on the ridge: far colder, and the wind has nothing to stop it
+    let wind = (w.wind * (1 + 1.1 * up) + 5 * up) * (1 - c.wind) * (1 - roof.wind) * this.lull, rain = w.rain * (1 - c.rain) * (1 - roof.rain), snow = (w.snow || 0) * (1 - c.rain) * (1 - roof.rain);
+    let temp = w.temp - 19 * up - (c.bank < 12 && !sun.up ? 2 : 0) + c.wind * (sun.up ? 0 : 1.5) + roof.warm * (sun.up ? 0.35 : 1) + roomHeat(this, roof);
     const nook = roof.thing && (isRoof(roof.thing) || roof.thing.type === 'slab') ? closedIn(this, p.x, p.z) : 0; if (nook) temp += 6 * nook * nook * roof.rain * (sun.up ? 0.35 : 1);          // walls round a tarp hold some warmth in
     if (roof.least !== undefined) temp = Math.max(temp, roof.least);          // earth and snow never let it get colder than this
     if (!(inn && inn.type === 'hut')) temp += lampWarm(this);

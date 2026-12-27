@@ -138,9 +138,11 @@ export class Sound {
     const calm = 1 - roof.wind * 0.6, dry = 1 - roof.rain * (cloth ? 0.35 : 0.6);
     // Wind gets louder and brighter as it rises. It never holds still, so it breathes a little.
     const breath = 1 + 0.25 * Math.sin(now * 0.23) + 0.15 * Math.sin(now * 0.61 + 2);
-    this.set(this.wind, Math.min(0.9, 0.1 + w.wind * 0.045) * breath * calm, 1.5); this.tint(this.wind, 420 + w.wind * 130);
+    const high = g._cover && g._cover.high || 0, blow = w.wind * (1 + 1.1 * high) + 5 * high;
+    this.set(this.wind, Math.min(0.9, 0.1 + blow * 0.045) * breath * calm, 1.5); this.tint(this.wind, 420 + blow * 130);
     // The stream is a murmur through the trees from far off, and bright only at the bank.
-    const wet = Math.max(0, 1 - bank / 40); this.set(this.stream, wet * wet * 0.4, 0.8); this.tint(this.stream, 500 + wet ** 3 * 8000);
+    const wet = Math.max(0, 1 - bank / 40), F = g.world.places && g.world.places.falls(), roar = F ? Math.max(0, 1 - Math.hypot(F.x - g.p.x, F.z - g.p.z) / 110) ** 2 * (1 - 0.7 * Math.min(1, (g.season.ice || 0) * 4)) : 0;          // the waterfall is heard a long way off
+    this.set(this.stream, Math.max(wet * wet * 0.4, roar * 0.85), 0.8); this.tint(this.stream, 500 + Math.max(wet ** 3, roar) * 8000);
     this.set(this.rain, Math.min(0.85, w.rain * 0.55) * dry, 1.2); this.tint(this.rain, 1500 + 7500 * dry * dry);
     const every = (k, lo, hi, fn) => { if (N[k] === undefined) N[k] = now + lo * Math.random(); if (now > N[k]) { N[k] = now + lo + Math.random() * (hi - lo); fn(); } };
     const f = g.env.fireThing; this.hearth(f, f ? Math.hypot(f.x - g.p.x, f.z - g.p.z) : 99, near, now, every);

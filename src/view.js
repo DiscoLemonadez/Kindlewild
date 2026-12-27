@@ -6,7 +6,8 @@ import { fromThing } from './layout.js';
 import * as THREE from 'three';
 import { STYLE } from './style.js';
 import { noBerries } from './food.js';
-import { CHUNK, KINDS, World, tall, wide } from './world.js';
+import { Falls } from './falls.js';
+import { TIMBER, CHUNK, KINDS, World, tall, wide } from './world.js';
 import { rakedSpots, pulledSpots } from './clearing.js';
 import { makeModels, shared, OPENINGS, TRODDEN } from './models.js';
 import { axisOf, layTree, lies } from './fallen.js';
@@ -157,7 +158,7 @@ export class View {
     this.thingMeshes.clear();
     for (const f of this.falling) this.scene.remove(f.group);
     this.falling = [];
-    this.g = g; this.year = null; this.thawed = new Map(); this.sight.forget(); this.alive.forget(); this.beasts.forget(); g.shows = (x, z) => { const q = this.toScreen(x, this.groundAt(x, z), z); return q.x > innerWidth * 0.03 && q.x < innerWidth * (0.97 - 2 * this.slideTo) && q.y > innerHeight * 0.04 && q.y < innerHeight * 0.94; }; g.sees = this.grading ? (x, z) => this.sight.seen(x, z) : null; this.vista = 0; this.windShown = undefined;
+    this.g = g; if (this.falls) this.falls.dispose(); this.falls = new Falls(g.world, this.scene, this.noiseTex, season.uIce); this.year = null; this.thawed = new Map(); this.sight.forget(); this.alive.forget(); this.beasts.forget(); g.shows = (x, z) => { const q = this.toScreen(x, this.groundAt(x, z), z); return q.x > innerWidth * 0.03 && q.x < innerWidth * (0.97 - 2 * this.slideTo) && q.y > innerHeight * 0.04 && q.y < innerHeight * 0.94; }; g.sees = this.grading ? (x, z) => this.sight.seen(x, z) : null; this.vista = 0; this.windShown = undefined;
     this.lastFill = null;
     this.focus.set(g.p.x, g.world.height(g.p.x, g.p.z), g.p.z); this.slide = this.slideTo = 0; this.slid.set(0, 0, 0);
     for (const t of g.things) this.syncThing(t);
@@ -222,7 +223,7 @@ export class View {
       pos.set([x, H[q], z], k * 3);
       const nx = H[q - 1] - H[q + 1], nz = H[q - row] - H[q + row], l = Math.hypot(nx, 2 * s, nz);
       nor.set([nx / l, 2 * s / l, nz / l], k * 3);
-      mix.set([w.open(x, z), w.damp(x, z), B[q], w.trail(x, z)], k * 4); if (places) { const q = places.ground(x, z); lie.set([q.burn, q.bog, q.rock, q.mud], k * 4); }
+      mix.set([w.open(x, z), w.damp(x, z), B[q], w.trail(x, z)], k * 4); if (places) { const q = places.ground(x, z); lie.set([q.burn, q.bog, w.range && H[(j + 1) * row + i + 1] > 24 && w.crest(x, z) > 0 ? 1 : q.rock, q.mud], k * 4); }
       if (i < n && j < n) { const a = k, b = k + 1, c = k + n + 2, d = k + n + 1; idx.push(a, d, b, b, d, c); }
     }
     // Water covers only the cells that are wet.
@@ -265,6 +266,7 @@ export class View {
       const { d: b, inside } = w.stream(x, z);
       if (b < -0.35 && !(b > -5.5 && w.places && w.places.near(x, z).length && w.places.ground(x, z).reeds)) continue;
       const wide = b < 8 ? w.gravel(x, z, inside) : 0;
+      if (w.range && w.crest(x, z) > 20) { const face = w.slope(x, z); if (face > 1.1) { if (roll < 0.10) out.push({ x, z, y: w.height(x, z), tint, kind: ['cLedge', 'cLedgeB', 'cLedgeC'][Math.floor(roll * 29.9)], scale: 0.7 + size * 1.3, rot: Math.atan2(w.height(x - 1, z) - w.height(x + 1, z), w.height(x, z - 1) - w.height(x, z + 1)) + (roll * 10 - 0.5) * 0.9 }); continue; } const y = w.height(x, z) + (noise(x / 11, z / 11, w.seed + 318) - 0.5) * 24; if (y > TIMBER - 6) { const thin = smooth(TIMBER + 48, TIMBER, y), at = { x, z, y: w.height(x, z) - 0.02, rot, tint }; if (roll > 0.988) out.push({ ...at, kind: 'cScree', scale: 0.7 + size * 1.1 }); else if (roll < 0.05 * thin) out.push({ ...at, kind: 'cGrass', scale: 0.45 + size * 0.35 }); else if (roll < 0.09 * thin && size > 0.4) out.push({ ...at, kind: 'cRed', scale: 0.4 + size * 0.2 }); else if (roll > 0.97) out.push({ ...at, kind: 'cPebble', scale: 0.8 + size * 0.7 }); continue; } }
       const open = w.open(x, z), trail = w.trail(x, z), N = (f, k) => noise(x / f, z / f, w.seed + k);
       const heath = N(5.5, 301), sedge = N(4, 302), berry = N(6.5, 303), fern = N(7, 304), bare = N(9, 305);
       let kind, scale = 0.55 + size * 0.75;
@@ -505,12 +507,26 @@ export class View {
             vec3 stone = mix(vec3(0.086, 0.090, 0.081), vec3(0.124, 0.127, 0.113), clamp(h2.x * 0.5 + 0.9 * smoothstep(0.42, 0.56, fine.b * 0.5 + mid.g * 0.5) - 0.2, 0.0, 1.0)); stone = mix(stone, stone * 0.72, smoothstep(0.55, 0.60, grit.b * 0.5 + fine.r * 0.5));
             stone *= 1.0 + 0.22 * smoothstep(0.80, 0.88, f); stone = mix(stone, vec3(0.034, 0.033, 0.028), max((1.0 - smoothstep(0.03 + 0.07 * h2.y, 0.07 + 0.09 * h2.y, f)) * step(0.22, h2.x), (1.0 - smoothstep(0.010, 0.026, g)) * step(0.45, h.x)) * 0.8);
             stone = mix(stone, mossy, smoothstep(0.56, 0.62, fine.a * 0.5 + mid.a * 0.5 + 0.10 * smoothstep(0.7, 0.95, f)) * 0.7); c = mix(c, stone, crag); }
-          float trod = (1.0 - crag) * vMix.w * smoothstep(0.36, 0.52, mid.g + edge);
+          // Above the last trees: grey stones and lichen, thin brown turf between them, and old snow that lies all summer in the high hollows.
+          float alp = smoothstep(47.0, 70.0, vW.y + (mid.r - 0.5) * 30.0 + (big.g - 0.5) * 22.0 + edge * 12.0) * step(0.5, vLie.z), firn = 0.0;
+          if (alp > 0.001) {
+            // Loose rock of every size, broken by frost: two layers of stones that lie apart, over grit, and lichen that keeps to patches.
+            float gone = smoothstep(62.0, 104.0, vW.y + (big.r - 0.5) * 40.0), stones = smoothstep(0.62 - gone * 0.34, 0.68 - gone * 0.34, mid.b * 0.5 + fine.g * 0.5 + 0.12 * vSteep);
+            vec3 rubble = mix(vec3(0.092, 0.093, 0.086), vec3(0.136, 0.134, 0.120), smoothstep(0.40, 0.60, mid.g * 0.5 + fine.b * 0.5)); rubble *= 0.86 + 0.28 * smoothstep(0.40, 0.60, grit.r * 0.6 + fine.a * 0.4);
+            rubble = mix(rubble, vec3(0.104, 0.110, 0.060), 0.55 * smoothstep(0.56, 0.62, big.g * 0.4 + mid.a * 0.4 + fine.r * 0.2));
+            for (int n = 0; n < 2; n++) { float big2 = n == 0 ? 2.3 : 0.85; vec2 q = mat2(0.8, -0.6, 0.6, 0.8) * (vW.xz + (fine.rg - 0.5) * 0.5) * big2 * vec2(1.0, 1.25) + float(n) * 5.3, cell = floor(q), f = fract(q); float d1 = 9.0, d2 = 9.0; vec2 id = vec2(0.0), to = vec2(0.0);
+              for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { vec2 g = vec2(i, j), h = fract(sin(vec2(dot(cell + g, vec2(127.1, 311.7)), dot(cell + g, vec2(269.5, 183.3)))) * 43758.5), v = g + h - f; float d = length(v); if (d < d1) { d2 = d1; d1 = d; id = h; to = v; } else d2 = min(d2, d); }
+              float room = d2 - d1, soft = length(fwidth(q)) * 0.8 + 0.02, there = step(n == 0 ? 0.45 : 0.80, fract(id.x * 7.3 + id.y * 3.1)), stone = smoothstep(0.10, 0.10 + soft, room) * (1.0 - smoothstep(0.42, 0.42 + soft, d1 + (fine.b - 0.5) * 0.25)) * there, lit = clamp(dot(to, normalize(uSunAt + 1e-4)) * -1.3, -0.5, 0.5);
+              rubble = mix(rubble, rubble * 0.62, there * smoothstep(0.62, 0.40, d1) * (1.0 - stone) * 0.7); rubble = mix(rubble, mix(vec3(0.102, 0.103, 0.097), vec3(0.164, 0.161, 0.146), fract(id.x * 5.7)) * (1.0 + 0.30 * lit), stone); }
+            vec3 heath = mix(vec3(0.098, 0.082, 0.042), vec3(0.092, 0.044, 0.026), smoothstep(0.50, 0.58, fine.b * 0.5 + big.a * 0.5)); heath = mix(heath, turf, 0.35);
+            c = mix(c, mix(heath, rubble * 0.70, stones), alp * (1.0 - crag)); c = mix(c, c * 0.80, alp * crag);
+            firn = smoothstep(0.0, 0.05, big.b * 0.55 + mid.g * 0.45 + smoothstep(84.0, 150.0, vW.y) * 0.30 - 0.18 * smoothstep(0.5, 1.1, vSteep) - 0.625 + (fine.g - 0.5) * 0.10) * smoothstep(82.0, 96.0, vW.y); }
+          float trod = (1.0 - crag) * (1.0 - alp) * vMix.w * smoothstep(0.36, 0.52, mid.g + edge);
           c = mix(c, needles * 1.1, trod * 0.6);
           // Fallen leaves: loose drifts of gold that brown as the year goes on.
           if (uLeaves < 0.995) { vec2 p = mat2(0.7, -0.714, 0.714, 0.7) * vW.xz * vec2(4.6, 5.8), at = floor(p), h = fract(sin(vec2(dot(at, vec2(127.1, 311.7)), dot(at, vec2(269.5, 183.3)))) * 43758.5), f = fract(p) - 0.5 + (h - 0.5) * 0.45; float t = h.x * 6.3, soft = length(fwidth(p)) * 0.5;
-            f = mat2(cos(t), -sin(t), sin(t), cos(t)) * f; float leaf = 1.0 - smoothstep(0.26 - soft, 0.26 + soft, length(f * vec2(1.0, 1.7))), much = (1.0 - crag) * (1.0 - uLeaves) * (0.85 - 0.50 * open) * smoothstep(0.34, 0.56, mid.a * 0.6 + big.g * 0.4 + edge) * smoothstep(1.2, 1.9, bank);
-            vec3 tone = mix(mix(vec3(0.34, 0.215, 0.045), vec3(0.245, 0.115, 0.035), h.y), vec3(0.120, 0.078, 0.042), (1.0 - uBloom) * 0.55); c = mix(c, tone, much * 0.38); c = mix(c, tone * (0.8 + 0.5 * h.x), leaf * step(fract(h.y * 7.7), much) * 0.85); }
+            f = mat2(cos(t), -sin(t), sin(t), cos(t)) * f; float leaf = 1.0 - smoothstep(0.26 - soft, 0.26 + soft, length(f * vec2(1.0, 1.7))), much = (1.0 - crag) * (1.0 - alp) * (1.0 - smoothstep(0.7, 1.0, vSteep)) * (1.0 - uLeaves) * (0.85 - 0.50 * open) * smoothstep(0.34, 0.56, mid.a * 0.6 + big.g * 0.4 + edge) * smoothstep(1.2, 1.9, bank);
+            vec3 tone = mix(mix(vec3(0.34, 0.215, 0.045), vec3(0.245, 0.115, 0.035), h.y), vec3(0.120, 0.078, 0.042), (1.0 - uBloom) * 0.55); c = mix(c, tone, much * 0.38); c = mix(c, tone * (0.8 + 0.5 * h.x), leaf * step(fract(h.y * 7.7), much) * smoothstep(0.02, 0.06, much) * 0.85); }
           // Where he walks the plants wear away, chips lie where he cut, and old fires leave ash.
           vec4 left = texture2D(uMarks, (vW.xz + (fine.rg - 0.5) * 0.9) * MARKS);
           float worn = smoothstep(0.14, 0.50, left.r + (mid.g - 0.5) * 0.3 + edge * 0.5);
@@ -557,6 +573,7 @@ export class View {
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gRough;')
         // Low firelight showed every fold of the land as a hard line and turned bare earth bright red. The land is lit as if smoother, and its red is held in.
         .replace('#include <opaque_fragment>', (STYLE.calm ? 'outgoingLight.g = max(outgoingLight.g, outgoingLight.r * 0.47 + outgoingLight.b * 0.34); outgoingLight.b = min(outgoingLight.b, outgoingLight.g * 0.92);\n' : '') + 'outgoingLight.g = max(outgoingLight.g, min(outgoingLight.r, outgoingLight.b) * 1.05);\noutgoingLight.g = max(outgoingLight.g, outgoingLight.r * 0.44); outgoingLight.b = max(outgoingLight.b, outgoingLight.r * 0.11);\n' + `
+          if (firn > 0.001) { vec2 lee = uSunAt * 1.6; float sag = texture2D(uNoise, (vW.xz + lee) * 0.05).g - texture2D(uNoise, (vW.xz - lee) * 0.05).g; vec3 old = ${SNOW} * vec3(0.70, 0.74, 0.79) * (1.0 + clamp(-sag * 1.1, -0.16, 0.10)) * (0.88 + 0.12 * smoothstep(0.36, 0.58, mid.a * 0.5 + fine.b * 0.5)) * mix(0.80, 1.0, smoothstep(0.1, 0.9, firn)); ${whiten('firn * 0.95', 'old')} }
           if (uFrost + uSnow > 0.0005) {
             float dry = smoothstep(-0.07, -0.01, vW.y), clear = 1.0 - thaw(vW.xz, (mid.g - 0.5) * 1.3 + (fine.r - 0.5) * 1.1 + (dab.g - 0.5) * 0.5), rough = smoothstep(0.30, 0.70, big.b * 0.25 + mid.a * 0.40 + fine.b * 0.35);
             // Frost: thick on the open ground, thin under trees, gone where the sun has reached or a fire warms it.
@@ -578,7 +595,7 @@ export class View {
           }
 #include <opaque_fragment>`)
         .replace('#include <normal_fragment_maps>', `
-          normal = normalize(mix(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), 0.55 * (1.0 - crag * 0.75)));`);
+          normal = normalize(mix(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), 0.55 * (1.0 - max(crag * 0.75, alp * 0.8))));`);
     };
     return m;
   }
@@ -823,7 +840,7 @@ export class View {
     this.rain.visible = this.rainShown > 0.02;
     this.rainU.uA.value = clamp(this.rainShown * 0.9, 0.16, 0.62) * smooth(0.02, 0.06, this.rainShown);
     this.snowing(dt, w, day); this.rainU.uSl.value = clamp(w.wind / 60, 0.03, 0.35);
-    this.rainU.uL.value.copy(this.sky.color).multiplyScalar(0.12 + 1.1 * day);
+    this.rainU.uL.value.copy(this.sky.color).multiplyScalar(0.12 + 1.1 * day); this.falls.update(this.g.p, innerHeight / (this.zoom / this.aspect), this.rainU.uL.value);
   }
 
   // The season as it is shown follows the season as it is, gently, so nothing jumps when time runs fast.

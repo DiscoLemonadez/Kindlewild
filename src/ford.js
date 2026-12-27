@@ -46,7 +46,7 @@ export function shun(g, from, to, dry = !!(g.current && g.current.dry)) {
   if (g.current && (g.current.straight || g.current.onLog)) return null;
   // dry: the job is done from the bank, so he keeps to the bank on the way there as well, if there is a way.
   // After ducks he does so to the very edge.
-  const edge = dry && g.current && g.current.stalk ? 0 : -0.3, seen = new Map(), bad = (x, z) => { const k = Math.round(x) + ',' + Math.round(z); let v = seen.get(k); if (v === undefined) { const at = [Math.round(x), Math.round(z)]; v = g.world.bank(...at) < edge && iceAt(g, ...at) < 0.02 && (dry || sweepRisk(g, ...at) > 0.01 || (still(g, ...at) && depthAt(g, ...at) > 1.2)); seen.set(k, v); } return v; };
+  const w = g.world, crags = !!w.range && (w.crest(from.x, from.z) > 6 || w.crest(to.x, to.z) > 6), edge = dry && g.current && g.current.stalk ? 0 : -0.3, seen = new Map(), bad = (x, z) => { const k = Math.round(x) + ',' + Math.round(z); let v = seen.get(k); if (v === undefined) { const at = [Math.round(x), Math.round(z)]; v = (crags && w.slope(...at) > 1.12) || g.world.bank(...at) < edge && iceAt(g, ...at) < 0.02 && (dry || sweepRisk(g, ...at) > 0.01 || (still(g, ...at) && depthAt(g, ...at) > 1.2)); seen.set(k, v); } return v; };
   const L = Math.hypot(to.x - from.x, to.z - from.z), n = Math.ceil(L); for (let i = 1; i <= n; i++) if (bad(lerp(from.x, to.x, i / n), lerp(from.z, to.z, i / n))) return Object.assign(bad, { dry });
   return null;
 }

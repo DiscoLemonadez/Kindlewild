@@ -196,6 +196,34 @@ export function addPlaces(M, surface) {
     for (let j = 0; j < 12; j++) { const a = r() * 6.28, d = 0.6 + r() * 0.45; slab(j % 3 ? k.slate : k.flint, r, Math.cos(a) * d, -0.01, Math.sin(a) * d, 0.10 + r() * 0.16, 0.035, 0.08 + r() * 0.1, { turn: r() * 6, n: 5, rough: 0.3 }); }
     make('seam' + i, k);
   }
+  // ---------- the mountains ----------
+  // One solid piece of rock, cut by flat breaks like the large boulders but standing tall: steep sides, a broken top, and lichen where it faces up.
+  const pillar = (k, r, cx, cz, W, H, D, { taper = 0.4, turn = 0, lean = 0, tip = 0, sides = 7, fine = 9, sod = 0.84 } = {}) => {
+    const cuts = [], a0 = r() * 6.28, ct = Math.cos(turn), st = Math.sin(turn);
+    for (let j = 0; j < sides; j++) { const a = a0 + (j + r() * 0.5) / sides * 6.28; cuts.push([Math.cos(a), Math.sin(a), 0.72 + r() * 0.22, 0.84 + r() * 0.24, (r() - 0.5) * 0.20, 0.08 + r() * 0.5, 0.05 + r() * 0.20, 0.45 + r() * 0.5, 0.05 + r() * 0.24]); }          // each side has two ledges, where a block has come away
+    const top = [(r() - 0.5) * 0.7, (r() - 0.5) * 0.7], n = 26 + Math.round(H * 1.6), rows = 8 + Math.round(H * fine / 6), P = [], tone = [];
+    for (let j = 0; j <= rows; j++) for (let i = 0; i <= n; i++) {
+      const v = Math.min(1, j / (rows - 3)), a = i / n * 6.2832, c = Math.cos(a), s = Math.sin(a), close = j > rows - 3 ? (rows - j) / 3 : 1; let R = 1.05, t = 0.95;
+      const y = v * (H + 0.6) - 0.6, q = Math.max(0, y / H);
+      for (const [x, z, far, k2, slant, q1, in1, q2, in2] of cuts) { const d = c * x + s * z; if (d > 0.05) { const f = (far + slant * q + in1 * 0.5 - in1 * smooth(q1, q1 + 0.03, q) - in2 * smooth(q2, q2 + 0.03, q)) / d; if (f < R) { R = f; t = k2; } } }
+      R *= 1 + 0.045 * Math.sin(y * 1.9 / Math.max(1, W * 0.6) + a * 2 + a0) + 0.035 * Math.sin(y * 3.7 / Math.max(1, W * 0.6) - a * 3) + 0.02 * Math.sin(a * 9 + y);
+      const thin = 1 - taper * Math.pow(q, 1.2), x = c * R * W * thin * close, z = s * R * D * thin * close, yy = y + (q > 0.6 ? (c * top[0] + s * top[1]) * R * W * thin * close * (q - 0.6) * 1.6 : 0) + 0.10 * W * (1 - close);
+      P.push(V(cx + (x * ct + z * st) + lean * Math.max(0, y), yy, cz + (z * ct - x * st) + tip * Math.max(0, y))); tone.push(t * (0.80 + 0.22 * smooth(-0.3, H * 0.5, y)));
+    }
+    for (let j = 0; j < rows; j++) for (let i = 0; i < n; i++) {
+      const q = [j * (n + 1) + i, (j + 1) * (n + 1) + i, (j + 1) * (n + 1) + i + 1, j * (n + 1) + i + 1], p = q.map(o => P[o]), m = p[2].clone().sub(p[0]).cross(p[1].clone().sub(p[3])).normalize(); if (!(m.lengthSq() > 0.5)) continue; if (m.x * (p[0].x - cx - lean * p[0].y) + m.z * (p[0].z - cz - tip * p[0].y) + m.y * 0.2 < 0) m.negate();
+      const ax = Math.abs(m.x), ay = Math.abs(m.y), az = Math.abs(m.z), uv = o => (ay > ax && ay > az ? [o.x * 0.3, o.z * 0.3] : ax > az ? [o.y * 0.16, o.z * 0.34] : [o.y * 0.16, o.x * 0.34]), v = p.map((o, e) => k.rock.vert(o, m, uv(o), tone[q[e]])); k.rock.i.push(v[0], v[1], v[2], v[0], v[2], v[3]);
+      if (m.y > sod) { const g = p.map(o => k.sod.vert(o.clone().addScaledVector(m, 0.03), m, [o.x * 0.3, o.z * 0.3], 0.9)); k.sod.i.push(g[0], g[1], g[2], g[0], g[2], g[3]); }
+    }
+  };
+  const fallen = (k, r, n, near, far, most) => { for (let j = 0; j < n; j++) { const a = r() * 6.28, d = near + r() * (far - near), s = 0.25 + r() * r() * most; slab(k.rock, r, Math.cos(a) * d, -0.12, Math.sin(a) * d, s, s * (0.4 + r() * 0.4), s * 0.8, { turn: r() * 6, n: 6, rough: 0.3, lean: (r() - 0.5) * 0.5, shade: 0.82 + r() * 0.25 }); } };
+  // Bare rock the frost has split into a few low blocks, with the pieces it has let go of round the foot.
+  for (let i = 0; i < 3; i++) {
+    const r = rng(890 + i), k = kit(), H = [2.5, 2.0, 2.8][i], turn = [0.5, -0.4, 1.1][i], c = Math.cos(turn), s = Math.sin(turn), at = (u, v) => [u * c + v * s, v * c - u * s];
+    pillar(k, r, ...at(0, 0), 1.55, H, 1.3, { turn, lean: 0.10 * c, tip: -0.10 * s, taper: 0.28, sod: 2 }); pillar(k, r, ...at(1.35, 0.3), 1.25, H * (0.52 + r() * 0.15), 1.1, { turn: turn + 0.4, lean: 0.16 * c, tip: -0.16 * s, taper: 0.35, sod: 2 });
+    pillar(k, r, ...at(-1.3, 0.2), 1.2, H * (0.6 + r() * 0.12), 1.05, { turn: turn - 0.3, lean: 0.05 * c, tip: -0.05 * s, taper: 0.30, sod: 2 }); if (i !== 2) pillar(k, r, ...at(0.3, 1.0), 0.8, H * 0.34, 0.7, { turn: r() * 6, taper: 0.25, sod: 2 });
+    fallen(k, r, 15, 1.5, 2.8, 0.8); make('crag' + i, k);
+  }
   // Ledges and blocks that break up the face of a cliff. Scenery only.
   [['cLedge', 3], ['cLedgeB', 1], ['cLedgeC', 2]].forEach(([name, n], i) => {
     const r = rng(870 + i), k = kit();

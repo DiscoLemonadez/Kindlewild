@@ -54,6 +54,8 @@ export class Grade {
         c = mix(c, uMistC, clamp(mist, 0.0, 0.85));
         // Fog closes in with distance from him. It thins toward the treetops and never hides the land.
         if (uFog > 0.003) { float veil = smoothstep(6.0, 30.0, away + (drift - 0.5) * 16.0) * (0.24 + 0.20 * smoothstep(0.36, 0.66, drift)) + 0.07; veil *= mix(1.0, 0.72, smoothstep(2.0, 9.0, w.y - uLow)); c = mix(c, mix(uMistC, vec3(dot(uMistC, vec3(0.333))), 0.35), clamp(veil * uFog, 0.0, 0.54)); }
+        // From high up, the land far below lies behind blue air.
+        float below = smoothstep(9.0, 80.0, uMan.y - w.y) * smoothstep(34.0, 60.0, uMan.y); if (below > 0.002) c = mix(c, uMistC * vec3(0.62, 0.80, 1.0) * 0.62, below * 0.62);
         // Low sun comes in slanting bars between the trees.
         if (uShaft > 0.003) { vec2 d = normalize(vec2(dot(uSun, uRight), dot(uSun, uUp)) + 1e-4), g = vec2(dot(w, uRight), dot(w, uUp)); float p = g.x * d.y - g.y * d.x, along = dot(s / uHalf, d);
           float bars = smoothstep(0.50, 0.66, texture2D(tNoise, vec2(p * 0.030, uTime * 0.0009)).r * 0.65 + texture2D(tNoise, vec2(p * 0.075, 0.4 - uTime * 0.0013)).g * 0.35);

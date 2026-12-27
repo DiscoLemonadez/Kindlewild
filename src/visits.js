@@ -1,6 +1,7 @@
 // What there is to do, find and fear at the places in places.js. The menus of the things that stand there, the ground underfoot,
 // what a pond does to a stomach and what the wind does to a burnt forest. No drawing happens here.
-import { Places, WATER, drawn } from './places.js';
+import { PLACES, Places, WATER, drawn } from './places.js';
+import { TIMBER } from './world.js';
 import { compass } from './shelter.js';
 import { hurt } from './hurts.js';
 import { INJURY, ifHurts } from './injuries.js';
@@ -138,7 +139,7 @@ export function deepStep(g, x, z, nx, nz) {
 }
 /** A rock face is no path. Bends a step along it, and stops one straight at it. Returns the step to take. */
 export function faceStep(g, x, z, nx, nz) {
-  const w = g.world; if (!w.places || !w.places.near(x, z).some(p => p.kind === 'cliff')) return [nx, nz];
+  const w = g.world; if (!w.places || !(w.places.near(x, z).some(p => p.kind === 'cliff' || p.kind === 'falls') || (w.range && w.crest(x, z) > 12))) return [nx, nz];
   const dx = nx - x, dz = nz - z, len = Math.hypot(dx, dz); if (len < 1e-5) return [nx, nz];
   const far = 0.45, ax = x + dx / len * far, az = z + dz / len * far, rise = w.height(ax, az) - w.height(x, z); if (Math.abs(rise) < far * 1.25) return [nx, nz];
   const gx = w.height(ax + 0.3, az) - w.height(ax - 0.3, az), gz = w.height(ax, az + 0.3) - w.height(ax, az - 0.3), n = Math.hypot(gx, gz) || 1, along = (dx * -gz + dz * gx) / n;
@@ -166,6 +167,13 @@ function sink(g) {
 // ---------- the burn in the wind ----------
 /** dt game minutes. Burnt trees stand on burnt roots, and a good wind brings one down now and then, awake or asleep. */
 export function stepVisits(g, dt) {
+  const w = g.world, up = w.range && !g.asleep && g._cover ? g._cover.high : 0;
+  if (up > 0.12) {                                             // above the last trees
+    if (!g.nav.places.peaks) sawPeaks(g);
+    if (!g.stats.firsts.at_peaks && up > 0.18) { g.first('at_peaks', ''); g.say(THINK.treeline); }
+    else if (g.env.wind > 13 && up > 0.4) g.mull('ridgeWind', 4, THINK.ridgeWind, 'bad');
+    else if (up > 0.3 && (g.env.temp < 34 || g.env.weather.coming > 0.5)) g.mull('ridgeCold', 5, g.env.weather.coming > 0.5 ? THINK.ridgeStorm : THINK.ridgeCold, 'bad');
+  }
   const p = placeAt(g, 8); if (!p) return;
   if (!g.asleep && !g.stats.firsts['at_' + p.kind] && g.env.light > 0.15) g.first('at_' + p.kind, '');
   const wind = g.env.weather.wind;
@@ -189,8 +197,35 @@ export function fall(g, o, dir) {
 }
 
 // ---------- the view from the top ----------
+const sawPeaks = g => { g.nav.places.peaks = { kind: 'peaks', x: Math.round(g.p.x), z: Math.round(g.world.range.foot - 260), r: PLACES.peaks.r }; };
+const FAR = 2300;          // metres at which the mountains still stand clear of the haze
+/** The mountains show from open ground or a height, and they are always in the north, so they set him right. */
+function peakEntry(g, put, at) {
+  const w = g.world, M = w.range; if (!M || at.z < M.foot - 40) return;
+  const air = g.env.weather, dark = g.env.light < 0.3, low = air.cloud > 0.85 && (air.rain > 0.05 || (air.snow || 0) > 0.05), clear = w.open(at.x, at.z) > 0.42 || w.places.shore(at.x, at.z) < 14 || w.height(at.x, at.z) > 15;
+  if (at.z - M.foot > FAR) return;
+  put('Look', 'Look for the mountains', 0.6, 1.3, dark ? 'Too dark to see that far' : (air.fog || 0) > 0.35 ? 'The fog has swallowed them' : low ? 'The cloud is right down on them' : clear ? null : 'Trees in the way. Open ground or a height would do it', () => {
+    const n = g.nav, was = n.sure, near = at.z - M.foot < 420; g.p.dir = Math.PI; if (!n.places.peaks) sawPeaks(g);
+    n.sure = Math.max(n.sure, 0.86); for (const i of [0, 1]) n.err[i] *= 0.4;
+    g.say(near ? THINK.peaksNear : was < 0.6 ? THINK.peaksFound : THINK.peaksFar, 'good');
+  }, { pose: 'look', note: 'They’re always in the north. That’s worth knowing' });
+}
+/** High on the bare slopes the whole country lies below him: the lake, the river, the odd rock and burn, as far as he can walk in a day. */
+function ridgeEntry(g, put, at) {
+  const w = g.world; if (!w.range || w.height(at.x, at.z) < TIMBER + 6 || w.crest(at.x, at.z) < 20) return false;
+  const air = g.env.weather, dark = g.env.light < 0.3, shut = (air.fog || 0) > 0.4 || (air.snow || 0) > 0.25 || air.rain > 0.5;
+  put('Look', 'Look out over the country', 3, 1.3, dark ? 'Too dark to see anything' : shut ? 'I’m in the cloud. Nothing but gray' : null, () => {
+    const n = g.nav, far = q => Math.hypot(q.x - at.x, q.z - at.z), fresh = w.places.around(at.x, at.z, 950, undefined, true).filter(q => q.kind !== 'ruin' && !n.places[q.id]).sort((a, b) => far(a) - far(b)).slice(0, 5);
+    for (const q of [w.places.falls(), w.lake]) if (!n.places[q.id] && far(q) < 2600) fresh.unshift(q);
+    for (const q of fresh) n.places[q.id] = { kind: q.kind, x: Math.round(q.x), z: Math.round(q.z), ...drawn(w, q) };
+    n.sure = 1; n.err[0] = n.err[1] = 0; g.cheer('ridge', 12); g.say(THINK.ridge, 'good');
+    const q = fresh[0]; if (q) { g.say(THINK['view' + q.kind], 'good'); g.say(`It lies to the ${compass(q.x - at.x, q.z - at.z)}.`); }
+  }, { pose: 'look', note: 'I can see everything from up here' });
+  return true;
+}
 /** From the top of a cliff he can see the country, and remember what he sees. */
 export function viewEntries(g, put, at) {
+  peakEntry(g, put, at); if (ridgeEntry(g, put, at)) return;
   const w = g.world, p = w.places && w.places.near(at.x, at.z).find(q => q.kind === 'cliff'); if (!p) return;
   const { s, t } = Places.on(p, at.x, at.z); if (s < 2 || s > 16 || Math.abs(t) > p.long * 0.6) return;
   const fog = g.env.weather.fog || 0, dark = g.env.light < 0.3;
