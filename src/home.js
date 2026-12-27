@@ -22,13 +22,15 @@ export function home(ui) {
   const beta = () => el('p', { className: 'beta', role: 'note' }, el('b', { textContent: 'BETA' }), el('span', { textContent: 'This game is still being made. Expect rough edges and changes.' }));
   const item = (text, fn, note) => el('button', { className: 'item', onclick: fn }, el('span', { textContent: text }), ...(note ? [el('small', { textContent: note })] : []));
 
+  const headphones = () => el('p', { className: 'sound' }, html('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 15v-2.5a8 8 0 0 1 16 0V15"/><path d="M4 14.5h3v6H5.5A1.5 1.5 0 0 1 4 19zM20 14.5h-3v6h1.5A1.5 1.5 0 0 0 20 19z"/></svg>'), el('span', { textContent: 'For the best experience, play with headphones.' }));
+
   function title() {
     const last = saves.latest();
     front('home title', beta(), el('h1', { textContent: document.title }), el('p', { className: 'lead', textContent: 'Nobody is coming. Find what you need, and see the morning.' }),
       el('nav', { className: 'menu', ariaLabel: 'Main menu' },
         ...(last ? [item('Resume', () => load(last), `Slot ${last.n}, day ${last.day}`)] : []),
         item('Start Game', start), item('Load Game', slots), item('How to Play', () => ui.help(title)), item('Settings', () => ui.settings(title))),
-      ...(ui.canSave ? [] : [el('p', { className: 'soft', textContent: 'This browser is not letting the game keep saves.' })]));
+      ...(ui.canSave ? [] : [el('p', { className: 'soft', textContent: 'This browser is not letting the game keep saves.' })]), headphones());
   }
   const load = s => ui.begin(s.n, { save: s.save });
   const start = () => { const n = saves.empty(); if (n) setup(n); else slots(true); };

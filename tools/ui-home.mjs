@@ -9,7 +9,7 @@ const fits = async (w, h, what) => { const r = await run(() => { const f = docum
 const sizes = async (what, list = [[1920, 1080], [1280, 720]]) => { for (const [w, h] of list) { await page.setViewportSize({ width: w, height: h }); await page.waitForTimeout(150); await fits(w, h, what); await snap(`${what}-${w}`); } };
 await page.addInitScript(() => { window.__test = 1; if (!localStorage.getItem('boreal-prefs-v1')) localStorage.setItem('boreal-prefs-v1', '{"sound":0,"quality":"low"}'); });
 
-await open(); ok(/BETA/.test(await text('.beta')), 'BETA banner: ' + (await text('.beta')).replace(/\n/g, ' ')); ok(!await has('.item:has-text("Resume")'), 'nobody has played, so no Resume'); await sizes('first');
+await open(); ok(/BETA/.test(await text('.beta')), 'BETA banner: ' + (await text('.beta')).replace(/\n/g, ' ')); ok(!await has('.item:has-text("Resume")'), 'nobody has played, so no Resume'); ok(/headphones/.test(await text('.sound')), 'and says to play with headphones'); await sizes('first');
 await page.keyboard.press('ArrowDown'); ok(await run(() => /Start Game/.test(document.activeElement.innerText)), 'the arrow keys walk the menu');
 await item('Load Game'); ok(await page.locator('.slots li').count() === 5 && await page.locator('.slots li.none').count() === 5, 'five empty slots'); await page.keyboard.press('Escape'); ok(await has('.menu'), 'Esc goes back');
 await item('Settings'); ok(await page.locator('.volumes input').count() === 4, 'settings open'); await page.click('#front >> text=Back');
