@@ -266,6 +266,9 @@ export function makeProps(view) {
       }
       for (let i = 0; i < (f.wind - (t.pit ? 2 : 0)) * 3; i++) { const a = (view.g ? 0 : 0) + 2.2 + i * 0.42, s = mesh(pebble[i % 3], stone); s.scale.set(0.15, 0.14 + (i % 2) * 0.03, 0.15); s.position.set(Math.cos(a) * 0.6, 0.05, Math.sin(a) * 0.6); g.add(s); }
       if (f.ring) for (let i = 0; i < 11; i++) { const a = i / 11 * 6.283, s = mesh(pebble[i % 3], stone); s.scale.set(0.12, 0.1 + (i % 3) * 0.015, 0.1); s.rotation.y = i * 1.3; s.position.set(Math.cos(a) * 0.43, 0.04, Math.sin(a) * 0.43); g.add(s); }
+      // Green sticks laid across on four short stakes, and a lump of clay in the coals with dinner in it.
+      if (f.grill) { for (const [x, z] of [[-0.36, -0.3], [0.36, -0.3], [-0.36, 0.3], [0.36, 0.3]]) g.add(pole([x, 0, z], [x, 0.4, z], stick, bark, 0.8)); for (const z of [-0.3, 0.3]) g.add(pole([-0.46, 0.38, z], [0.46, 0.38, z], stick, bark, 0.8)); for (let i = 0; i < 9; i++) { const x = -0.32 + i * 0.08; g.add(pole([x, 0.4, -0.38], [x + (r() - 0.5) * 0.03, 0.4, 0.38], thin, i % 3 && f.grill > 2 ? bark : char)); } }
+      if (f.bake) { const s = mesh(pebble[1], clod); s.scale.set(0.15, 0.1, 0.12); s.position.set(0.17, 0.09, 0.15); g.add(s); }
       for (let i = 0; i < f.stones; i++) { const a = i * 1.5 + 0.6, s = mesh(pebble[i % 3], stone); s.scale.setScalar(0.085); s.position.set(Math.cos(a) * 0.22, 0.09, Math.sin(a) * 0.22); g.add(s); }
       const flame = new THREE.Mesh(card, new THREE.ShaderMaterial({ ...FLAME, uniforms: { uT: { value: 0 }, uH: { value: 1 } }, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }));
       flame.renderOrder = 6; flame.visible = false; g.add(flame); g.userData.flame = flame;

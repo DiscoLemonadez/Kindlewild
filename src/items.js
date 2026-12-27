@@ -97,8 +97,8 @@ export const ITEMS = {
   bigfish: { name: 'Big whitefish', lb: 3, kill: ['fillet', 4], also: { guts: 1 }, info: 'As long as my forearm. Has to be gutted before it’s food.' },
   meat:    { name: 'Raw meat', lb: 0.5, kcal: 250, raw: 'cooked', info: 'Should go over the fire before I eat it.' },
   fillet:  { name: 'Raw fish', lb: 0.5, kcal: 245, raw: 'cookfish', info: 'Should go over the fire before I eat it.' },
-  cooked:  { name: 'Roasted meat', lb: 0.4, kcal: 250, info: 'Hot, smoky, and worth every step it took.' },
-  cookfish:{ name: 'Roasted fish', lb: 0.4, kcal: 245, info: 'Falls off the bone.' },
+  cooked:  { name: 'Cooked meat', lb: 0.4, kcal: 250, info: 'Hot, smoky, and worth every step it took.' },
+  cookfish:{ name: 'Cooked fish', lb: 0.4, kcal: 245, info: 'Falls off the bone.' },
   // from animals and the store
   spear:   { name: 'Wooden spear', lb: 2.2, tool: true, info: 'A straight pole with a point hardened in the fire. For fish, and for keeping something at a distance.' },
   grouse:  { name: 'Spruce grouse', lb: 1.2, kill: ['meat', 2], also: { bone: 0.6, fat: 0.4, guts: 1 }, info: 'Has to be plucked and cleaned before it’s food.' },
@@ -179,7 +179,7 @@ export function wetWord(w) {
 
 // How much water is in it, the way it looks held up to the light.
 export function waterWord(s) {
-  const k = s.water / ITEMS[s.id].holds, what = s.brew ? s.brew.name : s.clean ? 'boiled water' : 'raw water';
+  const k = s.water / ITEMS[s.id].holds, what = s.brew ? `${s.brew.sour ? 'sour ' : ''}${s.brew.name}` : s.clean ? 'boiled water' : 'raw water';
   return !(s.water > 0.02) ? 'empty' : k > 0.93 ? `full of ${what}` : k > 0.65 ? `nearly full of ${what}` : k > 0.35 ? `half full of ${what}` : k > 0.12 ? `a little ${what} left` : `a last swallow of ${what}`;
 }
 // How much there is to a bite of it. Nobody out here can count calories.

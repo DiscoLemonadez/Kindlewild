@@ -120,7 +120,7 @@ export function douseEntries(g, t, at) {
     if (!t.blaze && t.smolder <= 0) { quench(g, t); }
   };
   const put = (label, time, met, done, more) => e.push({ label, time, met, at, reach: big ? across / 2 + 1.2 : 1.9, pose: 'kneel', douse: true, sound: 'rustle', done, can: () => (t.gone || !(t.smolder > 0) ? 'It’s out.' : null), ...more });
-  const wet = g.goods().filter(s => s.water >= 0.2).sort((a, b) => b.water - a.water)[0];
+  const wet = g.goods().filter(s => s.water >= 0.2 && !s.brew).sort((a, b) => b.water - a.water)[0];
   if (wet) put(`Throw the water from the ${ITEMS[wet.id].name.toLowerCase()} on it`, 0.3, 4, () => { const k = wet.water; wet.water = 0; g.emit('pack'); dull(k * 0.9, k * 0.12)(); }, { sound: 'water', note: 'Puts out more than anything else will' });
   if (snowAt(g, at.x, at.z) > 0.06) put('Throw snow on it', 0.6, 5, dull(0.4, 0.06), { rep: 'douse', sound: 'dig' });
   put(t.blaze ? 'Beat at the flames' : 'Beat it out with my hands and a bough', 0.8, 6, dull(t.blaze ? 0.24 : 0.34), { rep: 'beat', risk: t.blaze ? ifHurts('I could burn my hands') : '' });

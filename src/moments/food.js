@@ -2,7 +2,7 @@
 // Nothing here ever tells him an unknown plant or mushroom is safe. Going by luck can cost him his stomach.
 const doy = c => ((c.g.t / 1440) + 226) % 365, between = (c, a, b) => doy(c) >= a && doy(c) <= b;     // day of the year
 const LIGHT = c => c.light > 0.35;
-const LAST = { pemmican: 'a piece of pemmican', trailmix: 'a handful of trail mix', drymeat: 'a strip of dried meat', dryfish: 'a piece of dried fish', cooked: 'a piece of roasted meat', cookfish: 'a piece of roasted fish' };
+const LAST = { pemmican: 'a piece of pemmican', trailmix: 'a handful of trail mix', drymeat: 'a strip of dried meat', dryfish: 'a piece of dried fish', cooked: 'a piece of cooked meat', cookfish: 'a piece of cooked fish' };
 const KCAL = { pemmican: 350, trailmix: 210, drymeat: 240, dryfish: 235, cooked: 250, cookfish: 245 };
 const ready = c => c.any(...Object.keys(LAST));
 const OTHER = ['meat', 'fillet', 'hare', 'squirrel', 'grouse', 'fish', 'grayling', 'bigfish', 'fat', 'tallow', 'marrow', 'berries', 'cranberries', 'hips', 'innerbark', 'grubs'];
