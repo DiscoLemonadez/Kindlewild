@@ -37,7 +37,7 @@ export const today = g => { const t = g.tales; if (t.day !== g.day) { t.day = g.
 export const fed = g => g.tales.fed === g.day;
 export const room = g => today(g) < MOST && g.t - g.tales.last > GAP;
 // In trouble he has no eyes for anything else.
-export const calm = g => !g.asleep && !g.lying && !g.plight && !g.over && !g.moment && !g.inWater && g.body.shiver < 45 && g.body.core > 35.6 && !g.beasts.list.some(a => a.state === 'charge');
+export const calm = g => !g.asleep && !g.lying && !g.plight && !g.over && !g.moment && !g.inWater && !(g._cover && g._cover.high > 0.3) && g.body.shiver < 45 && g.body.core > 35.6 && !g.beasts.list.some(a => a.state === 'charge');          // nor above the trees, where nothing lives and he only wants down
 
 // ---------- what a moment can ask about, and what it can do ----------
 const near = (g, r) => { const k = {}; for (const o of g.world.near(g.p.x, g.p.z, r)) if (!o.gone) k[o.kind] = (k[o.kind] || 0) + 1; return k; };

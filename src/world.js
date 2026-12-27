@@ -70,8 +70,8 @@ export class World {
   crest(x, z) {
     const M = this.range; if (!M || z > M.foot + 90 || z < M.back - 90) return 0;
     const t = M.foot + (noise(x / 260, 7.3, this.seed + 51) - 0.5) * 170 - z, wall = smooth(0, 470, t) * (1 - smooth(640, 1150, t)); if (wall <= 0) return 0;
-    const ridge = 1 - Math.abs(2 * fbm(x / 210, z / 170, this.seed + 52, 3) - 1) * 1.6, pass = 0.6 + 0.4 * smooth(0.28, 0.5, noise(x / 420, 2.1, this.seed + 53));          // here and there a lower way over
-    const h = M.high * wall * pass * (0.42 + 0.58 * clamp(ridge, 0, 1)) + wall * (fbm(x / 26, z / 26, this.seed + 54, 3) - 0.5) * 17;
+    const ridge = 1 - Math.abs(2 * fbm(x / 210, z / 170, this.seed + 52, 3) - 1) * 1.6, pass = 0.74 + 0.26 * smooth(0.28, 0.5, noise(x / 420, 2.1, this.seed + 53));          // here and there a lower way over
+    const h = M.high * wall * pass * (0.5 + 0.5 * clamp(ridge, 0, 1)) + wall * (fbm(x / 26, z / 26, this.seed + 54, 3) - 0.5) * 17;
     // The slopes go up in steps: a shelf he can walk, then a rock face. The faces come and go, so there is always a way round.
     const bare = 0.8 * smooth(0.40, 0.58, noise(x / 58, z / 58, this.seed + 59)) * smooth(16, 40, h); if (!bare) return h;
     const off = 24 * noise(x / 90, z / 90, this.seed + 60), q = (h + off) / 24, n = Math.floor(q); return (n + lerp(q - n, smooth(0.56, 0.80, q - n), bare)) * 24 - off;
@@ -139,7 +139,7 @@ export class World {
     best += (noise(x / 2.2, z / 2.2, this.seed + 5) - 0.5) * 0.9;
     if (this.land >= 2) {
       if (best < 6) best += (noise(x / 0.8, z / 0.8, this.seed + 7) - 0.5) * 0.4;
-      if (best < -1.2) { const island = big > 0.5 ? Math.min((noise(x / 7, z / 15, this.seed + 8) - 0.8) * 9, -1.2 + (-1.2 - best) * 0.9) : (noise(x / 3.4, z / 3.4, this.seed + 8) - 0.7) * 7; if (island > best) { best = island; inside = 1; } }     // gravel bars midstream; in the river they slope up out of the water
+      if (best < -1.2 && !(this.range && z < this.range.head + 30 && z > this.range.head - 9)) { const island = big > 0.5 ? Math.min((noise(x / 7, z / 15, this.seed + 8) - 0.8) * 9, -1.2 + (-1.2 - best) * 0.9) : (noise(x / 3.4, z / 3.4, this.seed + 8) - 0.7) * 7; if (island > best) { best = island; inside = 1; } }     // gravel bars midstream; in the river they slope up out of the water
     }
     return { d: best, inside, big };
   }
@@ -302,11 +302,11 @@ export class World {
 
   // The large boulders near a spot. Asked for often, so each square keeps its own list.
   boulders(x, z, radius) { return this.large(x, z, radius).filter(o => o.kind === 'boulder'); }
-  // Those, and the upturned stumps.
+  // Those, the upturned stumps, and the outcrops and spires.
   large(x, z, radius) {
     const out = []; if (this.land < 5) return out;
     for (let cx = Math.floor((x - radius) / CHUNK); cx <= Math.floor((x + radius) / CHUNK); cx++) for (let cz = Math.floor((z - radius) / CHUNK); cz <= Math.floor((z + radius) / CHUNK); cz++) {
-      const c = this.chunk(cx, cz); for (const o of c.big ||= c.objects.filter(o => o.kind === 'boulder' || o.kind === 'roots')) if (!o.gone && Math.hypot(o.x - x, o.z - z) < radius) out.push(o);
+      const c = this.chunk(cx, cz); for (const o of c.big ||= c.objects.filter(o => o.kind === 'boulder' || o.kind === 'roots' || o.kind === 'crag' || o.kind === 'spire')) if (!o.gone && Math.hypot(o.x - x, o.z - z) < radius) out.push(o);
     }
     return out;
   }

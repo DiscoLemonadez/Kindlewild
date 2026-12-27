@@ -10,7 +10,7 @@ for (let seed = 1; seed <= runs; seed++) {
   layouts.add(all.slice().sort((a, b) => Math.hypot(a.x - s.x, a.z - s.z) - Math.hypot(b.x - s.x, b.z - s.z)).slice(0, 5).map(p => p.kind + Math.round(Math.atan2(p.x - s.x, p.z - s.z))).join());
 }
 for (const k in dist) { const l = dist[k].sort((a, b) => a - b); console.log(k.padEnd(6), 'nearest one, in metres: middle', l[l.length >> 1], 'least', l[0], 'most', l[l.length - 1]); }
-ok(Object.keys(dist).length === 5 && Object.values(dist).every(l => l.length === runs), 'all five kinds are out there somewhere in every run');
+ok(['pond', 'bog', 'burn', 'ruin', 'cliff'].every(k => dist[k] && dist[k].length === runs) && (dist.spire || []).length > runs * 0.85, 'all five kinds are out there somewhere in every run, and nearly always a rock spire');
 ok(first.every(d => d >= 130 && d < 521), `the nearest place is ${Math.min(...first)} to ${Math.max(...first)} m from the start`);
 const least = apart.reduce((a, b) => Math.min(a, b), 1e9);
 ok(close.every(n => n <= 1), 'never more than one place within 300 m of the start'); ok(least > 110, `no two places closer than ${Math.round(least)} m`); ok(layouts.size === runs, 'every seed has its own layout');
