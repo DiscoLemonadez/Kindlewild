@@ -193,6 +193,15 @@ export class World {
   }
   damp(x, z) { return clamp(1 - this.bank(x, z) / 45, 0, 1) * 0.6 + noise(x / 26, z / 26, this.seed + 77) * 0.4; }
 
+  /** Bog moss: red and pale cushions in wet, level hollows under the trees, 0 to 1. It never dries right out, so it can be wrung like a rag. A bog is made of it. */
+  bogmoss(x, z) {
+    const n = smooth(0.80, 0.86, noise(x / 14, z / 14, this.seed + 611)), near = this.places ? this.places.near(x, z) : [];
+    if (!n && !near.some(p => p.kind === 'bog')) return 0;
+    const lies = near.length ? this.places.ground(x, z) : null, bog = lies ? lies.bog : 0; if (!n || (lies && (lies.burn > 0.2 || lies.rock > 0.1 || lies.floor))) return bog;
+    const k = n * smooth(2.5, 5, this.bank(x, z)) * (1 - smooth(0.6, 0.9, this.open(x, z))); if (k < 0.05) return bog;
+    return Math.max(bog, this.height(x, z) > TIMBER - 14 ? 0 : k * smooth(0.36, 0.2, this.slope(x, z)));
+  }
+
   // Faint game trails: thin winding lines where animals pass between water and cover.
   // They fade in and out, so they are easy to lose. 0 is untouched ground.
   trail(x, z) {

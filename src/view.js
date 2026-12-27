@@ -223,7 +223,7 @@ export class View {
       pos.set([x, H[q], z], k * 3);
       const nx = H[q - 1] - H[q + 1], nz = H[q - row] - H[q + row], l = Math.hypot(nx, 2 * s, nz);
       nor.set([nx / l, 2 * s / l, nz / l], k * 3);
-      mix.set([w.open(x, z), w.damp(x, z), B[q], w.trail(x, z)], k * 4); if (places) { const q = places.ground(x, z); lie.set([q.burn, q.bog, w.range && H[(j + 1) * row + i + 1] > 24 && w.crest(x, z) > 0 ? 1 : q.rock, q.mud], k * 4); }
+      mix.set([w.open(x, z), w.damp(x, z), B[q], w.trail(x, z)], k * 4); if (places) { const q = places.ground(x, z); lie.set([q.burn, Math.max(q.bog, 0.85 * w.bogmoss(x, z)), w.range && H[(j + 1) * row + i + 1] > 24 && w.crest(x, z) > 0 ? 1 : q.rock, q.mud], k * 4); }
       if (i < n && j < n) { const a = k, b = k + 1, c = k + n + 2, d = k + n + 1; idx.push(a, d, b, b, d, c); }
     }
     // Water covers only the cells that are wet.
@@ -272,6 +272,7 @@ export class View {
       let kind, scale = 0.55 + size * 0.75;
       const lies = w.places && w.places.near(x, z).length ? placeCover(w, w.places.ground(x, z), x, z, b, roll, size, N) : null;
       if (lies) { if (lies.kind) out.push({ x, z, y: w.height(x, z) - 0.02, rot, tint, ...lies }); continue; }
+      const moss = w.bogmoss(x, z); if (moss > 0.15 && roll < moss * 0.8) { if (roll < moss * 0.34) out.push({ kind: roll < 0.03 ? 'cSedge' : 'cMoss', x, z, y: w.height(x, z) - 0.02, rot, scale: 0.8 + size * 0.9, tint }); continue; }
       if (b < 0.35 && sedge > 0.55 && roll < 0.5) { kind = 'cSedge'; scale *= 0.9; }                // tufts standing in the shallows
       else if (b < wide * 0.8) kind = roll < 0.2 ? 'cPebble' : roll < 0.2 + 0.25 * smooth(0.5, 0.75, sedge) ? 'cSedge' : roll > 0.985 ? 'cTwig' : null;
       else if (b < wide + 2 && roll < smooth(0.3, 0.7, sedge) * 0.55) { kind = 'cSedge'; scale *= 0.85; }
