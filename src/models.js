@@ -7,8 +7,8 @@ import { rng } from './rng.js';
 import { addPlaces, placeSurfaces } from './placeart.js';
 import { paintShader, season, snowOn } from './paint.js';
 
-export const OPENINGS = 6;
-export const shared = { uTime: { value: 0 }, uWind: { value: 0.3 }, uWet: { value: 0 }, uRain: { value: 0 }, uSky: { value: new THREE.Color() }, uOpen: { value: Array.from({ length: OPENINGS }, () => new THREE.Vector3()) }, uOpenSize: { value: Array.from({ length: OPENINGS }, () => new THREE.Vector2()) }, uBack: { value: new THREE.Vector3(0, 1, 0) }, uRight: { value: new THREE.Vector3(1, 0, 0) }, uUp: { value: new THREE.Vector3(0, 0, 1) }, uGust: { value: new THREE.Vector4(0, 1, 0, 0) }, ...season };           // uGust: which way the wind blows, how hard, and how far its waves have travelled
+export const OPENINGS = 8, TRODDEN = 6;
+export const shared = { uTime: { value: 0 }, uWind: { value: 0.3 }, uWet: { value: 0 }, uRain: { value: 0 }, uSky: { value: new THREE.Color() }, uOpen: { value: Array.from({ length: OPENINGS }, () => new THREE.Vector3()) }, uOpenSize: { value: Array.from({ length: OPENINGS }, () => new THREE.Vector2()) }, uTrod: { value: Array.from({ length: TRODDEN }, () => new THREE.Vector4()) }, uBack: { value: new THREE.Vector3(0, 1, 0) }, uRight: { value: new THREE.Vector3(1, 0, 0) }, uUp: { value: new THREE.Vector3(0, 0, 1) }, uGust: { value: new THREE.Vector4(0, 1, 0, 0) }, ...season };           // uGust: which way the wind blows, how hard, and how far its waves have travelled
 
 // Leaves let go one card at a time, each going thin from its edges first.
 export const LEAVES = fall => `{ float left = mix(${typeof fall === 'number' ? fall.toFixed(2) : fall}, 1.0, uLeaves), bite = 0.5 + 0.25 * sin(vMapUv.x * 210.0 + 2.0 * sin(vMapUv.y * 160.0)) + 0.25 * sin(vMapUv.y * 240.0 + 2.0 * sin(vMapUv.x * 130.0)); if (left < 0.999 && vCard * 0.8 + bite * 0.2 > left) discard; }`;

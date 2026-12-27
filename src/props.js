@@ -64,7 +64,7 @@ export function makeProps(view) {
   const wood = painted(new THREE.MeshLambertMaterial({ map: map.wood_cut }), 'cut'), char = brushed(mat({ color: 0x1d1917 })), stone = painted(mat({ map: map.rock }), 'stone');
   const plain = brushed(mat({})), rope = brushed(mat({ color: 0x83704e })), layered = mat({ map: map.foliage, color: 0xe6d6bc, alphaTest: 0.4, side: THREE.DoubleSide }), bedding = layered.clone(), unit = new THREE.CylinderGeometry(1, 1, 1, 5);
   bedding.depthWrite = false;
-  const cloth = brushed(mat({ color: 0x625a45, side: THREE.DoubleSide }), 0.22, true);
+  const cloth = brushed(mat({ color: 0x625a45, side: THREE.DoubleSide }), 0.22, { hem: true, glow: 0.24, most: 0.74, patch: 0.9 });
   const bough = snowed(new THREE.MeshLambertMaterial({ map: map.foliage, alphaTest: 0.4, side: THREE.DoubleSide })), leafy = snowed(bough.clone());
   leafy.color.setRGB(1.5, 1.0, 0.75);                      // moss and old leaves, browner than what still grows
   const darkPit = new THREE.MeshLambertMaterial({ color: 0x120c08 }), wetPit = new THREE.MeshBasicMaterial({ color: 0x35423f }), rimPit = brushed(mat({ color: 0x3b2c1e }), 0.6), clod = brushed(mat({ color: 0x46362a })), raked = [0x3f3c22, 0x37361e, 0x453521].map(c => brushed(mat({ color: c }), 0.8)), tuft = [0, 1, 2].map(i => rockGeo(40 + i, 0.75, 2));
@@ -154,7 +154,7 @@ export function makeProps(view) {
   const roofs = new Map();                                  // thing id -> { mats, seen }, kept while the thing is rebuilt
   // Cut boughs and raked leaves dry to a warm straw brown, so a shelter never looks like another tree.
   const dry = m => {
-    m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>\n{ float l = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1)); diffuseColor.rgb = mix(diffuseColor.rgb, ${STYLE.calm ? 'vec3(0.250, 0.186, 0.104)' : 'vec3(0.37, 0.262, 0.120)'} * (0.30 + 5.2 * min(l, 0.16)), ${STYLE.calm ? '0.74' : '0.86'}); }`).replace('#include <opaque_fragment>', 'outgoingLight.g = max(outgoingLight.g, outgoingLight.r * 0.50); outgoingLight.b = clamp(outgoingLight.b, outgoingLight.r * 0.15, outgoingLight.g * 0.68);\n#include <opaque_fragment>'); snowOn(s, { patch: 0.5, first: 0.86, hold: 0.25, most: 0.84 }); };        // straw stays straw by firelight, never pink
+    m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>\n{ float l = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1)); diffuseColor.rgb = mix(diffuseColor.rgb, ${STYLE.calm ? 'vec3(0.250, 0.186, 0.104)' : 'vec3(0.37, 0.262, 0.120)'} * (0.30 + 5.2 * min(l, 0.16)), ${STYLE.calm ? '0.74' : '0.86'}); }`).replace('#include <opaque_fragment>', 'outgoingLight.g = max(outgoingLight.g, outgoingLight.r * 0.50); outgoingLight.b = clamp(outgoingLight.b, outgoingLight.r * 0.15, outgoingLight.g * 0.68);\n#include <opaque_fragment>'); snowOn(s, { patch: 0.95, first: 0.90, hold: 0.76, most: 0.78, glow: 0.20 }); };        // straw stays straw by firelight, never pink
     m.customProgramCacheKey = () => 'dry'; return m;
   };
   // Earth trodden bare around a shelter, longer than it is wide.
