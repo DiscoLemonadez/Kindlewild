@@ -121,7 +121,7 @@ export class World {
     best += (noise(x / 2.2, z / 2.2, this.seed + 5) - 0.5) * 0.9;
     if (this.land >= 2) {
       if (best < 6) best += (noise(x / 0.8, z / 0.8, this.seed + 7) - 0.5) * 0.4;
-      if (best < -1.2) { const island = big > 0.5 ? (noise(x / 7, z / 15, this.seed + 8) - 0.8) * 9 : (noise(x / 3.4, z / 3.4, this.seed + 8) - 0.7) * 7; if (island > best) { best = island; inside = 1; } }     // gravel bars midstream
+      if (best < -1.2) { const island = big > 0.5 ? Math.min((noise(x / 7, z / 15, this.seed + 8) - 0.8) * 9, -1.2 + (-1.2 - best) * 0.9) : (noise(x / 3.4, z / 3.4, this.seed + 8) - 0.7) * 7; if (island > best) { best = island; inside = 1; } }     // gravel bars midstream; in the river they slope up out of the water
     }
     return { d: best, inside, big };
   }
