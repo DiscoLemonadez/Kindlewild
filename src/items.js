@@ -165,7 +165,7 @@ export const SHARPENS = new Set(['axe', 'knife', 'slateknife', 'hatchet']);
 
 // How many starting points there can be, and how many there are unless the player picks another number.
 export const POINTS = [12, 18, 24, 30], BUDGET = 18;
-export const DEFAULT_KIT = ['axe', 'ferro', 'tarp'];
+export const DEFAULT_KIT = ['axe', 'ferro', 'tarp', 'pot', 'blanket'];          // all 18 points, and something to carry and boil water in
 
 export const FUEL = {
   tinder: { power: 2.3, mins: 9, need: 0.3, warm: 0.3 },

@@ -18,7 +18,10 @@ const PEOPLE = [
 ];
 const when = at => (at ? new Date(at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '');
 
-// ui: what main.js lends: el, front, go, html, store, saves, canSave, begin(slot, opts), help(back), settings(back), back(fn).
+// The kit that was picked for everyone before the pot and blanket joined it. A saved choice that is just this was never a choice.
+const OLD_KIT = 'axe,ferro,tarp';
+
+// ui: what main.js lends: el, front, go, html, store, saves, canSave, begin(slot, opts), help(back, next), settings(back), back(fn).
 export function home(ui) {
   const { el, front, go, html, store, saves } = ui;
   const beta = () => el('p', { className: 'beta', role: 'note' }, el('b', { textContent: 'BETA' }), el('span', { textContent: 'This game is still being made. Expect rough edges and changes.' }));
@@ -54,9 +57,12 @@ export function home(ui) {
     ui.back(title);
   }
 
+  // Someone who has never played reads How to Play on the way in, once.
+  const newHere = () => !store.get('boreal-read') && !store.get('boreal-kit') && !saves.latest();
   // Who and when first, then what to carry. Nothing is lost by going back and forth.
   function setup(n) {
-    let pick = null, want = store.get('boreal-kit') || DEFAULT_KIT; const seed = el('input', { id: 'seed', placeholder: 'Random', maxLength: 24, autocomplete: 'off' });
+    if (newHere()) return ui.help(title, () => setup(n));
+    const kept = store.get('boreal-kit'); let pick = null, want = kept && kept.join() !== OLD_KIT ? kept : DEFAULT_KIT; const seed = el('input', { id: 'seed', placeholder: 'Random', maxLength: 24, autocomplete: 'off' });
     let at = startOf(store.get('boreal-start')), mode = modeOf(store.get('boreal-mode'));
     const old = saves.look(n), leave = () => (saves.empty() ? title() : slots(true));
     const steps = k => el('p', { className: 'steps', textContent: `Step ${k} of 2. This run saves in slot ${n}.` });
@@ -75,14 +81,19 @@ export function home(ui) {
     function kit() {
       injuries(mode.id === 'hard');          // the first-aid kit is only offered where there is something to treat
       const free = at.wears || []; if (pick) want = chosen();
-      pick = chooser(el, want, pick ? pick.most : store.get('boreal-points'), free);
-      const line = el('p', { className: 'ends', hidden: !old.save, textContent: old.save ? `The day ${old.day} run in slot ${n} ends when you walk in.` : '' });
-      let sure = !old.save;                                                            // giving up a run takes a second press
+      const line = el('p', { className: 'ends', role: 'status' }), ends = old.save ? `The day ${old.day} run in slot ${n} ends when you walk in.` : '';
+      let sure = false;                                                                // giving up a run, or points, takes a second press
+      const calm = () => { sure = false; enter.textContent = 'Walk in'; line.textContent = ends; line.hidden = !ends; };
       const enter = go('Walk in', () => {
-        if (!sure) { sure = true; enter.textContent = `End day ${old.day} and walk in`; line.textContent = `The day ${old.day} run in slot ${n} ends when you walk in. Press again if that is all right.`; return; }
+        const left = pick.spare;
+        if (!sure && (ends || left)) {
+          sure = true; enter.textContent = ends ? `End day ${old.day} and walk in` : 'Walk in anyway'; line.hidden = false;
+          line.textContent = [left && `${left} ${left > 1 ? 'points are' : 'point is'} still unspent, and can’t be used once you walk in.`, ends, 'Press again if that is all right.'].filter(Boolean).join(' '); return;
+        }
         store.set('boreal-kit', chosen()); store.set('boreal-points', pick.most); const s = seed.value.trim();
         ui.begin(n, { seed: s ? seedFromText(s) : Math.floor(Math.random() * 1e6), kit: pick.kit, start: at.id, mode: mode.id });
       }, true);
+      pick = chooser(el, want, pick ? pick.most : store.get('boreal-points'), free, calm);
       front('wide home pickgear', el('div', { className: 'choose' }, el('header', {}, el('h2', { textContent: 'What to carry in' }), pick.many, pick.points), pick.kits, pick.box,
         el('aside', {}, pick.tell, el('div', { className: 'who' }, el('h3', { textContent: `${BUILDER.name}, ${at.date}, ${mode.name}` }), el('p', { textContent: 'Strong back. A medium load all day is nothing new. A heavy one is a crawl.' }), el('p', { className: 'soft', textContent: free.length ? 'Wool shirt, sweater, canvas jacket and boots come free. So do a winter parka and a wool hat and mitts.' : 'Wool shirt, sweater, canvas jacket and boots come free.' }), steps(2)),
           el('label', {}, 'Forest name or number', seed), line, el('div', { className: 'acts' }, enter, go('Back', who)))));

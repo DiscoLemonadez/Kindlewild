@@ -37,7 +37,7 @@ export function mustGo(kit, k, most = BUDGET) {
 }
 
 // el builds an element. free: what he already has on him, so it is not for sale. Returns the parts of the screen and the living list of what is chosen.
-export function chooser(el, start, most, free = []) {
+export function chooser(el, start, most, free = [], changed = () => {}) {
   if (!POINTS.includes(most)) most = BUDGET;
   let kit = cleanKit(start, most, free);
   const points = el('div', { className: 'points' }), kits = el('div', { className: 'kits' }), box = el('div', { className: 'gear' }), tell = el('div', { className: 'tell' });
@@ -70,13 +70,15 @@ export function chooser(el, start, most, free = []) {
   const rests = Object.keys(ITEMS).filter(k => ITEMS[k].gear && !cards[k] && !idle(k) && !free.includes(k)); if (rests.length) console.warn('No gear group for', rests.join());
   for (const [name, ids, why] of KITS) kits.append(cards['kit ' + name] = el('button', { onclick: () => { kit = cleanKit(ids, most, free); draw(); say(name, `${why} ${names(kit)}.`); }, onpointerenter: () => say(name, `${why} ${names(cleanKit(ids, most, free))}.`), onpointerleave: rest }, el('span', { textContent: name }), el('i', {}, ...cleanKit(ids, POINTS[0], free).map(pic))));
   kits.append(el('button', { className: 'none', textContent: 'Clear', onclick: () => { kit = []; draw(); rest(); } }));
+  // Points that could still buy something. Whatever is left when nothing more is affordable is not worth a word.
+  const spare = () => { const left = most - cost(kit); return Object.keys(cards).some(k => ITEMS[k] && !kit.includes(k) && ITEMS[k].gear <= left) ? left : 0; };
   function draw() {
-    const used = cost(kit), left = most - used;
+    changed(); const used = cost(kit), left = most - used;
     points.replaceChildren(el('b', { textContent: left ? `${left} of ${most} points left` : 'Nothing left to spend' }), el('span', {}, ...Array.from({ length: most }, (_, i) => el('i', { className: i < used ? 'on' : '' }))));
     for (const [, , ids] of GROUPS) for (const k of ids) if (cards[k]) { const on = kit.includes(k); cards[k].setAttribute('aria-pressed', on); cards[k].className = !on && ITEMS[k].gear > left ? 'no' : ''; }
     for (const [name, ids] of KITS) { const all = cleanKit(ids, most, free); cards['kit ' + name].setAttribute('aria-pressed', all.length === kit.length && all.every(k => kit.includes(k))); }
     for (const b of many.querySelectorAll('button')) b.setAttribute('aria-pressed', +b.textContent === most);
   }
   draw(); rest();
-  return { points, many, free, get most() { return most; }, kits, box, tell, get kit() { return [...kit]; } };
+  return { points, many, free, get most() { return most; }, kits, box, tell, get kit() { return [...kit]; }, get spare() { return spare(); } };
 }
