@@ -116,6 +116,33 @@ export class Sound {
     hit(1, 0); if (Math.random() < 0.4) hit(0.35, 0.06 + Math.random() * 0.12); setTimeout(() => p.disconnect(), 7000);
   }
 
+  // ---------- the plane that brings him in (src/opening.js) ----------
+  flight() {
+    this.ready = !this.on || !!this.plane; if (this.ready) return;
+    const names = ['plane_in', 'plane_idle', 'plane_out'];
+    Promise.all(names.map(n => this.fetch(n))).then(all => {
+      this.plane = Object.fromEntries(names.map((n, i) => [n, all[i]])); this.ready = true;
+    }).catch(e => { console.warn('No recording for', e.message); this.ready = true; });
+  }
+  // Its engine ticking over, from 0 to 1. turn: how far it has caught, while it starts.
+  engine({ power, turn = 1 }) {
+    if (!this.on || !this.plane) return; const c = this.ctx;
+    if (!this.idle) { if (!power) return; const s = c.createBufferSource(), g = c.createGain(); s.buffer = this.plane.plane_idle; s.loop = true; s.loopStart = 0.3; s.loopEnd = 13.3; g.gain.value = 0; s.connect(g); g.connect(this.part.nature); s.start(0, 0.3); this.idle = { s, g }; }
+    this.idle.g.gain.setTargetAtTime(power * 6, c.currentTime, 0.18); this.idle.s.playbackRate.setTargetAtTime(0.55 + 0.45 * turn, c.currentTime, 0.1);
+  }
+  pass(n, from, vol, fade) { const c = this.ctx, s = c.createBufferSource(), g = c.createGain(); s.buffer = this.plane[n]; g.gain.value = 0; g.gain.setTargetAtTime(vol, c.currentTime, fade); s.connect(g); g.connect(this.part.nature); s.start(0, from); return { s, g }; }
+  arrive() { if (this.on && this.plane) this.coming = this.pass('plane_in', 1, 0.9, 0.3); }
+  touchdown(feet) {
+    if (feet === 'floats') { this.burst({ type: 'lowpass', freq: 2600, q: 0.3, len: 4.2, vol: 0.34, slide: 0.18, soft: 0.12, to: this.part?.nature }); this.burst({ freq: 700, q: 0.5, len: 1.2, vol: 0.3, slide: 0.5, soft: 0.05, to: this.part?.nature }); }
+    else if (feet === 'skis') this.burst({ freq: 1500, q: 0.4, len: 4.6, vol: 0.2, slide: 0.3, soft: 0.2, to: this.part?.nature });
+    else { this.burst({ type: 'lowpass', freq: 170, q: 0.7, len: 0.4, vol: 0.5, to: this.part?.nature }); for (let i = 0; i < 46; i++) this.burst({ freq: 900 + Math.random() * 900, q: 0.7, len: 0.12, vol: 0.13 * (1 - i / 60), delay: i * 0.085 + Math.random() * 0.04, soft: 0.01, to: this.part?.nature }); }
+  }
+  crank() { for (let i = 0; i < 5; i++) this.burst({ type: 'lowpass', freq: 260, q: 1.5, len: 0.12, vol: 0.3, delay: i * 0.19, soft: 0.02, to: this.part?.nature }); }
+  // It opens up and goes, and is heard for a long time after it is out of sight. late: only the end of that.
+  leave(late) { if (!this.on || !this.plane) return; if (this.coming) this.coming.g.gain.setTargetAtTime(0, this.ctx.currentTime, 0.2); this.pass('plane_out', late ? 22 : 0, late ? 0.7 : 1, late ? 1 : 0.2); }
+  // Nothing of it is kept once it has gone.
+  flown() { if (this.idle) { this.idle.g.gain.setTargetAtTime(0, this.ctx.currentTime, 0.2); this.idle.s.stop(this.ctx.currentTime + 2); this.idle = null; } this.plane = this.coming = null; this.ready = false; }
+
   shot({ arm }) { if (arm === 'bow') { this.tone({ from: 190, to: 120, len: 0.16, vol: 0.12, type: 'triangle' }); this.burst({ freq: 2600, q: 0.8, len: 0.22, vol: 0.07, slide: 0.5 }); } else if (arm === 'sling') this.burst({ freq: 1500, q: 2, len: 0.06, vol: 0.2 }); else this.burst({ freq: 900, q: 0.6, len: 0.22, vol: 0.1, slide: 1.6, soft: 0.05 }); if (arm !== 'bow') this.burst({ type: 'lowpass', freq: 360, len: 0.12, vol: 0.3, delay: 0.38 }); }
   shout() { for (const [f, k] of [[210, 0], [250, 0.02], [420, 0]]) this.tone({ from: f, to: f * 0.8, len: 0.38, vol: 0.09, delay: k, type: 'sawtooth' }); this.burst({ freq: 900, q: 1, len: 0.3, vol: 0.12, soft: 0.04 }); }
   snap() { this.burst({ freq: 1500, len: 0.05, vol: 0.35, slide: 0.4 }); this.burst({ freq: 600, len: 0.09, vol: 0.2, delay: 0.03 }); }

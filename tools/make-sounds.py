@@ -17,6 +17,7 @@ LOOPS = {
     'needles': ('670307', 20, 43, 'highpass=f=160,lowpass=f=9000'),
     'leaves': ('452317', 1, 38, 'highpass=f=350,lowpass=f=11000'),
     'ridge': ('759918', 60, 40, 'highpass=f=90:p=2,lowpass=f=6000'),
+    'plane_idle': ('322321', 40, 16, 'highpass=f=30,lowpass=f=5000'),
 }
 # Heard once: name: source, start, length, fade in, fade out, cleaning
 CALLS = {
@@ -28,6 +29,8 @@ CALLS = {
     'ice_2': ('737896', 43.7, 8.4, 0.05, 2, 'highpass=f=35'),
     'ice_3': ('613571', 117.2, 6, 0.05, 2, 'highpass=f=35'),
     'ice_4': ('737896', 52.2, 5.5, 0.05, 2.5, 'highpass=f=35'),
+    'plane_in': ('523375', 6, 14, 1.2, 5, 'highpass=f=50'),
+    'plane_out': ('437760', 8.5, 46, 0.6, 12, 'highpass=f=45'),
 }
 def read(source, start, length, clean, channels):
     files = glob.glob(f'{sys.argv[1]}/{source}.*')

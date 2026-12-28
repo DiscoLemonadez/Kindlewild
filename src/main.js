@@ -29,6 +29,7 @@ import { word, chartOf, addToMap, whereWords } from './nav.js';
 import { drawMap } from './mapview.js';
 import { THINK } from './voice.js';
 import { Card } from './card.js';
+import { Opening } from './opening.js';
 import { clearOf, release } from './saying.js';
 
 const $ = id => document.getElementById(id), PREFS = 'boreal-prefs-v1';
@@ -111,7 +112,13 @@ const go = (text, fn, main) => el('button', { className: 'go' + (main ? ' main' 
 const html = s => { const t = document.createElement('template'); t.innerHTML = s; return t.content; };
 
 const mainMenu = home({ el, front, go, html, store, saves, canSave, help, settings, back: fn => { back = fn; },
-  begin(n, opts) { begin(n, opts); if (!opts.save) { save(); game.say('The sound of the plane fades. Then there is only wind in the spruce.'); } } });
+  begin(n, opts) { if (opts.save) return begin(n, opts); const walkIn = () => { begin(n, opts); save(); game.say('The sound of the plane fades. Then there is only wind in the spruce.'); }; if (window.__test && !window.__opening) walkIn(); else flyIn(opts, walkIn); } });          // checks go straight to the run
+// The plane sets him down first. There is no run yet while it plays, so leaving the page then leaves nothing behind.
+let scene = null;
+function flyIn(opts, then) {
+  game = null; $('front').hidden = true; document.body.classList.remove('card'); setCursor($('view'), 'arrow'); sound.start();
+  scene = new Opening(view, sound, opts, () => { scene = null; then(); }); if (window.__test) window.scene = scene;
+}
 const letGo = to => { game = null; to(); };                                    // the run on the screen is done with
 
 // next: where a new player goes on to, when the game itself opened this on the way in.
@@ -335,6 +342,7 @@ function setSpeed(x) { speed = x; view.speed = sound.speed = x; if (game) game.s
 addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT' && e.key !== 'Escape') return;
   const k = e.key.toLowerCase();
+  if (scene) { if (k === 'escape' || k === ' ' || k === 'enter') { e.preventDefault(); scene.skip(); } return; }
   if (k === 'escape') {
     if (panels.drag) panels.stop(); else if (menu) closeMenu(); else if (tying && tying.open) tying.close(); else if (card.up && playing) pause(); else if (panel) closePanel(); else if (!$('front').hidden) { if (back) back(); } else if (playing && (game.current || game.sitting || game.lying)) { if (game.asleep) game.wake('I sit up in the dark.'); else game.stop(); } else if (playing) pause();
     return;
@@ -451,6 +459,7 @@ function tick(now) {
     for (let i = speed; i > 0 && playing && game; i--) game.update(dt);
     if (unread && playing && !card.up && !game.asleep && !game.over) morning();
   }
+  if (scene) { scene.frame(dt); if (scene && !scene.wait) view.frame(dt, false); watchSpeed(ms); return; }
   if (tying && !tying.frame(dt)) untie();
   if (game && playing) {
     if (tying && tying.open) {

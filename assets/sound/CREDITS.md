@@ -18,6 +18,9 @@ The first five were taken from the sound set of the Blanket app (package blanket
 | wolves_2.mp3 (pack, Harz, Germany) | https://freesound.org/s/651193/ | Borgory | CC0 |
 | ice_1.mp3, ice_2.mp3, ice_4.mp3 (lake ice breaking) | https://freesound.org/s/737896/ | Vrymaa | CC0 |
 | ice_3.mp3 (lake freezing) | https://freesound.org/s/613571/ | toban | CC0 |
+| plane_in.mp3 (light aircraft passing over) | https://freesound.org/s/523375/ | nickmaysoundmusic | CC0 |
+| plane_idle.mp3 (small Cessna, engine idling) | https://freesound.org/s/322321/ | JLWSound | CC0 |
+| plane_out.mp3 (Percival Proctor taking off) | https://freesound.org/s/437760/ | craigsmith | CC0 |
 
 The rain needs its credit wherever the game is shared or sold. It is on the How to play screen.
 The crack of a tree splitting in the cold is not a recording, and neither are the owl and the footsteps. `src/audio.js` makes them live.
