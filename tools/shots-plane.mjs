@@ -1,4 +1,4 @@
-// The plane bringing him in, as a run of stills. Nothing in the game uses this yet. node tools/shots-plane.mjs <out folder> [land beach size run away alone winter winterrun]   SCALE=2, SEED, PAINT=red|yellow|green
+// The plane, staged by hand for stills. The real opening: tools/shots-opening.mjs. node tools/shots-plane.mjs <out folder> [land beach size run away alone winter winterrun]   SCALE=2, SEED, PAINT=red|yellow|green
 import { b, base, done } from './shot.mjs'; import fs from 'fs';
 const out = process.argv[2] || '/tmp/opening', want = process.argv.slice(3), all = ['land', 'beach', 'run', 'away', 'alone', 'winter', 'winterrun']; fs.mkdirSync(out, { recursive: true });
 const page = await b.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: +(process.env.SCALE || 1) }); page.on('pageerror', e => { console.log('[err]', e.stack); process.exit(1); });
