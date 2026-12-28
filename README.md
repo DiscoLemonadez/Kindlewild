@@ -1,4 +1,4 @@
-# Kindlewild
+# Fly-In Only
 
 A realistic primitive survival game set in a boreal forest, played in the browser. First playable test: one character (the Builder), a start in any of the four seasons, and as long as you can last. (The save keys still begin with `boreal-`, from an earlier working title. Changing them would lose saved runs.)
 
