@@ -23,7 +23,9 @@ import { newBeasts, stepBeasts, moveBeasts } from './animals.js';
 import { cheer, stepMind, balks } from './mind.js';
 import { stepEvening, intoBasket } from './evening.js';
 import { hurt, stepHurts, soothe, takeIn, onFoot, nearFire } from './hurts.js';
-import { INJURY } from './injuries.js';
+import { INJURY, injuries } from './injuries.js';
+import { afterJob, asking, careful, minds, stepRisk } from './risk.js';
+import { modeOf } from './modes.js';
 import { newNav, stepNav, veer, treeGone } from './nav.js';
 import { isRoof, under, quality, settle, footprint, headroom, bedSpot, across, local, scraps } from './shelter.js';
 import { settleRoof, slabQuality } from './roofing.js';
@@ -61,12 +63,13 @@ const digOf = s => (s.in ? stowed(s).dig : 0);          // things on the ground 
 
 export const isWood = id => ['round', 'thinlog', 'split', 'sticks', 'pole', 'twigs'].includes(id);
 export class Game {
-  constructor({ seed, kit, save, start }) {
+  static mode = 'casual';          // for runs that do not say. Checks set it
+  constructor({ seed, kit, save, start, mode }) {
     this.listeners = [];
-    this.who = BUILDER;
+    this.who = BUILDER; this.mode = modeOf(save ? save.state.mode || 'casual' : mode || Game.mode).id; injuries(this.mode === 'hard');          // runs from before there was a choice are Casual
     this.rocks = {}; this.calm = new Map();          // how warm each boulder is, and how much wind gets to each fire
     if (save) {
-      Object.assign(this, save.state); this.came ||= 0;       // runs from before there was a choice all began on August 15
+      const { mode: _, ...state } = save.state; Object.assign(this, state); this.came ||= 0;       // runs from before there was a choice all began on August 15
       this.world = new World(save.state.seed, save.changes, save.land || 1);
       this.weather = new Weather(save.state.seed, save.weather, this.came);
       // The first version's tarps stood on their own two sticks.
@@ -131,6 +134,7 @@ export class Game {
   infect(amount, kind) { takeIn(this.body, amount, kind); }
   // kind: cut, burn, bruise, sprain, blister or frost. part: as on the body screen, such as handL or legR.
   hurt(kind, part, size, how) { hurt(this, kind, part, size, how); }
+  remember(kind, key, n) { remember(this, kind, key, n); }
   first(key, text) {
     if (this.stats.firsts[key]) return;
     this.stats.firsts[key] = this.t; remember(this, 'first', key);
@@ -479,7 +483,7 @@ export class Game {
   cost(a) {
     let k = hindrance(this.body);
     if (this.env.dark && !this.env.lit && !a.darkOk) k *= 1.6;
-    return a.time * k;
+    return a.time * k * careful(this, a);
   }
   finish(a) {
     if (a.store && a.store.part) delete a.store.part[a.label];
@@ -488,7 +492,7 @@ export class Game {
     const got = this.hauling = a.haul || {}, had = Object.values(got).reduce((n, k) => n + k, 0);
     a.done && a.done();
     this.hauling = null; const more = Object.values(got).reduce((n, k) => n + k, 0) > had;
-    this.litter(a); nearFire(this, a);
+    this.litter(a); nearFire(this, a); afterJob(this, a); if (this.over) return;
     // Work that comes in rounds goes on until it is done, the hands are full, or the player stops it.
     if (a.again && !this.current && !this.lying && !this.over && !this.full && this.body.breath > 6) { const next = a.again(); if (next) { next.haul = got; this.queue.unshift(next); } }
     if (more && haul(got)) this.emit('haul', haul(got));
@@ -507,7 +511,7 @@ export class Game {
     s[skill] = Math.min(10, s[skill] + amount * k * Math.max(0.15, 1 - s[skill] / 11));
   }
   cutHand(chance, how) {
-    if (!INJURY.on) return false;
+    if (!INJURY.on || asking(this)) return false;          // when he is asked first, risk.js rolls once for each job
     const b = this.body;
     const c = chance * hindrance(b) * (this.env.dark && !this.env.lit ? 2.5 : 1) * (1 + clamp((b.tired - 75) / 25, 0, 1));
     if (Math.random() < c) {
@@ -547,7 +551,7 @@ export class Game {
     let pace = this.p.pace;
     if (pace === 'run' && (b.breath < 4 || lb > RUNS || this.winded)) pace = b.breath < 4 || this.winded ? 'walk' : 'hike';
     if (pace !== 'walk' && (lb > w.workLb || footing(this).slow)) pace = 'walk';
-    if (sprained(b) || b.fever > 0.5) pace = 'walk'; else if (pace === 'run' && legSlow(b) > 0.12) pace = 'hike';
+    if (sprained(b) || b.fever > 0.5 || minds(this)) pace = 'walk'; else if (pace === 'run' && legSlow(b) > 0.12) pace = 'hike';
     this.winded = pace !== this.p.pace && b.breath < 30 ? true : b.breath < 4;
     const P = PACES[pace], bank = this._cover ? this._cover.bank : 9;
     let k = 1 / (1 + Math.max(0, hindrance(b) - 1) * 0.55);
@@ -662,7 +666,7 @@ export class Game {
       if (slept && !this.asleep) break;
     }
     if (!this.over) moveBeasts(this, real);
-    if (!this.over && this.asks) stepMoments(this);
+    if (!this.over && this.asks && !stepRisk(this)) stepMoments(this);
   }
 
   simulate(dt, met) {
@@ -796,8 +800,8 @@ export class Game {
   end(cause) { this.over = { cause, day: this.day, t: this.t }; this.asleep = false; this.current = null; this.queue = []; this.emit('over', this.over); }
 
   serialize() {
-    const { seed, came, t, p, body, pack, things, nextId, fuel, stats, log, over, said, heard, lampOn, candleOn, lastDay, season, beasts, tales, journal, clearings, pulled, heap, nav, lostCamp, rocks } = this;
+    const { seed, mode, came, t, p, body, pack, things, nextId, fuel, stats, log, over, said, heard, lampOn, candleOn, lastDay, season, beasts, tales, journal, clearings, pulled, heap, nav, lostCamp, rocks } = this;
     const here = this.back ? { ...p, x: this.back.x, z: this.back.z } : p;
-    return JSON.parse(JSON.stringify({ v: 1, land: this.world.land, state: { seed, came, t, p: here, body, pack, things, nextId, fuel, stats, log, over, said, heard, lampOn, candleOn, lastDay, season, beasts, tales, journal: slim(journal), clearings, pulled, heap, lostCamp, rocks, nav: { ...nav, sure: Math.round(nav.sure * 1000) / 1000, err: nav.err.map(Math.round) } }, changes: this.world.changes, marks: this.marks.save(), weather: this.weather.days }));
+    return JSON.parse(JSON.stringify({ v: 1, land: this.world.land, state: { seed, mode, came, t, p: here, body, pack, things, nextId, fuel, stats, log, over, said, heard, lampOn, candleOn, lastDay, season, beasts, tales, journal: slim(journal), clearings, pulled, heap, lostCamp, rocks, nav: { ...nav, sure: Math.round(nav.sure * 1000) / 1000, err: nav.err.map(Math.round) } }, changes: this.world.changes, marks: this.marks.save(), weather: this.weather.days }));
   }
 }

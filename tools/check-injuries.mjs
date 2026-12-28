@@ -1,10 +1,10 @@
-// With injuries switched off nothing can cut, burn, bruise or lame him, an old save is healed, and nothing in the game warns of it. The cold and bad water still bite.
+// In Casual nothing can cut, burn, bruise or lame him, an old save is healed, and nothing in the game warns of it. The cold and bad water still bite.
 // node tools/check-injuries.mjs
 import { Game } from '../src/game.js'; import { menuFor, selfMenu } from '../src/actions.js'; import { INJURY } from '../src/injuries.js'; import { ITEMS, POINTS } from '../src/items.js'; import { KITS, cleanKit } from '../src/kits.js';
 import { limb, onFoot, nearFire, stepHurts } from '../src/hurts.js'; import { land } from '../src/steep.js'; import { fall } from '../src/visits.js'; import { FATAL } from '../src/ford.js'; import { newFire } from '../src/fire.js'; import { between, bedSpot } from '../src/shelter.js';
 import { THINK, MUSE, NOTICE } from '../src/voice.js'; import * as B from '../src/body.js';
 let bad = 0; const ok = (c, t) => { if (!c) bad++; console.log(c ? 'ok  ' : 'FAILED', t); };
-FATAL.fall = FATAL.river = FATAL.ice = 0; ok(INJURY.on === false, 'the switch is off');
+FATAL.fall = FATAL.river = FATAL.ice = 0; new Game({ seed: 7, kit: ['axe'], mode: 'hard' }); ok(INJURY.on, 'Hardcore turns injuries on'); new Game({ seed: 7, kit: ['axe'] }); ok(INJURY.on === false, 'and the next run, in Casual, has none');
 const heard = [], make = (day = 0, kit = ['axe', 'ferro', 'knife', 'pot']) => { const g = new Game({ seed: 7, kit }); g.t = day * 1440 + 13 * 60; g.updateEnv(0); g.on((t, d) => t === 'say' && heard.push(d.text)); return g; };
 const WOUND = /ankle|blister|bleed|bandag|my cut|bruise|frostnip|sprain|cracked\.|burned my|rusty nail|my wound|cut.s throb/i, sound = g => !g.body.hurts.length && !g.body.hand && !B.pain(g.body) && !B.legSlow(g.body) && !B.sprained(g.body);
 

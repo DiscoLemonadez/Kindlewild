@@ -5,7 +5,7 @@ import { stepSeason, iceAt } from '../src/season.js'; import { depthAt, currentA
 import { tryIce, hangOn } from '../src/icefall.js'; import { lean, slipRisk, slideFrom, slip, land } from '../src/steep.js'; import { sparkRisk, BURNS } from '../src/blaze.js'; import { newFire } from '../src/fire.js';
 import { across, between, bedSpot } from '../src/shelter.js'; import { sprained } from '../src/body.js';
 let bad = 0; const ok = (c, t) => { if (!c) bad++; console.log(c ? 'ok  ' : 'FAILED', t); };
-const KIT = ['axe', 'ferro', 'tarp', 'pot', 'knife'], make = (seed = 7, day = 0, kit = KIT) => { const g = new Game({ seed, kit }); g.said = {}; if (day) { g.t = day * 1440 + 14 * 60; g.updateEnv(0); stepSeason(g, 0); } g.heardLines = []; g.on((t, d) => t === 'say' && g.heardLines.push(d.text)); return g; };
+const KIT = ['axe', 'ferro', 'tarp', 'pot', 'knife'], make = (seed = 7, day = 0, kit = KIT) => { const g = new Game({ seed, kit, mode: 'hard' }); g.said = {}; if (day) { g.t = day * 1440 + 14 * 60; g.updateEnv(0); stepSeason(g, 0); } g.heardLines = []; g.on((t, d) => t === 'say' && g.heardLines.push(d.text)); return g; };
 const run = (g, max = 6000) => { let i = 0; while ((g.current || g.queue.length || g.plight) && !g.over && i++ < max) g.update(1 / 30); return i / 30; };
 const put = (g, x, z) => { g.p.x = x; g.p.z = z; g._cover = null; g.incline = null; g.updateEnv(0); };
 const avg = a => a.reduce((s, v) => s + v, 0) / a.length, pct = v => `${(v * 100).toFixed(1)}%`;
@@ -54,7 +54,7 @@ console.log('--- the last accident');
   FATAL.river = 1; let o = null; for (let i = 0; i < 20 && !o; i++) o = drown(); ok(o && o.cause === 'river', 'the river can end it'); FATAL.river = 0;
   { const g = make(7, 75); hangOn(g, ...deepSpot(g)); FATAL.ice = 1; g.input.z = 1; run(g); ok(g.over && g.over.cause === 'ice', 'the ice can end it'); FATAL.ice = 0; }
   const cliff = () => { const g = { season: { snow: 0 }, body: structuredClone(flood.body), journal: [], day: 1, t: 0, say() {}, emit() {}, hurt() {}, stop() {}, end(c) { this.over = c; } }; land(g, { drop: 6, sheer: 3 }); return g.over; };
-  Object.assign(FATAL, REAL); let falls = 0; for (let i = 0; i < N * 10; i++) if (cliff() === 'fall') falls++; ok(falls > 0 && falls / N / 10 < 0.015, `a fall off a six metre cliff kills ${pct(falls / N / 10)} of the time`); ok(Object.values(FATAL).every(v => v > 0 && v <= 0.01), 'one in a hundred at the most, even then');
+  Object.assign(FATAL, REAL); let falls = 0; for (let i = 0; i < N * 10; i++) if (cliff() === 'fall') falls++; ok(falls > 0 && falls / N / 10 < 0.015, `a fall off a six metre cliff kills ${pct(falls / N / 10)} of the time`); ok(Object.values(FATAL).every(v => v > 0 && v <= 0.03), 'three in a hundred at the most, even then');
   Object.assign(FATAL, { fall: 0, river: 0, ice: 0 }); }
 console.log('--- sparks');
 { const camp = (gap, more = {}, wind = 2) => { const g = make(); for (let d = 0; d < 3; d++) Object.assign(g.weather.day(d), { spells: [], wind }); g.fuel.fine = 0.1; const a = { x: g.p.x, z: g.p.z - 1.4 }, b = { x: g.p.x, z: g.p.z + 1.4 }, t = g.addThing({ ...between('leanto', a, b), side: 1, ribs: 2, thatch: 8, thatchWet: 0.1, bed: 4, bedWet: 0 }), v = across(t); const f = g.addThing({ type: 'fire', x: t.x - v.x * gap, z: t.z - v.z * gap, fire: { ...newFire(), ...more } }); f.still = 0.6; g.updateEnv(0); return { g, t, f }; };

@@ -1,5 +1,6 @@
 // Crossing water: how deep and strong it is, wading with boots on or off, being swept away, and felled trees used as bridges.
 // Everything is read from the land's height and banks, so any water in the world works. Real streams run towards +z, as they are drawn.
+import { asking, dared, fatal, pledged, venture } from './risk.js';
 import { THINK } from './voice.js';
 import { ITEMS } from './items.js';
 import { CLOTHES } from './body.js';
@@ -128,11 +129,12 @@ export function wadeOn(g, x, z, moved, dt, bank, dry, on) {
   const risk = sweepRisk(g, x, z, g.movePace);
   if (risk < 0.012) { if (deep > 0.8) g.mull('deepford', 2, THINK.deepWater); return; }
   if (!g.fording || g.t - g.fording.t > 20) {                                     // the pull is felt first. An order to walk stops here, so that going on is his own choice
-    g.fording = { t: g.t, m: 0 }; g.say(staff(g) ? THINK.pull : THINK.pullNoPole, 'bad'); if (g.current && g.current.phase === 'walk' && !g.current.sure) g.stop(true);
+    const go = venture(g, 'river'); if (go === 'wait') { if (g.moment) return; g.stop(true); return; }
+    g.fording = { t: g.t, m: 0 }; if (go === 'push' || go === 'slow') return; g.say(staff(g) ? THINK.pull : THINK.pullNoPole, 'bad'); if (g.current && g.current.phase === 'walk' && !g.current.sure) g.stop(true);
     return;
   }
   g.fording.t = g.t; g.fording.m += moved;
-  if (g.fording.m > 0.25 && rnd() < 1 - Math.exp(-risk * moved)) { g.say(THINK.swept, 'bad'); sweep(g, x, z); }
+  if (g.fording.m > 0.25 && rnd() < 1 - Math.exp(-risk * (dared(g, 'river') === 'slow' ? 0.45 : 1) * moved)) { g.say(THINK.swept, 'bad'); if (asking(g) && !dared(g, 'river')) sweep(g, x, z); else pledged(g, () => sweep(g, x, z)); }
 }
 export function soak(g, k) {
   const b = g.body; if (!b.off.boots) b.feet = 1;
@@ -154,7 +156,8 @@ export function out(g, x, z) {
   return { x, z };
 }
 // Now and then the land simply wins. The chance that an accident as bad as it gets is the last one.
-export const FATAL = { fall: 0.01, river: 0.01, ice: 0.01 };
+// Only in Hardcore, and only when he chose the danger. maul: a bear or a moose that has him down. bite: wolves. fester: blood poisoning, for each day of it.
+export const FATAL = { fall: 0.01, river: 0.01, ice: 0.01, maul: 0.02, bite: 0.005, fester: 0.03 };
 // Carried off downstream, over the stones, until the water lets go of him.
 function sweep(g, x, z) {
   const w = g.world, k = nearK(w, x, z), pts = [], len = 7 + rnd() * 9 + 6 * (g.season.high || 0); let s = z;
@@ -162,7 +165,7 @@ function sweep(g, x, z) {
   const last = pts[pts.length - 1]; g.stop(true); soak(g, 1); remember(g, 'close', 'river'); lose(g, k, last.z);
   if (rnd() < 0.7) g.hurt('bruise', ['armR', 'legL', 'chest', 'armL', 'legR'][Math.floor(rnd() * 5)], 0.25 + rnd() * 0.4);
   if (rnd() < 0.25) g.hurt('cut', ['handL', 'handR', 'legL'][Math.floor(rnd() * 3)], 0.2 + rnd() * 0.3);
-  const under = rnd() < FATAL.river; if (!under) pts.push(out(g, last.x, last.z));
+  const under = rnd() < fatal(g, 'river'); if (!under) pts.push(out(g, last.x, last.z));
   g.plight = { kind: 'swept', pose: 'flail', pts, speed: 3.1, end: under ? h => h.end('river') : 'washed' };
 }
 // The river takes what is loose first. Real gear snags on the bank somewhere below, and can be looked for.

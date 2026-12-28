@@ -1,6 +1,8 @@
 // What else lives here: tracks, small game, scavengers, and once in a long while something large.
 // g.beasts is the saved state. Everything that is alive now is in g.beasts.list, each { id, kind, x, z, dir, state }.
 // Small game has fixed homes that follow from the land, so tracks, snares and the animals themselves all tell the same story.
+import { fatal, told } from './risk.js';
+import { comesBack, learned } from './haunts.js';
 import { bigParts, carcassExtras } from './whole.js';
 import { remember } from './journal.js';
 import { huntFrame, huntStep, isHeld } from './hunt.js';
@@ -217,7 +219,7 @@ function ashore(g, a) { let best = a, d = 1e9; for (let r = 0.4; r < 9 && d > 8;
 const SMELL = { guts: 2, hare: 1, squirrel: 0.5, grouse: 0.8, duck: 0.9, fish: 1.2, grayling: 0.7, bigfish: 1.4, meat: 1, fillet: 1, fat: 0.7, marrow: 0.6, legbone: 0.4, pelt: 0.15, cooked: 0.6, cookfish: 0.7, hide: 0.3, scraped: 0.2, bone: 0.1, drymeat: 0.15, dryfish: 0.2, pemmican: 0.12, trailmix: 0.08, berries: 0.04, cranberries: 0.02, hips: 0.02, innerbark: 0.02 };
 export const CARRY = { jay: 1, fox: 3, marten: 2, wolverine: 9 };
 const WHOLE = ['hare', 'fish', 'grayling', 'bigfish', 'grouse', 'duck', 'hide'];
-const reeks = id => SMELL[id] ?? (ITEMS[id] && ITEMS[id].kcal ? 0.15 : 0);
+export const reeks = id => SMELL[id] ?? (ITEMS[id] && ITEMS[id].kcal ? 0.15 : 0);
 // How strongly one place smells of food, and how much of it a thief could get at.
 export function smell(g, t, climbs = false) {
   let s = 0; if (t.type === 'carcass') s = 6 + t.left * 3; else if (t.type === 'trap') s = t.n > 0 && t.caught !== 'fish' ? 1.5 : 0; else if (t.items) for (const i of t.items) s += i.n * reeks(i.id) * (1 + (i.age || 0));
@@ -235,7 +237,7 @@ function rob(g, t, kind) {
     if (!took) return null; t.items = t.items.filter(i => i.n > 0); if (t.items.length || t.type !== 'pile' || t.stack) g.touch(t); else g.removeThing(t); g.emit('pack');
   }
   b.raid.taken += took;
-  if (kind !== 'jay') { for (let i = 0; i < 3; i++) track(g, { kind, id: b.next }, 2, g.t, t.x + R(-1.1, 1.1), t.z + R(-1.1, 1.1), R(6.3)); b.raids = [...(b.raids || []).slice(-9), { x: t.x, z: t.z, t: g.t, by: kind, what }]; }
+  if (kind !== 'jay') { for (let i = 0; i < 3; i++) track(g, { kind, id: b.next }, 2, g.t, t.x + R(-1.1, 1.1), t.z + R(-1.1, 1.1), R(6.3)); b.raids = [...(b.raids || []).slice(-9), { x: t.x, z: t.z, t: g.t, by: kind, what }]; learned(g, kind); }
   return { what, n: took };
 }
 // While he is away or asleep it all happens without him, and only the prints are left to tell of it.
@@ -265,7 +267,7 @@ function prowl(g) {
   for (const t of g.things) { const s = smell(g, t), up = t.items ? smell(g, t, true) : s; if (up > 0.1) places.push([t, s + spots.reduce((k, q) => k + (far(q, t) < 25 ? 0.8 : 0), 0), up]); }
   for (const [t, s, up] of places) {
     const S = 1 - Math.exp(-s / 4), U = 1 - Math.exp(-up / 4), warm = g.things.some(o => o.type === 'fire' && o.fire.heat > 1 && far(o, t) < 9), d = far(g.p, t), guard = (warm ? 0.2 : 1) * (d < 9 ? (g.asleep ? 0.75 : 0.25) : d < 25 && !g.asleep ? 0.6 : 1);
-    const rate = { fox: (1 + 0.5 * ((g.tales && g.tales.flags.fox) || 0)) * S * (dark ? 0.14 : dusk ? 0.06 : 0.01) * guard, marten: U * (dark ? 0.055 : 0.006) * guard, wolverine: s > 30 ? (dark ? 0.03 : 0.008) * guard : 0, jay: L > 0.35 && g.env.weather.rain < 0.3 && t.type !== 'trap' && s > 0.4 ? S * 0.3 : 0 };
+    const rate = { fox: comesBack(g, 'fox') * (1 + 0.5 * ((g.tales && g.tales.flags.fox) || 0)) * S * (dark ? 0.14 : dusk ? 0.06 : 0.01) * guard, marten: comesBack(g, 'marten') * U * (dark ? 0.055 : 0.006) * guard, wolverine: s > 30 ? comesBack(g, 'wolverine') * (dark ? 0.03 : 0.008) * guard : 0, jay: L > 0.35 && g.env.weather.rain < 0.3 && t.type !== 'trap' && s > 0.4 ? S * 0.3 : 0 };
     for (const k in rate) {
       if (Math.random() > rate[k] * h || near > 1 || t.gone || (room(g) <= 0 && t.type !== 'carcass')) continue;
       if (k === 'jay' && (b.jays = b.jays && b.jays.day === g.day ? b.jays : { day: g.day, n: 0 }).n++ > 3) continue;
@@ -335,7 +337,11 @@ function moose(g, a, dt, d) {
   step(g, a, way(a, a.to), K.go, dt); if ((a.walked = (a.walked || 0) + dt) > 12) { a.walked = 0; a.to = null; a.wait = R(4, 9); }
 }
 // Knocked down and hurt for a week or two. Never the end of him by itself.
-function trample(g, a) { const b = g.body; g.hurt('bruise', 'chest', R(0.55, 1)); remember(g, 'close', 'moose'); b.breath = Math.min(b.breath, 8); b.fear = Math.min(100, b.fear + 30); b.mood = Math.max(0, b.mood - 8); g.stop(true); g.say(THINK.trampled, 'bad'); g.emit('hurt'); }
+function trample(g, a) {
+  const b = g.body, chose = !!a.dared && !!g.asks, was = g.pledged; if (chose) g.pledged = true;          // he answered it when it warned him
+  if (Math.random() < fatal(g, 'maul') * 0.5) { g.pledged = was; return g.end('moose'); }
+  g.hurt('bruise', 'chest', R(0.55, 1)); if (Math.random() < 0.35) g.hurt('cut', Math.random() < 0.5 ? 'legL' : 'armR', R(0.3, 0.6)); remember(g, 'close', 'moose'); b.breath = Math.min(b.breath, 8); b.fear = Math.min(100, b.fear + 30); b.mood = Math.max(0, b.mood - 8); g.stop(true); g.say(told(g, 'trampled'), 'bad'); g.pledged = was; g.emit('hurt');
+}
 
 // ---------- every frame ----------
 export function moveBeasts(g, real) {
@@ -352,7 +358,7 @@ export function moveBeasts(g, real) {
     }
     const M = b.moose; if (M && far(M, p) < 60 && !b.list.some(a => a.kind === 'moose') && (jumped || M.wound || sees(g, M.x, M.z) < 0.15)) newOne(g, 'moose', M.x, M.z, { id: M.id, dir: M.dir || R(6.3), state: M.wound ? 'rest' : 'feed' });
     if (!g.asleep) {
-      for (const r of b.raids || []) if (!r.told && far(r, p) < 5) { r.told = true; if (g.t - r.t < 2 * DAY) { g.say(THINK['raid_' + r.by] || THINK.robbed, 'bad'); } break; }
+      for (const r of b.raids || []) if (!r.told && far(r, p) < 5) { r.told = true; if (g.t - r.t < 2 * DAY) { const q = (b.habit || {})[r.by]; g.say(q && q.n > 1.4 ? THINK.raid_again : THINK['raid_' + r.by] || THINK.robbed, 'bad'); } break; }
       for (const o of b.down || []) if (!o.told && far(o, p) < 7 && sees(g, o.x, o.z) > 0.35) { o.told = true; g.say(o.kind === 'moose' ? THINK.mooseDown : THINK.foundKill, 'good'); g.gain('hunt', o.kind === 'moose' ? 1.5 : 0.35); g.cheer('catch', o.kind === 'moose' ? 15 : 9); }
       if (g.t > 60 && !(g.said || {}).tracks2) { const q = b.tracks.find(q => Math.hypot(q[1] - p.x, q[2] - p.z) < 2 && clear(g, q) > 0.45 && !q[7]); if (q) g.mull('tracks2', 40, q[0] === 7 ? THINK.bigTracks : THINK.tracksHere); }
       const big = b.tracks.find(q => q[0] === 7 && Math.hypot(q[1] - p.x, q[2] - p.z) < 3 && clear(g, q) > 0.2); if (big) g.mull('bigtracks', 30, THINK.bigTracks);
