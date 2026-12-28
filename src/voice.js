@@ -503,7 +503,7 @@ export const THINK = {
   chip: ['A chip got me. That stuff’s sharp both ways.', 'Sliced my hand on the very thing I was after.'],
   cliffFoot: ['No way up there without wings. I’ll have to go round.', 'Straight up. The ends look lower.'],
   cliffEdge: ['That’s a long way down. Back up.', 'Careful. One wrong step here is the last one.'],
-  sealed: ['Sticky, and it smells like Christmas. Nothing’s getting in there now.', 'Resin on, edges pressed together. The tree does this for itself.'], sealedDirty: ['I’ve shut the dirt in with it. I should have washed it first.'],
+  sealed: ['Sticky, and it smells like Christmas. Nothing’s getting in there now.', 'Resin on, edges pressed together. The tree does this for itself.'], sealedDirty: ['I’ve shut the dirt in with it. I should have washed it first.', 'It’s sealed, dirt and all. I’ll be sorry about that in a couple of days.'],
   splinted: ['Two sticks and a lot of knots. It’ll hold me up, if I ask nicely.', 'It doesn’t bend now. That’s the whole idea.'], gotResin: ['Hard on the outside, soft in the middle. It’s already in my hair.', 'The tree makes this to close itself up. I can borrow some.'],
   peatWound: ['Packed in moss. People did this in wars, and it worked.', 'Soft, clean and thirsty. Better than a dirty shirt.'],
   view: ['I can see the lay of all of it now.', 'All those trees. Now I know which way things lie.'],
