@@ -27,8 +27,10 @@ function place(s, i, rich) {
   const d = ((g.t / 1440) + 226) % 365; Object.assign(g.season, d > 300 || d < 100 ? { snow: 0.3, ice: 0.2, leaves: 0, berries: 0, bloom: 0 } : d > 268 ? { snow: 0, ice: 0, leaves: 0.4, berries: 0.2, frost: 0.3 } : d < 140 ? { snow: 0, ice: 0, leaves: 0, berries: 0 } : { snow: 0, ice: 0, leaves: 1, berries: d > 195 ? 1 : 0 });
   if (rich) { for (const [id, n] of [['spear', 1], ['cooked', 1], ['guts', 1], ['bark', 2], ['cord', 2], ['twigs', 1], ['stone', 1], ['wire', 2], ['charcoal', 1], ['bone', 1]]) g.give(id, n); if (i % 2) { const f = newFire(); f.heat = 5; f.everLit = true; addFuel(f, 'split', 0.05); f.pieces[0].lit = true; g.addThing({ type: 'fire', x: at.x + 1.6, z: at.z, fire: f }, true); g.addThing({ type: 'bed', x: at.x - 2, z: at.z, rot: 0, bed: 3 }, true); g.sitting = i % 4 === 1; } }
   // Whose ground this is, and what lies on it, for the animal stories: a dead moose, a live one out of sight, food left out, and feet that are moving.
-  g.tales.land = { bear: { x: at.x, z: at.z, r: 130, bold: 1, t: g.t, seen: i % 4 }, wolves: { x: at.x, z: at.z, r: 260, seen: i % 4 } };
-  if (i % 3 === 0) g.addThing({ type: 'carcass', kind: 'moose', x: at.x + 14, z: at.z, rot: 0, left: 7 }, true); if (i % 3 === 1) g.beasts.moose = { id: 999, x: at.x + 70, z: at.z, since: g.t, ends: g.t + 9000, wound: 0, blood: 1, next: 9e9 }; if (rich) g.drop('meat', 6, 0, undefined, at.x + 2, at.z + 1); if (i % 2) g.moving = 1.4;
+  if (part ? /bear|wolves|moose/.test(part) : (i * 7919 >> 4) % 2) {
+    g.tales.land = { bear: { x: at.x, z: at.z, r: 130, bold: 1, t: g.t, seen: i % 4 }, wolves: { x: at.x, z: at.z, r: 260, seen: i % 4 } };
+    if (i % 3 === 0) g.addThing({ type: 'carcass', kind: 'moose', x: at.x + 14, z: at.z, rot: 0, left: 7 }, true); if (i % 3 === 1) g.beasts.moose = { id: 999, x: at.x + 70, z: at.z, since: g.t, ends: g.t + 9000, wound: 0, blood: 1, next: 9e9 }; if (rich) g.drop('meat', 6, 0, undefined, at.x + 2, at.z + 1); if (i % 2) g.moving = 1.4;
+  }
   well(g); g.updateEnv(0); g.asks = () => false; return g;
 }
 const asked = {}, seenIn = {};

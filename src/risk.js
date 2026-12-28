@@ -88,7 +88,7 @@ export const RISKS = {
   },
   wind: {
     from: 0.4, title: 'Dead trees in the wind',
-    sev(g) { const w = g.env.weather.wind; if (w < 10 || g.moving) return 0; for (const o of g.world.near(g.p.x, g.p.z, 8.5)) if ((o.kind === 'snag' || o.kind === 'char') && !o.gone) return 0.4 + smooth(10, 22, w) * 0.6; return 0; },
+    sev(g) { const w = g.env.weather.wind; if (w < 10 || g.moving || !g.current || g.current.phase !== 'work') return 0; for (const o of g.world.near(g.p.x, g.p.z, 8.5)) if ((o.kind === 'snag' || o.kind === 'char') && !o.gone) return 0.4 + smooth(10, 22, w) * 0.6; return 0; },
     text: ['The dead tree over me is creaking, and its top is swinging the wrong way.', 'Bark and twigs are coming down all round me. Bigger things could follow.'], stop: 'Get out from under it', slow: 'Go on, with one eye on the top', push: 'Ignore it and carry on', hit: null,
   },
   slope: {
