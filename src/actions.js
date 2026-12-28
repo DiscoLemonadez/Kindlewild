@@ -7,7 +7,7 @@ import { CLOTHES, LOADS, hindrance, loadStep } from './body.js';
 import { newFire, isLit, flames, addFuel, fireWords, draft, lasts, lastWords } from './fire.js';
 import { Game, isWood } from './game.js';
 import { POCKETS, PACK_LB, allowed, bare, findRoom, sizeOf, stowed } from './carry.js';
-import { clamp } from './rng.js';
+import { hash2, clamp } from './rng.js';
 import { THINK, pick } from './voice.js';
 import { windWords } from './lee.js';
 import { RECIPES, missing } from './recipes.js';
@@ -22,7 +22,7 @@ import { clearEntries, isClear, bushJob } from './clearing.js';
 import { beastEntries, beastMenu, huntNow, inSight } from './hunt.js';
 import { spotEntries } from './moments.js';
 import { careEntries, wearEntries, WEAR } from './hurts.js';
-import { ifHurts } from './injuries.js';
+import { INJURY, ifHurts } from './injuries.js';
 import { wideAwake } from './mind.js';
 import { treeEntries, markMenu, navMakes, mapItem, coalEntry, askHome, skyHelp } from './nav.js';
 import { willowJob, streamSoak, eveningMakes, eveningItem, eveningMenu, carvingLine, tableware, describeCraft } from './evening.js';
@@ -150,6 +150,7 @@ function objectMenu(g, o) {
     if (!small) job('Snap off dead twigs', 2.5, 2.8, () => { take('twigs'); g.give('twigs', 2, g.looseWet('twigs', 0.01)); }, { rep: 'twigs', why: used('twigs') < 2 ? null : 'Nothing dead left in reach', note: 'Goes on top of the tinder, before any real wood', pose: 'reach', sound: 'snap' });
     if (!small) job('Break off dead branches', 2, 3.4, () => { take('dead'); g.give('sticks', 1, g.looseWet('sticks', 0.02)); }, { rep: 'dead', why: used('dead') < 2 ? null : 'The rest are green, or too high', note: 'Firewood that never touched the wet ground', pose: 'reach', sound: 'snap' });
     job(axeIn(g) ? 'Hack off boughs' : edge ? 'Cut boughs' : 'Break off boughs', axeIn(g) ? 0.8 : edge ? 1.2 : 3.5, 3.8, () => { take('boughs'); g._cover = null; g.emit('stripped', o); wearFlake(g); g.give('boughs', 1, clamp(g.fuel.fine * 0.7, 0.05, 0.9)); g.mull('bough', 5, THINK.bough); }, { rep: 'boughs', why: used('boughs') < (small ? 1 : 4) ? null : 'Stripped as high as I can reach', note: small ? '' : 'Keeps going until the low branches are gone or my pack is full', pose: axeIn(g) ? 'chop' : 'reach', sound: axeIn(g) ? 'chop' : 'rustle' });
+    if (!small && INJURY.on) job('Scrape off some resin', 3, 2, () => { take('resin'); g.give('resin', 1); g.gain('plants', 0.03); g.mull('gotResin', 10, THINK.gotResin); }, { why: used('resin') ? 'I’ve had what this one had to give' : hash2(Math.round(o.x * 7), Math.round(o.z * 7), g.world.seed + 71) < 0.45 ? null : 'No wounds in the bark, so no resin on it', note: 'Seals a clean cut, and keeps the rot out', pose: 'reach', sound: 'peel' });
     if (!small) barkFood(g, o, job, used, take, edge);
     if (!small) job('Dig up some roots', 9 / digPower(g) * buried(g, o.x, o.z).k * (1 + 2 * frozenGround(g)), 3.8, () => { take('roots'); g.give('roots', 2, 0.3); }, { rep: 'roots', why: used('roots') < 2 ? null : 'I have dug out what is easy to reach', pose: 'kneel', sound: 'dig' });
     if (small) {

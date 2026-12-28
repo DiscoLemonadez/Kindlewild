@@ -2,6 +2,7 @@
 // frost: white on open ground now, 0 to 1. snow: depth on open ground in metres. ice: thickness on the stream in metres.
 // leaves: share still on the birches and bushes, 1 to 0. bloom: flowers and green plants, 1 to 0. berries: share of fruit still good, 1 to 0.
 // The land is worked out hour by hour, always the same hours, so it comes out the same however fast the clock runs.
+import { dared, venture } from './risk.js';
 import { holdsFood } from './cooking.js';
 import { isCloth, wornOf } from './canvas.js';
 import { bootLeak, drench } from './furs.js';
@@ -189,8 +190,9 @@ export function stepOn(g, x, z, moved, bank) {
   const strain = clamp(1 - (hole ? skinOf(g, hole) : thick) / (HOLDS * (0.75 + 0.25 * (205 + g.load()) / 235)), 0, 1);
   if (strain > 0) {
     if (!g.onThin || g.t - g.onThin.t > 20) {                                  // the first step only groans. An order to walk stops here, so that going on is his own choice
-      g.onThin = { t: g.t, m: 0 }; g.say(THINK.thinIce, 'bad'); g.emit('noise'); if (g.current && g.current.phase === 'walk') g.stop(true);
-    } else { g.onThin.t = g.t; g.onThin.m += moved; if (g.onThin.m > 0.8 && Math.random() < 1 - Math.exp(-moved * strain * strain * 1.1)) { breakThrough(g, x, z, bank); return false; } }
+      const go = venture(g, 'ice'); if (go === 'wait') { if (!g.moment) g.stop(true); return true; }
+      g.onThin = { t: g.t, m: 0 }; if (go === 'push' || go === 'slow') { g.emit('noise'); return true; } g.say(THINK.thinIce, 'bad'); g.emit('noise'); if (g.current && g.current.phase === 'walk') g.stop(true);
+    } else { g.onThin.t = g.t; g.onThin.m += moved; if (g.onThin.m > 0.8 && Math.random() < 1 - Math.exp(-moved * strain * strain * (dared(g, 'ice') === 'slow' ? 0.4 : 1.1))) { breakThrough(g, x, z, bank); return false; } }
   }
   return true;
 }

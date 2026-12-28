@@ -26,11 +26,19 @@ import WALKING from './moments/walking.js';
 import FOOD from './moments/food.js';
 import NIGHT from './moments/night.js';
 import SIGNS from './moments/signs.js';
+import BEAR from './moments/bear.js';
+import WOLVES from './moments/wolves.js';
+import MOOSE from './moments/moose.js';
+import { INJURY } from './injuries.js';
+import { fatal, pledged } from './risk.js';
+import { embolden, learnt, pull } from './haunts.js';
 
-export const ALL = [...WATER, ...SOUNDS, ...FINDS, ...SKY, ...CAMP, ...WINTER, ...WALKING, ...FOOD, ...NIGHT, ...SIGNS];
+export const ALL = [...WATER, ...SOUNDS, ...FINDS, ...SKY, ...CAMP, ...WINTER, ...WALKING, ...FOOD, ...NIGHT, ...SIGNS, ...BEAR, ...WOLVES, ...MOOSE];
 export const MOST = 3;                             // in one day. About two is usual, and there is no least: it is all chance
 const EVERY = 330, RARE = 0.25, GAP = 25, REST = 25 * 1440;     // game minutes: how long between two on average when he is free, the least between two, and before the same one can come again. RARE: how much rarer the ones are that can feed him. Trapping, fishing, gathering and hunting are how he eats
 export const newTales = () => ({ day: 0, n: 0, last: -1e9, seen: {}, spots: [], flags: {} });
+// Something with teeth comes close once in several days at most, however much he leaves lying about.
+export const CLOSE = 3 * 1440; export const braced = g => g.t - (g.tales.flags.danger ?? -1e9) > CLOSE;
 const rnd = Math.random, one = l => l[Math.floor(rnd() * l.length)], call = (v, c) => (typeof v === 'function' ? v(c) : v);
 export const today = g => { const t = g.tales; if (t.day !== g.day) { t.day = g.day; t.n = 0; } return t.n; };
 // Something to eat is offered by chance once a day at most, animals he happens on included.
@@ -66,6 +74,13 @@ export function context(g, a) {
     soak: k => soak(g, k), feet: k => { if (!b.off.boots) b.feet = Math.min(1, b.feet + k); }, chill: k => { b.core = Math.max(Math.min(b.core, 35.8), b.core - Math.min(0.5, k)); }, thaw: k => { b.numb = Math.max(0, b.numb - k); }, freeze: k => { b.numb = Math.min(0.85, b.numb + k); },
     eat: kcal => { b.gut += kcal; b.eaten += kcal; }, drink: l => { b.thirst = Math.max(0, b.thirst - l); }, ill: (k, kind = 'food') => g.infect(k, kind), tear: k => tear(g, k), learn: (k, n) => g.gain(k, n), dull: k => { const s = g.stack('axe') || g.stack('hatchet') || g.stack('knife'); if (s) s.dull = Math.min(1, (s.dull || 0) + k); },
     smell: () => spill(g, g.p.x, g.p.z), wood: (id, n) => g.drop(id, n, g.looseWet(ITEMS[id].fuel)), damp: k => { for (const s of g.pack) s.wet = Math.min(1, (s.wet || 0) + k); }, burn: k => { if (c.fire) c.fire.fire.heat *= k; },
+    // Outcomes of a choice in Hardcore. deadly: true when this is the time it kills him, which is hardly ever.
+    hurt: (kind, part, size) => pledged(g, () => g.hurt(kind, part, size)), deadly: k => pledged(g, () => rnd() < fatal(g, k)),
+    // Another sign of 'bear' or 'wolves' read. True the moment he has worked out where its ground is.
+    sign(who) { if (!learnt(g, who)) return false; const q = g.tales.land[who]; note(g, who, who === 'bear' ? 'The bear’s ground' : 'The wolves’ road', q); return true; },
+    // What something big takes: from food left lying in camp, and from a dead moose.
+    raid(by, n) { for (const t of [...g.things]) { if (!(n > 0)) break; if (!t.items || t.kind === 'cache' || t.kind === 'hoist' || t.type === 'pack' && g.bagNear() === t || Math.hypot(t.x - g.p.x, t.z - g.p.z) > 18) continue; let took = false; for (const s of t.items) if (n > 0 && s.n > 0 && ITEMS[s.id].kcal) { const k = Math.min(n, s.n); s.n -= k; n -= k; took = true; c.lost.push([s.id, k]); } if (took) { t.items = t.items.filter(s => s.n > 0); if (t.items.length || t.type !== 'pile' || t.stack) g.touch(t); else g.removeThing(t); embolden(g, 0.5); } } },
+    gnaw(n) { const t = g.things.filter(t => t.type === 'carcass' && Math.hypot(t.x - g.p.x, t.z - g.p.z) < 45)[0]; if (!t) return; t.eaten = (t.eaten || 0) + n * 9; if (n >= 3 && t.left > 1) t.left--; g.touch(t); },
     flag: (k, v = 1) => (g.tales.flags[k] = v), is: k => g.tales.flags[k], note: (kind, name, at) => note(g, kind, name, at),
   };
   return c;
@@ -99,7 +114,7 @@ export function show(g, scene) {
   g.emit('moment', m);
 }
 export function open(g, scene, { a, free, id, food } = {}) {
-  const t = g.tales; today(g); if (!free) { t.n++; t.last = g.t; if (food) t.fed = g.day; } if (id) t.seen[id] = Math.round(g.t);
+  const t = g.tales; today(g); if (!free) { t.n++; t.last = g.t; if (food) t.fed = g.day; } if (id) { t.seen[id] = Math.round(g.t); if (scene.hard) t.flags.danger = Math.round(g.t); }
   g.moment = { c: context(g, a), a, title: scene.title, lines: [], held: g.current || g.queue.length ? { job: g.current, queue: [...g.queue], x: g.p.x, z: g.p.z } : null, sat: g.sitting, x: g.p.x, z: g.p.z };
   show(g, scene);
 }
@@ -151,8 +166,8 @@ export function stepMoments(g) {
   const q = draw(g); if (q) open(g, q, { id: q.id, food: q.food });
 }
 // What could really happen here and now. At work he only stops for what is loud, close or sudden.
-export function able(g, c = context(g)) { const busy = g.current && g.current.phase === 'work' && g.current.time > 0; const full = fed(g); return ALL.filter(q => (!busy || q.loud) && !(q.food && full) && g.t - (g.tales.seen[q.id] ?? -1e9) > (q.rest ? q.rest * 1440 : REST) && q.when(c)); }
+export function able(g, c = context(g)) { const busy = g.current && g.current.phase === 'work' && g.current.time > 0; const full = fed(g); return ALL.filter(q => (!q.hard || (INJURY.on && braced(g))) && (!busy || q.loud) && !(q.food && full) && g.t - (g.tales.seen[q.id] ?? -1e9) > (q.rest ? q.rest * 1440 : REST) && q.when(c)); }
 export function draw(g) {
-  const l = able(g).map(q => [q, (q.w || 1) * (q.food ? RARE : 1) * (g.tales.seen[q.id] === undefined ? 1 : 0.35)]); let r = rnd() * l.reduce((s, q) => s + q[1], 0);
+  const l = able(g).map(q => [q, (q.w || 1) * (q.food ? RARE : 1) * pull(g, q) * (g.tales.seen[q.id] === undefined ? 1 : 0.35)]); let r = rnd() * l.reduce((s, q) => s + q[1], 0);
   for (const [q, w] of l) if ((r -= w) <= 0) return q; return null;
 }

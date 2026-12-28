@@ -64,7 +64,7 @@ function crept(g, a) {
   const c = g.moment.c, t = one(TWISTS.filter(t => !t.when || t.when(c, a))); g.moment.lines = []; if (t.do) t.do(a); const s = shots(g, a), out = s.slice(0, 1).map(q => as(g, a, q, { label: `${q.label}, now` }));
   const go = (label, min, p, yes, more) => out.push({ label, min, met: 1.4, p, yes: () => { a.nerves = Math.max(0, (a.nerves || 0) - 0.5); return after(g, a, yes); }, no: () => { if (here(g, a) && !runs(a)) hear(g, () => spook(g, a, true)); return after(g, a); }, broke: () => after(g, a), ...more });
   if (t.wind) go('Circle round, back into the wind', 10, clamp(0.5 + c.skill('hunt') * 0.03, 0, 0.85), ['The wind’s in my face again. It never knew.'], { met: 2 });
-  else if (t.hands) go('Warm them under my arms first', 6, 0.7, ['They hurt now. Good. They work.'], { pose: 'stand', yes: () => { g.body.numb = Math.max(0, g.body.numb - 0.25); return after(g, a, ['They hurt now. Good. That means they work.']); } });
+  else if (t.hands) go('Warm them under my arms first', 6, 0.7, ['They hurt now. Good. They work.'], { pose: 'stand', yes: () => { g.body.thawed = 0.5; g.body.numb = Math.max(0, g.body.numb - 0.25); return after(g, a, ['They hurt now. Good. That means they work.']); } });
   else if (t.cramp) go('Shift my weight, very slowly', 2, 0.68, ['There. It didn’t see.'], { pose: 'kneel' });
   else go('Freeze, and wait it out', 5, clamp(0.52 + c.skill('hunt') * 0.03, 0, 0.85), ['A long minute. Then it goes back to what it was doing.'], { pose: 'stand' });
   out.push(leave(g, a, 'Back off, and leave it for another day')); return { title: BEASTS[a.kind].name, text: t.text, choices: out };
@@ -103,7 +103,8 @@ const fetch = (g, at, id) => ({ label: 'Go and pick it up', at, job: { label: 'F
 // ---------- a moose, and thieves ----------
 function moose(g, a) {
   const d = far(a, g.p), warn = a.state === 'warn' || a.alarm > 0.6, back = way(a, g.p), safe = { x: g.p.x + Math.sin(back) * 14, z: g.p.z + Math.cos(back) * 14 }, dry = g.world.bank(safe.x, safe.z) > 0.5, out = [];
-  const settle = (p, yes) => ({ p, yes: () => { a.alarm = 0; if (a.state === 'warn') a.state = 'feed'; g.body.fear = Math.max(0, g.body.fear - 4); return yes; }, no: () => { if (d < 15) { charge(a, d); cry(g, 'crash', a); return { say: 'It’s coming. Move!' }; } hear(g, () => spook(g, a, true)); return null; }, broke: () => null });
+  if (warn) a.dared = true;          // from here on he knows what it can do
+  const settle = (p, yes) => ({ p, yes: () => { a.alarm = 0; if (a.state === 'warn') a.state = 'feed'; g.body.fear = Math.max(0, g.body.fear - 4); return yes; }, no: () => { if (d < 15) { a.dared = true; charge(a, d); cry(g, 'crash', a); return { say: 'It’s coming. Move!' }; } hear(g, () => spook(g, a, true)); return null; }, broke: () => null });
   if (warn) return { title: 'Moose', text: ['Its ears go flat. The hair on its hump stands up. That’s the only warning I’ll get.', 'It’s stopped chewing. It lowers its head and looks straight at me.'], choices: [
     dry && { label: 'Back away, slowly, facing it', min: 2, met: 1.8, at: safe, creep: true, pose: 'stand', ...settle(0.85, { say: ['One step. Another. It goes back to its willows.', 'It lets me go. My knees are water.'], log: 'Backed away from an angry moose' }) },
     { label: 'Get a tree between us', min: 0.6, met: 3, pose: 'stand', ...settle(0.78, { say: ['It can’t work out where I went.', 'It snorts at the tree, and loses interest.'], log: 'Hid from a moose behind a tree' }) },
