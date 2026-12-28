@@ -161,6 +161,23 @@ export class Weather {
     return { phase, full, alt, az, light: full * full * smooth(-0.02, 0.2, alt) };
   }
 
+  // The northern lights: level 0 to 1, and hot, how much pink runs along the lower edge. The same night always has the same ones, behind cloud or not.
+  // On four clear nights in five there is something, mostly a quiet band. On about one in five a burst or two comes late in the evening or after midnight.
+  lights(t) {
+    const dark = smooth(-0.1, -0.22, this.sun(t).alt); if (dark < 0.01) return { level: 0, hot: 0 };
+    const w = this.at(t), clear = (1 - smooth(0.3, 0.75, w.cloud)) * (1 - 0.8 * w.fog) * (1 - smooth(0, 0.1, w.rain + w.snow)); if (clear < 0.01) return { level: 0, hot: 0 };
+    const n = Math.floor((t - 720) / 1440), h = (t - 720) / 60 - n * 24, dice = k => hash2(n, k, this.seed + 4177);          // h counts from noon, so one night is one number
+    if (dice(1) < 0.2) return { level: 0, hot: 0 };
+    let level = (0.12 + 0.2 * dice(2)) * smooth(6, 9, h) * (1 - smooth(16, 18, h)), hot = 0;
+    // A burst: up within a quarter of an hour, running for a while, then slow to fade.
+    const bursts = dice(3) < 0.08 ? 2 : dice(3) < 0.32 ? 1 : 0;
+    for (let i = 0; i < bursts; i++) {
+      const at = 8 + 6.5 * dice(10 + i), long = 0.7 + 1.1 * dice(20 + i), top = 0.55 + 0.45 * dice(30 + i), k = smooth(at, at + 0.25, h) * (1 - smooth(at + long, at + long + 0.8, h));
+      if (k * top > level) { level = k * top; hot = smooth(0.7, 0.95, top) * k; }
+    }
+    return { level: level * dark * clear, hot: hot * dark * clear };
+  }
+
   // Daylight for the date at about 65 degrees north.
   sun(t) {
     const n = Math.floor(t / 1440), hour = (t % 1440) / 60;

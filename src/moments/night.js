@@ -17,10 +17,10 @@ const shove = c => { if (!c.fire) return; const f = c.fire.fire; f.boost = Math.
 const last = c => c.fire && c.fire.fire.pieces.length === 1 && flames(c.fire.fire);
 
 export default [
-  { id: 'night-aurora', w: 4, rest: 12, when: c => clear(c) && c.env.light < 0.1 && (month(c) < 120 || month(c) >= 228),
+  { id: 'night-aurora', w: 4, rest: 12, when: c => c.g.weather.lights(c.g.t).level > 0.4 && c.trees < 0.55,          // only when they are really up there
     title: 'Northern lights', text: ['A green band has come up over the trees. While I look at it, it starts to fold and run.', 'The sky is moving. Green, mostly, with a dirty pink along the bottom edge. No sound to it at all.'],
     choices: c => [
-      { label: 'Stand out in the open and watch it all', min: 40, met: 1.3, pose: 'look', note: 'Cold work, standing still', then: { text: ['It went from one side of the sky to the other and back. I forgot I had feet. Now I remember them.', 'My neck aches and my fingers are stiff. I’d have paid money for that, back when I had some.'], do: c => { c.lift(10); c.chill(0.2); c.freeze(0.12); }, log: 'Stood out in the cold watching the northern lights' } },
+      { label: 'Stand out in the open and watch it all', min: 40, met: 1.3, pose: 'look', sky: true, note: 'Cold work, standing still', then: { text: ['It went from one side of the sky to the other and back. I forgot I had feet. Now I remember them.', 'My neck aches and my fingers are stiff. I’d have paid money for that, back when I had some.'], do: c => { c.lift(10); c.chill(0.2); c.freeze(0.12); }, log: 'Stood out in the cold watching the northern lights' } },
       { label: 'Whistle at it', min: 3, pose: 'stand', note: 'I’ve heard it brings them down after me', then: [
         { text: 'I whistle. A long streamer swings out right over my head. Coincidence. I stop whistling anyway.', do: c => { c.lift(5); c.scare(7); }, log: 'Whistled at the northern lights, and thought better of it' },
         { text: 'It fades out halfway through my tune. I’ve had audiences like that.', do: c => { c.sink(1); c.ease(5); }, log: 'Whistled at the northern lights until they left' } ] },

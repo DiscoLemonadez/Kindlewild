@@ -336,6 +336,10 @@ export const THINK = {
   // ice
   hole: ['Through. Black water, and cold.', 'There’s the water. It’ll skin over by morning.', 'Chips everywhere, and one good hole.'],
   holeAgain: ['Open again. It grew back overnight.', 'Same hole, new lid.', 'There. Easier than cutting a fresh one.'],
+  lightsUp: ['The ground’s gone green. I look up.', 'Oh. Look at that sky.', 'There’s light in the trees, and it isn’t the moon.'],
+  lightsBig: ['I forgot I was cold.', 'No sound to it at all. The whole sky, and not a sound.', 'If this is the last good thing I see out here, fine.'],
+  lightsSmall: ['A green band, just sitting there. Good company.', 'It hardly moves. Neither do I.'],
+  riverGoes: ['The river’s going out. I can hear it grinding from here.', 'The ice is moving. All of it, all at once.', 'There it goes. No more walking across.'],
   thinIce: ['It’s cracking. That won’t hold me.', 'It groaned. Stop. Back up.', 'I can see water moving under there. Too thin.', 'Creaking under my boots. This is a bad idea.'],
   through: ['It broke! Out. Get out. Get out!', 'Water! Can’t breathe, can’t... get to the bank.', 'Through the ice! Out, out, then fire. Right now.'],
   iceThin: ['Thin enough to see through. I wouldn’t put a foot on that.', 'Glassy, with dark water moving under it. No.'],

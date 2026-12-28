@@ -136,9 +136,19 @@ export const HOLDS = 0.1;                          // a hand's breadth bears a m
 // Still water has no such middle. It closes first, all over, and its ice grows half as thick again.
 export function iceAt(g, x, z) {
   const ice = g.season.ice || 0; if (ice < 0.002) return 0;
-  const w = g.world, at = w.stream(x, z), calm = at.d < 0 && at.still ? smooth(0.004, 0.03, ice) : 0;
+  const w = g.world, at = w.stream(x, z); if (!at.still && ice < GOES && breakup(g).run > 0.02) return 0;          // adrift: a floe turns over under a man
+  const calm = at.d < 0 && at.still ? smooth(0.004, 0.03, ice) : 0;
   return Math.max(0, ice * (1 + 0.45 * calm) - (0.06 * smooth(0.1, 1.9, -at.d) + 0.12 * (at.big || 0) * smooth(1.5, 5, -at.d)) * (1 - calm));
 }
+// Spring: the ice rots where it lies, then the river lets go and carries it off in floes within a few days. Still water follows a little later, in place.
+// How far each has got, 0 to 1. In autumn ice this thin is still growing, so the time of year decides.
+const GOES = 0.17;
+export function breakup(g) {
+  const ice = g.season.ice || 0, d = calendar(g.t); if (d < 205 || d > 310 || !(ice > 0)) return { run: 0, still: 0, rot: 0 };
+  return { run: 1 - smooth(0.004, GOES, ice), still: 1 - smooth(0.002, 0.05, ice), rot: 1 - smooth(GOES - 0.02, 0.36, ice) };
+}
+// Autumn: pans of slush ice come down the open middle, more of them each cold night, until they jam and freeze together.
+export const pans = g => { const d = calendar(g.t); return d > 205 && d < 340 ? 0 : smooth(0.003, 0.06, g.season.ice || 0); };
 export const closed = g => (g.season.ice || 0) > 0.07;
 // The skin that has grown back over a hole since it was last open.
 export const skinOf = (g, t) => Math.min(iceAt(g, t.x, t.z), 0.016 * Math.sqrt(Math.max(0, (g.season.fdd || 0) - t.fdd)));
