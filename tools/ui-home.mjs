@@ -9,15 +9,15 @@ const fits = async (w, h, what) => { const r = await run(() => { const f = docum
 const sizes = async (what, list = [[1920, 1080], [1280, 720]]) => { for (const [w, h] of list) { await page.setViewportSize({ width: w, height: h }); await page.waitForTimeout(150); await fits(w, h, what); await snap(`${what}-${w}`); } };
 await page.addInitScript(() => { window.__test = 1; if (!localStorage.getItem('boreal-prefs-v1')) localStorage.setItem('boreal-prefs-v1', '{"sound":0,"quality":"low"}'); });
 
-await open(); ok(/BETA/.test(await text('.beta')), 'BETA banner: ' + (await text('.beta')).replace(/\n/g, ' ')); ok(!await has('.item:has-text("Resume")'), 'nobody has played, so no Resume'); await sizes('first');
-await page.keyboard.press('ArrowDown'); ok(await run(() => /Start Game/.test(document.activeElement.innerText)), 'the arrow keys walk the menu');
+await open(); ok(/BETA/.test(await text('.beta')), 'BETA banner: ' + (await text('.beta')).replace(/\n/g, ' ')); ok(!await has('.item:has-text("Resume")'), 'nobody has played, so no Resume'); ok(/headphones/.test(await text('.sound')), 'and says to play with headphones'); await sizes('first');
+await page.keyboard.press('ArrowDown'); ok(await run(() => /Start Game/i.test(document.activeElement.innerText)), 'the arrow keys walk the menu');
 await item('Load Game'); ok(await page.locator('.slots li').count() === 5 && await page.locator('.slots li.none').count() === 5, 'five empty slots'); await page.keyboard.press('Escape'); ok(await has('.menu'), 'Esc goes back');
 await item('Settings'); ok(await page.locator('.volumes input').count() === 4, 'settings open'); await page.click('#front >> text=Back');
 
 await item('Start Game'); ok(await page.locator('.people button:not(:disabled)').count() === 1 && await page.locator('.people button').count() === 5, 'five people, one of them ready'); ok(/Fall/.test(await text('.times [aria-pressed=true]')), 'fall unless he says otherwise'); await sizes('setup');
 const first = { Spring: ['May 1', 259], Summer: ['June 15', 304], Fall: ['August 15', 0], Winter: ['November 15', 92] }; let n = 0;
 for (const name of ['Winter', 'Spring', 'Summer', 'Fall']) {
-  if (n) await item('Start Game'); n++; await page.click(`.times button:has-text("${name}")`); await page.click('text=Next'); if (n === 1) await sizes('kit'); ok((await text('.who')).includes(first[name][0]), `${name} is ${first[name][0]}`);
+  if (n) await item('Start Game'); n++; await page.click(`.times button:has-text("${name}")`); await page.click('text=Next'); if (n === 1) await sizes('kit'); ok((await text('.who')).toLowerCase().includes(first[name][0].toLowerCase()), `${name} is ${first[name][0]}`);
   await page.fill('#seed', '7'); await page.click('button:has-text("Walk in")'); await playing(); const g = await run(() => ({ day: game.day, came: game.came, corner: document.getElementById('day').textContent })); ok(g.day === 1 && g.came === first[name][1], `${name}: day 1, land day ${g.came}`); ok((await slot(n)).state.came === g.came, `kept in slot ${n}`); await quit();
 }
 ok(/Slot 4, day 1/.test(await text('.item:has-text("Resume")')), 'Resume is the last one played: ' + (await text('.item:has-text("Resume")')).replace(/\n/g, ' ')); await sizes('menu');
