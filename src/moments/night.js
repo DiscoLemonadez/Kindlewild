@@ -72,11 +72,11 @@ export default [
     ] },
 
   { id: 'night-wolves', w: 1.6, when: still, loud: true,
-    title: 'Wolves', text: ['One wolf, a long way off, starts low and climbs. Before it’s done another answers from the other side of me.', 'A howl, then a whole tangle of them from across the valley. They’re talking over my head.'],
+    title: 'Wolves', hear: 'wolves', text: ['One wolf, a long way off, starts low and climbs. Before it’s done another answers from the other side of me.', 'A howl, then a whole tangle of them from across the valley. They’re talking over my head.'],
     choices: [
       { label: 'Howl back', min: 3, pose: 'stand', p: 0.4, note: 'They may answer. I’ve told them where I am',
-        yes: { text: 'A pause. Then all of them at once, both sides. The hair stands up on my arms. I’m grinning like an idiot.', do: c => { c.lift(10); c.scare(9); }, log: 'Howled at the wolves, and they answered' },
-        no: { text: 'They stop. All of them. I’ve ended a conversation, and now I get to listen to the quiet.', do: c => { c.scare(6); c.sink(2); }, log: 'Howled at the wolves and shut them up' } },
+        yes: { hear: 'wolves', text: 'A pause. Then all of them at once, both sides. The hair stands up on my arms. I’m grinning like an idiot.', do: c => { c.lift(10); c.scare(9); }, log: 'Howled at the wolves, and they answered' },
+        no: { hear: 'quiet', text: 'They stop. All of them. I’ve ended a conversation, and now I get to listen to the quiet.', do: c => { c.scare(6); c.sink(2); }, log: 'Howled at the wolves and shut them up' } },
       { label: 'Work out where each one is', min: 15, met: 1.2, pose: 'look', note: 'Good to know, and hard to stop knowing', then: { text: 'Two lots, far apart. I turn my head until each is loudest and fix the lines in my mind. They’re miles off. Miles isn’t much to a wolf.', do: c => { c.learn('hunt', 0.05); c.scare(6); }, log: 'Listened to two packs of wolves answer each other' } },
       { label: 'Pull my collar up and hum', note: 'I won’t hear them, or anything else', then: { say: ['I know one and a half songs. I hummed them both.', 'Hummed until it was only me. They were better.'], do: c => { c.ease(6); c.tire(1); } } },
     ] },
