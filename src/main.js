@@ -29,6 +29,7 @@ import { word, chartOf, addToMap, whereWords } from './nav.js';
 import { drawMap } from './mapview.js';
 import { THINK } from './voice.js';
 import { Card } from './card.js';
+import { clearOf, release } from './saying.js';
 
 const $ = id => document.getElementById(id), PREFS = 'boreal-prefs-v1';
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -95,7 +96,7 @@ function leave() { save(); untie(); card.hide(); playing = false; game = null; $
 
 function showSay({ text, tone }) {
   const p = el('p', { textContent: text, className: tone });
-  $('says').append(p);
+  $('says').append(p); if (menu) queueMicrotask(uncover);
   while ($('says').children.length > 3) $('says').firstChild.remove();
   setTimeout(() => (p.style.opacity = 0), 5500 + text.length * 45); setTimeout(() => p.remove(), 7200 + text.length * 45);
 }
@@ -113,7 +114,9 @@ const mainMenu = home({ el, front, go, html, store, saves, canSave, help, settin
   begin(n, opts) { begin(n, opts); if (!opts.save) { save(); game.say('The sound of the plane fades. Then there is only wind in the spruce.'); } } });
 const letGo = to => { game = null; to(); };                                    // the run on the screen is done with
 
-function help(to) {
+// next: where a new player goes on to, when the game itself opened this on the way in.
+function help(to, next) {
+  store.set('boreal-read', 1);
   const tip = (name, text) => `<section><h3>${name}</h3><p>${text}</p></section>`;
   front(game ? 'wide' : 'wide home', el('h2', { textContent: 'How to play' }), html(`<div class="tips">
     <section class="first"><svg viewBox="0 0 40 56" aria-hidden="true"><path class="lit" d="M20 2 A18 18 0 0 1 38 20 V24 H20 Z"/><rect x="2" y="2" width="36" height="52" rx="18"/><path d="M2 24 H38 M20 2 V24"/></svg><div><h3><kbd>Right-click</kbd> to do anything</h3><p>Right-click a tree, the ground, water, a fire or yourself, and pick from what can be done there. Work goes on until it is done. <kbd>Esc</kbd> stops it, and <kbd>Shift</kbd> lines up the next job.</p></div></section>
@@ -124,7 +127,7 @@ function help(to) {
     ${tip('Time', '<kbd>1</kbd> pauses, <kbd>2</kbd> is normal, <kbd>3</kbd> and <kbd>4</kbd> run faster. The body burns faster too.')}
     ${tip('Saving', 'The game saves by itself, and when you leave. There are five slots, and death empties the one you are in.')}</div>
     <p>There are no meters. Watch the light, and listen to what he thinks.</p>
-    <p class="soft small">Recordings: birds by kvgarlic, stream by gluckose, wind by Felix Blume, bruno.auzet, kyles and David Lagarde, fire by ezwa, wolves by Davyd Betchkal, the National Park Service (Denali), Paresh and Borgory, lake ice by Vrymaa and toban, and rain by alex36917 (<a style="color:inherit" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, trimmed and filtered).</p>`), go('Back', to, true)); back = to;
+    <p class="soft small">Recordings: birds by kvgarlic, stream by gluckose, wind by Felix Blume, bruno.auzet, kyles and David Lagarde, fire by ezwa, wolves by Davyd Betchkal, the National Park Service (Denali), Paresh and Borgory, lake ice by Vrymaa and toban, and rain by alex36917 (<a style="color:inherit" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, trimmed and filtered).</p>`), ...(next ? [el('div', { className: 'acts' }, go('Got it, start my run', next, true), go('Back', to))] : [go('Back', to, true)])); back = to;
 }
 
 // Volume sliders. They can be heard while they are moved, since the forest keeps sounding behind the menu.
@@ -180,7 +183,12 @@ function over({ cause, day }) {
 
 // ---------- right-click menu ----------
 let menu = null, stale = false;
-function closeMenu() { menu = null; clearTimeout(hoverWait); $('ctx').hidden = true; $('ctx').replaceChildren(); view && view.mark(null); }
+// His thoughts step aside for an open menu, and stay off the buttons and the man.
+function uncover() {
+  if (!menu) return; const tight = $('hud').classList.contains('tight'), solid = tight ? [] : ['day', 'wind', 'feel', 'job', 'panel'].map($).concat($('hud').querySelector('nav')).filter(e => !e.hidden);
+  const m = view.toScreen(game.p.x, game.world.height(game.p.x, game.p.z) + 0.9, game.p.z); clearOf($('says'), [...$('ctx').children, ...solid], [{ left: m.x - 40, right: m.x + 40, top: m.y - 50, bottom: m.y + 50 }]);
+}
+function closeMenu() { release($('says')); menu = null; clearTimeout(hoverWait); $('ctx').hidden = true; $('ctx').replaceChildren(); view && view.mark(null); }
 // The menu opens in columns: first what is there, then what can be done with it, then more of the same kind.
 let hoverWait = 0;
 function openMenu(groups, x, y, at) {
@@ -244,7 +252,7 @@ function column(level, { title, note, rows, search }, x, y) {
   const r = col.getBoundingClientRect();
   col.style.left = Math.max(8, Math.min(x, innerWidth - r.width - 8)) + 'px';
   col.style.top = Math.max(8, Math.min(y, innerHeight - r.height - 8)) + 'px';
-  return col;
+  uncover(); return col;
 }
 // Arrow keys move through the columns, and Enter chooses.
 function menuKey(e) {
@@ -419,7 +427,7 @@ function showWind(g) {
 function hud(now) {
   const g = game;
   $('day').textContent = `Day ${g.day}`;
-  showWind(g);
+  uncover(); showWind(g);
   const f = feelings(g.body).sort((a, b) => b.level - a.level).slice(0, 7), roof = sheltered(g.env); if (roof) f.unshift(roof); const load = loadStep(g.who, g.load()); if (load > 1) f.unshift({ level: load - 1, word: LOADS[load][0], note: LOADS[load][1] }); const way = word(g); if (way) f.unshift(way);
   const sig = f.map(x => x.word + x.level + (x === roof ? x.note : '')).join();
   if ($('feel').dataset.sig !== sig) { $('feel').dataset.sig = sig; $('feel').replaceChildren(...f.map(x => el('li', { className: x.level < 0 ? 'calm' : 'l' + x.level }, x.word, el('small', { textContent: x.note })))); }
