@@ -36,7 +36,7 @@ export class Real {
     return { hip: [s * 0.022, -0.008 * Math.abs(s), 0], rh: [r[0], drift(t * 0.4, 3) * 0.03, s * 0.022], rt: [-0.02 + b, 0, -s * 0.02], rc: [-0.02 + b, drift(t * 0.45, 1) * 0.03, -s * 0.012], rn: [-0.04, drift(t * 0.5, 5) * 0.22, 0], uL: [0.13, -0.985, -0.06], uR: [-0.13, -0.985, -0.06], fL: [0.04, -0.95, 0.27], fR: [-0.04, -0.95, 0.27], sL: [0, b * 0.4, 0], sR: [0, b * 0.4, 0] };
   }
 
-  chopping() { const o = {}, x = this.beat; for (const n of [...PARTS, 'wL', 'wR']) o[n] = CHOP[n] ? row(CHOP[n], x, CHOP.n - 1) : [0, 0, 0]; o.theta = row(CHOP.theta, x, CHOP.n - 1, 1)[0]; o.slide = row(CHOP.slide, x, CHOP.n - 1, 1)[0]; o.clear = CHOP.clear ? row(CHOP.clear, x, CHOP.n - 1, 4) : [0, 0, 0, 0]; return o; }
+  chopping() { const o = {}, x = this.beat; for (const n of [...PARTS, 'wL', 'wR']) o[n] = CHOP[n] ? row(CHOP[n], x, CHOP.n - 1) : [0, 0, 0]; o.theta = row(CHOP.theta, x, CHOP.n - 1, 1)[0]; o.slide = row(CHOP.slide, x, CHOP.n - 1, 1)[0]; o.clear = CHOP.clear ? row(CHOP.clear, x, CHOP.n - 1, 5) : [0, 0, 0, 0, 0]; return o; }
 
   update(g, y, dt, what, load, crush) {
     const P = this.who, p = g.p; dt = Math.min(dt, 0.05); this.t += dt; const step = dt;
@@ -122,25 +122,19 @@ export class Real {
     const inside = (p, thick) => { const n = p.clone().applyMatrix4(hipsIn), t = n.y > 0.02 ? p.clone().applyMatrix4(torsoIn) : n, c = t.y > 0.17 ? p.clone().applyMatrix4(chestIn) : t; return Math.max(0, trunk(c, thick), 0.105 + thick - p.distanceTo(headAt)); };
     const arms = [P.armL, P.armR].map(([upper], i) => {
       const hung = top.clone().multiply(P.clavs[i].matrix), s = i ? 'R' : 'L', side = i ? -1 : 1, home = (this.shoulders ||= [P.armL[0].position.clone(), P.armR[0].position.clone()])[i]; upper.position.copy(home);
-      const calm = 1 - (0.36 + 0.12 * load) * ww, u = V(pose['u' + s][0], pose['u' + s][1], pose['u' + s][2] * calm).normalize(), w = V(pose['f' + s][0], pose['f' + s][1] - 0.12 * ww, pose['f' + s][2] * (1 - 0.3 * ww)).normalize(), elbow = home.clone().addScaledVector(u, UPPER), hand = elbow.clone().addScaledVector(w, FORE); hand.x += side * 0.03 * (1 - wc);
-      const pole = elbow.sub(home.clone().lerp(hand, 0.53)).normalize().lerp(V(side * mix(0.14, 0.5, wc), mix(-0.05, -0.85, wc), mix(-1, -0.1, wc)), mix(0.8, 0.65, wc));
+      const calm = 1 - (0.36 + 0.12 * load) * ww, u = V(pose['u' + s][0], pose['u' + s][1], pose['u' + s][2] * calm).normalize(), w = V(pose['f' + s][0], pose['f' + s][1] - 0.12 * ww, pose['f' + s][2] * (1 - 0.3 * ww)).normalize(), elbow = home.clone().addScaledVector(u, UPPER), hand = elbow.clone().addScaledVector(w, FORE); hand.x += side * mix(0.07, 0.1, ww) * (1 - wc);
+      const pole = elbow.sub(home.clone().lerp(hand, 0.53)).normalize().lerp(V(side * mix(0.8, 0.3, wc), mix(-0.05, -0.95, wc), mix(-1, -0.1, wc)), mix(0.9, 0.65, wc));
       return { hung, side, from: home.clone().applyMatrix4(hung), hand: hand.applyMatrix4(hung), pole: pole.applyMatrix4(way(hung)) };
     });
     // Where his elbow goes, turned about the line from shoulder to hand; and how much of the arm is then in his body.
     const elbowAt = (A, hand, turn) => { const d = hand.clone().sub(A.from), l = Math.min(d.length(), UPPER + FORE - 0.004); d.normalize(); const k = (UPPER * UPPER - FORE * FORE + l * l) / (2 * l), r = Math.sqrt(Math.max(0, UPPER * UPPER - k * k)), out = A.pole.clone().addScaledVector(d, -A.pole.dot(d)).normalize().applyAxisAngle(d, turn); return { out, elbow: A.from.clone().addScaledVector(d, k).addScaledVector(out, r) }; };
     const depth = (A, hand, turn) => { const { elbow } = elbowAt(A, hand, turn), on = hand.clone().sub(elbow).normalize(); let most = 0; for (const k of [0.5, 0.65, 0.82, 1]) most = Math.max(most, inside(A.from.clone().lerp(elbow, k), 0.056)); for (const k of [0.25, 0.5, 0.75, 1]) most = Math.max(most, inside(elbow.clone().lerp(hand, k), 0.052 - 0.014 * k)); return Math.max(most, inside(hand.clone().addScaledVector(on, 0.07), 0.03)); };
-    const best = (A, hand) => { let win = [9, 0, 0]; for (let t = -1.8; t <= 1.81; t += 0.2) { const d = depth(A, hand, t), cost = d * 12 + Math.abs(t) * 0.09; if (cost < win[0]) win = [cost, t, d]; } return win; };
-    // An arm that swings free passes beside him. With the axe, how far the hands keep from his chest and how the elbows turn is worked out once for the whole swing and kept with the recording.
-    if (grip && this.probe) this.probe({ beat: this.beat, wc, arms, grip, depth });
-    this.clear ||= { out: [0, 0], turn: [0, 0] }; const ease = 1 - Math.exp(-dt * 22), K = this.clear;
+    // With the axe, how far the hands keep from his chest and which way the elbows point is worked out once for the whole swing and kept with the recording.
+    if (grip && this.probe) this.probe({ beat: this.beat, wc, arms, grip, depth, elbowAt });
     [P.armL, P.armR].forEach(([upper, fore], i) => {
       const A = arms[i], hand = A.hand, round = way(A.hung.clone().invert());
-      if (wc < 1) {
-        let win = 9, wide = 0; for (let f = 0; f <= 0.13; f += 0.02) { const c = best(A, hand.clone().add(V(A.side * f, 0, 0)))[2] * 10 + f; if (c < win) win = c, wide = f; }
-        K.out[i] += (wide - K.out[i]) * ease; hand.x += A.side * K.out[i]; K.turn[i] += (best(A, hand)[1] - K.turn[i]) * ease;
-      }
-      if (grip) hand.lerp(grip.at[i].clone().add(V(C.clear[0], 0, C.clear[1])), wc);
-      const { out } = elbowAt(A, hand, mix(K.turn[i], C ? C.clear[2 + i] : 0, wc));
+      if (grip) hand.lerp(grip.at[i].clone().add(V(C.clear[0], C.clear[1], C.clear[2])), wc);
+      const { out } = elbowAt(A, hand, C ? C.clear[3 + i] * wc : 0);
       upper.rotation.set(0, 0, 0); reach(upper, fore, P.hands[i], hand.clone().applyMatrix4(A.hung.clone().invert()), out.applyMatrix4(round), -1, 1); fore.rotation.y = fore.rotation.z = 0; P.hands[i].rotation.set(0.24 * (1 - wc), 0, A.side * -0.05); if (grip) face(A.hung, upper, fore, P.hands[i], grip.turn, wc);
     });
     if (grip) P.axe.matrix.setPosition(0, -0.075, -grip.slide);
