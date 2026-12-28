@@ -44,13 +44,14 @@ export class Person {
     const bones = nodes.map(n => { const o = new THREE.Bone(); o.name = n.name; o.position.set(...n.at); return (joints[n.name] = o); });
     nodes.forEach((n, i) => n.kids.forEach(k => bones[i].add(bones[k])));
     roots.forEach(i => this.body.add(bones[i]));
-    // His back bends in the middle too. The chest starts at the same point as the torso, so everything on it keeps its place.
-    const chest = joints.chest = this.chest = new THREE.Bone(); chest.name = 'chest'; for (const o of [...joints.torso.children]) chest.add(o); joints.torso.add(chest); this.body.updateMatrixWorld(true);
-    const lower = bent.findIndex(i => nodes[i].name === 'torso'), bend = (o, skeleton) => { bendBack(o.geometry, lower, bent.length, joints.hips.position.y + joints.torso.position.y + 0.205); o.frustumCulled = false; this.body.add(o); o.bind(skeleton, new THREE.Matrix4()); return o; }, skeleton = new THREE.Skeleton([...bent.map(i => bones[i]), chest]);
+    // Joints the model came without: the upper back, a shoulder on each side, and the neck. They start at the same point as the torso, so what hangs on them keeps its place.
+    const more = (name, on, kids) => { const o = joints[name] = new THREE.Bone(); o.name = name; on.add(o); for (const k of kids) o.add(k); return o; }, chest = this.chest = more('chest', joints.torso, [...joints.torso.children]);
+    this.clavs = [more('collar_L', chest, [joints.upper_arm_L]), more('collar_R', chest, [joints.upper_arm_R])]; this.nape = more('neck', chest, [joints.head]); this.body.updateMatrixWorld(true);
+    const lower = bent.findIndex(i => nodes[i].name === 'torso'), bend = (o, skeleton) => { bendBack(o.geometry, lower, bent.length, joints.hips.position.y + joints.torso.position.y); o.frustumCulled = false; this.body.add(o); o.bind(skeleton, new THREE.Matrix4()); return o; }, skeleton = new THREE.Skeleton([...bent.map(i => bones[i]), chest, ...this.clavs, this.nape]);
     for (const n of nodes) for (const p of n.parts) if (p.mat !== 'straps') { const o = bend(new THREE.SkinnedMesh(p.geo, paint(p)), skeleton); o.castShadow = o.receiveShadow = true; all.push(o); }
     // Pack straps lie on the coat he really wears.
     const straps = nodes.flatMap(n => n.parts).find(p => p.mat === 'straps'), hung = joints.pack_mount.position, carried = { ...art.pack, nodes: art.pack.nodes.map(n => (n.name === 'straps_worn' ? { ...n, parts: n.parts.map(p => ({ ...p, geo: straps.geo.clone().translate(-hung.x, -hung.y - joints.torso.position.y - joints.hips.position.y, -hung.z) })) } : n)) };
-    this.worn = drawPack(carried, light, { straps_loose: false }); joints.pack_mount.add(this.worn.group); all.push(...this.worn.meshes);
+    this.worn = drawPack(carried, light, { straps_loose: false }); joints.pack_mount.add(this.worn.group); for (const o of [...this.worn.parts.straps_worn.children]) { o.removeFromParent(); this.worn.meshes.splice(this.worn.meshes.indexOf(o), 1); this.straps = bend(new THREE.SkinnedMesh(straps.geo, o.material), skeleton); this.straps.castShadow = this.straps.receiveShadow = true; all.push(this.straps); }          // the straps give with his shoulders all.push(...this.worn.meshes);
     this.pack = this.worn.group; this.coat = mats.jacket; this.layers = mats; this.skin = mats.skin; this.below = {}; for (const n in mats) if (/trous|pant|leg|jean/i.test(n)) this.below[n] = { m: mats[n], dry: mats[n].color.clone() }; this.leather = mats.boots; if (mats.boots) mats.boots.userData.dry = mats.boots.color.clone(); this.mats = Object.keys(mats); this.torso = joints.torso; this.head = joints.head; this.feet = [joints.foot_L, joints.foot_R];
     this.armL = [joints.upper_arm_L, joints.forearm_L]; this.armR = [joints.upper_arm_R, joints.forearm_R];
     this.hands = [joints.hand_L, joints.hand_R];
@@ -67,7 +68,7 @@ export class Person {
       const s = o.isSkinnedMesh ? bend(new THREE.SkinnedMesh(o.geometry, ghost), skeleton) : new THREE.Mesh(o.geometry, ghost); s.renderOrder = 5; if (!o.isSkinnedMesh) o.add(s);
       return [o, s, ...(this.worn.meshes.includes(o) ? [] : [outline(o, this.body, light)])];
     };
-    const done = all.map(finish); this.hatParts = done.filter(([o]) => o.material === mats.hat).flat(); this.cut = {}; for (const n of ['jacket', 'sweater', 'shirt', 'under', 'pants', 'boots', 'socks']) this.cut[n] = done.filter(([o]) => o.material === mats[n]).flat();
+    const done = all.map(finish); this.strapParts = done.filter(([o]) => o === this.straps).flat(); this.hatParts = done.filter(([o]) => o.material === mats.hat).flat(); this.cut = {}; for (const n of ['jacket', 'sweater', 'shirt', 'under', 'pants', 'boots', 'socks']) this.cut[n] = done.filter(([o]) => o.material === mats[n]).flat();
     // Winter clothes are made the first time he puts them on.
     this.dress = wornClothes(skeleton.bones, all.find(o => o.material === this.coat).geometry, light, (geo, m) => { const o = bend(new THREE.SkinnedMesh(geo, m), skeleton); o.castShadow = o.receiveShadow = true; return finish(o); });
     // What is held in the arms, drawn small against the chest. When sitting or lying, the pack stands alongside.
@@ -166,7 +167,7 @@ export class Person {
     if (['walk', 'stand', 'chop'].includes(what) && !over.length && !back && !this.kneeling.u && !g.plight && g.onRecorded !== false) {          // on his feet he moves as real people do
       const { load, crush } = laden(g); this.real.update(g, y, dt, what, load, crush); this.step = this.real.step;
     } else {
-    this.real.fresh = true; this.chest.rotation.set(0, 0, 0); this.chest.position.set(0, 0, 0); this.legL[0].parent.rotation.set(0, 0, 0); this.rest.forEach(([o, at]) => o.position.copy(at));
+    this.real.fresh = true; for (const o of [this.chest, ...this.clavs, this.nape]) o.rotation.set(0, 0, 0), o.position.set(0, 0, 0); this.legL[0].parent.rotation.set(0, 0, 0); this.rest.forEach(([o, at]) => o.position.copy(at));
     this.kneeling.clear(); this.duck(g, what === 'crawl' ? [] : over, low ? 'low' : 'up', back, dt);
     this.plant(g, y); if (P.cross > 0.01) this.fold(g, y, P.cross); if (back) this.recline(back);
     this.moves.free = over.length ? Math.min(...[0, 0.3, 0.55].map(d => clearance(g, over, px + Math.sin(p.dir) * d, pz + Math.cos(p.dir) * d))) - y : 9; /* the lowest roof between him and his hands */ this.moves.update(g, y, dt, what, seat);
@@ -174,7 +175,7 @@ export class Person {
     }
     this.axe.visible = what === 'chop' && (g.has('axe') || g.has('hatchet'));
     const worn = !g.bag, rest = g.lying || g.sitting || seat || back > 0.02;
-    this.pack.visible = worn && !rest; { const s = this.worn.parts.straps_worn, k = on.parka ? 1.2 : on.vest ? 1.17 : 1; if (s) { s.scale.set(k, 1 + (k - 1) * 0.3, k); s.position.set(0, (1 - k) * 0.04, 0.14 * (1 - k)); } }          // straps lie over the vest
+    this.pack.visible = worn && !rest; for (const o of this.strapParts) o.visible = this.pack.visible; { const s = this.worn.parts.straps_worn, k = on.parka ? 1.2 : on.vest ? 1.17 : 1; if (s) { s.scale.set(k, 1 + (k - 1) * 0.3, k); s.position.set(0, (1 - k) * 0.04, 0.14 * (1 - k)); } }          // straps lie over the vest
     const robe = g.has('robe') && g.stack('robe'); this.dress('shawl', !!robe && !g.moving && low && back < 0.12 && this.down < 0.3 && this.since > 0.25, robe ? robe.wet : 0); this.dress('cover', !!robe && back > 0.6, robe ? robe.wet : 0);
     this.carry(g, worn, rest, what); this.busy(g, seat && a.prop); this.tool(g, what === 'saw' ? 'saw' : what === 'kneel' && a.sound === 'carve' && ['knife', 'stoneknife', 'slateknife'].find(id => g.has(id)));
   }
