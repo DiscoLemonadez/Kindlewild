@@ -729,6 +729,7 @@ function groundMenu(g, spot, near) {
   e.push(lookEntry(g, at));
   e.push({ label: 'Feel the wind', time: 0.15, met: 1.3, at, reach: 0.6, pose: 'look', note: 'Where it comes from, and what stops it here', done: () => g.say(windWords(g)) });
   e.push({ label: 'Check the sky', time: 0.4, met: 1.3, at: null, pose: 'look', note: 'The time of day, the weather to come, and which way is north', done: () => { g.say(g.weather.clock(g.t, b.skills.weather)); g.say(g.weather.read(g.t, b.skills.weather)); skyHelp(g); if (g.t - (b.skyAt ?? -1e9) > 90) { b.skyAt = g.t; g.gain('weather', 0.12); } } });
+  const lit = g.weather.lights(g.t).level; if (lit > 0.14 && g.env.roof.rain < 0.55) e.push({ label: 'Watch the northern lights', time: 15, met: 1.3, at: null, pose: 'look', sky: true, darkOk: true, note: lit > 0.45 ? 'The whole sky is moving. Cold work, standing still' : 'A quiet green band. Cold work, standing still', tick: dt => g.cheer('lights', dt * 0.5 * lit), done: () => g.say(lit > 0.45 ? THINK.lightsBig : THINK.lightsSmall, 'good') });
   viewEntries(g, put, at);
   if (!g.bag) e.push({ label: 'Set my pack down here', time: 0.4, met: 2.4, at, reach: 0.9, pose: 'kneel', sound: 'rustle', note: 'Lighter without it, but what is inside stays here', done: () => g.setPackDown(at.x, at.z) });
   e.push({ label: 'Walk here', time: 0, at, reach: 0.3, done: () => {} });
@@ -740,7 +741,7 @@ const SHELVES = ['Gather', 'Fire and camp', 'Shelter', 'Walls and roofs', 'Hunt 
 const SHELF = { Build: 'Fire and camp', 'A wall, piece by piece': 'Walls and roofs', 'A roof, square by square': 'Walls and roofs', 'Walls and a roof': 'Shelter', Trap: 'Hunt and trap', Hunt: 'Hunt and trap', Clear: 'Clear and dig', Dig: 'Clear and dig', Look: 'Look around' };
 const POSTS = new Set(['post', 'forkpost']), ROOFED = /^String up the tarp|ridgepole/;
 function shelve(e) {
-  for (const q of e) q.in = POSTS.has(q.key) ? 'Walls and roofs' : ROOFED.test(q.label) ? 'Shelter' : /^(Look over this spot|Look and listen for water|Feel the wind|Check the sky)$/.test(q.label) ? 'Look around' : /^Set my pack down/.test(q.label) ? 'Rest' : SHELF[q.in] || q.in;
+  for (const q of e) q.in = POSTS.has(q.key) ? 'Walls and roofs' : ROOFED.test(q.label) ? 'Shelter' : /^(Look over this spot|Look and listen for water|Feel the wind|Check the sky|Watch the northern lights)$/.test(q.label) ? 'Look around' : /^Set my pack down/.test(q.label) ? 'Rest' : SHELF[q.in] || q.in;
   const at = q => { const i = SHELVES.indexOf(q.in); return i < 0 ? SHELVES.length : i; };
   e.sort((a, b) => at(a) - at(b));
 }

@@ -106,7 +106,7 @@ export function choose(g, i) {
   const m = g.moment, q = m && m.scene && m.scene.choices[i]; if (!q || q.why) return false;
   m.scene = null; m.choice = q; m.done = false; g.emit('moment', null);
   if (q.over) { close(g); return true; }
-  const job = q.job ? { ...q.job } : q.min ? { label: q.doing || q.label, time: q.min, met: q.met || 1.6, at: q.at || null, reach: q.reach || 1.2, pose: q.pose || 'look', sound: q.sound, creep: q.creep, basic: true, darkOk: true } : null;
+  const job = q.job ? { ...q.job } : q.min ? { label: q.doing || q.label, time: q.min, met: q.met || 1.6, at: q.at || null, reach: q.reach || 1.2, pose: q.pose || 'look', sound: q.sound, creep: q.creep, sky: q.sky, basic: true, darkOk: true } : null;
   if (!job) { m.done = true; settle(g, m); return true; }
   const done = job.done; job.done = () => { m.done = true; if (done) hear(g, () => done.call(job)); };
   g.current = null; g.queue = []; m.job = job; g.order(job); return true;

@@ -16,7 +16,7 @@ import { POCKETS, PACK_LB, inPack, sizeOf, findRoom, fits, allowed, tryOrder, sp
 import { TRAPS, stepTraps } from './traps.js';
 import { stepWater, waterHints, sapRun } from './finding.js';
 import { deepStep, faceStep, going, shelterAt, stepVisits, treadPlace } from './visits.js';
-import { newSeason, stepSeason, seasonHints, newcomer, dayOf, greenBy, footing, stepOn, roofSnow, snowOn, clearSnow } from './season.js';
+import { newSeason, stepSeason, seasonHints, newcomer, dayOf, greenBy, footing, stepOn, roofSnow, snowOn, clearSnow, breakup } from './season.js';
 import { stepFood, comeDown } from './food.js';
 import { stepWhole, lampBy, lampWarm } from './whole.js'; import { handsCovered, hideCover, bootLeak } from './furs.js';
 import { newBeasts, stepBeasts, moveBeasts } from './animals.js';
@@ -385,7 +385,7 @@ export class Game {
     }
     const moonlit = this.weather.moon(this.t).light * (1 - w.cloud);
     const dark = sun.light < 0.25;
-    const lit = !dark || (fireThing && flames(fireThing.fire) && fire > 9) || this.lampOn || this.candleOn || !!this.glow || moonlit > 0.55;
+    const lit = !dark || (fireThing && flames(fireThing.fire) && fire > 9) || this.lampOn || this.candleOn || !!this.glow || moonlit > 0.55 || this.weather.lights(this.t).level * (1 - roof.rain) > 0.8;          // a strong night of northern lights is bright enough to work by
     this.env = {
       temp, wind, rain, snow, fire: fire + rock.watts, rock, bed, cover, lying, mitts, load: this.load(), dark, lit,
       sun: sun.light > 0.6 && roof.rain < 0.5 ? (1 - w.cloud) * (sun.light) * clamp(Math.sin(Math.max(0, sun.alt)) * 1.8, 0, 1) * (0.35 + 0.65 * c.open) : 0,
@@ -736,6 +736,8 @@ export class Game {
     if (this.lull < 0.45 && env.weather.wind * (1 - this._cover.wind) > 3.5 && !env.roof.name) once('lee', 60, THINK.behindWall);
     if (env.rock.watts > 10 && env.fire - env.rock.watts < 8) once('rockwarm', 30, THINK.rockNight, 'good'); else if (env.rock.rock && this.rocks[env.rock.rock.id].w > 0.12 && env.fire > 20) once('rockfire', 90, THINK.rockFire);
     if (this._cover.bank < 7 && !(this.season.ice > 0.03)) once('stream', 72, THINK.stream);
+    if (!this.asleep && this.env.roof.rain < 0.55 && this.env.dark && this.weather.lights(this.t).level > 0.4) once('lights', 20, THINK.lightsUp, 'good');
+    if (!this.asleep && this._cover.bank < 30 && breakup(this).run > 0.15) once('goes', 2000, THINK.riverGoes);
     waterHints(this, once);
     this.muse(env, b);
   }

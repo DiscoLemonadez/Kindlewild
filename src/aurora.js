@@ -1,24 +1,7 @@
-// The northern lights. How strong they are follows from the night, the hour and the cloud, so a run always has the same ones.
+// The northern lights as they are drawn. How strong they are comes from Weather.lights in src/weather.js.
 // They light the land from above, stand mirrored in open water and bare ice, and fill the sky when he looks up.
 // Real: seen on about four clear nights in five at Fairbanks, mostly as a quiet band. The strong ones come in bursts, and light the snow well enough to walk by.
 import * as THREE from 'three';
-import { hash2, clamp, smooth } from './rng.js';
-
-// Everything about tonight's lights at time t: level 0 to 1, and hot, how much pink runs along the lower edge.
-export function auroraAt(weather, t) {
-  const w = weather.at(t), dark = smooth(-0.1, -0.22, weather.sun(t).alt), clear = (1 - smooth(0.3, 0.75, w.cloud)) * (1 - 0.8 * (w.fog || 0)) * (1 - smooth(0, 0.1, w.rain + (w.snow || 0)));
-  if (dark * clear < 0.01) return { level: 0, hot: 0 };
-  const n = Math.floor((t - 720) / 1440), h = (t - 720) / 60 - n * 24, dice = k => hash2(n, k, weather.seed + 4177);          // h counts from noon, so one night is one number
-  if (dice(1) < 0.2) return { level: 0, hot: 0 };
-  let level = (0.12 + 0.2 * dice(2)) * smooth(6, 9, h) * (1 - smooth(16, 18, h)), hot = 0;
-  // A burst: up within a quarter of an hour, running for a while, then slow to fade.
-  const bursts = dice(3) < 0.3 ? 2 : dice(3) < 0.62 ? 1 : 0;
-  for (let i = 0; i < bursts; i++) {
-    const at = 8 + 6.5 * dice(10 + i), long = 0.7 + 1.1 * dice(20 + i), k = smooth(at, at + 0.25, h) * (1 - smooth(at + long, at + long + 0.8, h)), top = 0.55 + 0.45 * dice(30 + i);
-    if (k * top > level) { level = k * top; hot = smooth(0.7, 0.95, top) * k; }
-  }
-  return { level: clamp(level, 0, 1) * dark * clear, hot: hot * dark * clear };
-}
 
 // uAur: level, pink, time. Shared by the sky and the water.
 export const aurora = { uAur: { value: new THREE.Vector3() } };

@@ -4,6 +4,7 @@ const out = process.argv[2] || '/tmp/dawn', want = process.argv.slice(3); fs.mkd
 const FALL = { snow: 0, leaves: .55, bloom: .3, berries: .5, ice: 0, frost: .35, water: 9 }, SPRING = { snow: 0, leaves: .03, bloom: 0, berries: 0, frost: 0, water: 0 };
 // day, hour, air in F, zoom, where, season
 const ALL = { clear: [30, 8.3, 48, 46, 'shore', FALL], mist: [30, 8.3, 30, 46, 'shore', FALL], thin: [30, 8.3, 38, 46, 'shore', FALL], lifting: [30, 9.6, 34, 46, 'shore', FALL], mistriver: [30, 8.4, 30, 40, 'river', FALL],
+  shelf: [54, 13, 28, 42, 'river', { ...SPRING, leaves: 0, snow: .01, ice: .02 }], pans: [62, 13, 22, 42, 'river', { ...SPRING, leaves: 0, snow: .06, ice: .05 }], narrowing: [82, 13, 10, 42, 'river', { ...SPRING, leaves: 0, snow: .16, ice: .14 }], closed: [130, 13, 0, 42, 'river', { ...SPRING, leaves: 0, snow: .45, ice: .42 }],
   rotten: [255, 14, 50, 42, 'river', { ...SPRING, ice: .16 }], crack: [262, 14, 50, 42, 'river', { ...SPRING, ice: .095 }], going: [262, 14, 50, 42, 'river', { ...SPRING, ice: .06 }], last: [262, 14, 50, 42, 'river', { ...SPRING, ice: .02 }], lakeice: [262, 14, 50, 46, 'shore', { ...SPRING, ice: .022 }] };
 await page.goto(base + '/test.html?seed=' + (process.env.SEED || 7)); await page.waitForFunction('window.ready', null, { timeout: 60000 });
 await page.evaluate(() => {

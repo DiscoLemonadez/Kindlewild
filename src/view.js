@@ -18,14 +18,14 @@ import { lightFigure, outlineThing, thingLine } from './figure.js';
 import { look as lookOf, blend } from './looks.js';
 import { Grade } from './grade.js';
 import { painted, season, LAND, SNOW, whiten } from './paint.js';
-import { auroraAt, aurora, makeSky, CURTAINS } from './aurora.js';
-import { Steam, steamAt, breakup, spring, FLOES, ICE_OUT } from './steam.js';
+import { aurora, makeSky, CURTAINS } from './aurora.js';
+import { Steam, steamAt, spring, FLOES, ICE_OUT, PANS } from './steam.js';
 import { Sight } from './sight.js';
 import { Alive } from './alive.js';
 import { Beasts } from './beasts.js';
 import { quarry } from './hunt.js';
 import { MarkMap } from './marks.js';
-import { newSeason, treeTone, autumnBy, greenBy } from './season.js';
+import { newSeason, treeTone, autumnBy, greenBy, breakup, pans, iceAt } from './season.js';
 import * as T from './textures.js';
 import { isRoof, under, bedSpot } from './shelter.js';
 import './shadows.js';
@@ -212,15 +212,16 @@ export class View {
   // ---------- land ----------
   buildTile(cx, cz) {
     const w = this.g.world, n = CELLS, s = CHUNK / n, x0 = cx * CHUNK, z0 = cz * CHUNK, row = n + 3;
-    const H = new Float32Array(row * row), B = new Float32Array(row * row), still = new Float32Array(row * row);
+    const H = new Float32Array(row * row), B = new Float32Array(row * row), still = new Float32Array(row * row), thin = new Float32Array(row * row);
     for (let j = 0; j < row; j++) for (let i = 0; i < row; i++) {
       const x = x0 + (i - 1) * s, z = z0 + (j - 1) * s;
       const at = w.stream(x, z), d = at.d;
       H[j * row + i] = w.height(x, z, at); still[j * row + i] = at.still ? at.calm ?? -1 : 0;          // -1 on a pond, 1 out on the lake, falling to 0 where the river runs in
+      thin[j * row + i] = at.still ? 0 : 0.06 * smooth(0.1, 1.9, -d) + 0.12 * (at.big || 0) * smooth(1.5, 5, -d);          // how much thinner its ice is here than at the bank, as in iceAt
       B[j * row + i] = d > 0 && d < 12 ? d * 1.4 / w.gravel(x, z, at.inside) : d;      // stretched, so the gravel is as wide as it is here
     }
     const pos = new Float32Array((n + 1) ** 2 * 3), nor = new Float32Array(pos.length), mix = new Float32Array((n + 1) ** 2 * 4), lie = new Float32Array((n + 1) ** 2 * 4), idx = [], places = w.places;
-    const wet = [], calm = [], wpos = [], widx = [];
+    const wet = [], calm = [], lean = [], wpos = [], widx = [];
     const lookup = new Int32Array((n + 1) ** 2).fill(-1);
     for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) {
       const k = j * (n + 1) + i, q = (j + 1) * row + i + 1, x = x0 + i * s, z = z0 + j * s;
@@ -231,7 +232,7 @@ export class View {
       if (i < n && j < n) { const a = k, b = k + 1, c = k + n + 2, d = k + n + 1; idx.push(a, d, b, b, d, c); }
     }
     // Water covers only the cells that are wet.
-    const vert = (i, j) => { const k = j * (n + 1) + i; if (lookup[k] < 0) { lookup[k] = wpos.length / 3; wpos.push(x0 + i * s, 0, z0 + j * s); wet.push(-H[(j + 1) * row + i + 1]); calm.push(still[(j + 1) * row + i + 1]); } return lookup[k]; };
+    const vert = (i, j) => { const k = j * (n + 1) + i; if (lookup[k] < 0) { lookup[k] = wpos.length / 3; wpos.push(x0 + i * s, 0, z0 + j * s); wet.push(-H[(j + 1) * row + i + 1]); calm.push(still[(j + 1) * row + i + 1]); lean.push(thin[(j + 1) * row + i + 1]); } return lookup[k]; };
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
       const q = (j + 1) * row + i + 1;
       if (Math.min(H[q], H[q + 1], H[q + row], H[q + row + 1]) < 0.02) { const a = vert(i, j), b = vert(i + 1, j), c = vert(i + 1, j + 1), d = vert(i, j + 1); widx.push(a, d, b, b, d, c); }
@@ -245,7 +246,7 @@ export class View {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(wpos, 3)); g.setAttribute('aDepth', new THREE.Float32BufferAttribute(wet, 1)); g.setAttribute('aCalm', new THREE.Float32BufferAttribute(calm, 1));
       // How far across its stream each spot is, so that floes follow the bends, and how big a floe that stream can carry.
-      const run = []; for (let i = 0; i < wpos.length; i += 3) { const X = wpos[i], Z = wpos[i + 2], k = calm[i / 3] ? null : w.nearest(X, Z); run.push(k === null ? 0 : X - w.riverCentre(k, Z), k !== null && w.isRiver(k, Z) ? 2.9 : 1.15); } g.setAttribute('aRun', new THREE.Float32BufferAttribute(run, 2));
+      const run = []; for (let i = 0; i < wpos.length; i += 3) { const X = wpos[i], Z = wpos[i + 2], k = calm[i / 3] ? null : w.nearest(X, Z); run.push(k === null ? 0 : X - w.riverCentre(k, Z), k !== null && w.isRiver(k, Z) ? 2.9 : 1.15, lean[i / 3]); } g.setAttribute('aRun', new THREE.Float32BufferAttribute(run, 3));
       g.setAttribute('normal', new THREE.Float32BufferAttribute(wpos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3)); g.setIndex(widx);
       tile.water = new THREE.Mesh(g, this.waterMat); tile.water.receiveShadow = true; tile.water.renderOrder = 2;
       this.scene.add(tile.water); tile.steam = this.steam.over(g);
@@ -610,9 +611,9 @@ export class View {
     const m = new THREE.MeshPhysicalMaterial({ roughness: 0.4, specularIntensity: 0.3, transparent: true, depthWrite: false });
     m.onBeforeCompile = s => {
       Object.assign(s.uniforms, shared, aurora, spring, { uFrom: this.fromAt, uNoise: { value: this.noiseTex }, uEye: this.eyeAt });
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aDepth, aCalm; attribute vec2 aRun; varying float vD, vCalm; varying vec2 vRun; varying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvD = aDepth; vCalm = aCalm; vRun = aRun; vW = position;');
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aDepth, aCalm; attribute vec3 aRun; varying float vD, vCalm; varying vec3 vRun; varying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvD = aDepth; vCalm = aCalm; vRun = aRun; vW = position;');
       s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying float vD, vCalm; varying vec3 vW; uniform sampler2D uNoise; uniform float uTime, uIce, uSnow; uniform vec3 uSky; float rip, gIce, calm0, gSnow = 0.0; uniform vec3 uAur, uEye; uniform vec4 uBreak; uniform vec2 uFrom; varying vec2 vRun;' + FLOES + CURTAINS(26))
+        .replace('#include <common>', '#include <common>\nvarying float vD, vCalm; varying vec3 vW; uniform sampler2D uNoise; uniform float uTime, uIce, uSnow; uniform vec3 uSky; float rip, gIce, calm0, gSnow = 0.0; uniform vec3 uAur, uEye; uniform vec4 uBreak; uniform vec2 uFrom; uniform float uPans; varying vec3 vRun;' + FLOES + CURTAINS(26))
         .replace('#include <color_fragment>', `
           vec2 flow = vec2(0.02, -0.11) * uTime;
           float a = texture2D(uNoise, vW.xz * vec2(0.50, 0.21) + flow).r, b = texture2D(uNoise, vW.xz * vec2(1.15, 0.52) + flow * 1.7 + 0.4).g;
@@ -626,13 +627,14 @@ export class View {
           c = mix(c + uSky * (0.030 + 0.16 * (1.0 - 0.68 * clear) * smoothstep(0.54, 0.70, rip)), vec3(0.62, 0.68, 0.66), foam * 0.6);
           vec3 wet = c; gIce = 0.0; float clearness = mix(mix(0.58, 0.95, deep), mix(0.72, 0.97, smoothstep(0.05, 0.6, vD)), calm) * smoothstep(0.0, 0.05, vD);
           // Ice grows out from the shallows. A dark lead stays open over the deepest water until it is thick.
-          if (uIce > 0.0002) { vec4 slow = texture2D(uNoise, vW.xz * 0.09), quick = texture2D(uNoise, vW.xz * 0.41); float reach = uIce * 3.6 + smoothstep(0.03, 0.09, uIce) + calm * smoothstep(0.004, 0.03, uIce) * (4.0 + 7.0 * clear), over = reach - vD - 0.012 + ((slow.r - 0.5) * 0.55 + (quick.g - 0.5) * 0.22) * min(1.0, reach * 2.2);
+          if (uIce > 0.0002) { vec4 slow = texture2D(uNoise, vW.xz * 0.09), quick = texture2D(uNoise, vW.xz * 0.41); float reach = uIce * 3.6 + smoothstep(0.03, 0.09, uIce) + calm * smoothstep(0.004, 0.03, uIce) * (4.0 + 7.0 * clear), over = mix((uIce - vRun.z) * 3.2 + ((slow.r - 0.5) * 0.17 + (quick.g - 0.5) * 0.07) * min(1.0, uIce * 14.0) - 0.004, reach - vD - 0.012 + ((slow.r - 0.5) * 0.55 + (quick.g - 0.5) * 0.22) * min(1.0, reach * 2.2), calm);          // running water: as thick as it is to walk on
             gIce = smoothstep(0.0, 0.022, over);
             vec3 sheet = mix(vec3(0.115, 0.185, 0.215), vec3(0.245, 0.320, 0.350), smoothstep(0.40, 0.62, slow.b * 0.6 + quick.r * 0.4));
             sheet = mix(sheet, vec3(0.36, 0.44, 0.48), 0.6 * (1.0 - smoothstep(0.02, 0.10, over)));                                       // new ice is white at its lip
             float crack = 1.0 - smoothstep(0.004, 0.013, abs(texture2D(uNoise, vW.zx * 0.055 + 0.21).g - 0.5)); sheet = mix(sheet, vec3(0.46, 0.53, 0.57), crack * 0.45 * smoothstep(0.05, 0.3, over));
             float drift = smoothstep(0.30, 0.70, slow.g * 0.55 + quick.b * 0.45); gSnow = smoothstep(drift * 0.07, drift * 0.07 + 0.03, uSnow) * smoothstep(0.05, 0.22, over) * 0.96;
             c = mix(c, sheet, gIce); clearness = mix(clearness, 0.97, gIce); rip *= 1.0 - gIce; }
+          if (uPans > 0.001 && calm < 0.5) ${PANS}
           if (uBreak.w > 0.001) ${ICE_OUT}
           diffuseColor.rgb = c; diffuseColor.a = clearness;`)
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.62, gIce);')
@@ -861,7 +863,7 @@ export class View {
 
   // How strong the northern lights are now, and where their curtains have got to. They come and go gently, whatever the clock does.
   northern(dt) {
-    const g = this.g, to = this.lights || auroraAt(g.weather, g.t), u = aurora.uAur.value, jump = this.lights || Math.abs(g.t - (this.auroraAt ?? -1e9)) > 20, k = jump ? 1 : 1 - Math.exp(-dt * 0.9);
+    const g = this.g, to = this.lights || g.weather.lights(g.t), u = aurora.uAur.value, jump = this.lights || Math.abs(g.t - (this.auroraAt ?? -1e9)) > 20, k = jump ? 1 : 1 - Math.exp(-dt * 0.9);
     this.auroraAt = g.t; u.x = lerp(u.x, to.level, k); u.y = lerp(u.y, to.hot, k); u.z = (u.z + dt * (0.5 + 0.9 * u.x)) % 4096; return { level: u.x, hot: u.y };
   }
 
@@ -869,7 +871,7 @@ export class View {
   seasons(dt) {
     const s = { ...newSeason(), ...(this.g.season || {}) }, y = this.year, k = y ? 1 - Math.exp(-dt * 1.6) : 1; if (!y) this.year = { ...s }; else for (const n in s) if (Number.isFinite(s[n])) y[n] = Math.abs(s[n] - y[n]) < 1e-5 ? s[n] : lerp(y[n] ?? s[n], s[n], k);
     const now = this.year, was = this.filledAt; season.uSnow.value = now.snow; season.uFrost.value = now.frost; season.uLeaves.value = now.leaves; season.uBloom.value = now.bloom; season.uGreen.value = greenBy(this.g.t); season.uIce.value = now.ice;
-    { const b = breakup(this.g), u = spring.uBreak.value; u.set(lerp(u.x, b.run, k), lerp(u.y, b.still, k), u.z + dt * (0.35 + 0.35 * b.run), lerp(u.w, b.rot, k)); this.fromAt.value.set(this.back.x, this.back.z); }
+    { const b = breakup(this.g), u = spring.uBreak.value; spring.uPans.value = lerp(spring.uPans.value, pans(this.g), k); u.set(lerp(u.x, b.run, k), lerp(u.y, b.still, k), (u.z + dt * (0.45 + 0.35 * b.run)) % 4000, lerp(u.w, b.rot, k)); this.fromAt.value.set(this.back.x, this.back.z); }
     if (was && (Math.abs(was.leaves - now.leaves) > 0.02 || Math.abs(was.bloom - now.bloom) > 0.02 || Math.abs(was.berries - now.berries) > 0.05 || (was.snow !== now.snow && Math.abs(Math.min(0.15, was.snow) - Math.min(0.15, now.snow)) > 0.004))) this.lastFill = null;
   }
   snowing(dt, w, day) {
@@ -952,9 +954,16 @@ export class View {
     this.falling = this.falling.filter(f => !f.done);
     this.rainU.uC.value.set(this.focus.x, this.focus.y - 4, this.focus.z); this.rainU.uS.value = this.zoom * 1.5 + 8; this.flakeU.uC.value.copy(this.rainU.uC.value); this.flakeU.uS.value = 72;
     this.lightPeople(dt); thingLine(this.person.light, innerWidth, innerHeight, 1.3 * (STYLE.line || 1));
-    if (this.grading) { this.air(dt); this.see(dt); this.lineOn(dt); this.select.step(dt || 0.016); this.grading.u.uLine.value = 1.5 * this.r.getPixelRatio(); if (this.gaze) this.lookUp(); else this.grading.render(this.scene, this.cam); } else this.r.render(this.scene, this.cam);
+    if (this.grading) { this.air(dt); this.see(dt); this.lineOn(dt); this.select.step(dt || 0.016); this.grading.u.uLine.value = 1.5 * this.r.getPixelRatio(); this.liftHead(dt); if (this.gaze) this.lookUp(); else this.grading.render(this.scene, this.cam); } else this.r.render(this.scene, this.cam);
   }
 
+  // While he stands and watches the sky, the view goes with his eyes: it darkens for a moment, like a blink, and opens on the other picture.
+  liftHead(dt) {
+    const g = this.g, a = g.current, up = !!(a && a.sky && a.phase === 'work' && !g.moment?.scene), u = this.grading.u;
+    if (this.held !== g) { this.held = g; this.gaze = null; this.blink = 0; }
+    if (up !== !!this.gaze) { this.blink = Math.min(1, (this.blink || 0) + Math.max(dt, 0.016) / 0.45); if (this.blink === 1) this.gaze = up ? { yaw: this.yaw + Math.PI, pitch: 0.38, off: 10, high: 2.2, fov: 74 } : null; } else this.blink = Math.max(0, (this.blink || 0) - Math.max(dt, 0.016) / 0.7);
+    if (this.blink > 0) u.uExposure.value *= 1 - this.blink * this.blink * (3 - 2 * this.blink);
+  }
   // What he sees when he lifts his head: the camp and the trees from low behind him, and the whole sky over them.
   lookUp() {
     const e = this.eye, z = this.gaze, u = this.grading.u, p = this.g.p, x = p.x - Math.sin(z.yaw) * z.off, zz = p.z - Math.cos(z.yaw) * z.off, open = shared.uOpenSize.value, kept = open.map(o => o.clone());
@@ -965,9 +974,9 @@ export class View {
     for (const n in was) u[n].value = was[n]; u.uSee.value.z = see; this.grading.pick = pick; this.dome.visible = false; open.forEach((o, i) => o.copy(kept[i]));
   }
 
-  // Where his feet are: the ground, or the ice once it bears over that depth of water. The same reach as in the water's picture.
+  // Where his feet are: the ground, or the ice once it bears over that depth of water. The same thickness as in the water's picture.
   footing(x, z) { if (this.g.onLog) { const q = logUnder(this.g, x, z); if (q) return logTop(this.g, q); }
-    const h = this.g.world.height(x, z), ice = season.uIce.value; return h < 0 && ice > 0.03 ? lerp(h, 0, smooth(-h - 0.04, -h + 0.06, ice * 3.6 + smooth(0.03, 0.09, ice)) * smooth(0.03, 0.07, ice)) : h; }
+    const h = this.g.world.height(x, z); return h < 0 && season.uIce.value > 0.015 ? lerp(h, 0, smooth(0.015, 0.04, iceAt(this.g, x, z))) : h; }
   // Height of the ground as drawn, read from the pieces of land already built. Much quicker than working it out again.
   groundAt(x, z) {
     const cx = Math.floor(x / CHUNK), cz = Math.floor(z / CHUNK), L = this._tile, t = L && L.cx === cx && L.cz === cz && this.tiles.has(L.key) ? L : (this._tile = this.tiles.get(cx + ',' + cz));
