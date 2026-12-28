@@ -1,7 +1,8 @@
 // Trusting the ice: trying it with a pole first, and getting out again when it breaks.
 import { THINK } from './voice.js';
 import { iceAt, HOLDS } from './season.js';
-import { depthAt, out, staff, FATAL } from './ford.js';
+import { depthAt, out, staff } from './ford.js';
+import { asking, dared, fatal, pledged } from './risk.js';
 import { clamp } from './rng.js';
 
 const TOOL = ['pole', 'spear', 'axe', 'hatchet', 'digstick', 'spade', 'stone'];
@@ -29,7 +30,7 @@ function step(g, real) {
   q.grip += real * haul(g) * (trying ? 1 : 0.4) * (0.75 + Math.random() * 0.5);
   if (q.for > 2.5 && !q.told) { q.told = true; g.say(g.bag || g.load() < 40 ? THINK.kick : THINK.kickPack, 'bad'); }
   if (q.grip >= 1) {
-    if (Math.random() < FATAL.ice * (g.bag ? 0.5 : 1)) { g.plight = null; g.end('ice'); return; }      // the pack drags him under. Without it the odds are half
+    if (Math.random() < (asking(g) && dared(g, 'ice') ? pledged(g, () => fatal(g, 'ice')) : fatal(g, 'ice')) * (g.bag ? 0.5 : 1)) { g.plight = null; g.end('ice'); return; }      // the pack drags him under. Without it the odds are half
     g.stop(true); g.plight = { kind: 'crawl', pose: 'crawl', pts: [out(g, q.x, q.z)], speed: 1.3, back: true, end: h => { h.onThin = null; h.say(THINK.hauled, 'bad'); } };
   }
 }

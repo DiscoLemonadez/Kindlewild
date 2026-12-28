@@ -2,8 +2,8 @@
 import { ifHurts } from './injuries.js';
 export const ITEMS = {
   // gear, with prices in starting points
-  axe:     { name: 'Axe', lb: 3.5, gear: 5, edge: 2, chop: true, info: 'Fells and splits.' + ifHurts(' The most dangerous thing out here to slip with.', ' Nothing else out here does as much with one swing.') },
-  saw:     { name: 'Folding saw', lb: 0.9, gear: 4, chop: true, info: ifHurts('Cuts wood with less effort and risk than an axe.', 'Cuts wood with less effort than an axe.') + ' It can’t split.' },
+  axe:     { name: 'Axe', lb: 3.5, gear: 5, edge: 2, chop: true, get info() { return 'Fells and splits.' + ifHurts(' The most dangerous thing out here to slip with.', ' Nothing else out here does as much with one swing.'); } },
+  saw:     { name: 'Folding saw', lb: 0.9, gear: 4, chop: true, get info() { return ifHurts('Cuts wood with less effort and risk than an axe.', 'Cuts wood with less effort than an axe.') + ' It can’t split.'; } },
   knife:   { name: 'Belt knife', lb: 0.5, gear: 3, edge: 1, info: 'For carving, feather sticks and cutting boughs.' },
   ferro:   { name: 'Ferro rod', lb: 0.15, gear: 4, info: 'Throws hot sparks, even damp. It still needs dry tinder. I keep it on a cord round my neck.' },
   tarp:    { name: 'Tarp', lb: 2.6, gear: 3, info: 'A dry roof in minutes. No warmth of its own.' },
@@ -130,7 +130,8 @@ export const ITEMS = {
   seine:   { name: 'Drag net', lb: 2.2, tool: true, info: 'A strip of mesh between two sticks, with stones tied along the bottom. Walked through narrow water, it sweeps up what is there.' },
   drymeat: { name: 'Dried meat', lb: 0.12, kcal: 240, info: 'Light, hard, and it keeps.' },
   dryfish: { name: 'Dried fish', lb: 0.12, kcal: 235, info: 'Stiff as a board, and it keeps.' },
-  peat:    { name: 'Peat moss', lb: 0.4, info: 'Soaks up many times its own weight.' + ifHurts(' On a wound it keeps things clean.') },
+  peat:    { name: 'Peat moss', lb: 0.4, get info() { return 'Soaks up many times its own weight.' + ifHurts(' On a wound it keeps things clean.'); } },
+  resin:   { name: 'Spruce resin', lb: 0.05, info: 'Sticky, sharp-smelling lumps off a spruce. Warmed soft and spread on a clean cut, it seals it and keeps the rot out.' },
   tin:     { name: 'Old tin can', lb: 0.2, holds: 0.7, metal: true, info: 'Rusty on the outside, sound on the inside. It can stand right in the coals.' },
   berries: { name: 'Blueberries', lb: 0.22, kcal: 57, water: 0.08, info: 'Sweet, and gone too soon. Berries alone won’t keep anyone going.' },
   cranberries:{ name: 'Lowbush cranberries', lb: 0.22, kcal: 46, water: 0.08, info: 'Sour enough to make my eyes water. They keep for months.' },

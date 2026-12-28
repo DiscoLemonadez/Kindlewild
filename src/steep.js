@@ -2,7 +2,8 @@
 import { THINK } from './voice.js';
 import { KINDS } from './world.js';
 import { tear } from './hurts.js';
-import { staff, FATAL } from './ford.js';
+import { staff } from './ford.js';
+import { asking, dared, fatal, pledged, told, venture } from './risk.js';
 import { remember } from './journal.js';
 import { clamp, smooth } from './rng.js';
 
@@ -36,7 +37,9 @@ export function onSlope(g, x, z, dx, dz, moved, on) {
   if (a.s < 0.27 || g.world.bank(x, z) < 0) return;
   const risk = slipRisk(g, a.s, q.up < 0, g.movePace);
   if (risk > 0.006) g.mull('steep', 1.5, a.s > 0.9 ? THINK.sheer : slippery(g) > 0.6 ? THINK.slick : THINK.steep);
-  if (rnd() < 1 - Math.exp(-risk * m)) slip(g, x, z);
+  // Where a slip would be a real fall, he is asked before he goes on.
+  if (risk > 0.012 && a.s > 0.5) { const go = venture(g, 'slope'); if (go === 'wait') { if (!g.moment) g.stop(true); return; } }
+  if (rnd() < 1 - Math.exp(-risk * (asking(g) && dared(g, 'slope') === 'slow' ? 0.4 : 1) * m)) { if (asking(g) && dared(g, 'slope')) pledged(g, () => slip(g, x, z)); else slip(g, x, z); }
 }
 // The way a sliding body goes from here: straight down, until the ground levels out or something stops it.
 export function slideFrom(g, x, z) {
@@ -57,17 +60,17 @@ export function slip(g, x, z) {
     return;
   }
   g.stop(true); g.emit('noise'); g.say(THINK.falling, 'bad'); b.fear = Math.min(100, b.fear + 10);
-  g.plight = { kind: 'slide', pose: 'slide', pts: q.pts, speed: 1.5, most: q.sheer > 1.4 ? 9 : 5, back: true, end: h => land(h, q) };
+  g.plight = { kind: 'slide', pose: 'slide', pts: q.pts, speed: 1.5, most: q.sheer > 1.4 ? 9 : 5, back: true, end: g.pledged ? h => pledged(h, () => land(h, q)) : h => land(h, q) };
 }
 // How badly it ends: by how far he came down, how sheer it was, and what stopped him. Only the worst can kill, and hardly ever.
 export function land(g, q, luck = rnd()) {
   const bad = clamp((q.drop - 0.6) / 5 * (0.55 + 0.45 * Math.min(1.6, q.sheer)) + (q.hit && q.hit !== 'water' ? 0.18 : 0) + (luck - 0.5) * 0.45, 0, 1), foot = rnd() < 0.5 ? 'footL' : 'footR', side = rnd() < 0.5 ? 'L' : 'R';
   remember(g, 'close', 'fall'); g.emit('noise'); if (g.season.snow > 0.05) g.body.worn.jacket = Math.min(0.6, g.body.worn.jacket + 0.12);
-  if (bad >= 0.68 && rnd() < FATAL.fall) return g.end('fall');
+  if (bad >= 0.68 && rnd() < fatal(g, 'fall')) return g.end('fall');
   if (bad < 0.12) return g.say(THINK.slidOk);
   tear(g, 0.15 + bad * 0.3);
-  if (bad < 0.38) { g.hurt('bruise', ['legL', 'legR', 'armL', 'armR'][Math.floor(rnd() * 4)], 0.25 + bad); if (rnd() < 0.4) g.hurt('cut', 'hand' + side, 0.15 + bad * 0.6); return g.say(THINK.fell, 'bad'); }
+  if (bad < 0.38) { g.hurt('bruise', ['legL', 'legR', 'armL', 'armR'][Math.floor(rnd() * 4)], 0.25 + bad); if (rnd() < 0.4) g.hurt('cut', 'hand' + side, 0.15 + bad * 0.6); return g.say(told(g, 'fell'), 'bad'); }
   g.hurt('sprain', foot, bad < 0.68 ? 0.3 + bad * 0.6 : 0.95); g.hurt('bruise', bad < 0.68 ? 'leg' + side : 'chest', 0.3 + bad * 0.5);
   if (bad >= 0.68) { g.hurt('cut', rnd() < 0.5 ? 'head' : 'arm' + side, 0.35 + bad * 0.3); g.body.mood = Math.max(0, g.body.mood - 8); }
-  g.say(bad < 0.68 ? THINK.fellHard : THINK.fellBad, 'bad');
+  g.say(told(g, bad < 0.68 ? 'fellHard' : 'fellBad'), 'bad');
 }

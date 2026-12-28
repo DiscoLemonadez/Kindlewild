@@ -29,6 +29,7 @@ import { word, chartOf, addToMap, whereWords } from './nav.js';
 import { drawMap } from './mapview.js';
 import { THINK } from './voice.js';
 import { Card } from './card.js';
+import { Opening } from './opening.js';
 import { clearOf, release } from './saying.js';
 
 const $ = id => document.getElementById(id), PREFS = 'boreal-prefs-v1';
@@ -111,7 +112,13 @@ const go = (text, fn, main) => el('button', { className: 'go' + (main ? ' main' 
 const html = s => { const t = document.createElement('template'); t.innerHTML = s; return t.content; };
 
 const mainMenu = home({ el, front, go, html, store, saves, canSave, help, settings, back: fn => { back = fn; },
-  begin(n, opts) { begin(n, opts); if (!opts.save) { save(); game.say('The sound of the plane fades. Then there is only wind in the spruce.'); } } });
+  begin(n, opts) { if (opts.save) return begin(n, opts); const walkIn = () => { begin(n, opts); save(); game.say('The sound of the plane fades. Then there is only wind in the spruce.'); }; if (window.__test && !window.__opening) walkIn(); else flyIn(opts, walkIn); } });          // checks go straight to the run
+// The plane sets him down first. There is no run yet while it plays, so leaving the page then leaves nothing behind.
+let scene = null;
+function flyIn(opts, then) {
+  game = null; $('front').hidden = true; document.body.classList.remove('card'); setCursor($('view'), 'arrow'); sound.start();
+  scene = new Opening(view, sound, opts, () => { scene = null; then(); }); if (window.__test) window.scene = scene;
+}
 const letGo = to => { game = null; to(); };                                    // the run on the screen is done with
 
 // next: where a new player goes on to, when the game itself opened this on the way in.
@@ -173,7 +180,7 @@ function askFlare() {
 }
 function over({ cause, day }) {
   untie(); card.hide(); saves.drop(slot); unread = 0; playing = false; closeMenu(); closePanel(); $('hud').hidden = true; $('night').hidden = true;
-  const why = { cold: 'The cold took you. Near the end it did not even feel cold.', thirst: 'Your body ran out of water.', hunger: 'There was nothing left to burn.', fall: 'It was one bad step, and a long way down.', river: 'The river took your feet, and then it held you under.', ice: 'The ice kept breaking under your hands. In the end you could not pull yourself out.', tapout: `You dug out the flare, sat with it a long time, and fired it. ${RESCUE}`, flare: `The flare went up red over the trees and hung there. ${RESCUE}` }[cause];
+  const why = { cold: 'The cold took you. Near the end it did not even feel cold.', thirst: 'Your body ran out of water.', hunger: 'There was nothing left to burn.', fall: 'It was one bad step, and a long way down.', river: 'The river took your feet, and then it held you under.', ice: 'The ice kept breaking under your hands. In the end you could not pull yourself out.', moose: 'It went over you once, and then it turned round.', maul: 'You had seen where it was going, and you went on. The bear only did what bears do.', wolves: 'There were more of them than you had counted.', fester: 'It was only a cut. It went bad, and then the fever took the rest.', tapout: `You dug out the flare, sat with it a long time, and fired it. ${RESCUE}`, flare: `The flare went up red over the trees and hung there. ${RESCUE}` }[cause];
   const home = cause === 'flare' || cause === 'tapout', all = diary(game), last = all.at(-1);
   if (!home && all.length > 1 && !last.text.length) all.pop();
   if (home) last.text = [...last.text, 'I fired the flare. I’m going home.'];
@@ -335,6 +342,7 @@ function setSpeed(x) { speed = x; view.speed = sound.speed = x; if (game) game.s
 addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT' && e.key !== 'Escape') return;
   const k = e.key.toLowerCase();
+  if (scene) { if (k === 'escape' || k === ' ' || k === 'enter') { e.preventDefault(); scene.skip(); } return; }
   if (k === 'escape') {
     if (panels.drag) panels.stop(); else if (menu) closeMenu(); else if (tying && tying.open) tying.close(); else if (card.up && playing) pause(); else if (panel) closePanel(); else if (!$('front').hidden) { if (back) back(); } else if (playing && (game.current || game.sitting || game.lying)) { if (game.asleep) game.wake('I sit up in the dark.'); else game.stop(); } else if (playing) pause();
     return;
@@ -451,6 +459,7 @@ function tick(now) {
     for (let i = speed; i > 0 && playing && game; i--) game.update(dt);
     if (unread && playing && !card.up && !game.asleep && !game.over) morning();
   }
+  if (scene) { scene.frame(dt); if (scene && !scene.wait) view.frame(dt, false); watchSpeed(ms); return; }
   if (tying && !tying.frame(dt)) untie();
   if (game && playing) {
     if (tying && tying.open) {

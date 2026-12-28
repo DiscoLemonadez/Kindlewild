@@ -170,6 +170,7 @@ export function stepBody(b, env, met, dt, asleep) {
   const chill = smooth(36.5, 34.5, b.core) || 0;
   const coldHands = clamp((46 - env.temp + env.wind * 0.8 - env.fire * 0.35 - (met > 3 ? 10 : 0)) / 45, 0, 0.7) * (1 - 0.7 * (env.mitts || 0));
   b.numb = clamp(Math.max(clamp((36.4 - b.core) / 2.2, 0, 1), coldHands * (0.6 + wetness(b) * 0.7 + smooth(25, -5, env.temp) * 0.5 * (1 - 0.7 * (env.mitts || 0)))), 0, 1);
+  if (b.thawed > 0) { b.numb *= 1 - 0.75 * smooth(0, 0.4, b.thawed); b.thawed = Math.max(0, b.thawed - h); }          // he has just warmed them against his skin (hours left)
 
   // ---- mind ----
   const alone = env.dark ? (env.lit ? -4 : 9) : -7;
@@ -196,7 +197,7 @@ export const sprained = b => (b.hurts || []).some(q => q.kind === 'sprain' && q.
 // One hurt in words: how bad, and what to do about it.
 export function hurtWords(q) {
   const c = q.cover > 0;
-  if (q.kind === 'sprain') return [q.size > 0.45 ? 2 : 1, c ? 'Twisted, but wrapped. It needs rest.' : 'Twisted and swollen. It should be wrapped and rested.'];
+  if (q.kind === 'sprain') return [q.size > 0.45 ? 2 : 1, q.splint ? 'Splinted. I can hobble on it, but it needs rest.' : c ? 'Twisted, but wrapped. It needs rest.' : 'Twisted and swollen. It should be wrapped and rested.'];
   if (q.kind === 'bruise') return [q.size > 0.45 ? 2 : 1, q.size > 0.45 ? 'Badly bruised. It hurts to breathe on it.' : 'Bruised black and blue.'];
   if (q.kind === 'frost') return [q.size > 0.45 ? 3 : 2, q.size > 0.45 ? 'Hard, white and waxy. Frozen skin.' : 'White patches that sting. Frostnip.'];
   const what = { cut: 'Cut', burn: 'Burned', blister: 'Blistered' }[q.kind];

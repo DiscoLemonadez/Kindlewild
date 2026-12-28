@@ -2,7 +2,7 @@
 const gut = (c, p, k) => { if (c.roll(p)) c.ill(k); };          // old meat and raw bark: often fine, sometimes not
 const day = c => c.light > 0.35 && !c.sitting;
 export default [
-  { id: 'bear-scat', food: true, w: 3, when: c => day(c) && c.berries && c.bank > 2,
+  { id: 'bear-scat', of: 'bear', food: true, w: 3, when: c => day(c) && c.berries && c.bank > 2,
     title: 'Bear scat', text: ['A heap of bear scat the size of my hat, blue with berries and still shiny.', 'Bear scat. Mostly blueberries, hardly chewed, and no flies on it yet. That’s fresher than I’d like.'],
     choices: c => [
       { label: 'Follow the pushed-down brush back to its berries', doing: 'Looking for the bear’s berries', min: 25, met: 3.5, p: 0.45, note: 'It knows a good patch. It may also be fond of it',
@@ -22,10 +22,10 @@ export default [
       c.has('axe') && { label: 'Cut a mark of my own on the next tree', min: 4, met: 4, pose: 'chop', sound: 'chop', note: 'Good for me, less so for the axe',
         then: { say: 'Lower than his, but neater. Now we both live here. The pitch won’t come off the blade.', do: c => { c.lift(5); c.dull(0.04); }, log: 'Cut my mark beside a bear’s' } },
       { label: 'Remember the tree, and swing wide of it', min: 15, met: 3.8, note: 'The long way, through deadfall',
-        then: { say: 'Over and under logs the whole way round. But I know where he keeps his post.', do: c => { c.note('bear', 'The tree the bear clawed'); c.ease(3); c.tire(4); } } },
+        then: { say: 'Over and under logs the whole way round. But I know where he keeps his post.', do: c => { c.note('bear', 'The tree the bear clawed'); c.sign('bear'); c.ease(3); c.tire(4); } } },
     ] },
 
-  { id: 'wolf-kill', food: true, w: 2, rest: 45, when: c => day(c) && c.bank > 3,
+  { id: 'wolf-kill', of: 'wolves', food: true, w: 2, rest: 45, when: c => day(c) && c.bank > 3,
     title: 'What the wolves left', text: ['Wolves had a moose here. There’s a cage of ribs, some hoofs, and hair trampled over everything. Ravens have cleaned up since.', 'A moose, or the parts of one nobody could swallow. Wolf tracks all round it, over each other. It smells, but not as badly as it might.'],
     choices: c => [
       { label: 'Grab the one whole leg bone and go', min: 3, met: 3, pose: 'kneel', note: 'Quick, heavy, and I’d carry the smell',
