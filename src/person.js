@@ -51,7 +51,7 @@ export class Person {
     for (const n of nodes) for (const p of n.parts) if (p.mat !== 'straps') { const o = bend(new THREE.SkinnedMesh(p.geo, paint(p)), skeleton); o.castShadow = o.receiveShadow = true; all.push(o); }
     // Pack straps lie on the coat he really wears.
     const straps = nodes.flatMap(n => n.parts).find(p => p.mat === 'straps'), hung = joints.pack_mount.position, carried = { ...art.pack, nodes: art.pack.nodes.map(n => (n.name === 'straps_worn' ? { ...n, parts: n.parts.map(p => ({ ...p, geo: straps.geo.clone().translate(-hung.x, -hung.y - joints.torso.position.y - joints.hips.position.y, -hung.z) })) } : n)) };
-    this.worn = drawPack(carried, light, { straps_loose: false }); joints.pack_mount.add(this.worn.group); for (const o of [...this.worn.parts.straps_worn.children]) { o.removeFromParent(); this.worn.meshes.splice(this.worn.meshes.indexOf(o), 1); this.straps = bend(new THREE.SkinnedMesh(straps.geo, o.material), skeleton); this.straps.castShadow = this.straps.receiveShadow = true; all.push(this.straps); }          // the straps give with his shoulders all.push(...this.worn.meshes);
+    this.worn = drawPack(carried, light, { straps_loose: false }); joints.pack_mount.add(this.worn.group); for (const o of [...this.worn.parts.straps_worn.children]) { o.removeFromParent(); this.worn.meshes.splice(this.worn.meshes.indexOf(o), 1); this.straps = bend(new THREE.SkinnedMesh(straps.geo, o.material), skeleton); this.straps.castShadow = this.straps.receiveShadow = true; all.push(this.straps); } all.push(...this.worn.meshes);          // the straps give with his shoulders
     this.pack = this.worn.group; this.coat = mats.jacket; this.layers = mats; this.skin = mats.skin; this.below = {}; for (const n in mats) if (/trous|pant|leg|jean/i.test(n)) this.below[n] = { m: mats[n], dry: mats[n].color.clone() }; this.leather = mats.boots; if (mats.boots) mats.boots.userData.dry = mats.boots.color.clone(); this.mats = Object.keys(mats); this.torso = joints.torso; this.head = joints.head; this.feet = [joints.foot_L, joints.foot_R];
     this.armL = [joints.upper_arm_L, joints.forearm_L]; this.armR = [joints.upper_arm_R, joints.forearm_R];
     this.hands = [joints.hand_L, joints.hand_R];
@@ -74,12 +74,19 @@ export class Person {
     // What is held in the arms, drawn small against the chest. When sitting or lying, the pack stands alongside.
     this.props = props; this.held = new THREE.Group(); this.held.position.set(0, 0.2, 0.3); this.held.scale.setScalar(0.72); this.chest.add(this.held); this.heldAs = '';
     this.beside = null; this.packAs = '';
-    this.pose = {}; this.kneeling = new Kneeling(this); this.moves = new Moves(this); this.real = new Real(this); this.rest = [this.legL[0].parent, this.armL[0], this.armR[0], joints.pack_mount].map(o => [o, o.position.clone()]); this.kneeling.home = this.legL[0].parent.position.z;
+    this.pose = {}; this.kneeling = new Kneeling(this); this.moves = new Moves(this); this.joints = skeleton.bones; this.real = new Real(this); this.rest = [this.legL[0].parent, this.armL[0], this.armR[0], joints.pack_mount].map(o => [o, o.position.clone()]); this.kneeling.home = this.legL[0].parent.position.z;
     this.phase = 0;
     scene.add(this.group);
   }
 
+  // Between the two ways of moving he goes from the pose he was in to the next one, not in one jump.
+  before() { this.were ||= [this.group, this.body, ...this.joints].map(o => ({ o, p: o.position.clone(), q: o.quaternion.clone() })); for (const w of this.were) { w.p.copy(w.o.position); w.q.copy(w.o.quaternion); } }
+  after(real, dt) {
+    if (this.wasReal !== undefined && this.wasReal !== real) { this.change = 1; for (const w of this.were) { (w.fp ||= w.p.clone()).copy(w.p); (w.fq ||= w.q.clone()).copy(w.q); } } this.wasReal = real;
+    if (!this.change) return; this.change = Math.max(0, this.change - dt / 0.2); const k = this.change * this.change * (3 - 2 * this.change); for (const w of this.were) { if (w.o !== this.group) w.o.position.lerp(w.fp, k); w.o.quaternion.slerp(w.fq, k); }
+  }
   update(g, y, dt) {
+    this.before();
     const p = g.p, a = g.current, work = a && a.phase === 'work' && a.time > 0, off = g.body.off;
     this.phase += dt;
     const top = off.jacket ? (off.sweater ? (off.shirt ? 'under' : 'shirt') : 'sweater') : 'jacket';
@@ -164,7 +171,8 @@ export class Person {
     this.armL[0].rotation.set(-P.aL, 0, P.sL); this.armR[0].rotation.set(-P.aR, 0, P.sR);
     this.armL[1].rotation.x = -P.eL; this.armR[1].rotation.x = -P.eR;
     this.legL[0].rotation.set(-P.lL, 0, 0); this.legR[0].rotation.set(-P.lR, 0, 0); this.legL[1].rotation.x = P.kL; this.legR[1].rotation.x = P.kR;
-    if (['walk', 'stand', 'chop'].includes(what) && !over.length && !back && !this.kneeling.u && !g.plight && g.onRecorded !== false) {          // on his feet he moves as real people do
+    const real = ['walk', 'stand'].includes(what) && !over.length && !back && !this.kneeling.u && !g.plight && g.onRecorded !== false;
+    if (real) {          // walking and standing, he moves as real people do
       const { load, crush } = laden(g); this.real.update(g, y, dt, what, load, crush); this.step = this.real.step;
     } else {
     this.real.fresh = true; for (const o of [this.chest, ...this.clavs, this.nape]) o.rotation.set(0, 0, 0), o.position.set(0, 0, 0); this.legL[0].parent.rotation.set(0, 0, 0); this.rest.forEach(([o, at]) => o.position.copy(at));
@@ -173,6 +181,7 @@ export class Person {
     this.moves.free = over.length ? Math.min(...[0, 0.3, 0.55].map(d => clearance(g, over, px + Math.sin(p.dir) * d, pz + Math.cos(p.dir) * d))) - y : 9; /* the lowest roof between him and his hands */ this.moves.update(g, y, dt, what, seat);
     this.kneeling.update(g, y, dt, what === 'kneel' || what === 'saw' || what === 'crawl', what === 'crawl');
     }
+    this.after(real, dt);
     this.axe.visible = what === 'chop' && (g.has('axe') || g.has('hatchet'));
     const worn = !g.bag, rest = g.lying || g.sitting || seat || back > 0.02;
     this.pack.visible = worn && !rest; for (const o of this.strapParts) o.visible = this.pack.visible; { const s = this.worn.parts.straps_worn, k = on.parka ? 1.2 : on.vest ? 1.17 : 1; if (s) { s.scale.set(k, 1 + (k - 1) * 0.3, k); s.position.set(0, (1 - k) * 0.04, 0.14 * (1 - k)); } }          // straps lie over the vest
