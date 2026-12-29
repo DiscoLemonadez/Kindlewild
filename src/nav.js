@@ -101,7 +101,7 @@ export function veer(g, dx, dz, len) {
 }
 
 // ---------- in words ----------
-const how = d => (d < 60 ? 'close by' : d < 160 ? 'a short walk' : d < 400 ? 'a good walk' : d < 1000 ? 'a long walk' : 'a very long way');
+export const how = d => (d < 60 ? 'close by' : d < 160 ? 'a short walk' : d < 400 ? 'a good walk' : d < 1000 ? 'a long walk' : 'a very long way');
 /** The way he believes something lies, as an angle, and how far. */
 export function guess(g, to) {
   const n = g.nav, x = to.x - g.p.x - n.err[0], z = to.z - g.p.z - n.err[1], off = n.sure < UNSURE ? (1 - n.sure / UNSURE) * 1.9 * (hash2(Math.floor(g.t / 45), 9, g.seed + 74) - 0.5) * 2 : 0;

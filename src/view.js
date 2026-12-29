@@ -1,4 +1,6 @@
 // Draws the world live. The camera always looks down at the same tilt; the player can zoom, and turn it in eighths of a circle.
+import { Visit } from './visit.js';
+import { lying, onPlane, planeThing } from './pickup.js';
 import { covering, roofedBy } from './roofing.js';
 import { drawBlaze } from './blazeart.js';
 import { logUnder, logTop } from './ford.js';
@@ -117,7 +119,7 @@ export class View {
     this.person = new Person(this.scene, art, this.props);
     this.makeRain(); this.makeSnowfall(); this.makeSmoke(); this.makeHighlight();
     this.select = new Select(); this.grading = Grade.works(this.r) ? new Grade(this.r, this.noiseTex) : null; if (this.grading) this.grading.pick = this.select;      // without it, the plain picture is shown
-    this.sight = new Sight(); this.alive = new Alive(this); this.beasts = new Beasts(this); this.time = 0;
+    this.sight = new Sight(); this.alive = new Alive(this); this.beasts = new Beasts(this); this.visit = new Visit(this); this.time = 0;
     this.dome = makeSky(); this.scene.add(this.dome); this.eye = new THREE.PerspectiveCamera(62, 1, 0.3, 400); this.gaze = null;          // gaze: { yaw, pitch } while he is looking up at the sky
     this.falling = [];
     this.lastFill = null;
@@ -162,7 +164,7 @@ export class View {
     this.thingMeshes.clear();
     for (const f of this.falling) this.scene.remove(f.group);
     this.falling = [];
-    this.g = g; if (this.falls) this.falls.dispose(); this.falls = new Falls(g.world, this.scene, this.noiseTex, season.uIce); this.year = null; this.thawed = new Map(); this.sight.forget(); this.alive.forget(); this.beasts.forget(); g.shows = (x, z) => { const q = this.toScreen(x, this.groundAt(x, z), z); return q.x > innerWidth * 0.03 && q.x < innerWidth * (0.97 - 2 * this.slideTo) && q.y > innerHeight * 0.04 && q.y < innerHeight * 0.94; }; g.sees = this.grading ? (x, z) => this.sight.seen(x, z) : null; this.vista = 0; this.windShown = undefined;
+    this.g = g; if (this.falls) this.falls.dispose(); this.falls = new Falls(g.world, this.scene, this.noiseTex, season.uIce); this.year = null; this.thawed = new Map(); this.sight.forget(); this.alive.forget(); this.beasts.forget(); this.visit.forget(); g.shows = (x, z) => { const q = this.toScreen(x, this.groundAt(x, z), z); return q.x > innerWidth * 0.03 && q.x < innerWidth * (0.97 - 2 * this.slideTo) && q.y > innerHeight * 0.04 && q.y < innerHeight * 0.94; }; g.sees = this.grading ? (x, z) => this.sight.seen(x, z) : null; this.vista = 0; this.windShown = undefined;
     this.lastFill = null;
     this.focus.set(g.p.x, g.world.height(g.p.x, g.p.z), g.p.z); this.slide = this.slideTo = 0; this.slid.set(0, 0, 0);
     for (const t of g.things) this.syncThing(t);
@@ -713,7 +715,7 @@ export class View {
   point(o) {
     let what = null;
     if (o && !Array.isArray(o)) {
-      const made = o.type ? this.thingMeshes.get(o.id) : this.beasts.shown.get(o.id), parts = this.M[o.kind + o.variant];
+      const made = o.type === 'plane' ? this.visit.on && this.visit : o.type ? this.thingMeshes.get(o.id) : this.beasts.shown.get(o.id), parts = this.M[o.kind + o.variant];
       if (made) what = { id: o.id, group: made.group };
       else if (parts) what = { id: o.kind + o.x + ',' + o.z, of: o, parts: parts.filter(p => !p.berries), gone: World.stripped(o), matrix: new THREE.Matrix4().fromArray(View.place(o, o.y, o.kind === 'rock' ? o.scale * 0.8 : o.scale)) };
     }
@@ -762,6 +764,7 @@ export class View {
     const reach = { hut: 1.5, trunk: 1.4, post: 0.7, fire: 0.95, boots: 0.4, trap: 0.9, pit: 0.85, pile: 0.9, pack: 0.6, bed: 1.1, stump: 0.6, carcass: 1.7 };
     // A roof hangs above the ground, so pointing at the cloth counts as well as pointing at what is under it.
     const lift = 1.6 / this.back.y, roof = { x: at.x + this.back.x * lift, z: at.z + this.back.z * lift };
+    if (lying(g)) for (let y = 0.3; y < 2.4; y += 0.5) if (onPlane(g, at.x + this.back.x * y / this.back.y, at.z + this.back.z * y / this.back.y)) { things.push([0.2, planeThing(g)]); break; }
     for (const t of g.things) {
       if (t.type === 'wall') {          // its face counts, up to the top
         if (Math.hypot(t.x - at.x, t.z - at.z) > 4) continue; const c = Math.cos(t.rot), s = Math.sin(t.rot), up = t.done ? 1.7 : 0.2; let hit = false;
@@ -941,7 +944,7 @@ export class View {
     this.updateFires(dt);
     { const w = g.env.weather, d = this.look, sun = g.weather.sun(g.t), jump = Math.abs(g.t - (this.steamAt ?? -1e9)) > 20, from = shared.uGust.value; this.steamAt = g.t; this.steam.step(dt, steamAt(g), { x: from.x * (0.4 + w.wind * 0.35), y: from.y * (0.4 + w.wind * 0.35) }, smooth(0.02, 0.22, sun.alt), MIST.copy(d.mistC).multiplyScalar(lerp(0.75, 1.15, sun.light)), GLOW.copy(this.sun.color).multiplyScalar(1.5), sun.alt > -0.05 ? 1 - smooth(0.12, 0.4, sun.alt) : 0, jump); }
     { const u = shared.uGust.value; this.alive.frame(dt, u.x, u.y, this.gust || 0); }
-    this.beasts.frame(dt);
+    this.beasts.frame(dt); this.visit.frame(dt);
     this.marks.update(g.marks, p.x, p.z);
     for (const f of this.falling) {
       f.v += Math.sin(f.a) * 3.4 * dt; f.a += f.v * dt;

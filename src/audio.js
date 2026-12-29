@@ -131,7 +131,7 @@ export class Sound {
     this.idle.g.gain.setTargetAtTime(power * 6, c.currentTime, 0.18); this.idle.s.playbackRate.setTargetAtTime(0.55 + 0.45 * turn, c.currentTime, 0.1);
   }
   pass(n, from, vol, fade) { const c = this.ctx, s = c.createBufferSource(), g = c.createGain(); s.buffer = this.plane[n]; g.gain.value = 0; g.gain.setTargetAtTime(vol, c.currentTime, fade); s.connect(g); g.connect(this.part.nature); s.start(0, from); return { s, g }; }
-  arrive() { if (this.on && this.plane) this.coming = this.pass('plane_in', 1, 0.9, 0.3); }
+  arrive(loud = 1) { if (this.on && this.plane) this.coming = this.pass('plane_in', 1, 0.9 * loud, 0.3); }
   touchdown(feet) {
     if (feet === 'floats') { this.burst({ type: 'lowpass', freq: 2600, q: 0.3, len: 4.2, vol: 0.34, slide: 0.18, soft: 0.12, to: this.part?.nature }); this.burst({ freq: 700, q: 0.5, len: 1.2, vol: 0.3, slide: 0.5, soft: 0.05, to: this.part?.nature }); }
     else if (feet === 'skis') this.burst({ freq: 1500, q: 0.4, len: 4.6, vol: 0.2, slide: 0.3, soft: 0.2, to: this.part?.nature });
@@ -139,7 +139,7 @@ export class Sound {
   }
   crank() { for (let i = 0; i < 5; i++) this.burst({ type: 'lowpass', freq: 260, q: 1.5, len: 0.12, vol: 0.3, delay: i * 0.19, soft: 0.02, to: this.part?.nature }); }
   // It opens up and goes, and is heard for a long time after it is out of sight. late: only the end of that.
-  leave(late) { if (!this.on || !this.plane) return; if (this.coming) this.coming.g.gain.setTargetAtTime(0, this.ctx.currentTime, 0.2); this.pass('plane_out', late ? 22 : 0, late ? 0.7 : 1, late ? 1 : 0.2); }
+  leave(late, loud = 1) { if (!this.on || !this.plane) return; if (this.coming) this.coming.g.gain.setTargetAtTime(0, this.ctx.currentTime, 0.2); this.pass('plane_out', late ? 22 : 0, (late ? 0.7 : 1) * loud, late ? 1 : 0.2); }
   // Nothing of it is kept once it has gone.
   flown() { if (this.idle) { this.idle.g.gain.setTargetAtTime(0, this.ctx.currentTime, 0.2); this.idle.s.stop(this.ctx.currentTime + 2); this.idle = null; } this.plane = this.coming = null; this.ready = false; }
 

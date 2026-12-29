@@ -2,6 +2,7 @@
 // The same day always reads the same: which line he picks comes from the forest's number and the day.
 import { ITEMS } from './items.js';
 import { dateOf } from './starts.js';
+import { countWord, firstWord } from './pickup.js';
 import { opens, part, heads, phrase, worstCold, underWhat, spell } from './journal.js';
 
 const once = a => a.map((t, i) => { const v = /^(brought down|caught) /.exec(t); return v && i && a[i - 1].startsWith(v[0]) ? t.slice(v[0].length) : t; });          // the verb once for a run of animals
@@ -46,7 +47,7 @@ export function entry(g, day) {
   if (!lived(d)) return { day, date, text: [] };
   // The sky, and what he did.
   const sky = d.m < 60 ? null : d.s > 20 && d.s >= d.r ? (d.s > d.m * 0.4 ? 'snow' : 'flakes') : d.r > 5 ? (d.r > d.m * 0.4 ? 'rain' : d.r > 60 ? 'showers' : 'shower') : d.c < d.m * 0.1 ? 'blue' : d.c < d.m * 0.35 ? 'clear' : d.c < d.m * 0.7 ? 'some' : 'gray';
-  const a = []; if (day === 1) a.push('They set me down, and then it was just me and the trees.'); if (TENS[day]) a.push(TENS[day]); if (sky) a.push(pick(SKY[sky]));
+  const a = []; if (day === 1) a.push(g.pickup ? firstWord(g) : 'They set me down, and then it was just me and the trees.'); if (TENS[day] && !countWord(g, day)) a.push(TENS[day]); if (sky) a.push(pick(SKY[sky]));
   if (d.s > 20 && !Object.keys(g.journal).some(k => +k < day && g.journal[k].s > 20)) a.push('The first snow since I got here.');
   // Jobs from the same part of the day share a sentence. One he has something to say about ends it, so the remark follows the job itself.
   const runs = [], wild = d.e.some(q => q[1] === 'ate' && ITEMS[q[2]] && !ITEMS[q[2]].gear); let said = 0;
@@ -79,6 +80,7 @@ export function entry(g, day) {
     c.push([pick(['So cold I stopped shivering. That scared me.', 'The shivering quit, and that’s the bad sign.', 'For a while I wasn’t sure I’d see the morning.']), pick(['I couldn’t feel my hands at the worst of it.', 'My fingers went numb.']), pick(['The cold got all the way in.', 'I was cold right through.']), pick(['I shivered hard for a while.', 'My teeth wouldn’t stop for a while.']), pick(['A chill now and then, nothing worse.', 'I got a little cold, no more than that.'])][worst] || pick(['I was never really cold.', 'Warm enough, the whole night.']));
   }
   for (const q of d.e) if (q[1] === 'night' && NIGHT[q[2]]) c.push(pick(NIGHT[q[2]]));
+  if (countWord(g, day)) c.push(countWord(g, day));
   if (d.h != null) c.push(pick(CLOSING[d.h < 18 ? 0 : d.h < 42 ? 1 : d.h < 74 ? 2 : 3].filter(t => !/fire/.test(t) || (n && n.f > 60)), 3));
   if (c.length) out.push(c.join(' '));
   return { day, date, text: out.filter(Boolean) };
