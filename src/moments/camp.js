@@ -160,7 +160,7 @@ export default [
         no: { text: 'I put it away. I took it out to see that it was all right. Then I ate it standing up, in two bites, and barely tasted it.', do: c => { meal(c, id); c.lift(1); }, log: 'Meant to save the last bite, and didn’t' } },
     ]; } },
 
-  { id: 'pitch-beard', w: 2, when: c => home(c) && c.day > 6 && c.near.spruce > 0 && c.temp > 35 && !c.dark,
+  { id: 'pitch-beard', w: 2, when: c => c.g.who.beard && home(c) && c.day > 6 && c.near.spruce > 0 && c.temp > 35 && !c.dark,
     title: 'Pitch', text: ['I leaned on a spruce, and now there’s pitch in my beard. My chin is stuck to my collar.'],
     choices: c => [
       c.any('fat', 'tallow') && { label: 'Work some fat into it', min: 12, met: 1.5, pose: 'stand', note: 'It melts pitch, and it’s also dinner',

@@ -74,7 +74,7 @@ export default [
     title: 'A grey lump', text: 'A lump of grey felt under a spruce, long as my thumb, with a tiny jaw poking out of it. An owl ate somebody whole and coughed up the coat.',
     choices: c => [
       { label: 'Pull it apart', min: 9, met: 1.4, pose: 'kneel', note: 'Bare fingers, and no hurry',
-        then: { text: ['Voles. I lay the skulls out in a row by size, like a man with nothing to do. Nobody came to stop me.', 'One vole, complete, down to the toes. I could put it back together if I had a winter to spare. I might.'], do: c => { c.lift(4); c.learn('hunt', 0.04); if (c.temp < 35) c.freeze(0.12); }, log: 'Took an owl pellet to pieces' } },
+        then: { text: ['Voles. I lay the skulls out in a row by size, like somebody with nothing to do. Nobody came to stop me.', 'One vole, complete, down to the toes. I could put it back together if I had a winter to spare. I might.'], do: c => { c.lift(4); c.learn('hunt', 0.04); if (c.temp < 35) c.freeze(0.12); }, log: 'Took an owl pellet to pieces' } },
       { label: 'Look for the branch it sits on', min: 12, met: 2, note: 'Head back, not watching my feet', p: 0.5,
         yes: { say: 'White streaks down the trunk, and more grey lumps below. This is its chair. I’ll know who’s talking tonight.', do: c => { c.note('owl', 'The owl’s tree'); c.ease(5); c.learn('hunt', 0.04); }, log: 'Found the tree an owl sits in' },
         no: { say: 'A lot of branches. I walked into one of them.', do: c => { c.tear(0.05); c.sink(1); } } },
@@ -124,7 +124,7 @@ export default [
     choices: c => [
       { label: 'Peel the ribbons off the willow', min: 9, met: 2, pose: 'reach', sound: 'peel', note: 'Half the work is done, in a bull’s own parlor',
         then: { say: 'Good long strips. I looked over my shoulder for every one of them.', do: c => { c.give('strips', 2); c.scare(6); }, log: 'Peeled bark that a bull moose had loosened' } },
-      { label: 'Rub some of the mud on myself', min: 3, met: 2, pose: 'kneel', sound: 'water', note: 'Less man, more moose. I have to live in it',
+      { label: 'Rub some of the mud on myself', min: 3, met: 2, pose: 'kneel', sound: 'water', note: 'Less person, more moose. I have to live in it',
         then: { text: 'Hunters swear by it. Hunters go home afterwards and are made to sleep in the shed. I am the shed.', do: c => { c.smell(); c.soak(0.04); c.learn('hunt', 0.08); c.sink(4); }, log: 'Rubbed myself with moose mud' } },
       { label: 'Leave at once, and briskly', min: 7, met: 5, note: 'He’s in no mood for company this time of year',
         then: { say: 'Out of breath, and nobody behind me. In the fall that’s a good result.', do: c => { c.tire(4); c.ease(4); } } },

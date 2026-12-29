@@ -16,7 +16,7 @@ export default [
     ] },
 
   { id: 'huff-in-willows', w: 4, loud: true, when: c => out(c) && c.near.willow && c.snow < 0.03 && ['spring', 'summer', 'fall'].includes(c.season) && c.temp > 32,
-    title: 'Something heavy', text: ['A huff from the willows, like a man blowing out a candle. Then a branch breaks, and not a small one. That’s a bear.', 'Something breathes out hard in the willows. Too low for a moose, and it pops its teeth. Bear.'],
+    title: 'Something heavy', text: ['A huff from the willows, like somebody blowing out a candle. Then a branch breaks, and not a small one. That’s a bear.', 'Something breathes out hard in the willows. Too low for a moose, and it pops its teeth. Bear.'],
     choices: c => [
       { label: 'Talk low and back out of here', min: 6, met: 3, pose: 'stand', note: 'Slow, and backwards through the brush', then: { text: ['I tell it about my day and walk backwards. A dead branch gets hold of my jacket and I let it have the piece. Nothing follows.'], do: c => { c.tear(0.08); c.scare(5); }, log: 'Backed away from a bear I never saw' } },
       { label: 'Stand tall and get loud', min: 2, met: 3, pose: 'stand', p: 0.7, note: 'It’ll go, or it’ll argue',
@@ -74,7 +74,7 @@ export default [
       { label: 'Listen until they’re gone', min: 8, met: 1.2, pose: 'look', note: 'It’s a fine sound, and a lonely one', then: [
         { text: 'It takes them a long time to be gone. Afterwards the woods seem to have more room in them than I’d like.', do: c => { c.ease(6); c.sink(4); }, log: 'Listened to the geese leave' },
         { text: 'I listen until I’m only imagining it. Then I notice I’m smiling, and that my neck hurts.', do: c => c.lift(5), log: 'Listened to the geese go over' }] },
-      { label: 'Take the hint, and gather moss for my bed', doing: 'Gathering moss', min: 30, met: 3.5, pose: 'kneel', sound: 'rustle', note: 'Whatever else I had planned can wait', then: { text: ['They know what’s coming, so I pull moss like a man who knows too. A good armful each way, and a sore back.'], do: c => { c.give('debris', 2); c.tire(4); }, log: 'Heard the geese leaving and gathered moss for the cold' } },
+      { label: 'Take the hint, and gather moss for my bed', doing: 'Gathering moss', min: 30, met: 3.5, pose: 'kneel', sound: 'rustle', note: 'Whatever else I had planned can wait', then: { text: ['They know what’s coming, so I pull moss as if I knew too. A good armful each way, and a sore back.'], do: c => { c.give('debris', 2); c.tire(4); }, log: 'Heard the geese leaving and gathered moss for the cold' } },
       { label: 'Get back to it without looking up', note: 'I’d rather not think about winter', then: { say: ['Safe trip. Some of us have to stay and mind the place.', 'I didn’t hear anything. It’s still summer if nobody says so.'], do: c => c.sink(2) } },
     ] },
 
@@ -137,7 +137,7 @@ export default [
       { label: 'Scrape a dry branch up and down a trunk', doing: 'Raking a branch on a trunk', min: 7, met: 3, pose: 'reach', sound: 'wood', p: 0.4, note: 'To a bull it sounds like another bull',
         yes: { text: ['Something out there rakes a bush right back, then grunts, then does it closer. I put my branch down very gently. He tells me all about it, and leaves the winner.'], do: c => { c.lift(9); c.scare(16); c.learn('hunt', 0.06); }, log: 'Talked back to a bull moose with a branch' },
         no: { text: ['I scrape away like a fool with a fiddle. Whoever it was has stopped calling. I’ve spoiled somebody’s romance, and my arm’s tired.'], do: c => { c.tire(3); c.sink(2); }, log: 'Raked a tree at a moose and got no answer' } },
-      { label: 'Bang two sticks together and shout', min: 2, met: 3, pose: 'stand', sound: 'wood', note: 'It’ll know I’m a man, and so will everything else', then: { say: ['There. Now nobody can say they weren’t told. It’ll be a while before anything with a pulse comes by here.', 'I make a proper racket. The woods go quiet and stay that way.'], do: c => { c.ease(6); c.sink(2); }, log: 'Made a racket so a moose would know I was there' } },
+      { label: 'Bang two sticks together and shout', min: 2, met: 3, pose: 'stand', sound: 'wood', note: 'It’ll know I’m a person, and so will everything else', then: { say: ['There. Now nobody can say they weren’t told. It’ll be a while before anything with a pulse comes by here.', 'I make a proper racket. The woods go quiet and stay that way.'], do: c => { c.ease(6); c.sink(2); }, log: 'Made a racket so a moose would know I was there' } },
     ] },
 
   { id: 'strange-knocking', w: 1.6, loud: true, when: c => out(c) && c.near.spruce && blow(c) > 2.2 && blow(c) < 9 && c.rain < 0.3,

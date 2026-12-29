@@ -42,7 +42,7 @@ export class Moves {
   }
 
   update(g, y, dt, what, seat) {
-    const P = this.who, p = g.p, at = P.group.position, sin = Math.sin(p.dir), cos = Math.cos(p.dir), a = g.current, land = (x, z) => g.world.height(at.x + x * cos + z * sin, at.z - x * sin + z * cos) - at.y;
+    const P = this.who, p = g.p, at = P.group.position, sin = Math.sin(p.dir), cos = Math.cos(p.dir), a = g.current, big = P.size, land = (x, z) => (g.world.height(at.x + (x * cos + z * sin) * big, at.z + (z * cos - x * sin) * big) - at.y) / big;
     if (what !== this.last) { this.last = what; this.t = 0; this.fire = undefined; } this.t += dt;
     const body = P.body, hips = P.legL[0].parent; P.gripped = false; body.position.x = 0;
 
@@ -50,7 +50,7 @@ export class Moves {
     const plan = STAND[what], onFeet = what === 'walk' || !!plan; if (onFeet) this.plan = plan || null;
     this.legs = clamp(this.legs + (onFeet ? dt / 0.16 : -dt / 0.2)); const w = smooth(this.legs);
     if (w) {
-      const spots = this.plan ? this.stood(this.plan, land) : what === 'walk' || !this.feet ? this.stepped(g.moving || 1.2, land) : this.feet; this.feet = spots;
+      const spots = this.plan ? this.stood(this.plan, land) : what === 'walk' || !this.feet ? this.stepped((g.moving || 1.2) / P.size, land) : this.feet; this.feet = spots;
       // The hips come down until the leg he stands on reaches its foot.
       if (what === 'walk') { body.position.x = Math.sin(this.at * TAU) * 0.018 * w; }
       const hy = body.position.y + hips.position.y - 0.03; let most = 9; spots.forEach((f, i) => { if (f.held) most = Math.min(most, f.to.y + Math.sqrt(Math.max(0.05, LEG * LEG - (f.to.z - hips.position.z) ** 2 - (Math.abs(f.to.x) - 0.1) ** 2))); });

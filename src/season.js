@@ -2,6 +2,7 @@
 // frost: white on open ground now, 0 to 1. snow: depth on open ground in metres. ice: thickness on the stream in metres.
 // leaves: share still on the birches and bushes, 1 to 0. bloom: flowers and green plants, 1 to 0. berries: share of fruit still good, 1 to 0.
 // The land is worked out hour by hour, always the same hours, so it comes out the same however fast the clock runs.
+import { wears } from './people.js';
 import { dared, venture } from './risk.js';
 import { holdsFood } from './cooking.js';
 import { isCloth, wornOf } from './canvas.js';
@@ -162,7 +163,7 @@ export function chopJob(g, at, d = lid(g, at.x, at.z), after) {
   const tool = CHOP.find(c => g.has(c[0])), hole = holeAt(g, at.x, at.z), thin = d < 0.03;
   const more = { why: tool || thin ? null : 'Too thick for my heel. Needs an axe, a stone or a strong stick', pose: thin || !tool || tool[0] === 'stone' ? 'kneel' : 'chop', sound: tool && tool[0] === 'axe' ? 'chop' : 'stone', note: `${thin ? 'Only a skin. My heel will do' : `${d < 0.08 ? 'A finger or two thick' : d < 0.16 ? 'As thick as my hand is wide' : d < 0.35 ? 'Thick as my forearm is long' : 'Knee deep in ice'}. ${tool ? tool[2] : ''}`}` };
   return { label: hole ? 'Break the hole open again' : 'Chop a hole through the ice', time: 0.6 + d * (tool ? tool[1] : 40), met: thin ? 2.5 : 5, reach: 1.3, ...more, done: () => {
-    const axe = g.stack('axe'); if (axe && !thin && tool[0] === 'axe') axe.dull = Math.min(1, (axe.dull || 0) + d * 0.12);
+    const axe = g.stack('axe'); if (axe && !thin && tool[0] === 'axe') axe.dull = Math.min(1, (axe.dull || 0) + d * 0.12 * wears(g));
     if (hole) { hole.fdd = g.season.fdd; g.touch(hole); } else g.addThing({ type: 'icehole', x: at.x, z: at.z, fdd: g.season.fdd });
     g.say(hole ? THINK.holeAgain : THINK.hole); if (after) after();
   } };
@@ -187,7 +188,7 @@ export function stepOn(g, x, z, moved, bank) {
   const thick = iceAt(g, x, z), hole = thick > 0 && holeAt(g, x, z, 0.35);
   if (g.inWater) return false;                                                 // broken through already, and wading out
   if (thick < 0.015 || (hole && skinOf(g, hole) < 0.015)) return false;        // open water
-  const strain = clamp(1 - (hole ? skinOf(g, hole) : thick) / (HOLDS * (0.75 + 0.25 * (205 + g.load()) / 235)), 0, 1);
+  const strain = clamp(1 - (hole ? skinOf(g, hole) : thick) / (HOLDS * (0.75 + 0.25 * (g.who.weightLb + g.load()) / 235)), 0, 1);
   if (strain > 0) {
     if (!g.onThin || g.t - g.onThin.t > 20) {                                  // the first step only groans. An order to walk stops here, so that going on is his own choice
       const go = venture(g, 'ice'); if (go === 'wait') { if (!g.moment) g.stop(true); return true; }

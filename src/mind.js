@@ -1,4 +1,5 @@
 // The part of him that decides whether to go on: spirits, tiredness, and the long way down to giving up.
+import { is } from './people.js';
 import { THINK } from './voice.js';
 import { clamp, lerp, smooth } from './rng.js';
 import { wetness } from './body.js';
@@ -7,9 +8,11 @@ const rnd = () => Math.random();
 /* The same comfort lifts less each time. Each kind keeps a count of how much it has lifted lately, which fades by half in fourteen hours.
    Written as a slope, so many small lifts add up to the same as one big one. */
 const HALF = 14 * 60, DULL = 12;
+const MADE = new Set(['carving', 'craft', 'weaving', 'guitar', 'whistle', 'statue']);          // things finished by hand
 export function cheer(g, kind, amount) {
   const b = g.body;
   if (!(amount > 0)) { b.mood = clamp(b.mood + (amount || 0), 0, 100); return; }
+  if (MADE.has(kind) && is(g, 'crafter')) amount *= 1.4;
   const all = b.cheers || (b.cheers = {}), c = all[kind] || (all[kind] = { f: 0, t: g.t });
   c.f *= Math.pow(0.5, Math.max(0, g.t - c.t) / HALF); c.t = g.t;
   const from = c.f, to = c.f + amount, k = Math.LN2 / DULL, area = (Math.exp(-k * from) - Math.exp(-k * to)) / k;

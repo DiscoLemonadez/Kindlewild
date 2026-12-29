@@ -2,7 +2,7 @@
 // node tools/check-headroom.mjs [tarp|pegged|leanto|brush|pole|log|wigwam|aframe|pithouse|snowhut|hollow|squares|sagflat|sagside|sagcanvas ...]
 import { page, base, done } from './shot.mjs';
 const want = process.argv.slice(2).length ? process.argv.slice(2) : ['tarp', 'pegged', 'leanto', 'brush', 'pole', 'log', 'wigwam', 'aframe', 'pithouse', 'snowhut', 'canvas', 'hollow', 'squares', 'sagflat', 'sagside', 'sagcanvas'];
-await page.setViewportSize({ width: 320, height: 180 }); await page.goto(base + '/test.html?seed=7'); await page.waitForFunction('window.ready', null, { timeout: 60000 });
+await page.setViewportSize({ width: 320, height: 180 }); await page.goto(base + '/test.html?seed=7&who=' + (process.env.WHO || 'builder')); await page.waitForFunction('window.ready', null, { timeout: 60000 });
 await page.evaluate(async () => {
   window.T = await import('three'); window.S = await import('./src/shelter.js'); window.Rm = await import('./src/rooms.js'); window.Lo = await import('./src/lodges.js');
   // the flattest open ground nearby

@@ -1,5 +1,6 @@
 // Hunting: find tracks, follow them, get close, take the shot. Every stage is one job and one roll. Nothing is aimed.
 // g.beasts.hunt is the trail he is on: { kind, id: whose prints, a: the animal once it is there, home, spot, next, age, nerves, cold, close, blood, dead, ghost, t }.
+import { is } from './people.js';
 import { spent, spend } from './yields.js';
 import { BEASTS, SORTS, PREY, CARRY, R, homes, lives, lay, track, cry, newOne, flee, fall, sees, clear, shown, glance } from './animals.js';
 import { ITEMS } from './items.js';
@@ -127,10 +128,12 @@ function stalkOdds(g, a, slow, to) {
 }
 function stalkJob(g, a, slow) {
   const d = far(a, g.p), to = nextRange(g, a, d); if (!to) return null; const o = stalkOdds(g, a, slow, to);
-  return { label: slow ? 'Get closer, slowly' : 'Get closer, quickly', time: slow ? 6 : 0.3, met: slow ? 1.9 : 2.6, at: a, reach: to, creep: slow, stalk: a, dry: a.kind === 'duck', from0: d, slow, to, pose: 'look', key: slow ? 'stalk' : 'rush', can: () => gone(g, a), note: o.note, done() { if (!this.rolled) tryStalk(g, this); if (g.beasts.list.includes(a) && isHeld(g, a)) { a.held = g.t + 45; g.gain('hunt', 0.024); g.say(THINK.inRange); } } };
+  return { label: slow ? 'Get closer, slowly' : 'Get closer, quickly', time: slow ? 6 : 0.3, met: slow ? 1.9 : 2.6, at: a, reach: to, creep: slow, stalk: a, dry: a.kind === 'duck', from0: d, slow, to, pose: 'look', key: slow ? 'stalk' : 'rush', can: () => gone(g, a), note: o.note, done() { if (!this.rolled && !tryStalk(g, this)) return; if (g.beasts.list.includes(a) && isHeld(g, a)) { a.held = g.t + 45; g.gain('hunt', 0.024); g.say(THINK.inRange); } } };
 }
 const gone = (g, a) => (g.beasts.list.includes(a) ? null : 'It’s gone.');
-function tryStalk(g, job) { job.rolled = true; const a = job.stalk; if (!roll(stalkOdds(g, a, job.slow, job.to).p)) { g.gain('hunt', 0.012); spook(g, a, true); return false; } return true; }
+function tryStalk(g, job) { job.rolled = true; const a = job.stalk; if (!roll(stalkOdds(g, a, job.slow, job.to).p)) { g.gain('hunt', 0.012); if (froze(g, a)) return false; spook(g, a, true); return false; } return true; }
+// A hunter stops with the foot still in the air. Most times the animal only stares, once, and there is another try.
+function froze(g, a) { if (!is(g, 'hunter') || a.nerves || !roll(0.75)) return false; a.nerves = 1; a.held = g.t + 45; if (g.beasts.hunt && g.beasts.hunt.a === a.id) g.beasts.hunt.nerves = 1; g.say(THINK.froze); return true; }
 // It knows. A small animal runs a little way and settles, so there may be another try. Twice frightened, it is gone for the day.
 export function spook(g, a, tell) {
   const b = g.beasts; a.held = 0; a.nerves = (a.nerves || 0) + 1; if (b.hunt && b.hunt.a === a.id) b.hunt.close = false;
@@ -251,13 +254,14 @@ function fromPrint(g, q) {
   return begin(g, best ? { kind, id: q[6], age, home: best.id, home0: { x: best.x, z: best.z } } : { kind, id: q[6], age, ghost: true }, at);
 }
 function trackMenu(g, q) {
+  const q0 = q;          // the print itself
   if (!g.beasts.tracks.includes(q)) return null; const at = { x: q[1], z: q[2] }, e = [], kind = SORTS[q[0]], h = g.beasts.hunt, mine = h && h.id === q[6];
   if (q[7] !== 2 && (PREY[kind] || kind === 'moose')) {
     const f = mine ? followJob(g) : null, o = trailOdds(g, { kind, age: (g.t - q[4]) / 60, blood: q[7] === 1 });
     if (f) e.push(f); else if (!mine) { let went = false; e.push({ label: q[7] ? 'Follow the blood' : 'Follow the tracks', time: 0.5, met: 2, at, reach: 1.4, pose: 'look', key: 'follow', note: o.note, why: sight(g) < 0.12 ? DARK : null, done: () => { went = !!fromPrint(g, q); }, again: () => (went ? followJob(g) : null) }); }
   }
   e.push({ label: 'Read them', time: 0.7, met: 1.5, at, reach: 1.4, pose: 'kneel', note: 'What it was, how long ago, and which way', done: () => { g.say(readTrack(g, q)); g.gain('hunt', 0.024); } });
-  return { title: q[7] === 2 ? 'Blood and scraps' : q[7] ? 'Blood trail' : 'Tracks', entries: e, target: at };
+  return { title: q[7] === 2 ? 'Blood and scraps' : q[7] ? 'Blood trail' : 'Tracks', entries: is(g, 'hunter') ? e.map(q => (q.label === 'Read them' ? { ...q, note: readTrack(g, q0) } : q)) : e, target: at };
 }
 // The hunt he is on, for the top of the ground menu: he should never have to find the exact print again.
 export function huntNow(g) {

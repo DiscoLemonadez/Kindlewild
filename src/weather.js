@@ -103,7 +103,7 @@ export class Weather {
   }
 
   // What the character makes of the sky. Practised eyes see further.
-  read(t, skill) {
+  read(t, skill, far = 1) {
     const now = this.at(t), fall = q => q.rain + (q.snow || 0);
     if (now.snow > 0.05 && now.rain > 0.05) return 'Rain with snow in it. The worst of both, and it soaks everything.';
     if (now.snow > 1.1) return 'Heavy snow. I can’t see the far trees. It’ll be deep by morning if this keeps up.';
@@ -113,7 +113,7 @@ export class Weather {
       const later = this.at(t + 90);
       return fall(later) > 0.05 ? 'Steady rain, and no break in the grey.' : 'The rain is thinning. It may let up soon.';
     }
-    const ahead = 60 + skill * 40;
+    const ahead = (60 + skill * 40) * far;
     for (let m = 30; m <= ahead; m += 30) if (fall(this.at(t + m)) > 0.05) {
       if (this.at(t + m).snow > 0.05) return m <= 60 ? 'Low flat cloud, and the air smells of snow. Not long now.' : 'The cloud is thickening from one side. I think there’s snow in it.';
       return m <= 60 ? 'Low dark cloud, and the wind smells of rain. Not long now.' : 'The cloud is building from one side. I think rain is on the way.';

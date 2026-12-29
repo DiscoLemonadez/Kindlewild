@@ -9,7 +9,7 @@ const TOOL = ['pole', 'spear', 'axe', 'hatchet', 'digstick', 'spade', 'stone'];
 // The thinnest ice within a couple of steps, against what he weighs with everything he carries.
 export function tryIce(g, at) {
   let thin = 9; for (let r = 0; r <= 2.2; r += 0.7) for (let a = 0; a < 6.28; a += 0.8) { const x = at.x + Math.sin(a) * r, z = at.z + Math.cos(a) * r; if (g.world.bank(x, z) < -0.2) thin = Math.min(thin, iceAt(g, x, z)); }
-  const need = lb => HOLDS * (0.75 + 0.25 * (205 + lb) / 235);
+  const need = lb => HOLDS * (0.75 + 0.25 * (g.who.weightLb + lb) / 235);
   return thin >= need(g.load()) * 1.5 ? 'sound' : thin >= need(g.load()) ? 'holds' : thin >= need(0) && !g.bag ? 'light' : thin > HOLDS * 0.6 ? 'maybe' : 'no';
 }
 export function iceEntry(g, at) {
