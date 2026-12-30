@@ -1,4 +1,5 @@
 // Snares, deadfalls, fish traps, nets, lines and weirs. They work on their own, but only the player checks them.
+import { is, bites } from './people.js';
 import { THINK } from './voice.js';
 import { ITEMS } from './items.js';
 import { clamp, lerp, smooth, hash2 } from './rng.js';
@@ -78,6 +79,12 @@ const breaker = g => ['axe', 'hatchet', 'spade', 'stone'].find(id => g.has(id));
 const hooksIn = g => { const s = g.stack('hooks'); return s ? 8 - Math.round((s.used || 0) * 8) : 0; };
 const hookOut = (g, n = 1) => { const s = g.goods().find(q => q.id === 'hooks' && (q.used || 0) < 0.99) || g.stack('hooks'); if (s) { s.used = clamp((s.used || 0) + n / 8, 0, 1); g.emit('pack'); } else if (n < 0) g.give('hooks', 1, 0, { used: 1 + n / 8 }); };
 
+// A place worth stopping at, and what a fisher sees in it at a glance.
+export const good = (g, q) => q.pool > 0.55 && q.rich * stock(g, q.key) > 0.75;
+function holding(g, q) {
+  const s = q.rich * stock(g, q.key); if (q.bare || !q.rich) return 'Nothing lives in this';
+  return q.pool < 0.35 ? 'They only hurry through here' : stock(g, q.key) < 0.45 ? 'I’ve thinned them out. It wants a rest' : q.pool > 0.55 && s > 0.85 ? 'They’re holding here, plenty of them' : s > 0.6 ? 'A few are holding here' : 'It looks right, but few are home';
+}
 function waterWords(g, q) {
   if (q.bare) return 'I can see the bottom nearly all the way out. This freezes solid in winter, or close to it. Bugs, not fish. A deeper pond, maybe.';
   if (q.still && !q.rich) return 'Black water over black muck. Nothing swims in this.';
@@ -119,33 +126,33 @@ export function trapEntries(g, put, at, inWater) {
 const streamDir = (g, x, z) => { const w = g.world, k = w.nearest(x, z); return Math.atan2(w.riverCentre(k, z + 1.5) - w.riverCentre(k, z - 1.5), 3); };
 
 // ---------- fishing by hand ----------
-function gotOne(g, q, n, how) { fishOut(g, q.key, TAKEN * n); landFish(g, n, 0.6); g.first('catch', ''); g.cheer('catch', 8); g.gain('knots', 0.05); g.say(n > 1 ? THINK.haul : how, 'good'); }
+function gotOne(g, q, n, how) { fishOut(g, q.key, TAKEN * n); landFish(g, n, 0.6); g.first('catch', ''); g.cheer('catch', 8); g.gain('fish', 0.08); g.say(n > 1 ? THINK.haul : how, 'good'); }
 function fishEntries(g, put, at, q, frozen, open, bank) {
   const b = g.body, light = g.env.light, shut = frozen ? 'The stream has frozen over' : null;
-  put('Fish', 'Watch the water for fish', 1.5, 1.3, null, () => g.say(waterWords(g, q)), { pose: 'look', key: 'watch', at: bank, dry: true, note: 'Pools hold fish. Riffles don’t' });
+  put('Fish', 'Watch the water for fish', 1.5, 1.3, null, () => g.say(waterWords(g, q)), { pose: 'look', key: 'watch', at: bank, dry: true, note: is(g, 'fisher') ? holding(g, q) : 'Pools hold fish. Riffles don’t' });
   // A hand line: patience, and a bite now and then. It goes on until something takes it, or the bait is gone.
   const hand = () => {
     const why = !g.has('hooks') ? 'Needs hooks and line' : hooksIn(g) < 1 ? 'All my hooks are out already' : !bait(g) ? NOBAIT : frozen && !open && !breaker(g) ? 'Needs an axe or a stone to open the ice' : null; let bit = false;
     return ['Fish', 'Fish with a hand line', 12, 1.35, why, () => {
       const id = bait(g); if (!id) { bit = true; return; }
-      const rate = 0.62 * fishy(g, q) * BAIT[id] * feeding(g.env.light) * (g.env.weather.rain > 0.8 ? 0.6 : 1) * (0.9 + b.skills.knots * 0.03);
+      const rate = 0.62 * fishy(g, q) * BAIT[id] * feeding(g.env.light) * (g.env.weather.rain > 0.8 ? 0.6 : 1) * bites(g);
       if (Math.random() < 1 - Math.exp(-rate * 0.2)) { bit = true; g.take(id); return gotOne(g, q, 1, THINK.lineGot); }
       if (Math.random() < 0.3) { g.take(id); if (!bait(g)) { bit = true; g.say(THINK.baitGone); return; } }
       if (Math.random() < 0.012) { hookOut(g); bit = true; g.say(THINK.snagged, 'bad'); return; }
       g.mull('noBite', 1, THINK.noBite);
-    }, { key: 'hand', at: bank, dry: true, sound: 'water', uses: ['hooks'], note: 'Slow. Best in a pool, with the light low', again: () => { if (bit) return null; const [, label, time, met, w, done, more] = hand(); return w ? null : { label, time, met, at, reach: 1.5, pose: 'kneel', why: w, done, ...more }; } }];
+    }, { key: 'hand', at: bank, dry: true, sound: 'water', uses: ['hooks'], note: is(g, 'fisher') ? holding(g, q) : 'Slow. Best in a pool, with the light low', again: () => { if (bit) return null; const [, label, time, met, w, done, more] = hand(); return w ? null : { label, time, met, at, reach: 1.5, pose: 'kneel', why: w, done, ...more }; } }];
   };
   put(...hand());
   const swing = (id, label, time, met, why, odds, miss, note, wet) => { const one = () => { let hit = false; const w = !g.has(id) ? `Needs a ${ITEMS[id].name.toLowerCase()}` : shut || why(); return ['Fish', label, time, met, w, () => {
     if (id !== 'spear') { const s = g.stack(id); wearNet(g, s, 0.01); }
     b.feet = Math.min(1, b.feet + wet);
-    if (Math.random() < odds()) { hit = true; return gotOne(g, q, 1, THINK.fishGot); }
+    if (Math.random() < odds() * bites(g) / 0.96) { hit = true; return gotOne(g, q, 1, THINK.fishGot); }
     g.mull('miss' + id, 1, miss);
   }, { key: id, sound: 'water', uses: [id], note, again: () => { if (hit) return null; const [, l, t, m, y, done, more] = one(); return y ? null : { label: l, time: t, met: m, at, reach: 1.5, pose: 'kneel', done, ...more }; } }]; }; if (g.has(id)) put(...one()); };
   swing('dipnet', 'Dip for fish', 8, 2.8, () => (q.width > 3.6 ? 'Too wide. They go around it. Find a narrow place' : null), () => 0.085 * q.rich * stock(g, q.key) * feeding(light) * (1.2 - q.pool * 0.5), THINK.missDip, 'In a narrow run they have to come past me. Better at dusk', 0.12);
   swing('spear', 'Spear fish in the shallows', 10, 2.2, () => (light < 0.4 && !g.lampOn ? 'Too dark to see them' : g.env.weather.rain > 0.3 ? 'The rain breaks up the water. I can’t see in' : q.here > 0.42 ? 'Too deep here for a spear' : null), () => 0.1 * fishy(g, q) * (g.lampOn && light < 0.4 ? 1.5 : 1), THINK.missSpear, 'Stand still, aim low. They are never where they look', 0.1);
   if (g.has('seine')) put('Fish', 'Drag the net through', 12, 5.2, shut || (q.width > 4.2 ? 'Too wide to close off alone' : null), () => {
-    const s = g.stack('seine'), f = fishy(g, q); let n = 0; for (let i = 0; i < 4; i++) if (Math.random() < 0.2 * f) n++;
+    const s = g.stack('seine'), f = fishy(g, q); let n = 0; for (let i = 0; i < 4; i++) if (Math.random() < 0.2 * f * bites(g) / 0.96) n++;
     wearNet(g, s, 0.07); b.feet = 1; b.worn.shirt = Math.min(0.5, b.worn.shirt + 0.12); fishOut(g, q.key, 0.14);
     if (n) gotOne(g, q, n, THINK.fishGot); else g.say(THINK.missSeine);
   }, { key: 'seine', sound: 'water', uses: ['seine'], note: 'Cold, wet and quick. It frightens what it doesn’t catch, so the place needs a rest after' });
@@ -173,7 +180,7 @@ function stepWater(g, t, min, days, w) {
   if (ice > 0.03 && t.trap !== 'line') { if (!t.iced) { t.iced = true; g.touch(t); } t.wear = Math.min(1, (t.wear || 0) + (T.mesh ? 0.16 : 0.05) * days); return; }      // ice takes hold of it, and pulls
   if (t.iced && ice < 0.01) { t.iced = false; g.touch(t); }
   if (T.wear) {
-    const was = Math.floor((t.wear || 0) * 4); t.wear = Math.min(1, (t.wear || 0) + (T.wear + Math.max(0, w.rain - 0.9) * (T.alive ? 1.4 : 0.5)) * days);
+    const was = Math.floor((t.wear || 0) * 4); t.wear = Math.min(1, (t.wear || 0) + (T.wear + Math.max(0, w.rain - 0.9) * (T.alive ? 1.4 : 0.5)) * days * (is(g, 'fisher') ? 0.5 : 1));
     if (T.mesh) { const falling = g.season.leaves > 0.08 && g.season.leaves < 0.95; t.weed = Math.min(1, (t.weed || 0) + (0.15 + (falling ? 0.2 : 0) + w.rain * 0.3) * days); }
     if (Math.floor(t.wear * 4) !== was) g.touch(t);
   }
@@ -183,7 +190,7 @@ function stepWater(g, t, min, days, w) {
   const place = t.trap === 'weir' ? 0.75 * q.rich * stock(g, q.key) * MANY * (1 + 1.2 * fishRun(g)) : fishy(g, q), sound = (1 - Math.pow(t.wear || 0, 1.5)) * (1 - 0.8 * (t.weed || 0)) * (t.bait ? BAIT[t.bait] || 0.5 : 1);
   if (Math.random() < 1 - Math.exp(-T.rate * (t.tied || 1) * place * sound * feeding(g.env.light) * days)) {
     if (t.trap === 'line' && Math.random() < 0.1) { t.broken = true; g.touch(t); return; }
-    t.age = (t.age || 0) * t.n / (t.n + 1); t.n++; t.caught = 'fish'; t.since = g.t; if (t.trap === 'line') t.bait = null; fishOut(g, q.key, TAKEN); if (T.mesh) t.wear = Math.min(1, (t.wear || 0) + 0.015); g.touch(t);
+    t.age = (t.age || 0) * t.n / (t.n + 1); t.n++; t.caught = 'fish'; t.since = g.t; if (t.trap === 'line') t.bait = null; fishOut(g, q.key, TAKEN); if (T.mesh) t.wear = Math.min(1, (t.wear || 0) + (is(g, 'fisher') ? 0.0075 : 0.015)); g.touch(t);
   }
 }
 

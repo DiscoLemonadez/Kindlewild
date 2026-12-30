@@ -1,4 +1,5 @@
 // What the smaller pieces of gear are good for: netting, rope, candle, whetstone, needle and thread.
+import { is } from './people.js';
 import { mend } from './canvas.js';
 import { mendEntries } from './drying.js';
 import { ITEMS, SHARPENS } from './items.js';
@@ -18,11 +19,11 @@ export function useUp(g, id, share) {
 }
 const partsLeft = g => g.atHand().reduce((n, s) => n + (s.id === 'netting' ? 4 - Math.round((s.used || 0) * 4) : 0), 0);
 // Nets fray with use. A net worn right through still hangs together, but catches nothing.
-export function wearNet(g, s, k) { if (s) s.wear = clamp((s.wear || 0) + k, 0, 1); }
+export function wearNet(g, s, k) { if (s) s.wear = clamp((s.wear || 0) + k * (is(g, 'fisher') ? 0.5 : 1), 0, 1); }
 const NETS = new Set(['gillnet', 'dipnet', 'seine']);
 
 export function stepGear(g, dt) {
-  for (const s of g.goods()) if (NETS.has(s.id) && s.wet > 0.35) s.wear = Math.min(1, (s.wear || 0) + 0.03 * dt / 1440);      // left wet, a net rots
+  for (const s of g.goods()) if (NETS.has(s.id) && s.wet > 0.35) s.wear = Math.min(1, (s.wear || 0) + 0.03 * (is(g, 'fisher') ? 0.5 : 1) * dt / 1440);      // left wet, a net rots
   if (!g.candleOn) return;
   const s = g.stack('candle');
   if (!s) { g.candleOn = false; g.emit('pose'); return; }

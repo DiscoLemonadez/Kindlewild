@@ -1,5 +1,6 @@
 // What a right-click offers. Every job is real steps, done one at a time, by hand.
 import { planeMenu, wayEntry } from './pickup.js';
+import { is, handful, wears } from './people.js';
 import { forageEntries, barkFood, PLANTS } from './forage.js';
 import { KINDS, World } from './world.js';
 import { roofEntries, slabMenu } from './roofing.js';
@@ -121,7 +122,7 @@ function objectMenu(g, o) {
     const saw = g.has('saw') && !g.has('axe');
     const over = fallAcross(g, o, wood.rounds), fell = (fast, aim) => () => {
       const axe = axeIn(g);
-      if (axe) axe.dull = Math.min(1, (axe.dull || 0) + (axe.id === 'hatchet' ? 0.12 : 0.04));
+      if (axe) axe.dull = Math.min(1, (axe.dull || 0) + (axe.id === 'hatchet' ? 0.12 : 0.04) * wears(g));
       g.gain('axe', 0.14);
       if (!saw) g.cutHand(fast ? 0.05 : 0.018, 'The axe glances off a knot and opens the back of my hand.');
       const dir = aim !== undefined ? aim + (rnd() - 0.5) * 0.08 : g.p.dir + (rnd() - 0.5) * 0.5;
@@ -190,7 +191,7 @@ function objectMenu(g, o) {
   } else if (o.kind === 'blueberry') {
     const crop = berriesOn(g, o), good = g.season.berries, spoiled = good < 0.12, none = g.season.ripe < 1;
     inspect(() => spoiled ? (none ? `Only ${g.season.leaves > 0.3 ? 'leaves' : 'buds'} yet. The berries come late in summer.` : 'What’s left is brown and shrivelled. The frost got to them.') : crop < 1 ? 'Bog blueberries, but only leaves and stems left. The birds were here first.' : used('berries') >= crop ? 'Picked clean.' : good < 0.7 ? 'Bog blueberries, gone soft from the frost. Some are still good.' : 'Bog blueberries. Leaves a little blue, fruit dusty and dark. Good to eat.');
-    job('Pick berries', 7, 2.2, () => { take('berries'); g.give('berries', 1 + (rnd() < g.body.skills.plants / 20 ? 1 : 0)); if (used('berries') >= crop) left.berries = 9; g.gain('plants', 0.08); g.first('food', ''); g.mull('berries', 4, THINK.berries); if (used('berries') >= 2) g.emit('fell', { o, picked: true }); }, { rep: 'berries', why: spoiled ? (none ? 'None yet' : 'The frost has spoiled them') : crop < 1 ? 'The birds have had these' : used('berries') < crop ? null : 'Picked clean', pose: 'kneel', sound: 'rustle' });
+    job('Pick berries', 7, 2.2, () => { take('berries'); g.give('berries', 1 + (rnd() < handful(g) ? 1 : 0)); if (used('berries') >= crop) left.berries = 9; g.gain('plants', 0.08); g.first('food', ''); g.mull('berries', 4, THINK.berries); if (used('berries') >= 2) g.emit('fell', { o, picked: true }); }, { rep: 'berries', why: spoiled ? (none ? 'None yet' : 'The frost has spoiled them') : crop < 1 ? 'The birds have had these' : used('berries') < crop ? null : 'Picked clean', pose: 'kneel', sound: 'rustle' });
   } else if (o.kind === 'dwarf' || o.kind === 'willow') {
     inspect(() => o.kind === 'dwarf' ? (g.season.leaves < 0.15 ? 'Dwarf birch, bare for the winter. Thin stems, but they burn.' : greenBy(g.t) > 0.3 ? 'Dwarf birch, green and tough, about knee high. Thin stems, but they burn.' : 'Dwarf birch, already turning red. Summer is nearly done here.') : o.browsed ? 'Willow, and something tall has been at it. The shoots are torn off above my head.' : 'Willow. Where it grows, water is close.');
     if (o.kind === 'willow') job('Strip the bark', edge ? 2 : 3.5, 2.4, () => { take('strips'); g.give('strips', 2, 0.4); g.gain('plants', 0.05); }, { rep: 'strips', why: used('strips') < 3 ? null : 'Only thin shoots are left', pose: 'kneel', sound: 'peel', note: 'Long strips of inner bark. Two make a length of cord' });
@@ -366,7 +367,7 @@ function splitJob(g, e, stack, after, put, at, store) {
     done: () => {
       const wet = stack.wet; stack.n--; after();
       put(4, clamp(wet > 0.6 ? wet : wet * 0.6, 0.04, 1));      // the heart is drier than the bark
-      if (axe) axe.dull = Math.min(1, (axe.dull || 0) + (axe.id === 'hatchet' ? 0.05 : 0.015));
+      if (axe) axe.dull = Math.min(1, (axe.dull || 0) + (axe.id === 'hatchet' ? 0.05 : 0.015) * wears(g));
       g.gain('axe', 0.05);
       g.cutHand(0.012, 'The log rolls and the axe catches my hand.');
     },
@@ -730,7 +731,7 @@ function groundMenu(g, spot, near) {
   e.push({ label: 'Look over this spot', time: 0.6, met: 1.5, at, reach: 1.2, pose: 'look', note: 'Wind, water and what might fall on me', done: () => g.say(spotWords(g, at)) });
   e.push(lookEntry(g, at));
   e.push({ label: 'Feel the wind', time: 0.15, met: 1.3, at, reach: 0.6, pose: 'look', note: 'Where it comes from, and what stops it here', done: () => g.say(windWords(g)) });
-  e.push({ label: 'Check the sky', time: 0.4, met: 1.3, at: null, pose: 'look', note: 'The time of day, the weather to come, and which way is north', done: () => { g.say(g.weather.clock(g.t, b.skills.weather)); g.say(g.weather.read(g.t, b.skills.weather)); skyHelp(g); if (g.t - (b.skyAt ?? -1e9) > 90) { b.skyAt = g.t; g.gain('weather', 0.12); } } });
+  e.push({ label: 'Check the sky', time: 0.4, met: 1.3, at: null, pose: 'look', note: 'The time of day, the weather to come, and which way is north', done: () => { g.say(g.weather.clock(g.t, b.skills.weather)); g.say(g.weather.read(g.t, b.skills.weather, is(g, 'forager') ? 1.5 : 1)); skyHelp(g); if (g.t - (b.skyAt ?? -1e9) > 90) { b.skyAt = g.t; g.gain('weather', 0.12); } } });
   const lit = g.weather.lights(g.t).level; if (lit > 0.14 && g.env.roof.rain < 0.55) e.push({ label: 'Watch the northern lights', time: 15, met: 1.3, at: null, pose: 'look', sky: true, darkOk: true, note: lit > 0.45 ? 'The whole sky is moving. Cold work, standing still' : 'A quiet green band. Cold work, standing still', tick: dt => g.cheer('lights', dt * 0.5 * lit), done: () => g.say(lit > 0.45 ? THINK.lightsBig : THINK.lightsSmall, 'good') });
   viewEntries(g, put, at);
   if (!g.bag) e.push({ label: 'Set my pack down here', time: 0.4, met: 2.4, at, reach: 0.9, pose: 'kneel', sound: 'rustle', note: 'Lighter without it, but what is inside stays here', done: () => g.setPackDown(at.x, at.z) });
@@ -795,7 +796,7 @@ function spotWords(g, at) {
 // Everything that can be made here, and what each one still needs. Materials can be carried or lying beside me.
 export function makeEntries(g) {
   const e = [], b = g.body, edge = g.edge() ? null : 'Needs a cutting edge';
-  const make = (label, time, met, uses, needs, done, more = {}) => e.push({ in: 'Make', uses, label, time: time * (1.15 - b.skills.carving * 0.04), met, at: null, pose: 'kneel', sound: 'carve', why: more.bare ? needs() : edge || needs(), can: () => needs(), done, ...more });
+  const make = (label, time, met, uses, needs, done, more = {}) => e.push({ in: 'Make', uses, label, time: time * (1.15 - b.skills.carving * 0.04) * (is(g, 'crafter') ? 0.8 : 1), met, at: null, pose: 'kneel', sound: 'carve', why: more.bare ? needs() : edge || needs(), can: () => needs(), done, ...more });
   const wood = () => (g.has('split') ? 'split' : g.has('sticks') ? 'sticks' : null), need = (id, what) => () => (g.has(id) ? null : what);
   make('Digging stick', 5, 2, ['sticks', 'pole'], () => (g.has('sticks') || g.has('pole') ? null : 'Needs a bundle of sticks or a long pole'), () => { g.take(g.has('sticks') ? 'sticks' : 'pole'); g.give('digstick', 1, 0.1); g.gain('carving', 0.08); g.say(THINK.digstick); }, { note: 'For holes, posts and roots', why: g.has('digstick') ? 'I have one' : undefined });
   make('Wooden shovel', 16, 2.2, ['split'], need('split', 'Needs a piece of split wood. Split a log for it'), () => { g.take('split'); g.give('shovel', 1, 0.1); g.gain('carving', 0.25); g.say(THINK.shovel, 'good'); }, { note: 'Digs nearly three times as fast as bare hands' });
@@ -816,6 +817,8 @@ export function makeEntries(g) {
   eveningMakes(g, make, e);
   gearMakes(g, make);
   for (const q of e) if (!q.bare) { const done = q.done; q.done = () => { done(); wearFlake(g); }; }
+  // Thrifty hands: some of the cord is left over.
+  if (is(g, 'crafter')) for (const q of e) { const done = q.done; q.done = () => { const had = g.count('cord'); done(); const n = had - g.count('cord'); if (n > 0 && (n > 1 || rnd() < 0.4)) { g.give('cord', 1); g.mull('k_cord', 8, THINK.savedCord); } }; }
   for (const q of e) { if (q.why === undefined) q.why = edge || q.can(); if (q.rep) q.again = () => makeEntries(g).find(n => n.rep === q.rep && !n.why) || null; }
   return e;
 }

@@ -54,6 +54,12 @@ function join(list) {
   return g;
 }
 
+// How one of the others looks. The Builder comes with the rest; everyone else is fetched when picked, so the game starts no slower for having five people.
+export async function loadPerson(base, name) {
+  const r = await fetch(`${base}person-${name}.json`); if (!r.ok) throw new Error(`${name} did not load (${r.status})`);
+  return readGlb(Uint8Array.from(atob((await r.json()).glb), c => c.charCodeAt(0)).buffer);
+}
+
 export async function loadArt(base, progress = () => {}) {
   const models = {}, tex = {}, stages = {}, all = Object.keys(PICTURES).length + 4;      // stages: the hut's pieces, kept apart so it can be built up
   let done = 0, builder, pack;

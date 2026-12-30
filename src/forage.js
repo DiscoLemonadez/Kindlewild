@@ -1,5 +1,6 @@
 // Wild food besides blueberries: cranberries in the moss, rose hips on the river banks, and inner bark when there is nothing else.
 // Also the sizes fish come in, and the weeks in fall when they move down the stream.
+import { handful } from './people.js';
 import { clamp, smooth, hash2 } from './rng.js';
 import { THINK } from './voice.js';
 
@@ -25,7 +26,7 @@ export function forageEntries(g, look, at, bank, forest, been) {
     const all = crop(g, kind, at, bank, forest), left = all - (been[kind] || 0);
     look(kind, label, note, Math.max(1, all), () => {
       if (left <= 0) { g.gain('plants', 0.03); return g.say(kind === 'cranberries' ? THINK.noCranberries : THINK.noHips); }
-      g.give(kind, 1 + (Math.random() < g.body.skills.plants / 20 ? 1 : 0)); g.gain('plants', 0.08); g.first('food', ''); g.mull(kind, 5, THINK[kind]);
+      g.give(kind, 1 + (Math.random() < handful(g) ? 1 : 0)); g.gain('plants', 0.08); g.first('food', ''); g.mull(kind, 5, THINK[kind]);
     }, time);
   };
   if (cranberries(g) > 0.1 && forest > 0.2 && bank > 6) search('cranberries', 'Look for cranberries', 'Low in the moss under the trees. They last into winter', 8);

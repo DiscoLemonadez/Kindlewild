@@ -83,7 +83,7 @@ export default [
   { id: 'sun-patch', w: 2, when: c => mild(c) && dry(c) && c.fog < 0.1 && (c.season === 'fall' || c.season === 'spring') && c.temp > 28 && c.temp < 56 && c.cloud > 0.3 && c.cloud < 0.7 && c.light > 0.85 && !c.roof,
     title: 'A bit of sun', text: ['The cloud opens, and one piece of sun lands exactly where I’m standing. I feel it right through the wool.', 'Sun, all of a sudden. It won’t stay. There’s more cloud behind it.'],
     choices: [
-      { label: 'Stop and stand in it', doing: 'Standing in the sun', min: 12, met: 1.2, pose: 'look', note: 'Warm hands, and nothing done', then: { say: ['Face up, eyes shut, red light through the lids. That’s about all a man needs.', 'I turn around once to do the back. Like a roast.'], do: c => { c.lift(6); c.thaw(0.2); } } },
+      { label: 'Stop and stand in it', doing: 'Standing in the sun', min: 12, met: 1.2, pose: 'look', note: 'Warm hands, and nothing done', then: { say: ['Face up, eyes shut, red light through the lids. That’s about all anyone needs.', 'I turn around once to do the back. Like a roast.'], do: c => { c.lift(6); c.thaw(0.2); } } },
       { label: 'Get my boots off and air my feet', doing: 'Airing my feet', min: 25, met: 1.2, pose: 'kneel', note: 'Drier socks, but the ground is cold',
         then: { say: 'Socks on a branch, toes in the light. They look like something from under a log.', do: c => { const b = c.g.body; b.feet = Math.max(0, b.feet - 0.4); c.chill(0.15); c.lift(1); } } },
       { label: 'Use the good light to look around', doing: 'Looking around in the sun', min: 8, met: 2, pose: 'look', p: 0.4, note: 'Low sun shows up a trail. I may only see trees',

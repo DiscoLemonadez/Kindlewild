@@ -1,5 +1,6 @@
 // The run: one person, one clock, and everything they have changed.
 // No drawing happens here, so it can also be stepped by a test script.
+import { notice } from './knacks.js';
 import { spillBake } from './cooking.js';
 import { Marks } from './marks.js';
 import { THINK, NOTICE, MUSE, pick } from './voice.js';
@@ -7,7 +8,8 @@ import { World, KINDS } from './world.js';
 import { Weather } from './weather.js';
 import { ITEMS, single, aging, alike, mixIn } from './items.js';
 import { stepDrying, oldClothes, lineDown, dampStep, ownCloth } from './drying.js';
-import { BUILDER, CLOTHES, newBody, stepBody, hindrance, coreF, wetness, waterShare, DRY, lostShare, legSlow, sprained, loadStep, RUNS } from './body.js';
+import { is, personOf } from './people.js';
+import { CLOTHES, newBody, stepBody, hindrance, coreF, wetness, waterShare, DRY, lostShare, legSlow, sprained, loadStep, RUNS } from './body.js';
 import { startOf, dayAt } from './starts.js';
 import { newFire, stepFire, fireWatts, isLit, flames, draft, starved, life } from './fire.js';
 import { clamp, lerp } from './rng.js';
@@ -66,12 +68,12 @@ const digOf = s => (s.in ? stowed(s).dig : 0);          // things on the ground 
 export const isWood = id => ['round', 'thinlog', 'split', 'sticks', 'pole', 'twigs'].includes(id);
 export class Game {
   static mode = 'casual';          // for runs that do not say. Checks set it
-  constructor({ seed, kit, save, start, mode }) {
+  constructor({ seed, kit, save, start, mode, who }) {
     this.listeners = [];
-    this.who = BUILDER; this.mode = modeOf(save ? save.state.mode || 'casual' : mode || Game.mode).id; injuries(this.mode === 'hard');          // runs from before there was a choice are Casual
+    this.who = personOf(save ? save.state.who : who); this.mode = modeOf(save ? save.state.mode || 'casual' : mode || Game.mode).id; injuries(this.mode === 'hard');          // runs from before there was a choice are Casual
     this.rocks = {}; this.calm = new Map();          // how warm each boulder is, and how much wind gets to each fire
     if (save) {
-      const { mode: _, ...state } = save.state; Object.assign(this, state); this.came ||= 0;       // runs from before there was a choice all began on August 15
+      const { mode: _, who: __, ...state } = save.state; Object.assign(this, state); this.came ||= 0;       // runs from before there was a choice all began on August 15
       this.world = new World(save.state.seed, save.changes, save.land || 1);
       this.weather = new Weather(save.state.seed, save.weather, this.came);
       // The first version's tarps stood on their own two sticks.
@@ -108,6 +110,7 @@ export class Game {
     if (!this.journal) { this.journal = {}; fromOld(this); }
     this.marks = new Marks(save && save.marks);
     if (save) oldClothes(this);
+    this.body.skills.fish ??= is(this, 'builder') ? Math.max(1, 0.75 * this.body.skills.knots - 0.5) : this.who.skills.fish;          // before fishing was a skill of its own, knots stood in for it
     this.queue = [];
     this.current = null;
     this.asleep = false;
@@ -321,6 +324,10 @@ export class Game {
   // ---- surroundings ----
   // The best roof over a spot, and what it stops. Its name is empty in the open.
   roofAt(x, z) {
+    const r = this.coverAt(x, z), t = r.thing; if (!is(this, 'builder') || !(r.rain > 0) || !t || !t.type || t.type === 'tarp' || t.skin === 'tarp') return r;
+    return { ...r, rain: 1 - (1 - r.rain) * 0.7 };          // a builder's hands: what was laid leaks less
+  }
+  coverAt(x, z) {
     const inn = roomQuality(this, x, z); if (inn && inn.thing && inn.thing.skin === 'tarp' && inn.head < 9) { weaken(inn, inn.thing); inn.head -= 0.25 * (inn.thing.sag || 0); }          // cloth over walls
     if (inn && inn.rain > 0.3) return inn;
     let best = shelterAt(this, x, z) || inn || { rain: 0, wind: 0, warm: 0, back: 0, head: 9, name: '', thing: null };
@@ -668,7 +675,7 @@ export class Game {
       this.simulate(dt, met);
       if (slept && !this.asleep) break;
     }
-    if (!this.over) moveBeasts(this, real);
+    if (!this.over) { moveBeasts(this, real); notice(this, real); }
     if (!this.over && this.asks && !stepRisk(this)) stepMoments(this);
   }
 
@@ -805,6 +812,6 @@ export class Game {
   serialize() {
     const { seed, mode, came, t, p, body, pack, things, nextId, fuel, stats, log, over, said, heard, lampOn, candleOn, lastDay, season, beasts, tales, journal, clearings, pulled, heap, nav, lostCamp, rocks, pickup } = this;
     const here = this.back ? { ...p, x: this.back.x, z: this.back.z } : p;
-    return JSON.parse(JSON.stringify({ v: 1, land: this.world.land, state: { seed, mode, came, t, p: here, body, pack, things, nextId, fuel, stats, log, over, said, heard, lampOn, candleOn, lastDay, season, beasts, tales, journal: slim(journal), clearings, pulled, heap, lostCamp, rocks, pickup, nav: { ...nav, sure: Math.round(nav.sure * 1000) / 1000, err: nav.err.map(Math.round) } }, changes: this.world.changes, marks: this.marks.save(), weather: this.weather.days }));
+    return JSON.parse(JSON.stringify({ v: 1, land: this.world.land, state: { seed, who: this.who.id, mode, came, t, p: here, body, pack, things, nextId, fuel, stats, log, over, said, heard, lampOn, candleOn, lastDay, season, beasts, tales, journal: slim(journal), clearings, pulled, heap, lostCamp, rocks, pickup, nav: { ...nav, sure: Math.round(nav.sure * 1000) / 1000, err: nav.err.map(Math.round) } }, changes: this.world.changes, marks: this.marks.save(), weather: this.weather.days }));
   }
 }

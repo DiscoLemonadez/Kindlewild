@@ -1,5 +1,6 @@
 // What there is to do, find and fear at the places in places.js. The menus of the things that stand there, the ground underfoot,
 // what a pond does to a stomach and what the wind does to a burnt forest. No drawing happens here.
+import { handful } from './people.js';
 import { PLACES, Places, WATER, drawn } from './places.js';
 import { TIMBER } from './world.js';
 import { compass } from './shelter.js';
@@ -50,7 +51,7 @@ const OFFERS = {
   cranberry(g, o, m) {
     const crop = mats(g, o), ripe = cranberries(g), left = crop - m.used('berries');
     m.inspect(() => ripe < 0.4 && crop < 1 ? 'Cranberry vines, thin as thread. The berries are hard and green, or not there at all. They come late.' : crop < 1 ? 'Cranberry vines, thin as thread, and nothing on them.' : left < 1 ? 'Picked clean.' : 'Cranberries, lying on the moss like beads. Sour enough to hurt. Frost doesn’t spoil these. It makes them better.');
-    m.job('Pick cranberries', 8, 2.3, () => { m.take('berries'); g.give('cranberries', 1 + (rnd() < 0.35 + g.body.skills.plants / 20 ? 1 : 0)); if (m.used('berries') >= crop) o.left.berries = 9; g.gain('plants', 0.08); g.first('food', ''); g.mull('cranberry', 6, THINK.cranberry); g.emit('fell', { o, picked: true }); }, { rep: 'berries', why: left < 1 ? (crop < 1 ? (ripe < 0.4 ? 'Not ripe. They come late in summer' : 'No berries on this one') : 'Picked clean') : null, note: 'Keeps for weeks', pose: 'kneel', sound: 'rustle' });
+    m.job('Pick cranberries', 8, 2.3, () => { m.take('berries'); g.give('cranberries', 1 + (rnd() < 0.35 + handful(g) ? 1 : 0)); if (m.used('berries') >= crop) o.left.berries = 9; g.gain('plants', 0.08); g.first('food', ''); g.mull('cranberry', 6, THINK.cranberry); g.emit('fell', { o, picked: true }); }, { rep: 'berries', why: left < 1 ? (crop < 1 ? (ripe < 0.4 ? 'Not ripe. They come late in summer' : 'No berries on this one') : 'Picked clean') : null, note: 'Keeps for weeks', pose: 'kneel', sound: 'rustle' });
     if (INJURY.on) m.job('Pull up a bundle of peat moss', 2, 2.4, () => { m.take('peat'); g.give('peat', 2, 0.6); }, { rep: 'peat', why: m.used('peat') < 2 ? null : 'Down to black muck', note: 'Clean, and it soaks up anything. Good on a wound', pose: 'kneel', sound: 'rustle' });
   },
   cabin(g, o, m) {

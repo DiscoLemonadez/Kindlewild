@@ -15,6 +15,8 @@ import { makeModels, shared, OPENINGS, TRODDEN } from './models.js';
 import { axisOf, layTree, lies } from './fallen.js';
 import { makeProps } from './props.js';
 import { Person } from './person.js';
+import { loadPerson } from './art.js';
+import { personOf } from './people.js';
 import { Select } from './select.js';
 import { lightFigure, outlineThing, thingLine } from './figure.js';
 import { look as lookOf, blend } from './looks.js';
@@ -116,7 +118,7 @@ export class View {
     this.tiles = new Map();
     this.props = makeProps(this);
     this.thingMeshes = new Map();
-    this.person = new Person(this.scene, art, this.props);
+    this.art = art; this.looks = {}; this.cast = { builder: new Person(this.scene, art, this.props, personOf('builder')) }; this.person = this.cast.builder;
     this.makeRain(); this.makeSnowfall(); this.makeSmoke(); this.makeHighlight();
     this.select = new Select(); this.grading = Grade.works(this.r) ? new Grade(this.r, this.noiseTex) : null; if (this.grading) this.grading.pick = this.select;      // without it, the plain picture is shown
     this.sight = new Sight(); this.alive = new Alive(this); this.beasts = new Beasts(this); this.visit = new Visit(this); this.time = 0;
@@ -156,7 +158,13 @@ export class View {
     this.aimCamera();
   }
 
+  // Fetches how someone looks, once. Nothing to wait for when it is already here.
+  meet(id) {
+    const who = personOf(id); if (!who.model || this.cast[who.id]) return null;
+    return (this.looks[who.id] ||= loadPerson('assets/', who.model).then(builder => { this.cast[who.id] = new Person(this.scene, { ...this.art, builder }, this.props, who); this.cast[who.id].group.visible = false; }).catch(e => { delete this.looks[who.id]; throw e; }));
+  }
   setGame(g) {
+    { const next = this.cast[g.who.id] || this.cast.builder; if (next !== this.person) { this.person.group.visible = false; this.person = next; next.group.visible = true; } }          // someone who could not be fetched is drawn as the Builder
     this.face(YAW); this.sunAim = null; this.cursor = this.hover = null;
     for (const t of this.tiles.values()) this.dropTile(t);
     this.tiles.clear();
@@ -711,23 +719,25 @@ export class View {
     m.material.opacity += (want - m.material.opacity) * soft;
     m.visible = m.material.opacity > 0.005;
   }
+  // A plant or a stone, as something a line can be drawn around.
+  shapeOf(o) { return { id: o.kind + o.x + ',' + o.z, of: o, parts: this.M[o.kind + o.variant].filter(p => !p.berries), gone: World.stripped(o), matrix: new THREE.Matrix4().fromArray(View.place(o, o.y, o.kind === 'rock' ? o.scale * 0.8 : o.scale)) }; }
   // Draw the line around this plant, stone, built thing or animal, or around nothing. Tracks and water have no shape to draw around.
   point(o) {
     let what = null;
     if (o && !Array.isArray(o)) {
       const made = o.type === 'plane' ? this.visit.on && this.visit : o.type ? this.thingMeshes.get(o.id) : this.beasts.shown.get(o.id), parts = this.M[o.kind + o.variant];
       if (made) what = { id: o.id, group: made.group };
-      else if (parts) what = { id: o.kind + o.x + ',' + o.z, of: o, parts: parts.filter(p => !p.berries), gone: World.stripped(o), matrix: new THREE.Matrix4().fromArray(View.place(o, o.y, o.kind === 'rock' ? o.scale * 0.8 : o.scale)) };
+      else if (parts) what = this.shapeOf(o);
     }
     this.hover = !!(what && this.grading); this.pointed = what;
   }
   // The thing under the pointer gets its line. Otherwise an animal he has just noticed gets a much fainter one, for a few seconds.
   lineOn(dt) {
-    const q = this.g.glance, made = q && this.beasts.shown.get(q.a.id);
-    const faint = !this.pointed && q && made && made.show.value > 0.5;      // before that its shape is not there to draw round
+    const q = this.g.glance, made = q && this.beasts.shown.get(q.a.id), leaf = q && !made && q.a.kind && q.a.variant !== undefined && this.M[q.a.kind + q.a.variant] ? this.shapeOf(q.a) : null;
+    const faint = !this.pointed && q && (leaf || (made && made.show.value > 0.5));      // before that its shape is not there to draw round
     if (q && !(this.g.moment && this.g.moment.a === q.a && this.g.moment.scene) && ((faint && (q.left -= dt) <= 0) || (q.wait -= dt) <= 0)) this.g.glance = null;
     const want = faint ? 0.38 * smooth(0, 0.6, Math.min(q.left, q.wait)) : 1;
-    this.select.set(this.pointed || (faint ? { id: q.a.id, group: made.group } : null));
+    this.select.set(this.pointed || (faint ? leaf || { id: q.a.id, group: made.group } : null));
     if (this.pointed || faint) this.select.strength = this.select.seen > 0.05 ? this.select.strength + (want - this.select.strength) * (1 - Math.exp(-dt * 14)) : want;
   }
   // Close to what he hunts, the view leans that way, just far enough to hold them both.

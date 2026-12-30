@@ -1,4 +1,5 @@
 // What fills the long evenings: baskets, a guitar, big carvings, and the small things he whittles. Each is made in real steps, and what is finished stays.
+import { is } from './people.js';
 import { calendar } from './starts.js';
 import { PLANTS } from './forage.js';
 import { ITEMS, single, aging, foodWord } from './items.js';
@@ -160,7 +161,7 @@ export function eveningMenu(g, t, at, e, job) {
     if (!seen.length) e.push({ label: 'Decide what is in the wood', time: 0, why: 'I want to carve something I’ve really seen out here. Nothing yet' });
   } else if (t.work < 4) {
     const [label, time, met] = STEPS[t.work], last = t.work === 3, rough = t.work === 0;
-    job(label, time * (rough && !axe ? 1.7 : 1) * (1.15 - g.body.skills.carving * 0.04), met, () => {
+    job(label, time * (rough && !axe ? 1.7 : 1) * (1.15 - g.body.skills.carving * 0.04) * (is(g, 'crafter') ? 0.8 : 1), met, () => {
       if (last) g.take(GREASE(g)); t.work++; t.q = both(t.q, craft(g, 'carving'), 0.4); g.gain('carving', 0.45); g.touch(t); g.cutHand(rough ? 0.03 : 0.015, 'The blade slips off a knot and finds my hand.');
       if (!last) return g.say(THINK[['roughed', 'shaped', 'detailed'][t.work - 1]]);
       g.cheer('statue', 18); g.first('statue', ''); g.say(t.q < 0.5 ? THINK.statuePoor : THINK.statueGood, 'good');

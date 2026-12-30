@@ -44,7 +44,7 @@ export default [
     choices: c => [
       { label: 'Squeak like a mouse', min: 4, pose: 'kneel', p: 0.5, note: 'It might come in for a closer listen',
         yes: { text: 'Air on my face, near enough to make me duck. It found out what I was and I found out how fast it is.', do: c => { c.lift(7); c.scare(8); c.learn('hunt', 0.03); }, log: 'Fooled an owl by squeaking like a mouse' },
-        no: { say: ['It wasn’t fooled. I sounded like a man squeaking.', 'Silence. The owl is embarrassed for me.'], do: c => c.sink(1) } },
+        no: { say: ['It wasn’t fooled. I sounded like somebody squeaking.', 'Silence. The owl is embarrassed for me.'], do: c => c.sink(1) } },
       { label: 'Keep still and follow the calls', min: 15, met: 1.2, pose: 'look', note: 'An owl hunts where there’s something to eat', then: { text: 'It works its way along the same dark edge, calling and stopping. Hares there, most likely. My feet went to sleep finding that out.', do: c => { c.learn('hunt', 0.04); c.freeze(0.05); c.note('hares', 'Where I heard the owl hunting'); }, log: 'Listened to an owl hunting in the dark' } },
       { label: 'Clap it away', note: 'Quieter head, emptier night', then: { say: 'It went. I didn’t hear it go, but the trees feel empty now.', do: c => { c.ease(5); c.sink(2); } } },
     ] },

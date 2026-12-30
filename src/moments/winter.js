@@ -61,14 +61,14 @@ export default [
     choices: [
       { label: 'Dig for its nest', min: 8, met: 3.5, pose: 'kneel', sound: 'rustle', p: 0.55, note: 'They sleep in balls of dry grass. Cold on the hands',
         yes: { text: 'A ball of grass, chewed soft and dry as paper. Still warm in the middle. The owner is under the log, saying what it thinks of me.', do: c => { c.give('grass'); c.freeze(0.12); c.sink(2); }, log: 'Took a vole’s nest for tinder' },
-        no: { text: 'The hole forks, and forks again, and then I’m only a man digging in the snow with his hands.', do: c => { c.freeze(0.15); c.tire(1); } } },
+        no: { text: 'The hole forks, and forks again, and then I’m only somebody digging in the snow with bare hands.', do: c => { c.freeze(0.15); c.tire(1); } } },
       { label: 'See where it came from', min: 6, met: 2, pose: 'look', note: 'It may be a short story',
         then: [{ text: 'Out of one hole, twice round a grass stem, and into the next. A whole expedition, no longer than my bed. I feel well travelled.', do: c => { c.lift(4); c.chill(0.05); }, log: 'Followed a vole’s tracks from door to door' },
           { text: 'Halfway back there’s another trail that just stops, with the print of a wing on each side. I look up. So would you.', do: c => { c.sink(1); c.learn('hunt', 0.05); }, log: 'Found where an owl had taken a vole off the snow' }] },
       { label: 'Step over it', note: 'Something that small will still find my food', then: { say: ['After you.', 'Mind the owls.'], do: c => c.lift(1) } },
     ] },
 
-  { id: 'frozen-beard', w: 3, when: c => out(c) && c.temp < 0 && !c.sitting,
+  { id: 'frozen-beard', w: 3, when: c => c.g.who.beard && out(c) && c.temp < 0 && !c.sitting,
     title: 'Stuck to myself', text: 'I turn my head and my collar comes along. My breath has frozen my beard to it.',
     choices: c => [
       { label: 'Tear it loose', note: 'Quick. Some of the beard will stay behind', then: { say: ['That’s going to leave a gap.', 'My collar has a beard now.'], do: c => c.sink(3) } },

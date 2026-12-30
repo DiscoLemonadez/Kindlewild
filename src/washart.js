@@ -77,7 +77,7 @@ function boot(c, x, y, z, turn = 0) {
   c.tube(wide([ring(0.284, -0.032, 0.046, 0.056), ring(0.288, -0.032, 0.043, 0.053)]), INSIDE, { n: 12, flat: 2.3 });
 }
 const SHAPES = {
-  jacket: c => top(c, RED, DARKRED, { open: true, thick: 0.03, ...SIZE.jacket }), sweater: c => top(c, WOOL, WOOL2, { thick: 0.03, ...SIZE.sweater }),
+  jacket: c => top(c, c.own.jacket || RED, c.own.jacket ? pale(c.own.jacket, 0.6) : DARKRED, { open: true, thick: 0.03, ...SIZE.jacket }), sweater: c => top(c, c.own.sweater || WOOL, c.own.sweater ? pale(c.own.sweater, 0.7) : WOOL2, { thick: 0.03, ...SIZE.sweater }),
   shirt(c) { const s = new Cut(c.r); top(s, BLUE, BLUE2, { open: true, thick: 0.022, ...SIZE.shirt }); const n = c.p.length / 3; for (let i = 0; i < s.p.length; i += 3) c.p.push(s.p[i] + SIZE.at[0], s.p[i + 1], s.p[i + 2]); c.c.push(...s.c); c.i.push(...s.i.map(i => i + n)); trousers(c, SIZE.at[1]); },
   boots(c) { for (const s of [-1, 1]) { boot(c, s * 0.075, -0.52 - (s > 0 ? 0.05 : 0), 0, PI / 2 * s * 0.3); c.tube([[0, 0.012, 0, 0.004, 0.004], [s * 0.07, -0.24, 0, 0.005, 0.005]], SOLE, { n: 5, flat: 2 }); } },
   poncho(c) { c.tube([[0, -0.012, 0, 0.35, 0.006], [0, 0, 0, 0.355, 0.012], [0, -0.05, 0, 0.37, 0.018], [0, -0.35, 0, 0.375, 0.02], [0, -0.7, 0, 0.385, 0.018], [0, -0.69, 0, 0.37, 0.008]], j => (j === 0 || j === 5 ? INSIDE : OIL), { n: 46, flat: 4 }); pinned(c, 0, 0, 0.26, { low: 0.05, drop: 0.07 }); for (const s of [-1, 1]) pin(c, s * 0.26); },
@@ -93,8 +93,8 @@ const SHAPES = {
 };
 
 /* mesh, rod, gather, unit, stick, rope, plain, knot, ends and so on come from props.js. Garments are left in g.userData.hang, to be added after the rest is joined, so that each can swing. */
-export function washShapes({ mesh, rod, gather, unit, stick, rope, bark, plain, ends }) {
-  const garment = (id, wet, r) => { const c = new Cut(r); SHAPES[id](c); const o = mesh(c.geometry(wet, id !== 'boots'), plain); return o; };
+export function washShapes({ mesh, rod, gather, unit, stick, rope, bark, plain, ends, tones = () => null }) {
+  const garment = (id, wet, r) => { const c = new Cut(r), own = tones() || {}; c.own = { jacket: own.jacket && pale(own.jacket, 0.95), sweater: own.sweater && pale(own.sweater, 0.85) }; SHAPES[id](c); const o = mesh(c.geometry(wet, id !== 'boots'), plain); return o; };
   // Everything on t in a row, starting at x and going along the line. y(x) is the height of whatever holds it.
   const row = (t, g, r, from, y, { z = 0, turn = t.rot - PI / 2, squeeze = 1, still = false } = {}) => {
     const hung = g.userData.hang ||= [], base = new THREE.Group(); base.rotation.y = turn; hung.push(base); let x = from;

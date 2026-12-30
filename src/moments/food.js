@@ -105,7 +105,7 @@ export default [
     title: 'The emergency food', text: c => `That’s ${LAST[ready(c)]}, and it’s the last thing to eat in my bag. I’ve been calling it the emergency food. I never decided what the emergency was.`,
     choices: c => [
       { label: 'This is it. Eat', doing: 'Eating the last of the food', min: 5, met: 1.2, pose: 'stand', note: 'After this there’s nothing between me and the woods', then: { text: 'Gone in a few bites. For a while I feel looked after. Then I feel the bag, and how flat it is.', do: c => { const id = ready(c); c.take(id); c.eat(KCAL[id]); c.lift(3); c.scare(5); }, log: 'Ate the last of the food' } },
-      { label: 'Make it last an hour', doing: 'Eating very slowly', min: 60, met: 1.2, pose: 'stand', note: 'It costs the hour as well', then: { text: 'Crumb by crumb, like a man at a fancy restaurant. It’s no bigger that way, but there’s a lot more of it.', do: c => { const id = ready(c); c.take(id); c.eat(KCAL[id]); c.lift(7); c.tire(-2); }, log: 'Spent an hour eating the last of the food' } },
+      { label: 'Make it last an hour', doing: 'Eating very slowly', min: 60, met: 1.2, pose: 'stand', note: 'It costs the hour as well', then: { text: 'Crumb by crumb, as if this were a fancy restaurant. It’s no bigger that way, but there’s a lot more of it.', do: c => { const id = ready(c); c.take(id); c.eat(KCAL[id]); c.lift(7); c.tire(-2); }, log: 'Spent an hour eating the last of the food' } },
       { label: 'Bury it at the bottom of the bag', note: 'I’ll think about it all day', then: { say: ['Not yet. I’ll know it when I see it.', 'It’s worth more in there than in me. I say that now.'], do: c => { c.ease(5); c.sink(c.hungry ? 4 : 1); }, log: 'Saved the last of the food' } },
     ] },
 
