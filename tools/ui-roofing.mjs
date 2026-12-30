@@ -1,5 +1,5 @@
 // Puts a roof on with the mouse in the real page: pick it from the menu, mark four squares over a small room, take one back, Esc, and he builds them.
-import {page,done,snap,start,line as pick} from './ui.mjs';
+import {page,done,snap,start,line as pick,more} from './ui.mjs';
 const fail=[],check=(name,ok,more='')=>{console.log(ok?'PASS':'FAIL',name,more);if(!ok)fail.push(name)};
 await start('3');
 const at=await page.evaluate(async()=>{window.R=await import('./src/rooms.js');window.F=await import('./src/roofing.js');const W=await import('./src/walling.js'),w=game.world,p=game.p;let x=Math.round(p.x),z=Math.round(p.z);
@@ -17,5 +17,5 @@ const way=()=>page.evaluate(()=>tyingNow().piece.way),w0=await way();await page.
 await page.keyboard.press('Escape');await page.waitForTimeout(200);check('Esc puts the tool away',!(await line()));check('he has work waiting',await page.evaluate(()=>game.queue.length+(game.current?1:0))>0);
 await page.evaluate(()=>{for(let i=0;i<5000&&(game.current||game.queue.length);i++){game.body.breath=100;game.body.thirst=0;ff(.25)}});await page.evaluate(()=>frames(8));
 check('the room is roofed',await page.evaluate(()=>F.slabs(game).length===4&&F.slabs(game).every(F.isLaid)&&R.roofShare(R.rooms(game)[0].roof)===1),await page.evaluate(()=>said()));await snap('rf2');
-s=await on(at.sq[1],1.75);await page.mouse.move(s.x,s.y);await page.mouse.click(s.x,s.y,{button:'right'});await page.waitForTimeout(300);check('pointing at the roof offers its own lines',/smoke hole/i.test(await page.locator('#ctx').innerText()),(await page.locator('#ctx').innerText()).replace(/\n/g,' | ').slice(0,300));
+s=await on(at.sq[1],1.75);await page.mouse.move(s.x,s.y);await page.mouse.click(s.x,s.y,{button:'right'});await page.waitForTimeout(300);await more();check('pointing at the roof offers its own lines',/smoke hole/i.test(await page.locator('#ctx').innerText()),(await page.locator('#ctx').innerText()).replace(/\n/g,' | ').slice(0,300));
 console.log(fail.length?'FAILED: '+fail.join(', '):'all good');await done();process.exit(fail.length?1:0);

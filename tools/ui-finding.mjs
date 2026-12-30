@@ -1,5 +1,5 @@
 // Getting water without a stream, with the real mouse and menus: node tools/ui-finding.mjs [moss look rain sap dew]. Pictures in $OUT, /tmp/finding unless said. SCALE=2 for sharp ones.
-import { page, done, start, act } from './ui.mjs'; import fs from 'fs';
+import { page, done, start, act, more } from './ui.mjs'; import fs from 'fs';
 const want = process.argv.slice(2), out = process.env.OUT || '/tmp/finding'; fs.mkdirSync(out, { recursive: true });
 const snap = n => page.screenshot({ path: `${out}/${n}.jpg`, type: 'jpeg', quality: 90, timeout: 120000 });
 if (process.env.FINE) await page.addInitScript(() => localStorage.setItem('boreal-prefs-v1', '{"sound":0,"quality":"high"}'));
@@ -9,7 +9,7 @@ const stand = (x, z, zoom) => page.evaluate(async ([x, z, zoom]) => { game.stop(
 const right = async (x, z) => { const q = await page.evaluate(([x, z]) => view.toScreen(x, game.world.height(x, z), z), [x, z]); await page.mouse.click(q.x, q.y, { button: 'right' }); await page.waitForTimeout(500); };
 const close = async () => { if (await page.locator('#ctx .col').count()) await page.keyboard.press('Escape'); await page.waitForTimeout(200); }, on = async () => { const b = page.locator('button:has-text("Keep going")'); if (await b.isVisible().catch(() => false)) await b.click(); };
 const jump = async t => { await page.evaluate(t => { game.t = t; game.season.leaves = t > 3e5 ? 0 : game.season.leaves; }, t); await page.waitForTimeout(900); await on(); await page.waitForTimeout(300); };
-const shelf = async name => { const b = page.locator('#ctx button.sub', { hasText: name }); if (!await b.count()) await page.locator('#ctx button.sub', { hasText: 'Ground' }).first().click(); await b.last().click(); };
+const shelf = async name => { await more(); const b = page.locator('#ctx button.sub', { hasText: name }); if (!await b.count()) await page.locator('#ctx button.sub', { hasText: 'Ground' }).first().click(); await b.last().click(); };
 const doing = !want.length ? ['moss', 'look', 'rain', 'sap', 'dew'] : want;
 for (const k of doing) {
   await close(); await sky({}); await jump(780);
