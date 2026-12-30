@@ -31,6 +31,8 @@ import { drawMap } from './mapview.js';
 import { THINK } from './voice.js';
 import { Card } from './card.js';
 import { Opening } from './opening.js';
+import { FlyHome } from './visit.js';
+import { DAYS, lying, morningWord, note, remindSelf, stayOn } from './pickup.js';
 import { clearOf, release } from './saying.js';
 
 const $ = id => document.getElementById(id), PREFS = 'boreal-prefs-v1';
@@ -75,9 +77,9 @@ function begin(n, opts) {
     if (type === 'shot') { sound.shot(d); view.beasts.shot(d); }
     if (type === 'shout') sound.shout();
     if (type === 'far') sound.heardFar(d, view.right);
-    if (type === 'dawn') dawn(d); if (type === 'flare') askFlare();
+    if (type === 'dawn') dawn(d); if (type === 'flare') askFlare(); if (type === 'board') askBoard(); if (type === 'stay') askStay(); if (type === 'plane' && speed > 1) setSpeed(1);
     if (type === 'save') save();
-    if (type === 'over') over(d);
+    if (type === 'over') d.cause === 'plane' && !(window.__test && !window.__opening) ? flyHome(d) : over(d);
   });
   got = null; $('says').replaceChildren(); setSpeed(1);
   $('night').hidden = true; resume(); $('hud').hidden = false; closePanel(); closeMenu();
@@ -115,7 +117,7 @@ const html = s => { const t = document.createElement('template'); t.innerHTML = 
 const mainMenu = home({ el, front, go, html, store, saves, canSave, help, settings, back: fn => { back = fn; }, meet: id => { view.meet(id)?.catch(() => { /* asked for again when the run begins */ }); },
   async begin(n, opts) {
     const coming = view.meet(opts.save ? opts.save.state.who : opts.who); if (coming) { front('home', el('p', { className: 'lead', textContent: 'Getting ready to fly in…' })); try { await coming; } catch (e) { console.warn(e.message); } }
-    if (opts.save) return begin(n, opts); const walkIn = () => { begin(n, opts); save(); game.say('The sound of the plane fades. Then there is only wind in the spruce.'); }; if (window.__test && !window.__opening) walkIn(); else flyIn(opts, walkIn);
+    if (opts.save) return begin(n, opts); const walkIn = () => { begin(n, opts); save(); game.say('The sound of the plane fades. Then there is only wind in the spruce.'); remindSelf(game); }; if (window.__test && !window.__opening) walkIn(); else flyIn(opts, walkIn);
   } });          // checks go straight to the run
 // The plane sets him down first. There is no run yet while it plays, so leaving the page then leaves nothing behind.
 let scene = null;
@@ -123,6 +125,8 @@ function flyIn(opts, then) {
   game = null; $('front').hidden = true; document.body.classList.remove('card'); setCursor($('view'), 'arrow'); sound.start();
   scene = new Opening(view, sound, opts, () => { scene = null; then(); }); if (window.__test) window.scene = scene;
 }
+// And it flies him home. The save goes when the last page comes up, so closing the window on the way loses nothing.
+function flyHome(d) { $('front').hidden = true; document.body.classList.remove('card'); untie(); card.hide(); playing = false; closeMenu(); closePanel(); $('hud').hidden = true; $('night').hidden = true; setCursor($('view'), 'arrow'); scene = new FlyHome(view, sound, () => { scene = null; over(d); }); if (window.__test) window.scene = scene; }
 const letGo = to => { game = null; to(); };                                    // the run on the screen is done with
 
 // next: where a new player goes on to, when the game itself opened this on the way in.
@@ -135,8 +139,8 @@ function help(to, next) {
     ${tip('Bag and crafting', '<kbd>Tab</kbd> opens my bag. Drag things to move them, <kbd>R</kbd> turns one, and a click shows its uses. <kbd>C</kbd> shows all that can be made, and where to find what is missing.')}
     ${tip('Finding the way', 'Cut blazes on trees and stack stones, or draw a map on birch bark with charcoal. <kbd>M</kbd> opens it. In the dark or in fog it is easy to lose the way.')}
     ${tip('Choices', 'Now and then something happens, and time waits while you decide. Click an answer or press its number. No answer is the right one.')}
-    ${tip('Time', '<kbd>1</kbd> pauses, <kbd>2</kbd> is normal, <kbd>3</kbd> and <kbd>4</kbd> run faster. The body burns faster too.')}
-    ${tip('Saving', 'The game saves by itself, and when you leave. There are five slots, and death empties the one you are in.')}</div>
+    ${tip('Going home', `The plane comes back on day ${DAYS}, around midday. Meet it at the big lake and right-click it to climb aboard. Miss it, and life goes on.`)}
+    ${tip('Time and saving', '<kbd>1</kbd> pauses, <kbd>2</kbd> is normal, <kbd>3</kbd> and <kbd>4</kbd> run faster, and so does the body. The game saves by itself. Death empties its slot.')}</div>
     <p>There are no meters. Watch the light, and listen to the thoughts.</p>
     <p class="soft small">Recordings: birds by kvgarlic, stream by gluckose, wind by Felix Blume, bruno.auzet, kyles and David Lagarde, fire by ezwa, wolves by Davyd Betchkal, the National Park Service (Denali), Paresh and Borgory, lake ice by Vrymaa and toban, and rain by alex36917 (<a style="color:inherit" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, trimmed and filtered).</p>`), ...(next ? [el('div', { className: 'acts' }, go('Got it, start my run', next, true), go('Back', to))] : [go('Back', to, true)])); back = to;
 }
@@ -174,7 +178,7 @@ function dawn(day) { unread = day; if (day > 2 && !game.asleep) game.say(`Day ${
 function morning() {
   const day = unread; unread = 0; game.stats.read = day; playing = false; closeMenu(); closePanel(); $('day').textContent = `Day ${day}`;
   const last = game.journal[day - 1], on = () => { resume(); save(); };
-  front('', el('h1', { textContent: `Day ${day}` }), ...(day === 2 ? [el('p', { textContent: `You made it through the first night.${coldest(last) < 3 ? ' Barely.' : ''}` })] : []), sheet(diary(game).find(q => q.day === day - 1) || { day: day - 1, date: '', text: [] }),
+  front('', el('h1', { textContent: `Day ${day}` }), ...(day === 2 ? [el('p', { textContent: `You made it through the first night.${coldest(last) < 3 ? ' Barely.' : ''}` })] : []), ...(morningWord(game) ? [el('p', { textContent: morningWord(game) })] : []), sheet(diary(game).find(q => q.day === day - 1) || { day: day - 1, date: '', text: [] }),
     go('Keep going', on, true), go('Save and leave', () => { playing = true; leave(); })); back = on;
 }
 const RESCUE = 'By evening there was an engine overhead, a blanket, and someone else’s voice. You lived. That counts.';
@@ -182,14 +186,23 @@ function askFlare() {
   playing = false; closeMenu(); closePanel();
   front('', el('h2', { textContent: 'Fire the flare?' }), el('p', { textContent: 'You have one. They will see it and come for you, and this run ends here.' }), go('Not yet', resume, true), go('Fire it and go home', () => game.end('flare'))); back = resume;
 }
+// Beside the plane. Both ask first, since neither can be taken back.
+function askBoard() {
+  if (!lying(game)) return; playing = false; closeMenu(); closePanel();
+  front('', el('h2', { textContent: 'Climb aboard?' }), el('p', { textContent: 'The plane takes you home, and this run ends here. You made it.' }), go('Not yet', resume, true), go('Climb aboard and go home', () => game.end('plane'))); back = resume;
+}
+function askStay() {
+  if (!lying(game)) return; playing = false; closeMenu(); closePanel(); const stay = () => { resume(); stayOn(game); save(); };
+  front('', el('h2', { textContent: 'Send the plane away?' }), el('p', { textContent: 'It won’t come back, and the run goes on for as long as you last. You still have your flare.' }), go('Not yet', resume, true), go('Stay out here', stay)); back = resume;
+}
 function over({ cause, day }) {
   untie(); card.hide(); saves.drop(slot); unread = 0; playing = false; closeMenu(); closePanel(); $('hud').hidden = true; $('night').hidden = true;
-  const why = { cold: 'The cold took you. Near the end it did not even feel cold.', thirst: 'Your body ran out of water.', hunger: 'There was nothing left to burn.', fall: 'It was one bad step, and a long way down.', river: 'The river took your feet, and then it held you under.', ice: 'The ice kept breaking under your hands. In the end you could not pull yourself out.', moose: 'It went over you once, and then it turned round.', maul: 'You had seen where it was going, and you went on. The bear only did what bears do.', wolves: 'There were more of them than you had counted.', fester: 'It was only a cut. It went bad, and then the fever took the rest.', tapout: `You dug out the flare, sat with it a long time, and fired it. ${RESCUE}`, flare: `The flare went up red over the trees and hung there. ${RESCUE}` }[cause];
-  const home = cause === 'flare' || cause === 'tapout', all = diary(game), last = all.at(-1);
+  const why = { cold: 'The cold took you. Near the end it did not even feel cold.', thirst: 'Your body ran out of water.', hunger: 'There was nothing left to burn.', fall: 'It was one bad step, and a long way down.', river: 'The river took your feet, and then it held you under.', ice: 'The ice kept breaking under your hands. In the end you could not pull yourself out.', moose: 'It went over you once, and then it turned round.', maul: 'You had seen where it was going, and you went on. The bear only did what bears do.', wolves: 'There were more of them than you had counted.', fester: 'It was only a cut. It went bad, and then the fever took the rest.', tapout: `You dug out the flare, sat with it a long time, and fired it. ${RESCUE}`, plane: `The ${{ floats: 'floats let go of the water', skis: 'skis let go of the snow', tyres: 'wheels let go of the gravel' }[game.pickup?.feet]}, and the place you had lived in got small enough to cover with a hand. You said you would last, and you did.`, flare: `The flare went up red over the trees and hung there. ${RESCUE}` }[cause];
+  const home = cause === 'flare' || cause === 'tapout' || cause === 'plane', all = diary(game), last = all.at(-1);
   if (!home && all.length > 1 && !last.text.length) all.pop();
-  if (home) last.text = [...last.text, 'I fired the flare. I’m going home.'];
+  if (home) last.text = [...last.text, cause === 'plane' ? 'The plane came, and I was there. I’m going home.' : 'I fired the flare. I’m going home.'];
   const book = el('div', { className: 'book', tabIndex: 0, role: 'region', ariaLabel: 'Your journal' }, ...all.map(sheet)); if (!home) book.append(el('p', { className: 'stops', textContent: 'The writing stops here.' }));
-  front('end', el('h1', { textContent: `Day ${day}` }), el('p', { textContent: why || 'It ended here.' }), el('h2', { textContent: 'Your journal' }), book, el('div', { className: 'ways' }, go('New run', () => letGo(mainMenu.start), true), go('Main menu', () => letGo(mainMenu.title))));
+  front('end', el('h1', { textContent: cause === 'plane' ? 'You made it home' : `Day ${day}` }), el('p', { textContent: why || 'It ended here.' }), el('h2', { textContent: 'Your journal' }), book, el('div', { className: 'ways' }, go('New run', () => letGo(mainMenu.start), true), go('Main menu', () => letGo(mainMenu.title))));
 }
 
 // ---------- right-click menu ----------
@@ -317,10 +330,10 @@ function drawPanel() {
   else if (panel === 'craft') panels.craft(p, g);
   else if (panel === 'map') mapPanel(p, g);
   else if (panel === 'log') {
-    const all = diary(g), n = all.length, at = leaf ? Math.max(0, all.findIndex(q => q.day === leaf)) : n - 1, sig = 'log' + JSON.stringify(all[at]) + n + g.log.length; if (p.dataset.sig === sig && p.dataset.shows === 'log') return;
+    const all = diary(g), n = all.length, at = leaf ? Math.max(0, all.findIndex(q => q.day === leaf)) : n - 1, due = note(g), sig = 'log' + JSON.stringify(all[at]) + n + due + g.log.length; if (p.dataset.sig === sig && p.dataset.shows === 'log') return;
     const turn = by => { const q = all[at + by]; leaf = at + by === n - 1 ? 0 : q.day; p.dataset.sig = ''; drawPanel(); }, flip = (text, by) => { const b = el('button', { className: 'act', textContent: text, onclick: () => turn(by) }); b.disabled = !all[at + by]; return b; };
     p.className = 'log'; p.dataset.shows = 'log'; p.dataset.sig = sig;
-    p.replaceChildren(el('header', {}, el('h2', { textContent: 'Journal' }), panels.x()), sheet(all[at]), ...(n > 1 ? [el('div', { className: 'flip' }, flip('Day before', -1), flip('Day after', 1))] : []),
+    p.replaceChildren(el('header', {}, el('h2', { textContent: 'Journal' }), panels.x()), ...(due ? [el('article', { className: 'sheet due' }, el('p', { textContent: due }))] : []), sheet(all[at]), ...(n > 1 ? [el('div', { className: 'flip' }, flip('Day before', -1), flip('Day after', 1))] : []),
       ...(g.log.length ? [el('h3', { textContent: 'Lately on my mind' }), el('ol', {}, ...g.log.slice(-6).reverse().map(l => el('li', { textContent: l.text })))] : []), ...panels.skills(g));
   }
   arrange();
@@ -504,7 +517,7 @@ function tick(now) {
       if (lastPick.fresh || lastPick.way !== view.right.x || game.moving || now - (lastPick.at || 0) > 250) {
         lastPick.fresh = false; lastPick.at = now; lastPick.way = view.right.x;
         const p = view.pick(lastPick.x, lastPick.y), t = p.things[0], o = p.objects[0], q = p.beasts[0]; view.cursor = p.at;
-        const name = q ? (Array.isArray(q) ? (q[7] ? 'Blood' : 'Tracks') : BEASTS[q.kind].name) : t ? { wall: t.style && STYLES[t.style].name, roof: t.style && STYLES[t.style].name, slab: t.skin && COVERS[t.skin] && COVERS[t.skin].name, fire: 'Fire', hut: 'Debris hut', bed: t.logs ? 'Raised bed' : 'Bough bed', tarp: 'Tarp shelter', leanto: 'Sloped wall', post: 'Post', pit: 'Hole', trap: 'Trap', pile: t.items && t.items.length === 1 && ITEMS[t.items[0].id] ? (t.items[0].id === 'round' && t.items[0].n > 1 ? 'Log lengths' : ITEMS[t.items[0].id].name) : 'Pile of things', pack: 'My pack', trunk: 'Felled tree', carcass: 'Dead moose', blaze: 'Blazed tree', cairn: 'Cairn', stump: 'Stump', line: 'Clothesline', limb: 'Clothes on a branch', boots: 'My boots', rack: t.loft ? 'Drying poles' : 'Drying rack', wicker: 'Basket', carving: t.type === 'carving' ? statueName(t) : '', lodge: LODGES[t.kind] && LODGES[t.kind].name, store: t.kind === 'cache' ? 'Raised cache' : t.kind === 'hoist' ? 'Hung food' : 'Food cache' }[t.type] : o ? KINDS[o.kind].name : game.world.bank(p.at.x, p.at.z) < 0.2 ? 'Stream' : '';
+        const name = t && t.type === 'plane' ? 'The plane' : q ? (Array.isArray(q) ? (q[7] ? 'Blood' : 'Tracks') : BEASTS[q.kind].name) : t ? { wall: t.style && STYLES[t.style].name, roof: t.style && STYLES[t.style].name, slab: t.skin && COVERS[t.skin] && COVERS[t.skin].name, fire: 'Fire', hut: 'Debris hut', bed: t.logs ? 'Raised bed' : 'Bough bed', tarp: 'Tarp shelter', leanto: 'Sloped wall', post: 'Post', pit: 'Hole', trap: 'Trap', pile: t.items && t.items.length === 1 && ITEMS[t.items[0].id] ? (t.items[0].id === 'round' && t.items[0].n > 1 ? 'Log lengths' : ITEMS[t.items[0].id].name) : 'Pile of things', pack: 'My pack', trunk: 'Felled tree', carcass: 'Dead moose', blaze: 'Blazed tree', cairn: 'Cairn', stump: 'Stump', line: 'Clothesline', limb: 'Clothes on a branch', boots: 'My boots', rack: t.loft ? 'Drying poles' : 'Drying rack', wicker: 'Basket', carving: t.type === 'carving' ? statueName(t) : '', lodge: LODGES[t.kind] && LODGES[t.kind].name, store: t.kind === 'cache' ? 'Raised cache' : t.kind === 'hoist' ? 'Hung food' : 'Food cache' }[t.type] : o ? KINDS[o.kind].name : game.world.bank(p.at.x, p.at.z) < 0.2 ? 'Stream' : '';
         const on = t || o;
         setCursor($('view'), name ? 'act' : 'arrow');
         view.point(q || on);
@@ -530,9 +543,10 @@ try {
   view.onThud = () => sound.thud();
   view.onBirds = () => sound.flutter();
   bindView($('view'));
-  setQuality();
+  setQuality(); view.visit.sound = sound;
   mainMenu.title();
   if (window.__test) Object.assign(window, { view, tyingNow: () => tying });
+  if (window.__try) window.__try({ view, get game() { return playing ? game : null; }, load: save => begin(slot, { save }) });          // only the page for trying things out has this (tools/try-page.mjs)
   requestAnimationFrame(tick);
 } catch (err) {
   console.error(err);

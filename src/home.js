@@ -6,6 +6,8 @@ import { icon } from './icons.js';
 import { seedFromText } from './rng.js';
 import { STARTS, startOf } from './starts.js';
 import { MODES, modeOf } from './modes.js';
+import { DAYS } from './pickup.js';
+import { spell } from './journal.js';
 import { injuries } from './injuries.js';
 
 const when = at => (at ? new Date(at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '');
@@ -23,7 +25,7 @@ export function home(ui) {
 
   function title() {
     const last = saves.latest();
-    front('home title', beta(), el('h1', { textContent: document.title }), el('p', { className: 'lead', textContent: 'Nobody is coming. Find what you need, and see the morning.' }),
+    front('home title', beta(), el('h1', { textContent: document.title }), el('p', { className: 'lead', textContent: `The plane comes back in ${spell(DAYS)} days. Find what you need, and be there to meet it.` }),
       el('nav', { className: 'menu', ariaLabel: 'Main menu' },
         ...(last ? [item('Resume', () => load(last), `Slot ${last.n}, day ${last.day}`)] : []),
         item('Start Game', start), item('Load Game', slots), item('How to Play', () => ui.help(title)), item('Settings', () => ui.settings(title))),

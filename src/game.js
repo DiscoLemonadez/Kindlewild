@@ -44,7 +44,9 @@ import { stepCanvas, weaken, dropWeights, wornOf } from './canvas.js';
 import { newTales, stepMoments } from './moments.js';
 import { remember, built, fromOld, slim, stepJournal } from './journal.js';
 
-export const MINUTES_PER_SECOND = 16 / 60;      // one real minute is sixteen in the game
+import { MINUTES_PER_SECOND } from './pace.js'; export { MINUTES_PER_SECOND };
+import { newPickup, planeCircles, stepPickup } from './pickup.js';
+
 export const START_TIME = 13 * 60;              // early afternoon
 // Meters per real second. Noise (animals.js), the candle (gear.js), birds and breath (alive.js) and his gait (person.js) go by these speeds too.
 export const PACES = {
@@ -101,7 +103,7 @@ export class Game {
       this.fuel = { fine: 0.1, small: 0.12, branch: 0.14, log: 0.2 };   // how wet loose wood of each size is
       this.stats = { walked: 0, firsts: {}, wood: 0 };
       this.log = [];
-      this.over = null;
+      this.over = null; this.pickup = newPickup();
     }
     this.season ||= newSeason(); this.beasts ||= newBeasts(); this.tales = { ...newTales(), ...this.tales };       // runs saved before these existed begin with them now
     this.nav = { ...newNav(this.p), ...this.nav };
@@ -585,6 +587,7 @@ export class Game {
       const size = t.type === 'post' ? 0.3 : t.type === 'cairn' ? 0.4 : t.type === 'fire' ? 0.62 : t.type === 'pit' && t.depth > 1 ? 0.5 : t.type === 'hut' && t.ribs ? 1.05 : t.stack ? 0.62 : 0;
       if (size && Math.hypot(t.x - x, t.z - z) < r + size) out.push({ x: t.x, z: t.z, r: size });
     }
+    planeCircles(this, out, x, z, r);
     return out;
   }
   walk(dx, dz, dt) {
@@ -704,7 +707,7 @@ export class Game {
     if (b.dead) { this.end(b.dead); return; }
     stepHurts(this, dt); stepMind(this, dt); stepEvening(this, dt); if (this.over) return;
 
-    if (this.asleep) stepSleep(this, dt);
+    stepPickup(this); if (this.asleep) stepSleep(this, dt);
     if (this.day !== wasDay) { this.lastDay = this.day; this.dawn(); }
     this.lastDay = this.day;
     if (env.dark && wasDark === false && !this.asleep) this.say(env.lit ? THINK.darkFire : THINK.dark);
@@ -807,8 +810,8 @@ export class Game {
   end(cause) { this.over = { cause, day: this.day, t: this.t }; this.asleep = false; this.current = null; this.queue = []; this.emit('over', this.over); }
 
   serialize() {
-    const { seed, mode, came, t, p, body, pack, things, nextId, fuel, stats, log, over, said, heard, lampOn, candleOn, lastDay, season, beasts, tales, journal, clearings, pulled, heap, nav, lostCamp, rocks } = this;
+    const { seed, mode, came, t, p, body, pack, things, nextId, fuel, stats, log, over, said, heard, lampOn, candleOn, lastDay, season, beasts, tales, journal, clearings, pulled, heap, nav, lostCamp, rocks, pickup } = this;
     const here = this.back ? { ...p, x: this.back.x, z: this.back.z } : p;
-    return JSON.parse(JSON.stringify({ v: 1, land: this.world.land, state: { seed, who: this.who.id, mode, came, t, p: here, body, pack, things, nextId, fuel, stats, log, over, said, heard, lampOn, candleOn, lastDay, season, beasts, tales, journal: slim(journal), clearings, pulled, heap, lostCamp, rocks, nav: { ...nav, sure: Math.round(nav.sure * 1000) / 1000, err: nav.err.map(Math.round) } }, changes: this.world.changes, marks: this.marks.save(), weather: this.weather.days }));
+    return JSON.parse(JSON.stringify({ v: 1, land: this.world.land, state: { seed, who: this.who.id, mode, came, t, p: here, body, pack, things, nextId, fuel, stats, log, over, said, heard, lampOn, candleOn, lastDay, season, beasts, tales, journal: slim(journal), clearings, pulled, heap, lostCamp, rocks, pickup, nav: { ...nav, sure: Math.round(nav.sure * 1000) / 1000, err: nav.err.map(Math.round) } }, changes: this.world.changes, marks: this.marks.save(), weather: this.weather.days }));
   }
 }

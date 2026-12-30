@@ -1,4 +1,5 @@
 // What a right-click offers. Every job is real steps, done one at a time, by hand.
+import { planeMenu, wayEntry } from './pickup.js';
 import { is, handful, wears } from './people.js';
 import { forageEntries, barkFood, PLANTS } from './forage.js';
 import { KINDS, World } from './world.js';
@@ -74,7 +75,7 @@ export function menuFor(g, spot, objects, things, near = false, beasts = []) {
   if (first) groups.push(...others);
   const hunt = [...beasts, ...about].some(a => g.beasts.hunt && (a.id === g.beasts.hunt.a || (a[6] === g.beasts.hunt.id && !g.beasts.hunt.close))) ? [] : huntNow(g);
   if (hunt.length) groups.push({ title: 'The hunt', entries: hunt, target: null });
-  for (const t of things) { const m = thingMenu(g, t); if (m && !(m.burning && groups.some(q => q.burning))) groups.push(m); }      // a wall and its roof burn as one
+  for (const t of things) { const m = t.type === 'plane' ? planeMenu(g, t) : thingMenu(g, t); if (m && !(m.burning && groups.some(q => q.burning))) groups.push(m); }      // a wall and its roof burn as one
   for (const o of objects) { const m = objectMenu(g, o); if (m) groups.push(m); }
   if (!first) groups.push(...others);
   const wet = near && !things.some(t => t.type === 'icehole') && waterSpot(g, spot.x, spot.z);      // a click on the bank offers the stream as well
@@ -895,6 +896,7 @@ export function selfMenu(g) {
   if (!g.bag && !g.lying) e.push({ label: 'Set my pack down', time: 0.4, met: 2.4, at: null, pose: 'kneel', sound: 'rustle', done: () => packDown(g) });
   if (!g.sitting && !g.lying) e.push({ label: 'Sit down', time: 0, at: null, done: () => sit(g) });
   if (!g.sitting && !g.lying) e.push({ label: 'Which way is camp?', time: 0.1, met: 1.3, at: null, pose: 'look', done: () => askHome(g) });
+  if (!g.sitting && !g.lying && wayEntry(g)) e.push(wayEntry(g));
   if (!g.sitting && !g.lying) e.push(lookEntry(g));
   e.push(...spotEntries(g)); e.push(...makeEntries(g));
   if (!g.asleep && !g.plight) e.push({ label: 'Fire my flare and go home', time: 0, instant: true, done: () => g.emit('flare') });

@@ -5,63 +5,25 @@ import { Game } from './game.js';
 import { makePlane } from './plane.js';
 import { KINDS } from './world.js';
 import { startOf } from './starts.js';
-import { depthAt } from './ford.js';
+import { promise } from './pickup.js';
+import { TREES, along, landingFor } from './landing.js';
 import { clamp, lerp, smooth, rng } from './rng.js';
 
 const FEET = { spring: 'tyres', summer: 'floats', fall: 'floats', winter: 'skis' };
-const TREES = /spruce|birch|sapling|snag|willow/, DOWN = 17, TOUCH = 50;          // m/s as it touches down, and how far out that is
-const HEEL = { floats: 3.9, skis: 6.6, tyres: 0 };          // from the edge of the water to the middle of the plane, when it is parked
+const DOWN = 17, TOUCH = 50;          // m/s as it touches down, and how far out that is
 // The shots, in seconds.
 export const LAND = 13.5, SHORE = 6.5, LEAVE = 15, LENGTH = LAND + SHORE + LEAVE, DARK = 0.45;
 
-// ---------- where ----------
-// Every place is { at, out, edge }: where the plane stands, the way it leaves, and the edge of the water or the bar behind it. It comes in the same way it goes out.
-const turned = (d, a) => ({ x: d.x * Math.cos(a) + d.z * Math.sin(a), z: d.z * Math.cos(a) - d.x * Math.sin(a) });
-const along = (p, d, s, k = 0) => ({ x: p.x + d.x * s + d.z * k, z: p.z + d.z * s - d.x * k });
-function beach(g, feet) {
-  const w = g.world, L = w.lake; let best = null;
-  for (let a = 0; a < 6.28; a += 0.04) {
-    const d = { x: Math.sin(a), z: Math.cos(a) }; let r = 340; while (r > 20 && w.places.edge(L, L.x + d.x * r, L.z + d.z * r) >= 1.2) r -= 0.5;
-    const edge = { x: L.x + d.x * r, z: L.z + d.z * r }; if (r <= 20 || w.places.reedy(edge.x, edge.z) || Math.abs(edge.x - w.riverCentre(L.k, edge.z)) < 45) continue;
-    let bad = 0;
-    for (const o of w.near(edge.x, edge.z, 24)) { if (!TREES.test(o.kind)) continue; const e = { x: o.x - edge.x, z: o.z - edge.z }, off = e.x * d.x + e.z * d.z, side = Math.abs(e.x * d.z - e.z * d.x); bad += off < 5 && side < 10 ? 3 : off < 10 && side < 6 ? 1.5 : off < 5 ? 0.6 : 0; }
-    for (const s of [-1, 1]) {
-      const out = turned({ x: -d.x, z: -d.z }, 0.3 * s), at = along(edge, out, HEEL[feet]); let shoal = depthAt(g, ...Object.values(along(edge, out, 7))) < 0.7 ? 6 : 0;
-      for (let q = 12; q <= 120; q += 6) if (depthAt(g, ...Object.values(along(edge, out, q))) < 0.6) shoal += 8;          // an island, or the far side
-      if (!best || bad + shoal < best.bad) best = { at, out, edge, side: s, bad: bad + shoal };
-    }
-  }
-  return best;
-}
-// A straight reach of the river with room beside it. Floods have left it bare.
-function bar(g) {
-  const w = g.world, L = w.lake; let best = null;
-  for (let z = L.z - 900; z < L.z + 1100; z += 7) {
-    if (Math.abs(z - L.z) < L.b * 1.35 || !w.runs(L.k, z)) continue;
-    const c = w.riverCentre(L.k, z), run = (w.riverCentre(L.k, z + 30) - w.riverCentre(L.k, z - 30)) / 60, l = Math.hypot(run, 1), t = { x: run / l, z: 1 / l };
-    for (const s of [-1, 1]) {
-      const side = { x: t.z * s, z: -t.x * s }; let d = 0; while (d < 40 && w.bank(c + side.x * d, z + side.z * d) < 0.4) d += 0.5;
-      const mid = { x: c + side.x * (d + 5), z: z + side.z * (d + 5) }; let bad = 0, low = 1e9, high = -1e9;
-      for (let q = -32; q <= 36; q += 4) { const p = along(mid, t, q), b = w.bank(p.x, p.z), h = w.height(p.x, p.z); bad += b < 1.6 ? 4 : b > 7 ? (b - 7) * 0.8 : 0; low = Math.min(low, h); high = Math.max(high, h); }
-      if (w.places.near(mid.x, mid.z).length) bad += 6;
-      bad += (high - low) * 5; for (const o of w.near(mid.x, mid.z, 32)) if (TREES.test(o.kind) && Math.abs((o.x - mid.x) * side.x + (o.z - mid.z) * side.z) < 6) bad += 0.25;
-      if (!best || bad < best.bad) best = { mid, t, side, bad };
-    }
-  }
-  const { mid, t, side } = best, out = { x: -t.x, z: -t.z }, at = along(mid, t, 26);          // it stops at one end, and leaves the way it came
-  return { at, out, edge: along(at, out, -4), side: Math.sign(side.x * out.z - side.z * out.x) || 1, land: side, bar: true, bad: best.bad };
-}
-
 // ---------- what it stirs up ----------
 const CELL = 256;
-function foam() {
+export function foam() {
   const c = document.createElement('canvas'); c.width = c.height = CELL; const x = c.getContext('2d'), im = x.createImageData(CELL, CELL), r = rng(71), at = {};
   const N = (u, v, n) => { const G = at[n] ||= Array.from({ length: n * n }, r), i = Math.floor(u * n), j = Math.floor(v * n), f = u * n - i, h = v * n - j, a = f * f * (3 - 2 * f), b = h * h * (3 - 2 * h), q = (i, j) => G[(j % n) * n + i % n]; return lerp(lerp(q(i, j), q(i + 1, j), a), lerp(q(i, j + 1), q(i + 1, j + 1), a), b); };
   for (let j = 0; j < CELL; j++) for (let i = 0; i < CELL; i++) { const u = i / CELL, v = j / CELL, n = N(u, v, 6) * 0.45 + N(u, v, 14) * 0.33 + N(u, v, 40) * 0.22; im.data.set([255, 255, 255, 255 * smooth(0.3, 0.72, n)], (j * CELL + i) * 4); }
   x.putImageData(im, 0, 0); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t;
 }
 // What the plane leaves behind on the water or the snow, laid down as it passes. Foam spreads and dies away, and ski tracks stay.
-class Trail {
+export class Trail {
   constructor(scene, from, dir, feet, map) {
     this.scene = scene; this.feet = feet; this.N = 128; this.passed = new Float32Array(this.N).fill(-1); this.hard = new Float32Array(this.N);
     this.from = from; this.dir = dir; this.bands = feet === 'floats' ? [[-0.98, 0.42], [0.98, 0.42], [-1.5, 0.3], [1.5, 0.3]] : [[-0.92, 0.17], [0.92, 0.17], [0, 0.07]];
@@ -85,7 +47,7 @@ class Trail {
   dispose() { this.scene.remove(this.mesh); this.geo.dispose(); this.mesh.material.dispose(); }
 }
 // Spray, blown snow or dust: soft puffs that are thrown up, drift and thin out.
-class Spray {
+export class Spray {
   constructor(scene, map, feet) {
     this.scene = scene; this.feet = feet; this.r = rng(9); this.next = 0; this.due = 0;
     const [color, most] = { floats: [0xb4c1c4, 0.34], skis: [0xc3ccd6, 0.30], tyres: [0x7d725e, 0.13] }[feet]; this.most = most;
@@ -105,23 +67,36 @@ class Spray {
 // ---------- how it flies ----------
 // Coming in, u seconds after it touches down (before that it is in the air): how far out, how high, how fast, and how it holds its nose.
 const SLOW = { floats: 2.5, skis: 2.75, tyres: 2.6 };
-function coming(u, feet) {
+export function coming(u, feet) {
   if (u < 0) { const h = -u; return { s: TOUCH + (DOWN + 1.2) * h, y: 1.9 * h * h / (h + 1.1), v: DOWN, nose: feet === 'floats' ? 0.07 + 0.03 * smooth(1.6, 0, h) : 0.13 * smooth(2, 0, h) }; }
   const k = SLOW[feet], v = DOWN * Math.exp(-u / k), left = TOUCH - DOWN * k, s = Math.max(0, left + DOWN * k * Math.exp(-u / k)), sit = feet === 'floats' ? 0.06 * smooth(0.5, 3, v) * smooth(17, 7, v) + 0.045 * smooth(8, 17, v) : 0.19 * smooth(7, 2.5, v);
   return { s, y: 0, v, nose: sit };
 }
 // Going out, u seconds after the engine opens up.
 const PULL = 3.1, LIFT = 16.5;
-function going(u, feet) {
+export function going(u, feet) {
   const up = LIFT / PULL, run = Math.max(0, u), t = Math.max(0, run - up), v = Math.min(LIFT, PULL * run) + 1.1 * Math.min(4, t), s = run < up ? PULL * run * run / 2 : LIFT * up / 2 + LIFT * t + (t < 4 ? 0.55 * t * t : 8.8 + 4.4 * (t - 4)), climb = smooth(0, 2.6, t);
   return { s, y: t < 2.6 ? 2.5 * t * t / 5.2 : 2.5 * (t - 1.3), v, nose: (feet === 'floats' ? lerp(0.02, 0.11, smooth(0.6, 3, v) * smooth(12, 6, v)) + 0.02 * smooth(9, 14, v) : 0.19 * smooth(8, 4, v)) + 0.10 * climb + 0.05 * smooth(-0.3, 0.3, u - up) * (1 - climb), bank: 0.13 * smooth(3, 6, t) };
+}
+
+// Put the plane s metres out along its line. me: whoever has it, with place, plane, feet, time, k, fresh and ground(). dir: 1 going out, -1 coming in.
+export function putPlane(me, q, dir, dt) {
+  const P = me.place, o = P.out, p = along(P.at, o, q.s), d = { x: o.x * dir, z: o.z * dir }, G = me.plane.group, r = me.time, rough = me.feet === 'floats' ? 0.02 * smooth(0, 6, q.v) : me.feet === 'tyres' ? 0.022 * smooth(0, 5, q.v) : 0.012;
+  const base = q.y > 0 && me.feet === 'tyres' ? lerp(me.ground(p), me.ground(along(P.at, o, clamp(q.s, 0, 52))), smooth(0, 1.5, q.y)) : (me.ground(along(p, d, 1)) + me.ground(along(p, d, -1))) / 2, down = q.y < 0.05;
+  me.level = me.level === undefined || me.fresh ? base : lerp(me.level, base, 1 - Math.exp(-dt * 14));
+  G.position.set(p.x, me.level + q.y + (down ? rough * Math.sin(r * 17) : 0.05 * Math.sin(r * 1.3)) + (me.feet === 'floats' && down ? 0.015 * Math.sin(r * 1.7) : 0), p.z);
+  // On skis and tyres the model rests on its tail, so with the nose down on the run its body is lifted level.
+  const nose = me.feet === 'floats' ? q.nose : q.nose - 0.19;
+  G.rotation.set(-nose + (down ? rough * 0.35 * Math.sin(r * 11) : 0.006 * Math.sin(r * 2.1)), Math.atan2(d.x, d.z), (q.bank || 0) * me.k * dir + (down ? 0 : 0.012 * Math.sin(r * 1.1)));
+  if (me.feet !== 'floats') { const c = Math.cos(G.rotation.x), n = Math.sin(G.rotation.x); G.position.y += 0.8 * n; G.position.x += d.x * 0.8 * (1 - c); G.position.z += d.z * 0.8 * (1 - c); }          // it tips about its main legs
+  return { p, d };
 }
 
 export class Opening {
   /** opts: what the run will begin with. done: called once, when the run itself should begin. */
   constructor(view, sound, opts, done) {
     this.view = view; this.sound = sound; this.done = done; this.t = 0; this.dark = 1; this.wait = true; this.shot = null;
-    const g = this.g = new Game(opts), w = g.world, feet = this.feet = FEET[startOf(opts.start).id], P = this.place = feet === 'tyres' ? bar(g) : beach(g, feet);
+    const g = this.g = new Game(opts), w = g.world, feet = this.feet = FEET[startOf(opts.start).id], P = this.place = landingFor(g, feet);
     g.asks = null; w.chunks.clear();
     // He was flown in on a quiet day: nobody lands a small plane here in rain, fog or a hard wind.
     const real = g.weather.at.bind(g.weather); g.weather.at = t => { const q = real(t); return { ...q, cloud: Math.min(q.cloud, 0.45), rain: 0, snow: 0, fog: 0, wind: Math.min(q.wind, 2.6), coming: 0 }; };
@@ -133,7 +108,7 @@ export class Opening {
     v.lookWay = dt => { const p = g.p, e = this.eyes || p, a = Math.atan2(e.x - p.x, e.z - p.z) - p.dir; v.neck = (v.neck || 0) + (clamp(Math.atan2(Math.sin(a), Math.cos(a)), -1.5, 1.5) - (v.neck || 0)) * (1 - Math.exp(-dt * 6)); return p.dir + v.neck; };
     this.plane = makePlane({ feet, livery: 'red' }); this.plane.group.rotation.order = 'YXZ'; v.scene.add(this.plane.group);
     this.foam = foam(); this.spray = new Spray(v.scene, v.puff, feet); this.trails = [];
-    this.box = document.createElement('div'); this.box.id = 'scene'; this.skipper = document.createElement('button'); this.skipper.textContent = 'Skip'; this.skipper.title = 'Esc'; this.skipper.onclick = () => this.skip(); this.box.append(document.createElement('i'), this.skipper); document.body.append(this.box);
+    this.box = document.createElement('div'); this.box.id = 'scene'; this.skipper = document.createElement('button'); this.skipper.textContent = 'Skip'; this.skipper.title = 'Esc'; this.skipper.onclick = () => this.skip(); this.told = document.createElement('p'); this.told.textContent = promise(g); this.box.append(document.createElement('i'), this.told, this.skipper); document.body.append(this.box);
     this.sound.flight(); this.pose(0, 0);
   }
   // Nothing stands where the wings pass, and floods have scoured the bar wide and flat.
@@ -162,18 +137,7 @@ export class Opening {
     const k = Math.sign(this.up.x * o.z - this.up.z * o.x) || 1; this.him = P.bar ? along(P.at, o, -3.4, -k * 3.4) : along(P.edge, o, -1.9, -k * 2.7); this.pack = along(this.him, o, -1.1, k * 0.9); this.k = k;
   }
   ground(p) { return this.feet === 'tyres' ? Math.max(0, this.g.world.height(p.x, p.z)) : this.feet === 'skis' ? 0.03 : 0.02; }
-  // Put the plane s metres out along its line. dir: 1 going out, -1 coming in.
-  put(q, dir, dt) {
-    const P = this.place, o = P.out, p = along(P.at, o, q.s), d = { x: o.x * dir, z: o.z * dir }, G = this.plane.group, r = this.time, rough = this.feet === 'floats' ? 0.02 * smooth(0, 6, q.v) : this.feet === 'tyres' ? 0.022 * smooth(0, 5, q.v) : 0.012;
-    const base = q.y > 0 && this.feet === 'tyres' ? lerp(this.ground(p), this.ground(along(P.at, o, clamp(q.s, 0, 52))), smooth(0, 1.5, q.y)) : (this.ground(along(p, d, 1)) + this.ground(along(p, d, -1))) / 2, down = q.y < 0.05;
-    this.level = this.level === undefined || this.fresh ? base : lerp(this.level, base, 1 - Math.exp(-dt * 14));
-    G.position.set(p.x, this.level + q.y + (down ? rough * Math.sin(r * 17) : 0.05 * Math.sin(r * 1.3)) + (this.feet === 'floats' && down ? 0.015 * Math.sin(r * 1.7) : 0), p.z);
-    // On skis and tyres the model rests on its tail, so with the nose down on the run its body is lifted level.
-    const nose = this.feet === 'floats' ? q.nose : q.nose - 0.19;
-    G.rotation.set(-nose + (down ? rough * 0.35 * Math.sin(r * 11) : 0.006 * Math.sin(r * 2.1)), Math.atan2(d.x, d.z), (q.bank || 0) * this.k * dir + (down ? 0 : 0.012 * Math.sin(r * 1.1)));
-    if (this.feet !== 'floats') { const c = Math.cos(G.rotation.x), n = Math.sin(G.rotation.x); G.position.y += 0.8 * n; G.position.x += d.x * 0.8 * (1 - c); G.position.z += d.z * 0.8 * (1 - c); }          // it tips about its main legs
-    return { p, d };
-  }
+  put(q, dir, dt) { return putPlane(this, q, dir, dt); }
   look(at, zoom, y = 0.6) { const p = this.g.p, h = this.view.footing(p.x, p.z) + 0.6; this.lean.set(at.x - p.x, y - h, at.z - p.z); this.view.zoomTo = zoom; if (this.fresh) this.view.zoom = zoom; }
   begin(shot) {
     const v = this.view, g = this.g; this.shot = shot; this.fresh = true; this.spray.clear(); this.time = 0;
@@ -187,7 +151,7 @@ export class Opening {
   pose(t, dt) {
     const shot = t < LAND ? 'land' : t < LAND + SHORE ? 'shore' : 'leave', u = shot === 'land' ? t : shot === 'shore' ? t - LAND : t - LAND - SHORE, P = this.place, o = P.out, v = this.view, g = this.g, F = this.feet;
     if (shot !== this.shot) this.begin(shot); this.time = u; const trail = this.trails.at(-1), him = this.him, S = this.sound; let on;
-    v.person.group.visible = shot !== 'land';
+    v.person.group.visible = shot !== 'land'; this.told.style.opacity = shot === 'land' ? 0 : Math.min(smooth(LAND + 0.8, LAND + 1.6, t), smooth(LAND + SHORE + 2.6, LAND + SHORE + 1.8, t)).toFixed(3);          // what the pilot says before the engine drowns it
     if (shot === 'land') {
       const q = coming(u - 4.2, F); on = this.put(q, -1, dt); const fast = q.y > 0.02 ? 0 : smooth(2, 13, q.v); if (trail) { trail.pass(q.s, u, fast); trail.step(u); } if (fast > 0.05) this.spray.throw(on.p, on.d, this.level, fast * (u < 4.6 ? 1.5 : 1), dt);
       const c = lerp(66, 13, smooth(0.8, 10.5, u)); this.look(along(P.at, o, c), lerp(50, 38, smooth(3, 12, u)));
@@ -223,6 +187,6 @@ export class Opening {
   end() {
     this.over = true; const v = this.view; delete v.leanTo; delete v.footing; delete v.lookWay; delete v.groundCover; v.backdrop = this.kept.backdrop; v.zoom = v.zoomTo = this.kept.zoom; v.speed = this.kept.speed; v.person.group.visible = true;
     v.scene.remove(this.plane.group); this.plane.dispose(); this.trails.forEach(t => t.dispose()); this.spray.dispose(); this.foam.dispose();
-    this.sound.flown(); this.done(); const box = this.box; this.skipper.remove(); box.classList.add('gone'); setTimeout(() => box.remove(), 1500);
+    this.sound.flown(); this.done(); const box = this.box; this.skipper.remove(); this.told.remove(); box.classList.add('gone'); setTimeout(() => box.remove(), 1500);
   }
 }

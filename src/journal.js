@@ -84,7 +84,7 @@ function sky(d) {
 // The part of the day by the light itself. The sun stands highest near two in the afternoon here.
 export function part(g, t) {
   const h = (t % 1440) / 60, s = g.weather.sun(t), am = h < 12;
-  return s.light < 0.25 ? 'Night' : s.light < 0.7 ? (am ? 'Dawn' : 'Dusk') : h < 11.5 ? 'Morning' : h < 15 ? 'Midday' : h < 19 ? 'Afternoon' : 'Evening';
+  return s.light < 0.25 ? 'Night' : s.light < 0.7 && !(h >= 11.5 && h < 15 && s.light > 0.4) ? (am ? 'Dawn' : 'Dusk') : h < 11.5 ? 'Morning' : h < 15 ? 'Midday' : h < 19 ? 'Afternoon' : 'Evening';
 }
 export function phrase([, kind, key, n]) {
   if (kind === 'first') return FIRST[key];

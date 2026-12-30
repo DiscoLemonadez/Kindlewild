@@ -188,4 +188,6 @@ kbd { font: inherit; font-weight: 700; color: #f2c5de; }
 
 /* the plane that brings him in */
 #scene { position: fixed; inset: 0; z-index: 12; } #scene i { position: absolute; inset: 0; background: #05080a; pointer-events: none; } #scene.gone { pointer-events: none; } #scene.gone i { opacity: 0 !important; transition: opacity 1.2s ease-out; }
+#scene p { position: absolute; left: 50%; bottom: 24px; width: max-content; max-width: min(640px, 70vw); padding: 10px 22px 12px; border-radius: 6px; background: rgba(12, 18, 13, .62); transform: translateX(-50%); margin: 0; opacity: 0; text-align: center; color: #f3ead6; font: 500 25px/1.35 Alegreya, Georgia, serif; pointer-events: none; }
+.sheet.due { padding: 9px 20px 11px; } #panel .sheet.due p { margin: 0; }
 #scene button { position: absolute; right: 26px; bottom: 22px; min-width: 84px; padding: 10px 18px; border-radius: 6px; background: rgba(12, 18, 13, .55); font-size: 17px; opacity: .8; } #scene button:hover, #scene button:focus-visible { opacity: 1; background: rgba(12, 18, 13, .8); }
