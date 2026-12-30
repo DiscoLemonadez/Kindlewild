@@ -1,6 +1,7 @@
 // What else lives here: tracks, small game, scavengers, and once in a long while something large.
 // g.beasts is the saved state. Everything that is alive now is in g.beasts.list, each { id, kind, x, z, dir, state }.
 // Small game has fixed homes that follow from the land, so tracks, snares and the animals themselves all tell the same story.
+import { is } from './people.js';
 import { fatal, told } from './risk.js';
 import { comesBack, learned } from './haunts.js';
 import { bigParts, carcassExtras } from './whole.js';
@@ -360,8 +361,8 @@ export function moveBeasts(g, real) {
     if (!g.asleep) {
       for (const r of b.raids || []) if (!r.told && far(r, p) < 5) { r.told = true; if (g.t - r.t < 2 * DAY) { const q = (b.habit || {})[r.by]; g.say(q && q.n > 1.4 ? THINK.raid_again : THINK['raid_' + r.by] || THINK.robbed, 'bad'); } break; }
       for (const o of b.down || []) if (!o.told && far(o, p) < 7 && sees(g, o.x, o.z) > 0.35) { o.told = true; g.say(o.kind === 'moose' ? THINK.mooseDown : THINK.foundKill, 'good'); g.gain('hunt', o.kind === 'moose' ? 1.5 : 0.35); g.cheer('catch', o.kind === 'moose' ? 15 : 9); }
-      if (g.t > 60 && !(g.said || {}).tracks2) { const q = b.tracks.find(q => Math.hypot(q[1] - p.x, q[2] - p.z) < 2 && clear(g, q) > 0.45 && !q[7]); if (q) g.mull('tracks2', 40, q[0] === 7 ? THINK.bigTracks : THINK.tracksHere); }
-      const big = b.tracks.find(q => q[0] === 7 && Math.hypot(q[1] - p.x, q[2] - p.z) < 3 && clear(g, q) > 0.2); if (big) g.mull('bigtracks', 30, THINK.bigTracks);
+      if (g.t > 60 && !is(g, 'hunter') && !(g.said || {}).tracks2) { const q = b.tracks.find(q => Math.hypot(q[1] - p.x, q[2] - p.z) < 2 && clear(g, q) > 0.45 && !q[7]); if (q) g.mull('tracks2', 40, q[0] === 7 ? THINK.bigTracks : THINK.tracksHere); }
+      const big = !is(g, 'hunter') && b.tracks.find(q => q[0] === 7 && Math.hypot(q[1] - p.x, q[2] - p.z) < 3 && clear(g, q) > 0.2); if (big) g.mull('bigtracks', 30, THINK.bigTracks);
     }
   }
   huntFrame(g);

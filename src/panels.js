@@ -43,7 +43,7 @@ const wornSays = q => {
   return [damp, torn].filter(Boolean).join(' ') || ({ jacket: 'Keeps the wind out.', sweater: 'Good thick wool.', shirt: 'Holding up fine.', boots: 'Dry feet. That’s worth a lot out here.' }[q.id] || 'Warm, and it’s holding together.');
 };
 // How good he is at something, the way he would put it himself.
-const SKILLS = { fire: 'fire', axe: 'axe work', shelter: 'building shelter', carving: 'carving', plants: 'plants', weather: 'reading weather', knots: 'knots', hunt: 'hunting', music: 'music' };
+const SKILLS = { fire: 'fire', axe: 'axe work', shelter: 'building shelter', carving: 'carving', plants: 'plants', weather: 'reading weather', knots: 'knots', hunt: 'hunting', fish: 'fishing', music: 'music' };
 const HANDY = [[7, 'Second nature'], [4, 'Good at'], [2.5, 'Getting the hang of'], [1.5, 'Still learning'], [-1, 'New to']];
 const andList = a => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]);
 
@@ -322,12 +322,20 @@ export class Panels {
   }
 }
 
+// How each of the five looks on the body screen: skin, the jacket and sweater light and dark, the hat, the hair and what of it shows.
+const LOOK = {
+  builder: { skin: '#c99775', jacket: ['#9d3b2c', '#7f2d22'], sweater: ['#8b8063', '#716850'], hat: ['#6b7a4b', '#59663d'], hair: '#4f3322', beard: true },
+  hunter: { skin: '#c99775', jacket: ['#8a6538', '#6f502b'], sweater: ['#5c6848', '#4a5439'], hat: ['#6b4a2f', '#563a24'], hair: '#3c2a1e', brim: true },
+  forager: { skin: '#dcae92', jacket: ['#6e3d4c', '#58303d'], sweater: ['#8b8063', '#716850'], hat: ['#9a8a5c', '#80724a'], hair: '#6e2f1c', braid: true },
+  fisher: { skin: '#cf9d80', jacket: ['#b08a3c', '#91702e'], sweater: ['#8b8063', '#716850'], hat: ['#3a4a66', '#2e3b53'], hair: '#c4c5c2', beard: true },
+  crafter: { skin: '#a9744f', jacket: ['#3c567a', '#304664'], sweater: ['#8b8063', '#716850'], hat: ['#a34d3b', '#8a3f30'], hair: '#b9b8b4' },
+};
 // The character, drawn front on: clothes as worn, coloured by how warm each part is, blue for cold and red for hot. A dot marks a part with something wrong.
 const DOTS = { head: [100, 14], chest: [100, 108], belly: [100, 170], armL: [153, 130], armR: [47, 130], handL: [157, 212], handR: [43, 212], legL: [118, 262], legR: [82, 262], footL: [118, 356], footR: [82, 356] };
 function figure(g, parts, pick) {
-  const b = g.body, on = Object.fromEntries(pieces(b, g).map(q => [q.id, q.on && q])), skin = '#c99775', pants = on.shirt ? '#5b5340' : '#b3a78c';
-  const top = on.poncho ? ['#7d8a5a', '#6a764b'] : on.parka ? ['#5b6361', '#434a4a'] : on.jacket ? ['#9d3b2c', '#7f2d22'] : on.sweater ? ['#8b8063', '#716850'] : on.shirt ? ['#6d7c86', '#57656e'] : ['#b3a78c', '#9c9178'], torso = on.vest && !on.poncho && !on.parka ? '#80613f' : top[0];
-  const boot = on.boots ? '#4a3324' : '#8d897d', hand = on.furmitts ? '#80613f' : on.mitts ? '#77808a' : skin, hat = on.hood ? ['#80613f', '#6a4f33'] : ['#6b7a4b', '#59663d'];
+  const b = g.body, on = Object.fromEntries(pieces(b, g).map(q => [q.id, q.on && q])), look = LOOK[g.who.id] || LOOK.builder, skin = look.skin, pants = on.shirt ? '#5b5340' : '#b3a78c';
+  const top = on.poncho ? ['#7d8a5a', '#6a764b'] : on.parka ? ['#5b6361', '#434a4a'] : on.jacket ? look.jacket : on.sweater ? look.sweater : on.shirt ? ['#6d7c86', '#57656e'] : ['#b3a78c', '#9c9178'], torso = on.vest && !on.poncho && !on.parka ? '#80613f' : top[0];
+  const boot = on.boots ? '#4a3324' : '#8d897d', hand = on.furmitts ? '#80613f' : on.mitts ? '#77808a' : skin, hat = on.hood ? ['#80613f', '#6a4f33'] : look.hat;
   const packed = !g.bag, roll = g.pack.filter(lashed).find(s => s.id === 'bag' || s.id === 'blanket' || s.id === 'tarp'), heat = heatOf(b, g.env);
   // The further from comfortable, the stronger the colour.
   const wash = k => `fill="${HEAT[heat[k]]}" fill-opacity="${[0.72, 0.66, 0.6, 0.5, 0.36, 0.18, 0.05, 0.22, 0.45, 0.66][heat[k]]}"`;
@@ -349,7 +357,7 @@ function figure(g, parts, pick) {
     ${packed ? '<path class="gear" d="M76 78 Q70 112 72 146 M124 78 Q130 112 128 146" stroke="#46542f" stroke-width="7" fill="none"/>' : ''}
     ${axe ? '<g class="gear"><path d="M129 190 L134 262" stroke="#a97b4c" stroke-width="5"/><path d="M124 184 h16 v13 q-10 0 -19 6 q2 -10 3 -19Z" fill="#87918f"/></g>' : ''}${knife ? '<g class="gear"><path d="M76 192 h7 v16 h-7z" fill="#74492c"/><path d="M75 208 h9 l-2 24 h-4z" fill="#4a3324"/></g>' : ''}
     ${part('head', 'M88 62 L86 74 Q100 84 114 74 L112 62 Q122 52 121 34 Q120 13 100 13 Q80 13 79 34 Q78 52 88 62 Z', skin)}
-    <g class="gear"><path d="M80 38 Q80 60 92 66 Q100 70 108 66 Q120 60 120 38 Q116 48 109 49 Q100 46 91 49 Q84 48 80 38Z" fill="#4f3322"/><path d="M76 30 Q76 6 100 6 Q124 6 124 30 Q100 24 76 30Z" fill="${hat[0]}"/><path d="M75 25 Q100 18 125 25 V33 Q100 26 75 33Z" fill="${hat[1]}"/>
+    <g class="gear">${look.beard ? `<path d="M80 38 Q80 60 92 66 Q100 70 108 66 Q120 60 120 38 Q116 48 109 49 Q100 46 91 49 Q84 48 80 38Z" fill="${look.hair}"/>` : `<path d="M79 30 Q77 42 81 50 Q85 42 84 30Z M121 30 Q123 42 119 50 Q115 42 116 30Z" fill="${look.hair}"/>`}${look.braid ? `<path d="M80 40 Q74 58 78 74 Q72 90 76 106 L80 114 L84 105 Q87 90 83 74 Q86 58 84 44Z" fill="${look.hair}"/><path d="M76 72 l8 4 M75 84 l9 4 M76 96 l8 4" stroke="#0004" stroke-width="1.5"/>` : ''}<path d="M76 30 Q76 6 100 6 Q124 6 124 30 Q100 24 76 30Z" fill="${hat[0]}"/><path d="M75 25 Q100 18 125 25 V33 Q100 26 75 33Z" fill="${hat[1]}"/>${look.brim && !on.hood ? `<path d="M58 30 Q100 16 142 30 Q136 38 122 34 Q100 28 78 34 Q64 38 58 30Z" fill="${hat[1]}"/>` : ''}
     <path d="M90 39 h5 M105 39 h5" stroke="#2c1d14" stroke-width="2.4" stroke-linecap="round"/><path d="M95 56 Q100 58 105 56" stroke="#2c1d14" stroke-width="1.6" fill="none"/></g>
     ${b.hand > 0 && b.bound ? '<path class="gear" d="M147 204 L167 201 M147 210 L168 207" stroke="#e6dfcd" stroke-width="4"/>' : ''}
     ${load.map((id, i) => `<g transform="translate(${66 + i * 12} ${124 - i * 4})" class="gear">${icon(id, sizeOf(id).h > sizeOf(id).w).replace('<svg', `<svg width="74" height="46"`)}</g>`).join('')}

@@ -3,6 +3,6 @@
 <script type="module">
 import {Game} from './src/game.js';import {View} from './src/view.js';import {loadArt} from './src/art.js';
 const q=new URLSearchParams(location.search);
-const g=new Game({seed:+(q.get('seed')||7),kit:['axe','ferro','tarp']});const v=new View(document.getElementById('c'),await loadArt('assets/'));v.setGame(g);
+const g=new Game({seed:+(q.get('seed')||7),kit:['axe','ferro','tarp'],who:q.get('who')||'builder'});const v=new View(document.getElementById('c'),await loadArt('assets/'));await v.meet(g.who.id);v.setGame(g);
 window.g=g;window.v=v;window.step=(n=1,dt=.05)=>{for(let i=0;i<n;i++)v.frame(dt)};window.ready=1;
 </script>

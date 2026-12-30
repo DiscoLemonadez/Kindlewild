@@ -139,13 +139,13 @@ export default [
         yes: { text: 'It rings, and splits like glass. Two flakes worth keeping, thin enough to see light through. The rest is crumbs.', do: c => { c.give('flake', 2); c.learn('carving', 0.04); }, log: 'Struck two good flakes off a stone' },
         no: { text: ['A dull clack, and it falls into little cubes. The frost broke it years ago. It just hadn’t been told.'], do: c => { c.sink(2); c.learn('carving', 0.02); }, log: 'Broke a promising stone into gravel' } },
       { label: 'Carry it home whole', min: 1, met: 2, pose: 'kneel', sound: 'stone', note: 'Weight in the bag, and time to do it properly',
-        then: { say: ['Every man alone in the woods ends up with a favorite rock.'], do: c => c.give('chert'), log: 'Picked up a good piece of chert' } },
+        then: { say: ['Everyone alone in the woods ends up with a favorite rock.'], do: c => c.give('chert'), log: 'Picked up a good piece of chert' } },
       { label: 'Kick it along for a while', min: 5, met: 2.6, note: 'I’ll lose it. That’s the game',
         then: { say: ['Eleven good kicks, then a bush. Best game I’ve had all week.', 'It lasts until the first bush. I look for it longer than I’d admit.'], do: c => c.lift(4), log: 'Kicked a stone along like a schoolboy' } },
     ] },
 
   { id: 'own-bootprint', w: 1, rest: 40, when: c => ground(c) && !c.g.body.off.boots && c.temp > 34 && c.rain < 0.2 && c.bank < 40 && c.g.t - c.g.began > 3 * 1440,
-    title: 'A bootprint', text: ['A man’s bootprint in the mud. My heart jumps. Then I set my boot in it, and it fits.', 'Somebody has walked here. I’m halfway through a greeting before I know the heel. It’s mine.'],
+    title: 'A bootprint', text: ['A bootprint in the mud. My heart jumps. Then I set my boot in it, and it fits.', 'Somebody has walked here. I’m halfway through a greeting before I know the heel. It’s mine.'],
     choices: c => [
       { label: 'Follow myself for a bit', min: 12, met: 3, p: 0.5, note: 'I’d like to know how I walk when I’m not looking',
         yes: { text: ['I drift left. Around every tree, always left. No wonder this place keeps moving.'], do: c => { c.ease(6); c.learn('hunt', 0.05); }, log: 'Tracked myself, and found that I drift left' },

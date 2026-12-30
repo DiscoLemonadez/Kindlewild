@@ -37,7 +37,8 @@ export class Real {
   }
 
   update(g, y, dt, what, load, crush) {
-    const P = this.who, p = g.p; dt = Math.min(dt, 0.05); this.t += dt;
+    // All in his own metres: a shorter person takes shorter, quicker steps over the same ground.
+    const P = this.who, big = P.size, p = { x: g.p.x / big, z: g.p.z / big, dir: g.p.dir }, W = big === 1 ? g.world : { height: (x, z) => g.world.height(x * big, z * big) / big }; y /= big; dt = Math.min(dt, 0.05); this.t += dt;
     // His body follows where the game puts him with a weight of its own.
     if (this.fresh || Math.hypot(p.x - this.x, p.z - this.z) > 1.5) { this.x = p.x; this.z = p.z; this.vx = this.vz = this.px = this.pz = 0; this.ox = p.x; this.oz = p.z; this.dir = p.dir; this.spin = 0; this.ax = this.az = 0; this.legs = 0; this.mid = [0, 0]; for (const q of this.feet) { q.was = null; q.off.set(0, 0, 0); q.left.set(0, 0, 0); q.turn = q.leftTurn = q.tip = 0; q.down = true; } this.w.walk = this.w.run = 0; }
     if (dt > 0) {
@@ -46,7 +47,7 @@ export class Real {
       this.ax += (ax - this.ax) * (1 - Math.exp(-dt * 9)); this.az += (az - this.az) * (1 - Math.exp(-dt * 9));
       const r = 7, turn = near(p.dir - this.dir); this.spin += (r * r * turn - 2 * r * this.spin) * dt; this.dir += this.spin * dt; this.ahead = turn;
     }
-    const sin = Math.sin(this.dir), cos = Math.cos(this.dir), v = Math.hypot(this.vx, this.vz), go = this.ax * sin + this.az * cos, W = g.world, G = P.group; G.position.set(this.x, y - (g._cover && g._cover.bank < -0.2 && !g.onLog ? 0.12 : 0), this.z); G.rotation.y = this.dir; P.body.position.set(0, 0, 0); P.body.rotation.set(0, 0, 0);
+    const sin = Math.sin(this.dir), cos = Math.cos(this.dir), v = Math.hypot(this.vx, this.vz), go = this.ax * sin + this.az * cos, G = P.group; G.position.set(this.x * big, y * big - (g._cover && g._cover.bank < -0.2 && !g.onLog ? 0.12 : 0), this.z * big); G.rotation.y = this.dir; P.body.position.set(0, 0, 0); P.body.rotation.set(0, 0, 0);
     const world = (x, z) => [this.x + x * cos + z * sin, this.z - x * sin + z * cos], own = (X, Z) => [(X - this.x) * cos - (Z - this.z) * sin, (X - this.x) * sin + (Z - this.z) * cos];
 
     // Where he is in his stride. When he stops he finishes the step he is in.

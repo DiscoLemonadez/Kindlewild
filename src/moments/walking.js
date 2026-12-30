@@ -109,7 +109,7 @@ export default [
         then: c => ({ text: 'It’s smaller than a pea. I turn the boot over twice more, looking for the real one.', do: c => { c.lift(2); if (c.rain > 0.2) c.feet(0.15); if (c.temp < 38) c.freeze(0.08); } }) },
       { label: 'Walk on it', p: 0.4, note: 'It might find somewhere else to be',
         yes: { say: ['It’s moved in between two toes and gone quiet. We can live like this.', 'Gone. Or my foot has stopped reporting it.'] },
-        no: { say: 'I’m walking like a man with a wooden leg, and it’s all I can think about.', do: c => { c.tire(4); c.sink(4); } } },
+        no: { say: 'I’m walking like somebody with a wooden leg, and it’s all I can think about.', do: c => { c.tire(4); c.sink(4); } } },
       (c.near.spruce || c.near.birch || c.near.snag) && { label: 'Kick a tree', min: 1, met: 4, pose: 'stand', sound: 'wood', p: 0.35, note: 'It shifts the stone, or the tree',
         yes: { say: 'One good kick and it hops up beside the ankle, where there’s room for it. Science.', do: c => c.lift(3) },
         no: { text: 'The stone stays. The tree drops a whole winter’s worth of old needles and bark down my neck.', do: c => { c.sink(3); c.winded(10); } } },

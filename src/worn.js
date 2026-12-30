@@ -66,9 +66,23 @@ function hood(S) {
   S.trim(hoop(0, 1.533, -0.010, 0.196, 0.146, 28, 2.2), 0.016, 0.012, on('torso'));
 }
 
+/** A hat or hair pressed flat enough to go under the hood. hair: what grows in front of the ears stays as it is. */
+export function tucked(geo, hair) {
+  const g = geo.clone(), P = g.attributes.position, C = [0, 1.776, -0.012], R = [0.110, 0.138, 0.130];
+  for (let i = 0; i < P.count; i++) {
+    let x = P.getX(i), y = P.getY(i), z = P.getZ(i); const front = z > 0.03; if (hair && front && !(abs(x) > 0.05 && y > 1.53 && y < 1.66)) continue;
+    if (y > 1.66) { const d = [(x - C[0]) / R[0], (y - C[1]) / R[1], front ? 0 : (z - C[2]) / R[2]], l = Math.hypot(...d), k = Math.min(1, 0.9 / l); x = C[0] + (x - C[0]) * k; y = C[1] + (y - C[1]) * k; z = front ? Math.min(z, 0.105) : C[2] + (z - C[2]) * k; }
+    else if (y > 1.55) { const k = Math.min(1, 0.9 / Math.hypot(x / 0.09, (z + 0.016) / 0.086)); x *= k; z = -0.016 + (z + 0.016) * k; }
+    P.setXYZ(i, x, y, z);
+  }
+  g.computeVertexNormals(); return g;
+}
+
 // The vest: hide outside and fur inside, so the fur shows where it is cut: neck, arms, front and hem.
-function vest(S, cloth) {
+function vest(S, cloth, coat) {
   const rows = [[0.872, 0.224, 0.176, -0.006], [0.93, 0.220, 0.174, -0.006], [1.05, 0.203, 0.162, 0.002], [1.18, 0.193, 0.152, 0.008], [1.3, 0.206, 0.158, 0.006], [1.39, 0.206, 0.152, -0.002], [1.455, 0.202, 0.140, -0.010], [1.515, 0.178, 0.120, -0.014], [1.56, 0.126, 0.102, -0.014], [1.592, 0.088, 0.086, -0.012]], N = 24, B = 2.6;
+  // Not every chest and belly is the Builder's: the front goes out as far as the jacket under it needs.
+  { const P = coat.attributes.position; for (const r of rows) if (r[0] < 1.5) { let z = 0; for (let i = 0; i < P.count; i++) if (abs(P.getX(i)) < 0.12 && abs(P.getY(i) - r[0]) < 0.06) z = Math.max(z, P.getZ(i)); const d = (z + 0.014 - r[2] - r[3]) / 2; if (d > 0) { r[2] += d; r[3] += d; } } }
   const at = y => { let i = 0; while (i < rows.length - 2 && rows[i + 1][0] < y) i++; const a = rows[i], b = rows[i + 1], k = (y - a[0]) / (b[0] - a[0]); return a.map((v, q) => mix(v, b[q], k)); };
   // Close rings round the seat, so that the hide bends with the jacket under it when he kneels, and a little more room there.
   const loose = y => 0.022 * step(0.8, 0.95, y) * (1 - step(0.98, 1.16, y));

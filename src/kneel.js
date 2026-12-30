@@ -78,7 +78,7 @@ export class Kneeling {
 
   now(g, y, dt) {
     const P = this.who, S = STANCE[this.as], u = this.u, body = P.body, hips = P.legL[0].parent, torso = P.torso, p = g.p, sin = Math.sin(p.dir), cos = Math.cos(p.dir), at = P.group.position;
-    const land = (x, z) => g.world.height(at.x + x * cos + z * sin, at.z - x * sin + z * cos) - at.y, from = this.lead;
+    const big = P.size, land = (x, z) => (g.world.height(at.x + (x * cos + z * sin) * big, at.z + (z * cos - x * sin) * big) - at.y) / big, from = this.lead;
     // Where his feet, hands and hips are while he is still on his feet.
     body.updateMatrix(); hips.updateMatrix(); const base = new THREE.Matrix4().multiplyMatrices(body.matrix, hips.matrix), legs = [P.legL, P.legR], up = legs.map(([thigh, shin], i) => { thigh.updateMatrix(); shin.updateMatrix(); const m = base.clone().multiply(thigh.matrix).multiply(shin.matrix); const foot = P.feet[i].position.clone().applyMatrix4(m); return { foot, knee: shin.position.clone().applyMatrix4(base.clone().multiply(thigh.matrix)), pitch: thigh.rotation.x + shin.rotation.x + P.feet[i].rotation.x }; });
     const stood = { y: body.position.y + hips.position.y, lean: torso.rotation.x, turn: torso.rotation.y, roll: torso.rotation.z, nod: P.head.rotation.x };

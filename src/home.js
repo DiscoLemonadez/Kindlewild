@@ -1,5 +1,5 @@
 // The screens before a run: the main menu, the five saves, and choosing who, when and what to carry.
-import { BUILDER } from './body.js';
+import { PEOPLE, personOf } from './people.js';
 import { DEFAULT_KIT } from './items.js';
 import { chooser } from './kits.js';
 import { icon } from './icons.js';
@@ -8,20 +8,12 @@ import { STARTS, startOf } from './starts.js';
 import { MODES, modeOf } from './modes.js';
 import { injuries } from './injuries.js';
 
-// Only the Builder can be played so far. The others are named so that it is plain they are coming.
-const PEOPLE = [
-  { name: BUILDER.name, pic: 'axe', text: 'Good with an axe and with shelter. Slow at tracking and fishing.', ready: true },
-  { name: 'The Hunter', pic: 'bow', text: 'Reads tracks and gets close.' },
-  { name: 'The Forager', pic: 'berries', text: 'Knows what can be eaten.' },
-  { name: 'The Fisher', pic: 'gillnet', text: 'At home beside the water.' },
-  { name: 'The Craftsperson', pic: 'knife', text: 'Clever hands, patient work.' },
-];
 const when = at => (at ? new Date(at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '');
 
 // The kit that was picked for everyone before the pot and blanket joined it. A saved choice that is just this was never a choice.
 const OLD_KIT = 'axe,ferro,tarp';
 
-// ui: what main.js lends: el, front, go, html, store, saves, canSave, begin(slot, opts), help(back, next), settings(back), back(fn).
+// ui: what main.js lends: el, front, go, html, store, saves, canSave, begin(slot, opts), help(back, next), settings(back), back(fn), meet(id): fetch how someone looks.
 export function home(ui) {
   const { el, front, go, html, store, saves } = ui;
   const beta = () => el('p', { className: 'beta', role: 'note' }, el('b', { textContent: 'BETA' }), el('span', { textContent: 'This game is still being made. Expect rough edges and changes.' }));
@@ -44,7 +36,7 @@ export function home(ui) {
   function slots(full) {
     full = full === true;
     const rows = saves.all().map(s => {
-      const facts = s.save ? [`Day ${s.day}`, `${s.date}, ${BUILDER.name}, ${modeOf(s.save.state.mode).name}`] : ['Empty', 'Start a new run here'], bad = s.save && !s.ok;
+      const facts = s.save ? [`Day ${s.day}`, `${s.date}, ${personOf(s.save.state.who).name}, ${modeOf(s.save.state.mode).name}`] : ['Empty', 'Start a new run here'], bad = s.save && !s.ok;
       const main = el('button', { className: 'run', disabled: bad && !full, onclick: () => (full || !s.save ? setup(s.n) : load(s)) }, el('i', { textContent: s.n }), el('b', { textContent: facts[0] }), el('span', { textContent: bad ? 'From an early version, and can’t be continued' : facts[1] }), el('small', { textContent: s.save ? [`Forest ${s.seed}`, when(s.at) && `saved ${when(s.at)}`].filter(Boolean).join(', ') : '' }));
       const row = el('li', { className: s.save ? '' : 'none' }, main);
       if (s.save && !full) {
@@ -63,15 +55,18 @@ export function home(ui) {
   function setup(n) {
     if (newHere()) return ui.help(title, () => setup(n));
     const kept = store.get('boreal-kit'); let pick = null, want = kept && kept.join() !== OLD_KIT ? kept : DEFAULT_KIT; const seed = el('input', { id: 'seed', placeholder: 'Random', maxLength: 24, autocomplete: 'off' });
-    let at = startOf(store.get('boreal-start')), mode = modeOf(store.get('boreal-mode'));
+    let at = startOf(store.get('boreal-start')), mode = modeOf(store.get('boreal-mode')), person = personOf(store.get('boreal-who'));
     const old = saves.look(n), leave = () => (saves.empty() ? title() : slots(true));
     const steps = k => el('p', { className: 'steps', textContent: `Step ${k} of 2. This run saves in slot ${n}.` });
 
     function who() {
-      const people = el('div', { className: 'people' }, ...PEOPLE.map(p => { const b = el('button', { disabled: !p.ready }, html(icon(p.pic)), el('b', { textContent: p.name }), el('span', { textContent: p.text }), ...(p.ready ? [] : [el('small', { textContent: 'Not playable yet' })])); if (p.ready) b.setAttribute('aria-pressed', true); return b; }));
+      ui.meet(person.id);
+      const people = el('div', { className: 'people' }, ...PEOPLE.map(p => {
+        const b = el('button', { onclick: () => { person = p; store.set('boreal-who', p.id); ui.meet(p.id); mark(); } }, html(icon(p.pic)), el('b', { textContent: p.name }), el('em', { textContent: `${p.height}, ${p.weightLb} lb` }), el('span', { textContent: p.good }), el('small', { textContent: p.weak })); b.dataset.p = p.id; return b;
+      }));
       const times = el('div', { className: 'times' }, ...STARTS.map(s => { const b = el('button', { onclick: () => { at = s; store.set('boreal-start', s.id); mark(); } }, el('img', { src: `assets/start-${s.id}.jpg`, alt: '', width: 480, height: 270 }), el('b', { textContent: s.name }), el('em', { textContent: s.date }), el('span', { textContent: s.words })); b.dataset.s = s.id; return b; }));
       const modes = el('div', { className: 'modes' }, ...MODES.map(m => { const b = el('button', { onclick: () => { mode = m; store.set('boreal-mode', m.id); mark(); } }, el('b', { textContent: m.name }), el('span', { textContent: m.words })); b.dataset.m = m.id; return b; }));
-      const mark = () => { for (const b of modes.children) b.setAttribute('aria-pressed', b.dataset.m === mode.id); for (const b of times.children) b.setAttribute('aria-pressed', b.dataset.s === at.id); }; mark();
+      const mark = () => { for (const b of people.children) b.setAttribute('aria-pressed', b.dataset.p === person.id); for (const b of modes.children) b.setAttribute('aria-pressed', b.dataset.m === mode.id); for (const b of times.children) b.setAttribute('aria-pressed', b.dataset.s === at.id); }; mark();
       front('wide home setup', el('header', {}, el('h2', { textContent: 'New run' }), steps(1)), el('h3', { textContent: 'Who goes in' }), people, el('h3', { textContent: 'When' }), times, el('h3', { textContent: 'How hard' }), modes,
         el('div', { className: 'acts' }, go('Next: what to carry', kit, true), go('Back', leave)));
       ui.back(leave);
@@ -91,11 +86,11 @@ export function home(ui) {
           line.textContent = [left && `${left} ${left > 1 ? 'points are' : 'point is'} still unspent, and can’t be used once you walk in.`, ends, 'Press again if that is all right.'].filter(Boolean).join(' '); return;
         }
         store.set('boreal-kit', chosen()); store.set('boreal-points', pick.most); const s = seed.value.trim();
-        ui.begin(n, { seed: s ? seedFromText(s) : Math.floor(Math.random() * 1e6), kit: pick.kit, start: at.id, mode: mode.id });
+        ui.begin(n, { seed: s ? seedFromText(s) : Math.floor(Math.random() * 1e6), kit: pick.kit, start: at.id, mode: mode.id, who: person.id });
       }, true);
       pick = chooser(el, want, pick ? pick.most : store.get('boreal-points'), free, calm);
       front('wide home pickgear', el('div', { className: 'choose' }, el('header', {}, el('h2', { textContent: 'What to carry in' }), pick.many, pick.points), pick.kits, pick.box,
-        el('aside', {}, pick.tell, el('div', { className: 'who' }, el('h3', { textContent: `${BUILDER.name}, ${at.date}, ${mode.name}` }), el('p', { textContent: 'Strong back. A medium load all day is nothing new. A heavy one is a crawl.' }), el('p', { className: 'soft', textContent: free.length ? 'Wool shirt, sweater, canvas jacket and boots come free. So do a winter parka and a wool hat and mitts.' : 'Wool shirt, sweater, canvas jacket and boots come free.' }), steps(2)),
+        el('aside', {}, pick.tell, el('div', { className: 'who' }, el('h3', { textContent: `${person.name}, ${at.date}, ${mode.name}` }), el('p', { textContent: `${person.back}. ${person.why}.` }), el('p', { textContent: person.load }), el('p', { className: 'soft', textContent: free.length ? 'Wool shirt, sweater, canvas jacket and boots come free. So do a winter parka and a wool hat and mitts.' : 'Wool shirt, sweater, canvas jacket and boots come free.' }), steps(2)),
           el('label', {}, 'Forest name or number', seed), line, el('div', { className: 'acts' }, enter, go('Back', who)))));
       ui.back(who);
     }
