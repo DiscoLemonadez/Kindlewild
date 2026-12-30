@@ -1,5 +1,5 @@
 // The menus, the crafting screen and the camp pieces, with the real mouse. Part 1: menus and screens. Part 2: building. Part 3: tarp up and down, and a felled tree.
-import {page,done,snap,start,act,line} from './ui.mjs';
+import {page,done,snap,start,act,line,more} from './ui.mjs';
 let bad=0;const ok=(c,t)=>{if(!c)bad++;console.log(c?'ok  ':'FAILED',t)},run=(f,a)=>page.evaluate(f,a),part=process.argv[2];
 await page.setViewportSize({width:1280,height:720});await start('7');
 const give=o=>run(o=>{for(const k in o)for(let i=0;i<o[k];i++)game.put(k,.1);game.emit('pack')},o), at=(x,z)=>run(([x,z])=>view.toScreen(x,game.world.height(x,z),z),[x,z]);
@@ -9,8 +9,8 @@ if(!part||part==='1'){
   const tree=await run(()=>{const o=near('spruce')[0];game.p.x=o.x+1.5;game.p.z=o.z+1.8;game._cover=null;game.updateEnv(0);return [o.x,o.z]});
   await run(async()=>{view.zoom=view.zoomTo=20;view.focus.set(game.p.x,game.world.height(game.p.x,game.p.z)+.6,game.p.z);view.lastFill=null;await frames(5)});
   let s=await at(...tree);await page.mouse.click(s.x,s.y,{button:'right'});await page.waitForTimeout(250);await snap('cm1');
-  const first=await rows(0);console.log('    ',first.join(' | '));ok(first.includes('Spruce')&&first.includes('Ground')&&first.at(-1)==='Me','lists the tree, the ground and me');
-  ok(await page.locator('#ctx .col').count()===2,'the nearest one is already open');
+  const first=await rows(0);console.log('    ',first.join(' | '));ok(await page.locator('#ctx h3').innerText()==='Spruce'&&first.length===4&&/^More/.test(first[3]),'three things for the tree, then More');
+  await more();const full=await rows(0);console.log('    ',full.join(' | '));ok(first.slice(0,3).every((t,i)=>t===full[i])&&full.includes('Ground')&&full.at(-1)==='Me','More opens the same list out, down to the ground and me');
   await page.locator('#ctx .col').nth(0).locator('button',{hasText:'Ground'}).hover();await page.waitForTimeout(250);console.log('    ',(await rows(1)).join(' | '));
   await page.locator('#ctx .col').nth(1).locator('button',{hasText:'Fire and camp'}).hover();await page.waitForTimeout(250);ok(await page.locator('#ctx .col').count()===3,'Ground, then Fire and camp, opens a third column');await snap('cm2');
   await page.keyboard.press('ArrowDown');await page.keyboard.press('Escape');ok(await page.locator('#ctx').isHidden(),'Esc closes it');

@@ -734,7 +734,7 @@ function groundMenu(g, spot, near) {
   const lit = g.weather.lights(g.t).level; if (lit > 0.14 && g.env.roof.rain < 0.55) e.push({ label: 'Watch the northern lights', time: 15, met: 1.3, at: null, pose: 'look', sky: true, darkOk: true, note: lit > 0.45 ? 'The whole sky is moving. Cold work, standing still' : 'A quiet green band. Cold work, standing still', tick: dt => g.cheer('lights', dt * 0.5 * lit), done: () => g.say(lit > 0.45 ? THINK.lightsBig : THINK.lightsSmall, 'good') });
   viewEntries(g, put, at);
   if (!g.bag) e.push({ label: 'Set my pack down here', time: 0.4, met: 2.4, at, reach: 0.9, pose: 'kneel', sound: 'rustle', note: 'Lighter without it, but what is inside stays here', done: () => g.setPackDown(at.x, at.z) });
-  e.push({ label: 'Walk here', time: 0, at, reach: 0.3, done: () => {} });
+  e.push({ in: 'Look around', label: 'Walk here', time: 0, at, reach: 0.3, done: () => {} });
   shelve(e);
   return { title: 'Ground', entries: rounds(e, () => groundMenu(g, { x: at.x, z: at.z }, near)), target: null };
 }
@@ -743,7 +743,7 @@ const SHELVES = ['Gather', 'Fire and camp', 'Shelter', 'Walls and roofs', 'Hunt 
 const SHELF = { Build: 'Fire and camp', 'A wall, piece by piece': 'Walls and roofs', 'A roof, square by square': 'Walls and roofs', 'Walls and a roof': 'Shelter', Trap: 'Hunt and trap', Hunt: 'Hunt and trap', Clear: 'Clear and dig', Dig: 'Clear and dig', Look: 'Look around' };
 const POSTS = new Set(['post', 'forkpost']), ROOFED = /^String up the tarp|ridgepole/;
 function shelve(e) {
-  for (const q of e) q.in = POSTS.has(q.key) ? 'Walls and roofs' : ROOFED.test(q.label) ? 'Shelter' : /^(Look over this spot|Look and listen for water|Feel the wind|Check the sky|Watch the northern lights)$/.test(q.label) ? 'Look around' : /^Set my pack down/.test(q.label) ? 'Rest' : SHELF[q.in] || q.in;
+  for (const q of e) q.in = POSTS.has(q.key) ? 'Walls and roofs' : ROOFED.test(q.label) ? 'Shelter' : /^(Look over this spot|Look and listen for water|Feel the wind|Check the sky|Watch the northern lights|Walk here)$/.test(q.label) ? 'Look around' : /^Set my pack down/.test(q.label) ? 'Rest' : SHELF[q.in] || q.in;
   const at = q => { const i = SHELVES.indexOf(q.in); return i < 0 ? SHELVES.length : i; };
   e.sort((a, b) => at(a) - at(b));
 }
@@ -885,6 +885,9 @@ export function selfMenu(g) {
   e.push(...['jacket', 'sweater', 'shirt'].map(k => dressEntry(g, k)));
   if (g.sitting || g.lying) e.push({ label: 'Get up', time: 0, instant: true, done: () => g.stop(true) });
   if (g.lying && !g.asleep) e.push({ label: 'Sleep', time: 0, instant: true, why: wideAwake(g), done: () => g.sleep({}) });
+  // What he could drink or eat this minute, without going through the bag for it.
+  const cup = g.goods().find(s => ITEMS[s.id].holds && s.water > 0.05 && (s.clean || s.brew)); if (cup) { const [label, time, done, more] = drinkLine(g, cup); e.push({ ...more, label: holdsFood(cup) ? label : `Drink from the ${ITEMS[cup.id].name.toLowerCase()}`, time, met: 1.2, at: null, pose: 'kneel', done }); }
+  const meal = g.goods().find(s => s.n > 0 && ITEMS[s.id].kcal && !ITEMS[s.id].raw), eat = meal && itemMenu(g, meal).entries.find(q => q.label === 'Eat'); if (eat) e.push({ ...eat, label: `Eat the ${ITEMS[meal.id].name.toLowerCase()}` });
   if (Object.values(b.worn).some(v => v > 0.2)) e.push({ label: 'Wring out my clothes', time: 2.5, met: 2, at: null, pose: 'reach', sound: 'water', done: () => { for (const k in b.worn) b.worn[k] = Math.min(b.worn[k], CLOTHES[k].hold * 0.45); g.say('Better than dripping.'); } });
   e.push(...careEntries(g), ...wearEntries(g), bootEntry(g), ...lampAtHand(g));
   if (b.feet > 0.3) e.push({ label: 'Empty my boots and wring out the socks', time: 2.5, met: 1.6, at: null, pose: 'kneel', done: () => { b.feet *= 0.4; } });

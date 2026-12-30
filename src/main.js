@@ -19,6 +19,7 @@ import { Walling } from './walling.js';
 import { Roofing, COVERS } from './roofing.js';
 import { RECIPES } from './recipes.js';
 import { makeMenu } from './making.js';
+import { best } from './top.js';
 import { statueName } from './evening.js';
 import { Saves } from './saves.js';
 import { home } from './home.js';
@@ -129,7 +130,7 @@ function help(to, next) {
   store.set('boreal-read', 1);
   const tip = (name, text) => `<section><h3>${name}</h3><p>${text}</p></section>`;
   front(game ? 'wide' : 'wide home', el('h2', { textContent: 'How to play' }), html(`<div class="tips">
-    <section class="first"><svg viewBox="0 0 40 56" aria-hidden="true"><path class="lit" d="M20 2 A18 18 0 0 1 38 20 V24 H20 Z"/><rect x="2" y="2" width="36" height="52" rx="18"/><path d="M2 24 H38 M20 2 V24"/></svg><div><h3><kbd>Right-click</kbd> to do anything</h3><p>Right-click a tree, the ground, water, a fire or yourself, and pick from what can be done there. Work goes on until it is done. <kbd>Esc</kbd> stops it, and <kbd>Shift</kbd> lines up the next job.</p></div></section>
+    <section class="first"><svg viewBox="0 0 40 56" aria-hidden="true"><path class="lit" d="M20 2 A18 18 0 0 1 38 20 V24 H20 Z"/><rect x="2" y="2" width="36" height="52" rx="18"/><path d="M2 24 H38 M20 2 V24"/></svg><div><h3><kbd>Right-click</kbd> to do anything</h3><p>Right-click a tree, the ground, water, a fire or yourself. The best choices come first, and More shows the rest. <kbd>F</kbd> does the first one straight away. <kbd>Esc</kbd> stops work, and <kbd>Shift</kbd> lines up the next job.</p></div></section>
     ${tip('Moving', '<kbd>W A S D</kbd>, or click the ground. <kbd>X</kbd> changes pace. <kbd>Q</kbd> <kbd>E</kbd> turn the view, and the wheel zooms.')}
     ${tip('Bag and crafting', '<kbd>Tab</kbd> opens my bag. Drag things to move them, <kbd>R</kbd> turns one, and a click shows its uses. <kbd>C</kbd> shows all that can be made, and where to find what is missing.')}
     ${tip('Finding the way', 'Cut blazes on trees and stack stones, or draw a map on birch bark with charcoal. <kbd>M</kbd> opens it. In the dark or in fog it is easy to lose the way.')}
@@ -199,36 +200,50 @@ function uncover() {
   const m = view.toScreen(game.p.x, game.world.height(game.p.x, game.p.z) + 0.9, game.p.z); clearOf($('says'), [...$('ctx').children, ...solid], [{ left: m.x - 40, right: m.x + 40, top: m.y - 50, bottom: m.y + 50 }]);
 }
 function closeMenu() { release($('says')); menu = null; clearTimeout(hoverWait); $('ctx').hidden = true; $('ctx').replaceChildren(); view && view.mark(null); }
-// The menu opens in columns: first what is there, then what can be done with it, then more of the same kind.
+// It opens short: the few things most worth doing with what was clicked, then "More". More opens the same column out to everything there is,
+// and lines with an arrow open columns beside it.
 let hoverWait = 0;
+// Where a thing goes is found with the pointer, so only what is missing for it counts here.
+const ready = groups => groups.filter(g => g.rows || g.entries.length).map(g => ({ ...g, entries: g.entries.map(e => (e.lay ? { ...e, why: e.lacks } : e)) }));
+// What cannot be done now waits behind one line at the end.
+const fold = (list, some) => { const no = list.filter(e => e.why), yes = list.filter(e => !e.why); return (some || yes.length) && no.length > 1 ? [...yes, { label: 'Not yet', later: true, sub: no }] : [...yes, ...no]; };
+// Lines of one kind share a row that opens its own column.
+function nest(list, some) {
+  const out = [], by = {};
+  for (const e of list) if (!e.in) out.push(e); else (by[e.in] || (out.push(by[e.in] = { label: e.in, sub: [] }), by[e.in])).sub.push(e);
+  for (const k in by) by[k].sub.sort((a, b) => !!a.why - !!b.why);
+  return fold(out, some);
+}
 function openMenu(groups, x, y, at) {
   closeMenu(); menu = { at };
-  // Lines of one kind share a row that opens its own column. What cannot be done now waits behind one line at the end.
-  const fold = list => { const no = list.filter(e => e.why), yes = list.filter(e => !e.why); return yes.length && no.length > 1 ? [...yes, { label: 'Not yet', later: true, sub: no }] : [...yes, ...no]; };
-  const nest = list => {
-    const out = [], by = {};
-    for (const e of list) if (!e.in) out.push(e); else (by[e.in] || (out.push(by[e.in] = { label: e.in, sub: [] }), by[e.in])).sub.push(e);
-    for (const k in by) by[k].sub.sort((a, b) => !!a.why - !!b.why);
-    return fold(out);
-  };
   // What he can make has a place of its own, next to him.
-  groups = groups.flatMap((q, i) => { if (!q.self) return [q]; const me = { ...q, entries: q.entries.filter(e => e.in !== 'Make') }, make = { ...makeMenu(game), entries: [] }; return i || groups.length === 1 ? [make, me] : [me, make]; });
-  groups = groups.filter(g => g.rows || g.entries.length).map(g => ({ ...g, entries: g.entries.map(e => (e.lay ? { ...e, why: e.lacks } : e)) }));          // where it fits is found with the pointer
+  groups = ready(groups.flatMap((q, i) => { if (!q.self) return [q]; const me = { ...q, entries: q.entries.filter(e => e.in !== 'Make') }, make = { ...makeMenu(game), entries: [] }; return i ? [make, me] : [me, make]; }));
   const box = $('ctx'); box.hidden = false; $('tag').hidden = true;
-  // Columns always open to the right, so the first one starts far enough left for the rest to fit.
-  const plain = groups.length === 1 && !groups[0].entries.some(e => e.in && e.in !== 'Make');
-  const rows = groups.map(g => (g.rows ? g.rows : plain ? fold(g.entries) : nest(g.entries))), deep = rows.some(r => r.some(e => e.sub));
-  const wide = (groups.length > 1 ? 189 : 0) + 289 * (deep ? 2 : 1), left = Math.max(8, Math.min(x + 4, innerWidth - 8 - wide));
-  if (groups.length === 1) column(0, { ...groups[0], rows: rows[0] }, left, y + 4);
-  else {
-    const first = column(0, { rows: groups.map((g, i) => ({ label: g.title, note: g.note, sub: rows[i], search: g.search })) }, left, y + 4);
-    first.querySelector('button').open();                                      // the nearest thing is open from the start
+  const [lead, ...others] = groups, top = best(game, lead), left = lead.entries.filter(e => e.in || !top.includes(e)), looks = left.filter(e => /^(Inspect|Look (at|it))/.test(e.label) && !e.in), all = [...top, ...nest([...left.filter(e => !looks.includes(e)), ...looks], top.length)];
+  const beside = others.map((g, i) => ({ label: g.title, note: g.note, rule: !i, sub: g.rows || nest(g.entries), search: g.search })), alive = beside.filter((q, i) => game.beasts.list.includes(others[i].target) || q.label === 'The hunt').map(q => ({ ...q, rule: false }));          // an animal will not wait, so it is never tucked away
+  all.push(...beside);
+  const short = all.length > top.length + 1 ? [...top, ...alive, { label: 'More…', opens: () => open(all) }] : all;
+  const deep = rows => Math.max(0, ...rows.map(e => (e.sub ? 1 + deep(e.sub) : 0)));
+  const col = column(0, { title: lead.title, note: lead.note, rows: short, key: top[0] && !top[0].why }, Math.max(8, Math.min(x + 4, innerWidth - 8 - WIDE - (WIDE + 3) * deep(short))), y + 4);
+  // Columns always open to the right, so when there are more to come the first one moves far enough left for them to fit.
+  function open(rows) {
+    const r = col.getBoundingClientRect(), left = Math.max(8, Math.min(r.left, innerWidth - 8 - WIDE - (WIDE + 3) * deep(rows)));
+    col.classList.add('all'); col.fill(rows); col.put(left, r.top); const b = col.querySelectorAll('.rows button')[top.length]; if (b) b.focus({ preventScroll: true }); uncover();
   }
+  if (short === all) open(all);
   if (at) view.mark(at, 1);
 }
-function column(level, { title, note, rows, search }, x, y) {
+const WIDE = 262;          // of a column, as in style.css
+// Doing a line, wherever it was chosen: in a menu or with F.
+function choose(e, queue) {
+  if (e.why) return; closeMenu();
+  if (e.lack) return showRecipe(e.recipe); if (e.recipe) panels.used = e.recipe;
+  if (e.job) return game.order({ ...e.job }, !queue); if (e.lay) return placeIt({ key: e.key, name: thingName(e) }, e.at);
+  if (e.instant) { e.done(); refresh(); } else game.order({ ...e }, !queue);
+}
+function column(level, { title, note, rows, search, key }, x, y) {
   const box = $('ctx'); while (box.children.length > level) box.lastChild.remove();
-  const info = el('p', { className: 'info' }), col = el('div', { className: 'col' + (level || title ? '' : ' first') });
+  const info = el('p', { className: 'info' }), col = el('div', { className: 'col' + (key ? ' key' : '') });
   col.setAttribute('role', 'menu');
   if (title) col.append(el('h3', { textContent: title })); if (note) col.append(el('p', { textContent: note }));
   const list = el('div', { className: 'rows' });
@@ -241,7 +256,7 @@ function column(level, { title, note, rows, search }, x, y) {
   col.append(list);
   const fill = rows => { list.replaceChildren(); for (const e of rows) {
     if (e.text) { list.append(el('p', { className: 'now', textContent: e.text })); continue; }
-    const b = el('button', { className: (e.minor ? 'minor' : '') + (e.sub ? ' sub' : '') + (e.later || e.rule ? ' later' : '') + (e.rule ? ' kinds' : '') + (e.lack ? ' lack' : '') }, e.label);
+    const b = el('button', { className: (e.minor ? 'minor' : '') + (e.sub ? ' sub' : '') + (e.later || e.rule ? ' later' : '') + (e.rule ? ' kinds' : '') + (e.lack ? ' lack' : '') + (e.opens ? ' more' : '') }, e.label);
     b.setAttribute('role', 'menuitem');
     if (e.why) { b.setAttribute('aria-disabled', 'true'); b.append(el('small', { textContent: e.why + (/[.?!]$/.test(e.why) ? '' : '.') })); }
     else if (e.lack || e.still) b.append(el('small', { textContent: (e.lack || e.still) + (/[.?!]$/.test(e.lack || e.still) ? '' : '.') }));
@@ -251,18 +266,16 @@ function column(level, { title, note, rows, search }, x, y) {
       b.setAttribute('aria-haspopup', 'menu');
       b.open = () => { clearTimeout(hoverWait); if (b.classList.contains('on') && box.children.length > level + 1) return; mark(); const r = b.getBoundingClientRect(), c = col.getBoundingClientRect(); return column(level + 1, { rows: e.sub, note: e.note, search: e.search }, c.right + 3, r.top - 5); };
       b.onclick = b.open;
-    } else b.onclick = ev => { if (e.why) return; closeMenu(); if (e.lack) return showRecipe(e.recipe); if (e.recipe) panels.used = e.recipe; if (e.job) return game.order({ ...e.job }, !ev.shiftKey); if (e.lay) return placeIt({ key: e.key, name: thingName(e) }, e.at); if (e.instant) { e.done(); refresh(); } else game.order({ ...e }, !ev.shiftKey); };
-    b.onfocus = tell;
-    b.onpointerenter = ev => { tell(); if (ev.pointerType === 'touch') return; clearTimeout(hoverWait); hoverWait = setTimeout(() => { if (e.sub) b.open(); else { mark(); while (box.children.length > level + 1) box.lastChild.remove(); } }, e.sub ? 70 : 220); };
+    } else b.onclick = e.opens ? (b.open = e.opens) : ev => choose(e, ev.shiftKey);
+    b.onfocus = tell; if (key && !list.children.length) tell();          // what the first one costs is told from the start
+    b.onpointerenter = ev => { tell(); if (ev.pointerType === 'touch') return; clearTimeout(hoverWait); hoverWait = setTimeout(() => { if (!b.isConnected) return; if (e.sub) b.open(); else { mark(); while (box.children.length > level + 1) box.lastChild.remove(); } }, e.sub ? 70 : 220); };
     list.append(b);
   } };
-  fill(rows);
+  fill(rows); col.fill = fill;
   if (rows.some(e => !e.sub && !e.why && !e.text)) col.append(info);
   box.append(col);
-  const r = col.getBoundingClientRect();
-  col.style.left = Math.max(8, Math.min(x, innerWidth - r.width - 8)) + 'px';
-  col.style.top = Math.max(8, Math.min(y, innerHeight - r.height - 8)) + 'px';
-  uncover(); return col;
+  col.put = (x, y) => { const r = col.getBoundingClientRect(); col.style.left = Math.max(8, Math.min(x, innerWidth - r.width - 8)) + 'px'; col.style.top = Math.max(8, Math.min(y, innerHeight - r.height - 8)) + 'px'; };
+  col.put(x, y); uncover(); return col;
 }
 // Arrow keys move through the columns, and Enter chooses.
 function menuKey(e) {
@@ -270,7 +283,7 @@ function menuKey(e) {
   const cols = [...$('ctx').children], at = document.activeElement, c = Math.max(0, cols.findIndex(q => q.contains(at))), rows = [...cols[c].querySelectorAll('button')], i = rows.indexOf(at);
   if (k === 'ArrowDown') rows[(i + 1) % rows.length].focus();
   if (k === 'ArrowUp') rows[(i - 1 + rows.length) % rows.length].focus();
-  if (k === 'ArrowRight' && at.open) { at.open(); $('ctx').children[c + 1]?.querySelector('button').focus(); }
+  if (k === 'ArrowRight' && at && at.open) { at.open(); $('ctx').children[c + 1]?.querySelector('button').focus(); }
   if (k === 'ArrowLeft' && c) (cols[c - 1].querySelector('.on') || cols[c - 1].querySelector('button')).focus();
   e.preventDefault(); return true;
 }
@@ -339,9 +352,10 @@ function turn(way, held) {
   closeMenu(); view.turn(way);
 }
 function setPace(p) { if (game) game.p.pace = p; }
+const nextPace = () => { const all = Object.keys(PACES); if (game) setPace(all[(all.indexOf(game.p.pace) + 1) % all.length]); }, nextSpeed = () => setSpeed(speed === 1 ? 2 : speed === 2 ? 5 : 1);
 // The whole world runs faster together: work, walking, weather, fire, hunger and cold.
 let speed = 1;
-function setSpeed(x) { speed = x; view.speed = sound.speed = x; if (game) game.speed = x; for (const b of $('speed').children) { b.classList.toggle('on', +b.dataset.x === x); b.setAttribute('aria-pressed', +b.dataset.x === x); } }
+function setSpeed(x) { speed = x; view.speed = sound.speed = x; if (game) game.speed = x; for (const b of $('speed').children) { b.classList.toggle('on', +b.dataset.x === x); b.setAttribute('aria-pressed', +b.dataset.x === x); if (+b.dataset.x === x) { $('speedNow').innerHTML = b.innerHTML; $('speedNow').setAttribute('aria-label', x ? `Time runs at ${x}x` : 'Paused'); } } }
 addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT' && e.key !== 'Escape') return;
   const k = e.key.toLowerCase();
@@ -363,26 +377,39 @@ addEventListener('keydown', e => {
   if (/^[wasd]$|^arrow/.test(k) && !e.ctrlKey && !e.metaKey && !(menu && k.startsWith('arrow'))) { keys.add(k); closeMenu(); }
   if ((k === 'q' || k === 'e') && !e.ctrlKey && !e.metaKey && !e.altKey) turn(k === 'e' ? 1 : -1, e.repeat);
   if (/^[1-4]$/.test(k) && !e.ctrlKey && !e.metaKey && !e.altKey && (!game.asleep || k < '3')) setSpeed([0, 1, 2, 5][k - 1]);
-  if (k === 'x' && !e.repeat && !e.ctrlKey && !e.metaKey) { const all = Object.keys(PACES); setPace(all[(all.indexOf(game.p.pace) + 1) % all.length]); }
-  if (k === 't' && !e.repeat && !e.ctrlKey && !e.metaKey && !game.asleep) setSpeed(speed === 1 ? 2 : speed === 2 ? 5 : 1);
+  if (k === 'f' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) return doFirst(e.shiftKey);
+  if (k === 'x' && !e.repeat && !e.ctrlKey && !e.metaKey) nextPace();
+  if (k === 't' && !e.repeat && !e.ctrlKey && !e.metaKey && !game.asleep) nextSpeed();
   if (k === 'tab') { if (panel === 'pack' || panel === 'craft') closePanel(); else toggle('pack'); }
   if (k === 'i' || k === 'b') toggle('pack'); if (k === 'c' && !e.ctrlKey && !e.metaKey) toggle('craft'); if (k === 'j') toggle('log'); if (k === 'm' && !e.repeat && !e.ctrlKey && !e.metaKey) { if (panel === 'map') closePanel(); else openMap(); }
 });
 addEventListener('keyup', e => { keys.delete(e.key.toLowerCase()); if (e.key === 'Alt' && tying && tying.loose) { e.preventDefault(); tying.loose(false); } });
 addEventListener('blur', () => { keys.clear(); if (tying && tying.loose) tying.loose(false); });
 
+// Everything a right-click at this spot offers, nearest first.
+function whatAt(x, y) {
+  const p = view.pick(x, y), self = Math.hypot(p.at.x - game.p.x, p.at.z - game.p.z) < 0.55;
+  // A roof overhead counts as being here, wherever under it the pointer is.
+  for (const t of game.thingsNear(p.at.x, p.at.z, 3)) if ((isRoof(t) || t.type === 'hut') && !p.things.includes(t)) p.things.push(t);
+  const groups = menuFor(game, p.at, p.objects, p.things, true, p.beasts), me = selfMenu(game);
+  if (self || game.lying) groups.unshift(me); else groups.push(me);
+  const a = p.beasts && p.beasts[0];
+  const lead = groups[0], sure = lead === me || (lead.target ? p.things.includes(lead.target) || p.objects.includes(lead.target) : lead.title !== 'Ground' && lead.title !== 'The hunt');
+  return { groups, mark: a && !Array.isArray(a) ? a : p.things[0] || p.objects[0] || p.at, sure };
+}
+// What F would do where the pointer is, or nothing when that is not plain: on bare ground, or with an animal there.
+function first(x, y) { const q = whatAt(x, y); if (!q.sure) return null; const e = best(game, ready([q.groups[0]])[0] || { entries: [] })[0]; return e && !e.why ? e : null; }
+// F does the first thing on the list. Where there is no plain first thing, it opens the menu instead.
+function doFirst(queue) {
+  if (menu) { const b = $('ctx').querySelector('.key .rows button'); if (b) b.dispatchEvent(new MouseEvent('click', { shiftKey: queue })); return; }
+  if (!lastPick || game.asleep || (tying && tying.open)) return;
+  const e = first(lastPick.x, lastPick.y); lastPick.since = performance.now(); if (e) choose(e, queue); else menuAt(lastPick.x, lastPick.y);
+}
+let menuAt = () => {};
 function bindView(c) {
   c.addEventListener('contextmenu', e => e.preventDefault());
   $('ctx').addEventListener('contextmenu', e => e.preventDefault());
-  const menuAt = (x, y) => {
-    const p = view.pick(x, y), self = Math.hypot(p.at.x - game.p.x, p.at.z - game.p.z) < 0.55;
-    // A roof overhead counts as being here, wherever under it the pointer is.
-    for (const t of game.thingsNear(p.at.x, p.at.z, 3)) if ((isRoof(t) || t.type === 'hut') && !p.things.includes(t)) p.things.push(t);
-    const groups = menuFor(game, p.at, p.objects, p.things, true, p.beasts), me = selfMenu(game);
-    if (self || game.lying) groups.unshift(me); else groups.push(me);
-    const t = p.things[0] || p.objects[0];
-    const a = p.beasts && p.beasts[0]; openMenu(groups, x, y, a && !Array.isArray(a) ? a : t || p.at);
-  };
+  menuAt = (x, y) => { const q = whatAt(x, y); openMenu(q.groups, x, y, q.mark); };
   c.addEventListener('pointerdown', e => {
     if (!playing || !game) return;
     sound.start(); if (card.up) return;
@@ -403,6 +430,8 @@ $('day').onclick = () => card.up || toggle('log'); $('bPack').onclick = () => ca
 $('jobstop').onclick = () => game && game.stop();
 $('resleep').onclick = e => { if (game && game.lying && !game.asleep) game.sleep(game.night.mode); e.currentTarget.blur(); };
 $('rise').onclick = e => { if (game && game.lying && !game.asleep) game.stop(); e.currentTarget.blur(); };
+$('paceNow').onclick = e => { nextPace(); if (e.detail) e.currentTarget.blur(); };
+$('speedNow').onclick = e => { if (game && !game.asleep) nextSpeed(); if (e.detail) e.currentTarget.blur(); };
 $('pace').onclick = e => e.target.dataset.p && setPace(e.target.dataset.p);
 $('speed').onclick = e => { if (e.target.dataset.x && game && !game.asleep) setSpeed(+e.target.dataset.x); if (e.detail) e.target.blur(); };
 addEventListener('visibilitychange', () => { sound.hush(document.hidden); if (document.hidden) { save(); keys.clear(); if (playing) pause(); } });
@@ -435,14 +464,16 @@ function showWind(g) {
   svg.querySelector('.s2').style.opacity = w.wind > 3.5 ? 1 : 0; svg.querySelector('.s3').style.opacity = w.wind > 7 ? 1 : 0;
   const text = `${w.wind < 4 ? 'Light air' : w.wind < 9 ? 'A steady wind' : 'A hard wind'} from the ${compass(-Math.sin(w.from), -Math.cos(w.from))}${g.lull * (1 - g.env.roof.wind) < 0.4 ? '. Little of it reaches me here' : ''}`; if (box.lastElementChild.textContent !== text) box.lastElementChild.textContent = text;
 }
+const FEW = 4;          // how many of his feelings show at once. Whatever is pressing always does
 function hud(now) {
   const g = game;
   $('day').textContent = `Day ${g.day}`;
   uncover(); showWind(g);
   const f = feelings(g.body).sort((a, b) => b.level - a.level).slice(0, 7), roof = sheltered(g.env); if (roof) f.unshift(roof); const load = loadStep(g.who, g.load()); if (load > 1) f.unshift({ level: load - 1, word: LOADS[load][0], note: LOADS[load][1] }); const way = word(g); if (way) f.unshift(way);
   const sig = f.map(x => x.word + x.level + (x === roof ? x.note : '')).join();
-  if ($('feel').dataset.sig !== sig) { $('feel').dataset.sig = sig; $('feel').replaceChildren(...f.map(x => el('li', { className: x.level < 0 ? 'calm' : 'l' + x.level }, x.word, el('small', { textContent: x.note })))); }
-  for (const b of $('pace').children) b.classList.toggle('on', b.dataset.p === g.p.pace);
+  if ($('feel').dataset.sig !== sig) { $('feel').dataset.sig = sig; const over = f.length > FEW + 1 ? f.filter(x => !(x.level > 1)).slice(Math.max(0, FEW - f.filter(x => x.level > 1).length)) : [];
+    $('feel').replaceChildren(...f.filter(x => !over.includes(x)).concat(over).map(x => el('li', { className: (x.level < 0 ? 'calm' : 'l' + x.level) + (over.includes(x) ? ' rest' : '') }, x.word, el('small', { textContent: x.note }))), ...(over.length ? [el('li', { className: 'l0 count', textContent: `${over.length} more` })] : [])); }
+  for (const b of $('pace').children) { const on = b.dataset.p === g.p.pace; b.classList.toggle('on', on); if (on && $('paceNow').textContent !== b.textContent) $('paceNow').textContent = b.textContent; }
   const a = g.current, show = a && (a.time > 0 || g.queue.length);
   if (got && now > got.until) got = null;
   $('job').hidden = (!show && !got) || card.up; $('hud').classList.toggle('asked', card.up); $('job').classList.toggle('got', !show && !!got); if (!show && got) { $('jobname').textContent = `${got.text}.`; $('jobnext').textContent = ''; }
@@ -478,9 +509,11 @@ function tick(now) {
         setCursor($('view'), name ? 'act' : 'arrow');
         view.point(q || on);
         const id = name + (on ? on.x + ',' + on.z : ''); if (id !== lastPick.id) { lastPick.id = id; lastPick.since = now; }
-        $('tag').textContent = name; $('tag').style.left = lastPick.x + 'px'; $('tag').style.top = lastPick.y + 'px';
+        if ($('tag').firstChild.textContent !== name) $('tag').firstChild.textContent = name; $('tag').style.left = lastPick.x + 'px'; $('tag').style.top = lastPick.y + 'px';
       }
-      $('tag').hidden = !$('tag').textContent || now - (lastPick.since || now) < 350;                 // the name waits until he rests on a thing
+      const rests = $('tag').firstChild.textContent && now - (lastPick.since || now) >= 350;                 // the name waits until he rests on a thing
+      if (rests && (lastPick.told !== lastPick.id || now - lastPick.toldAt > 900)) { lastPick.told = lastPick.id; lastPick.toldAt = now; const e = first(lastPick.x, lastPick.y); $('tagdo').textContent = e ? e.label : ''; $('tagdo').hidden = !e; }
+      $('tag').hidden = !rests;
     } else { $('tag').hidden = true; if (!menu) { view.point(null); setCursor($('view'), 'arrow'); } }
     if (now - hudAt > 120) { hudAt = now; hud(now); }
     if (now - saveAt > 30000) { saveAt = now; save(); }

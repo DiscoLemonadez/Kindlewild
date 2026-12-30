@@ -7,13 +7,17 @@ export const start=async(seed='7')=>{await page.goto(base+'/index.html');await p
   window.near=(k,ok=()=>true)=>[...game.world.near(game.p.x,game.p.z,40)].filter(o=>o.kind===k&&ok(o)).sort((a,b)=>Math.hypot(a.x-game.p.x,a.z-game.p.z)-Math.hypot(b.x-game.p.x,b.z-game.p.z));
   window.frames=async n=>{for(let i=0;i<n;i++)await new Promise(r=>requestAnimationFrame(r))};window.said=()=>[...document.querySelectorAll('#says p')].map(p=>p.textContent).slice(-2).join(' / ')}); };
 // Find a line anywhere in the open menu, opening its columns the way a pointer would.
+// Opens the short menu out to everything there is.
+export const more=async()=>{const m=page.locator('#ctx .more');if(await m.count()){await m.click();await page.waitForTimeout(120)}};
+// target: only under the thing of this name. The menu opens short, so everything behind "More" is opened first.
 export const line=async(label,target)=>{
-  const want=()=>page.locator('#ctx .rows button:not(.sub)',{hasText:label}).first(), cols=n=>page.locator('#ctx .col').nth(n).locator('button.sub');
-  if(!target&&await want().count())return want();
-  const n=await page.locator('#ctx .col').count()?await cols(0).count():0;
-  for(let i=0;i<n;i++){ if(target&&!target.test(await cols(0).nth(i).innerText()))continue; await cols(0).nth(i).click(); if(await want().count())return want();
-    const m=await page.locator('#ctx .col').count()>1?await cols(1).count():0; for(let j=0;j<m;j++){await cols(1).nth(j).click(); if(await want().count())return want();} }
-  return null};
+  const col=n=>page.locator('#ctx .col').nth(n),subs=n=>col(n).locator('button.sub'),want=n=>(n===undefined?page.locator('#ctx'):col(n)).locator('.rows button:not(.sub):not(.more)',{hasText:label}).first();
+  if(!await page.locator('#ctx .col').count())return null;
+  const lead=await col(0).locator('h3').innerText().catch(()=>''),here=!target||target.test(lead);
+  if(here&&await want().count())return want();
+  if(await col(0).locator('.more').count())await col(0).locator('.more').click(); if(here&&await want(0).count())return want(0);
+  const dig=async n=>{const k=await subs(n).count();for(let i=0;i<k;i++){if(n===0&&!here&&!target.test(await subs(0).nth(i).innerText()))continue;await subs(n).nth(i).click();if(await want(n+1).count())return want(n+1);const q=n<2&&await dig(n+1);if(q)return q}return null};
+  return await dig(0)||null};
 // Right-click a world point with the real mouse, then click a menu line.
 export const act=async(at,label)=>{
   // the view eases after the player; bring it to rest first
